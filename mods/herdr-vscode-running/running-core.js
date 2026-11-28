@@ -55,6 +55,39 @@ export function filterRunningPanes(panes, hideOrchTerminals) {
   return hideOrchTerminals ? panes.filter((pane) => !isOrchPane(pane)) : panes;
 }
 
+export function mergeRunningPanes(panes, hcTerminals) {
+  const merged = [];
+  const addresses = new Set();
+  for (const pane of panes) {
+    if (pane.terminal) {
+      addresses.add(String(pane.terminal).split("/").pop());
+    }
+    merged.push(pane);
+  }
+  for (const terminal of Array.isArray(hcTerminals) ? hcTerminals : []) {
+    if (terminal?.state !== "live" || !terminal.address || addresses.has(String(terminal.address).split("/").pop())) {
+      continue;
+    }
+    addresses.add(String(terminal.address).split("/").pop());
+    merged.push({
+      pane: terminal.address,
+      terminal: terminal.address,
+      tab: null,
+      space: null,
+      cwd: terminal.cwd ?? null,
+      title: terminal.title ?? terminal.where ?? terminal.name ?? "",
+      status: typeof terminal.status === "string" ? terminal.status : terminal.status?.state ?? null,
+      app: typeof terminal.status === "object" ? terminal.status?.app ?? terminal.agent ?? null : terminal.report ?? terminal.agent ?? null,
+      program: terminal.program ?? (terminal.agent ? { name: terminal.agent, icon: null, tint: false, shell: false, agent: true } : null),
+      branch: null,
+      focused: false,
+      labels: terminal.labels ?? {},
+      attachOnly: true,
+    });
+  }
+  return merged;
+}
+
 function baseName(path) {
   return String(path).split("/").filter(Boolean).pop() ?? path;
 }
@@ -107,6 +140,7 @@ function rowOf(pane, place, orchOf) {
     branch: pane.branch ?? null,
     cwd: pane.cwd,
     focused: Boolean(pane.focused),
+    attachOnly: Boolean(pane.attachOnly),
   };
 }
 
@@ -165,15 +199,15 @@ const isIdleShell = (row) => row.kind === "terminal" && row.status === SHELL_STA
 const isIdleAgent = (row) => row.kind === "agent" && IDLE_AGENT_STATUSES.has(row.status) && !row.orchSummary;
 
 const CLOSE_SELECTORS = {
-  "empty-folders": (folders) => folders.filter((folder) => folder.rows.every(isIdleShell)).flatMap((folder) => folder.rows),
+  "empty-folders": (folders) => folders.filter((folder) => folder.rows.every(isIdleShell)).flatMap((folder) => folder.rows.filter((row) => !row.attachOnly)),
   "idle-agents-and-empty-folders": (folders) => folders.flatMap((folder) => {
     if (folder.rows.every((row) => isIdleShell(row) || isIdleAgent(row))) {
-      return folder.rows;
+      return folder.rows.filter((row) => !row.attachOnly);
     }
-    return folder.rows.filter(isIdleAgent);
+    return folder.rows.filter((row) => isIdleAgent(row) && !row.attachOnly);
   }),
-  terminals: (folders) => folders.flatMap((folder) => folder.rows.filter((row) => row.kind === "terminal")),
-  all: (folders) => folders.flatMap((folder) => folder.rows),
+  terminals: (folders) => folders.flatMap((folder) => folder.rows.filter((row) => row.kind === "terminal" && !row.attachOnly)),
+  all: (folders) => folders.flatMap((folder) => folder.rows.filter((row) => !row.attachOnly)),
 };
 
 export function planClose(folders, mode) {
@@ -297,7 +331,7 @@ export function parseOrchJobs(json) {
   }
   const byParent = new Map();
   for (const job of Array.isArray(data?.terminals) ? data.terminals : []) {
-    if (job?.state === LIVE_JOB && typeof job.parent === "string") {
+    if (job?.state === LIVE_JOB && job?.labels?.orch === "1" && typeof job.parent === "string") {
       byParent.set(job.parent, (byParent.get(job.parent) ?? 0) + 1);
     }
   }

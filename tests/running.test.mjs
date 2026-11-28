@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes } from "../mods/herdr-vscode-running/running-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes } from "../mods/herdr-vscode-running/running-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../mods/herdr-vscode-running/running-core.js";
 
 const spaces = [{ id: "s1", name: "work", tabs: [{ id: "t1", name: "fix" }, { id: "t2", name: "" }] }];
@@ -10,6 +10,20 @@ test("rollupStatus picks the most urgent agent status", () => {
   assert.equal(rollupStatus(["idle", "blocked", "working"]), "blocked");
   assert.equal(rollupStatus(["idle", "done"]), "done");
   assert.equal(rollupStatus([]), null);
+});
+
+test("mergeRunningPanes adds live hc terminals without duplicating pane addresses", () => {
+  const panes = [pane({ pane: "p1", terminal: "host/t1" })];
+  const hcTerminals = [
+    { address: "t1", state: "live", cwd: "/r/a", status: "working", agent: "opencode", title: "fix h1" },
+    { address: "t2", state: "live", cwd: "/r/a", status: { state: "idle", app: "opencode" }, agent: "opencode", title: "agent task" },
+    { address: "t3", state: "finished", cwd: "/r/a" },
+  ];
+  const merged = mergeRunningPanes(panes, hcTerminals);
+  assert.deepEqual(merged.map((row) => row.terminal), ["host/t1", "t2"]);
+  assert.equal(merged[1].attachOnly, true);
+  assert.equal(merged[1].status, "idle");
+  assert.equal(merged[1].title, "agent task");
 });
 
 test("groupRunning groups panes by repo root, else cwd", () => {
@@ -109,7 +123,7 @@ test("orch: an idle agent with fresh orch activity or live child jobs shows as o
     "not json",
   ].join("\n"), now);
   assert.deepEqual([...activity], [["p1", "2 of 5 nodes"]]);
-  const jobs = parseOrchJobs({ terminals: [{ state: "live", parent: "t5" }, { state: "live", parent: "t5" }, { state: "finished", parent: "t6" }] });
+  const jobs = parseOrchJobs({ terminals: [{ state: "live", parent: "t5", labels: { orch: "1" } }, { state: "live", parent: "t5", labels: { orch: "1" } }, { state: "finished", parent: "t6", labels: { orch: "1" } }, { state: "live", parent: "t5" }] });
   assert.deepEqual([...jobs], [["t5", 2]]);
   assert.deepEqual([...parseOrchJobs("{bad")], []);
   const orchOf = orchLookup({ activity, jobs });

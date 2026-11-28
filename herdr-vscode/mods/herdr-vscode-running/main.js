@@ -5,7 +5,7 @@ import { repoTop, baseName } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
+import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
 import RunningProbe from "./running-probe.js";
@@ -162,7 +162,7 @@ class HerdrVscodeRunning extends View {
   }
 
   // Every running terminal: the panes of every tab, then the bottom panel's own shells, which have no pane.
-  static runningPanes() {
+  runningPanes() {
     const shells = (terminals() ?? [])
       .filter((terminal) => terminal.labels?.[HerdrVscodeRunning.PANEL_LABEL] === "1" && terminal.state === "live")
       .map((terminal) => ({
@@ -172,7 +172,7 @@ class HerdrVscodeRunning extends View {
       }));
     // One row per terminal: a terminal shown in two panes (a tab and the bottom panel) lists once.
     const seen = new Set();
-    return [...panes(), ...shells].filter((pane) => {
+    const visible = [...panes(), ...shells].filter((pane) => {
       if (!pane.terminal) {
         return true;
       }
@@ -182,10 +182,11 @@ class HerdrVscodeRunning extends View {
       seen.add(pane.terminal);
       return true;
     });
+    return mergeRunningPanes(visible, this.probe.terminals);
   }
 
   refreshRoots(cx) {
-    const unknown = HerdrVscodeRunning.runningPanes().filter((pane) => pane.terminal && pane.cwd && !(pane.cwd in this.roots));
+    const unknown = this.runningPanes().filter((pane) => pane.terminal && pane.cwd && !(pane.cwd in this.roots));
     if (unknown.length === 0) {
       return;
     }
@@ -298,7 +299,7 @@ class HerdrVscodeRunning extends View {
       .when(Boolean(folder.status), (el) => el.child(HerdrVscodeRunning.statusMark(folder.status, colors)))
       .child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(HerdrVscodeRunning.counts(folder)))
       .child(IconButton({ id: `new-${folder.path}`, icon: "plus", label: "New terminal here", onClick: () => this.newTerminal(folder) }))
-      .child(IconButton({ id: `kill-${folder.path}`, icon: "x", label: "Close everything here", onClick: () => this.closeRows(`Close everything in ${folder.name}?`, folder.rows, true) }));
+      .when(folder.rows.some((row) => !row.attachOnly), (el) => el.child(IconButton({ id: `kill-${folder.path}`, icon: "x", label: "Close everything here", onClick: () => this.closeRows(`Close everything in ${folder.name}?`, folder.rows.filter((row) => !row.attachOnly), true) })));
   }
 
 
@@ -313,7 +314,7 @@ class HerdrVscodeRunning extends View {
       .child(HerdrVscodeRunning.programIcon(row.program))
       .child(div().flex_1().min_w(0).truncate().text_color(row.focused ? colors.foreground : colors.muted).child(name))
       .child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(row.orchSummary ? "orch" : ""))
-      .child(IconButton({ id: `kill-${row.pane}`, icon: "x", label: "Close", onClick: () => this.closeRows(`Close ${row.label}?`, [row]) }));
+      .when(!row.attachOnly, (el) => el.child(IconButton({ id: `kill-${row.pane}`, icon: "x", label: "Close", onClick: () => this.closeRows(`Close ${row.label}?`, [row]) })));
     const detailColor = row.orchSummary ? colors.ansi5 : colors.dim;
     return v_flex().id(`p-${row.pane}`).pl(6 + (depth + 1) * HerdrVscodeRunning.INDENT_PX).pr(6).cursor_pointer()
       .when(twoRows, (el) => el.py(HerdrVscodeRunning.CARD_PAD_PX))
@@ -322,7 +323,7 @@ class HerdrVscodeRunning extends View {
       .on_click(() => RunningMenu.focusRow(row))
       .on_mouse_down("right", (_event, cx) => {
         cx.stop_propagation();
-        RunningMenu.open(row.label, row.title || folder.name, RunningMenu.paneItems(row, folder, this.prefs.confirmKill));
+        RunningMenu.open(row.label, row.title || folder.name, row.attachOnly ? RunningMenu.attachItems(row, folder) : RunningMenu.paneItems(row, folder, this.prefs.confirmKill));
       })
       .child(head)
       .when(twoRows, (el) => el.child(div().h(HerdrVscodeRunning.LINE_HEIGHT).pl(HerdrVscodeRunning.ICON_PX * 2 + 12).truncate()
@@ -368,7 +369,7 @@ class HerdrVscodeRunning extends View {
       return ConfirmView(this);
     }
     const colors = theme();
-    const panes = filterRunningPanes(HerdrVscodeRunning.runningPanes(), this.prefs.hideOrchTerminals);
+    const panes = filterRunningPanes(this.runningPanes(), this.prefs.hideOrchTerminals);
     const folders = sortFolders(groupRunning({ panes, spaces: spaces(), roots: this.roots, orchOf: this.probe.orchOf() }), this.prefs.sort);
     this.shownRepos = [];
     const tree = this.prefs.grouping === "tree" ? buildTree(folders) : [];
