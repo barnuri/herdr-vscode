@@ -20,7 +20,7 @@ class RunningProbe {
   static ORCH_TIMEOUT_MS = 5000;
   // "normal" lists an untracked folder as one entry: "all" walks and lists every file in it.
   static STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"];
-  static JOBS_ARGS = ["ls", "--json", "--all", "--label", "orch=1"];
+  static JOBS_ARGS = ["ls", "--json"];
   static ACTIVITY_DIR = ".harness-orch/activity";
   // Fresh records only (orch drops a record after 120 s): each printed on its own line.
   static ACTIVITY_SCRIPT = 'find "$1" -maxdepth 1 -name "*.json" -mmin -3 -size -9k -print0 2>/dev/null | xargs -0 -n1 sh -c \'cat "$0"; echo\'';
@@ -30,6 +30,7 @@ class RunningProbe {
     this.wanted = [];
     this.activity = new Map();
     this.jobs = new Map();
+    this.terminals = [];
     this.signature = "";
     this.fetchedAt = new Map();
     this.pacer = new PollPacer({ baseMs: RunningProbe.GIT_REFRESH_MS, maxMs: RunningProbe.GIT_MAX_MS });
@@ -125,8 +126,17 @@ class RunningProbe {
           hc(RunningProbe.JOBS_ARGS).catch(() => null),
         ]);
         this.activity = parseActivity(activity?.stdout ?? "", Date.now());
-        this.jobs = parseOrchJobs(jobs?.code === 0 ? jobs.stdout : "");
-        const signature = JSON.stringify([[...this.activity], [...this.jobs]]);
+        let listed = null;
+        try {
+          listed = jobs?.code === 0 ? JSON.parse(jobs.stdout) : null;
+        } catch {
+          listed = null;
+        }
+        if (Array.isArray(listed?.terminals)) {
+          this.terminals = listed.terminals;
+        }
+        this.jobs = parseOrchJobs(this.terminals);
+        const signature = JSON.stringify([[...this.activity], [...this.jobs], this.terminals]);
         changed = signature !== this.signature;
         this.signature = signature;
       } finally {

@@ -50,6 +50,10 @@ class RunningMenu {
   }
 
   static focusRow(row) {
+    if (row.attachOnly) {
+      run("terminal.open", { argv: ["hc", "attach", row.terminal], folder: row.cwd });
+      return;
+    }
     if (row.space) {
       run("space.select", { id: row.space });
     }
@@ -75,18 +79,28 @@ class RunningMenu {
   }
 
   static brief(row) {
-    return { pane: row.pane, terminal: row.terminal, tab: row.tab, space: row.space, label: row.label, title: row.title };
+    return { pane: row.pane, terminal: row.terminal, tab: row.tab, space: row.space, label: row.label, title: row.title, attachOnly: row.attachOnly, cwd: row.cwd };
+  }
+
+  static attachItems(row, folder) {
+    const items = [{ label: "Attach in new pane", icon: "terminal", act: { type: "focus", row: RunningMenu.brief(row) } }];
+    if (folder.isRepo) {
+      items.push({ label: "Show git changes", icon: "branch", act: { type: "scm", path: folder.path, name: folder.name } });
+    }
+    return items;
   }
 
   static paneItems(row, folder, confirmKill) {
     const items = [
-      { label: "Focus", icon: "eye", act: { type: "focus", row: RunningMenu.brief(row) } },
+      { label: row.attachOnly ? "Attach in new pane" : "Focus", icon: row.attachOnly ? "terminal" : "eye", act: { type: "focus", row: RunningMenu.brief(row) } },
       { label: "New tab here", icon: "plus", act: { type: "newTab", folder: folder.path, space: row.space } },
     ];
     if (folder.isRepo) {
       items.push({ label: "Show git changes", icon: "branch", act: { type: "scm", path: folder.path, name: folder.name } });
     }
-    items.push({ label: "Close", icon: "x", danger: true, act: { type: "close", title: `Close ${row.label}?`, rows: [RunningMenu.brief(row)], confirmKill } });
+    if (!row.attachOnly) {
+      items.push({ label: "Close", icon: "x", danger: true, act: { type: "close", title: `Close ${row.label}?`, rows: [RunningMenu.brief(row)], confirmKill } });
+    }
     return items;
   }
 
@@ -96,10 +110,13 @@ class RunningMenu {
     if (folder.isRepo) {
       items.push({ label: "Show git changes", icon: "branch", act: { type: "scm", path: folder.path, name: folder.name } });
     }
-    items.push({
-      label: "Close all", icon: "trash", danger: true,
-      act: { type: "close", title: `Close everything in ${folder.name}?`, rows: folder.rows.map(RunningMenu.brief), confirmKill, direct: true },
-    });
+    const closableRows = folder.rows.filter((row) => !row.attachOnly);
+    if (closableRows.length > 0) {
+      items.push({
+        label: "Close all", icon: "trash", danger: true,
+        act: { type: "close", title: `Close everything in ${folder.name}?`, rows: closableRows.map(RunningMenu.brief), confirmKill, direct: true },
+      });
+    }
     return items;
   }
 
