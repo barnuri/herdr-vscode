@@ -92,7 +92,7 @@ export function removeManualProject(raw, path) {
   /** @type {Record<string, unknown> & {projects?: unknown[]}} */
   const config = raw && typeof raw === "object" && !Array.isArray(raw) ? /** @type {Record<string, unknown>} */ (raw) : /** @type {Record<string, unknown>} */ (DEFAULT_CONFIG);
   const projects = Array.isArray(config.projects) ? config.projects : [];
-  return { ...config, projects: projects.filter((entry) => trimSlash(String(/** @type {{path?: unknown}} */ (entry)?.path ?? "")) !== trimSlash(path)) };
+  return /** @type {ProjectConfig & {[key: string]: unknown}} */ ({ ...config, projects: projects.filter((entry) => trimSlash(String(/** @type {{path?: unknown}} */ (entry)?.path ?? "")) !== trimSlash(path)) });
 }
 
 // Alphabetical and case-insensitive, like the plugin's localeCompare in Node (the app's
@@ -337,7 +337,7 @@ export function fuzzyFilter(projects, query) {
 }
 
 // The space working in this project: its folder is the project, on this computer.
-/** @param {Project} project @param {Array<{machine?: boolean, folder?: string, id?: string}>} spaces @returns {{machine?: boolean, folder?: string, id?: string}|null} */
+/** @param {Project} project @param {Array<{machine?: boolean|string, folder?: string, id?: string}>} spaces @returns {{machine?: boolean|string, folder?: string, id?: string}|null} */
 export function spaceFor(project, spaces) {
   const path = trimSlash(project.path);
   return spaces.find((space) => !space.machine && trimSlash(space.folder ?? "") === path) ?? null;

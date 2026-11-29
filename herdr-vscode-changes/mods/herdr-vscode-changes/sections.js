@@ -69,12 +69,12 @@ const nulRecords = (out) => out.split("\n").filter(Boolean).map((line) => line.s
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 // `git show --name-status` / `git diff --name-status` lines -> [{ status, path }].
-const nameStatus = (out) => String(out ?? "").split("\n").filter(Boolean)
+const nameStatus = (/** @type {any} */ out) => String(out ?? "").split("\n").filter(Boolean)
   .map((line) => line.split("\t")).filter((parts) => parts.length >= 2).map(([status, ...rest]) => ({ status: status[0], path: rest.at(-1) }));
 
 /** @param {NameStatus[]} files @returns {{dirs: Map<string, any>, files: NameStatus[]}} */
 function commitTree(files) {
-  const root = { dirs: new Map(), files: [] };
+  const root = { dirs: new Map(), files: /** @type {any[]} */ ([]) };
   for (const file of files) {
     const parts = file.path.split("/");
     parts.pop();
@@ -90,12 +90,12 @@ function commitTree(files) {
   return root;
 }
 
-const withoutRemote = (name) => name.slice(name.indexOf("/") + 1);
+const withoutRemote = (/** @type {any} */ name) => name.slice(name.indexOf("/") + 1);
 
 // HEAD's branch first, then local branches, tags, remotes. A remote branch named like a local
 // one at the same commit folds into it (marked `synced`).
-function tidyRefs(labels) {
-  const locals = new Set(labels.filter((ref) => ref.kind === "head" || ref.kind === "branch").map((ref) => ref.name));
+function tidyRefs(/** @type {any} */ labels) {
+  const locals = new Set(labels.filter((/** @type {any} */ ref) => ref.kind === "head" || ref.kind === "branch").map((/** @type {any} */ ref) => ref.name));
   const out = [];
   for (const ref of labels) {
     if (ref.name === "HEAD") {
@@ -106,24 +106,24 @@ function tidyRefs(labels) {
       out.push(ref);
       continue;
     }
-    const local = out.find((candidate) => candidate.name === localName) ?? labels.find((candidate) => candidate.name === localName);
+    const local = out.find((candidate) => candidate.name === localName) ?? labels.find((/** @type {any} */ candidate) => candidate.name === localName);
     local.synced = true;
   }
-  return out.sort((a, b) => REF_RANK[a.kind] - REF_RANK[b.kind]);
+  return out.sort((a, b) => /** @type {Record<string, number>} */ (REF_RANK)[a.kind] - /** @type {Record<string, number>} */ (REF_RANK)[b.kind]);
 }
 
 // Resolves an SSH alias (Host work-github in ~/.ssh/config) to the host it connects to.
 /** @param {string} alias @returns {Promise<string|null>} */
 async function realHost(alias) {
-  const result = await exec("ssh", ["-G", alias]).catch(() => null);
+  const result = await exec("ssh", ["-G", alias]).catch(/** @returns {null} */ () => null);
   return /^hostname\s+(\S+)/m.exec(result?.stdout ?? "")?.[1] ?? null;
 }
 
-function trackCount(track, word) {
+function trackCount(/** @type {any} */ track, /** @type {any} */ word) {
   return Number(new RegExp(`${word} (\\d+)`).exec(track)?.[1] ?? 0);
 }
 
-/** @param {function(string[]): Promise<any>} runGit @returns {Promise<Branch[]>} */
+/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<Branch[]>} */
 async function loadBranches(runGit) {
   const result = await runGit(["for-each-ref", "refs/heads", "--sort=-committerdate", BRANCH_FORMAT]);
   return nulRecords(result.stdout).map(([name, upstream, track, at, head, subject]) => ({
@@ -132,26 +132,26 @@ async function loadBranches(runGit) {
   }));
 }
 
-/** @param {function(string[]): Promise<any>} runGit @returns {Promise<RefInfo[]>} */
+/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<RefInfo[]>} */
 async function loadRemotes(runGit) {
   const result = await runGit(["for-each-ref", "refs/remotes", "--sort=-committerdate", `--format=${REF_FORMAT}`]);
   return nulRecords(result.stdout).map(([name, at, subject]) => ({ name, at: Number(at), subject }))
     .filter((branch) => !branch.name.endsWith("/HEAD") && branch.name.includes("/"));
 }
 
-/** @param {function(string[]): Promise<any>} runGit @returns {Promise<Stash[]>} */
+/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<Stash[]>} */
 async function loadStashes(runGit) {
   const result = await runGit(["stash", "list", "--format=%gd%x00%s%x00%ct"]);
   return nulRecords(result.stdout).map(([ref, subject, at]) => ({ ref, subject, at: Number(at) }));
 }
 
-/** @param {function(string[]): Promise<any>} runGit @returns {Promise<RefInfo[]>} */
+/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<RefInfo[]>} */
 async function loadTags(runGit) {
   const result = await runGit(["for-each-ref", "refs/tags", "--sort=-creatordate", `--count=${TAG_LIMIT}`, TAG_FORMAT]);
   return nulRecords(result.stdout).map(([name, at, subject]) => ({ name, at: Number(at), subject }));
 }
 
-function branchSub(branch) {
+function branchSub(/** @type {any} */ branch) {
   if (branch.gone) {
     return "upstream gone";
   }
@@ -159,7 +159,7 @@ function branchSub(branch) {
   return `${bits}${bits ? " " : ""}${branch.upstream ? `→ ${branch.upstream}` : "local only"}`;
 }
 
-function sectionCount(id, data) {
+function sectionCount(/** @type {any} */ id, /** @type {any} */ data) {
   if (id === COMMITS) {
     return data?.commits?.length;
   }
@@ -169,14 +169,14 @@ function sectionCount(id, data) {
   return id === COMPARE && data?.commits ? data.commits.length : null;
 }
 
-function refIcon(kind) {
+function refIcon(/** @type {any} */ kind) {
   if (kind === "tag") {
     return "tag";
   }
   return kind === "remote" ? "cloud" : "branch";
 }
 
-function groupByRemote(branches) {
+function groupByRemote(/** @type {any} */ branches) {
   const byRemote = new Map();
   for (const branch of branches) {
     const remote = branch.name.split("/")[0];
@@ -193,10 +193,11 @@ function groupByRemote(branches) {
 /** @typedef {{ref: string, subject: string, at: number}} Stash */
 /** @typedef {{sha: string, short?: string, subject?: string, author?: string, at?: number, refs?: string[]}} Commit */
 /** @typedef {{status: string, path: string}} NameStatus */
-/** @typedef {{icon?: string, iconColor?: string, name?: string, nameColor?: string, sub?: string, at?: string, right?: any[], onClick?: function(any):void, tip?: string}} RefRowOptions */
+/** @typedef {{icon?: string, iconColor?: string, name?: string, nameColor?: string, sub?: string, at?: string, right?: any[], onClick?: (e: any) => void, tip?: string}} RefRowOptions */
 
+/** @type {any} */
 export const sectionMethods = {
-  /** @param {any} [_] @returns {any} */
+  /** @returns {any} */
   initSections() {
     try {
       this.open = new Set(JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? `["${COMMITS}"]`));
@@ -207,12 +208,12 @@ export const sectionMethods = {
     this.expanded = new Map();
     this.commitCount = PAGE;
     this.searchMode = "message";
-    this.search.on("change", (_e, cx) => cx.notify());
-    this.search.on("submit", (_e, cx) => this.runSearch(cx));
+    this.search.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.search.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.runSearch(cx));
   },
 
   // Branches always reload: the branch switcher reads them.
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} cx @returns {any} */
   refreshSections(cx) {
     if (!this.root) {
       return;
@@ -231,13 +232,13 @@ export const sectionMethods = {
   },
 
   // origin as { host, path } with SSH aliases resolved, for "Open on GitHub / GitLab".
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} cx @returns {any} */
   loadRemote(cx) {
     const root = this.root;
     this.remoteFor = root;
     this.remote = null;
     cx.spawn(async () => {
-      const result = await git(["remote", "get-url", "origin"], { cwd: root, on: this.on }).catch(() => null);
+      const result = await git(["remote", "get-url", "origin"], { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
       const remote = result?.code === 0 ? parseRemote(result.stdout.trim()) : null;
       if (remote && !providerOf(remote.host) && !this.on) {
         remote.host = (await realHost(remote.host)) ?? remote.host;
@@ -248,12 +249,12 @@ export const sectionMethods = {
     });
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @returns {any} */
   saveOpenSections() {
     localStorage.setItem(SECTIONS_KEY, JSON.stringify([...this.open]));
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} id @param {any} cx @returns {any} */
   toggleSection(id, cx) {
     if (!this.open.delete(id)) {
       this.open.add(id);
@@ -263,7 +264,7 @@ export const sectionMethods = {
     cx.notify();
   },
 
-  async loadCommits(runGit) {
+  async loadCommits(/** @type {any} */ runGit) {
     const upstream = this.upstream;
     const [log, outgoing, incoming] = await Promise.all([
       runGit(["log", "-n", String(this.commitCount), GRAPH_FORMAT]),
@@ -282,35 +283,35 @@ export const sectionMethods = {
     };
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} id @returns {any} */
   sectionLoader(id) {
     const loaders = {
-      [COMMITS]: (runGit) => this.loadCommits(runGit),
+      [COMMITS]: (/** @type {any} */ runGit) => this.loadCommits(runGit),
       [BRANCHES]: loadBranches,
       [REMOTES]: loadRemotes,
       [STASHES]: loadStashes,
       [TAGS]: loadTags,
-      [COMPARE]: (runGit) => this.loadCompare(runGit),
+      [COMPARE]: (/** @type {any} */ runGit) => this.loadCompare(runGit),
     };
-    return loaders[id] ?? null;
+    return /** @type {Record<string, any>} */ (loaders)[id] ?? null;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} id @param {any} cx @returns {any} */
   loadSection(id, cx) {
     const root = this.root;
     const on = this.on;
     if (!root) {
       return;
     }
-    const runGit = (args) => git(args, { cwd: root, on });
+    const runGit = (/** @type {any} */ args) => git(args, { cwd: root, on });
     const loader = this.sectionLoader(id);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       let value = null;
       try {
         value = loader ? await loader(runGit) : null;
       } catch (error) {
-        logError("herdr-vscode-changes", "section load failed", String(error?.message ?? error));
-        value = { error: String(error?.message ?? error) };
+        logError("herdr-vscode-changes", "section load failed", String(/** @type {any} */ (error)?.message ?? error));
+        value = { error: String(/** @type {any} */ (error)?.message ?? error) };
       }
       if (this.root !== root) {
         return;
@@ -322,7 +323,7 @@ export const sectionMethods = {
 
   // The upstream's remote default branch (origin/HEAD), else origin/staging or origin/main.
   // On that branch itself, the base is its upstream.
-  async findCompareBase(runGit) {
+  async findCompareBase(/** @type {any} */ runGit) {
     const head = await runGit(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
     let base = head.code === 0 ? head.stdout.trim() : null;
     for (const candidate of BASE_CANDIDATES) {
@@ -339,7 +340,7 @@ export const sectionMethods = {
     return base;
   },
 
-  async loadCompare(runGit) {
+  async loadCompare(/** @type {any} */ runGit) {
     const base = this.compareBase || (await this.findCompareBase(runGit));
     if (!base) {
       return { error: "No base branch to compare with (no origin/HEAD)." };
@@ -358,7 +359,7 @@ export const sectionMethods = {
     };
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} base @param {any} cx @returns {any} */
   setCompareBase(base, cx) {
     this.compareBase = base;
     this.open.add(COMPARE);
@@ -366,18 +367,18 @@ export const sectionMethods = {
     this.loadSection(COMPARE, cx);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} cx @returns {any} */
   runSearch(cx) {
     const query = this.search.value().trim();
     if (!query || !this.root) {
       return;
     }
-    const args = { message: ["--grep", query, "-i"], author: ["--author", query, "-i"], file: ["--", `:(glob,icase)**/*${query}*`], sha: [query, "-n", "1"] }[this.searchMode];
+    const args = /** @type {Record<string, any>} */ ({ message: ["--grep", query, "-i"], author: ["--author", query, "-i"], file: ["--", `:(glob,icase)**/*${query}*`], sha: [query, "-n", "1"] })[this.searchMode];
     const root = this.root;
     this.searching = true;
     cx.notify();
-    cx.spawn(async (cx) => {
-      const result = await git(["log", "-n", String(SEARCH_LIMIT), "--all", LOG_FORMAT, ...args], { cwd: root, on: this.on }).catch(() => null);
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await git(["log", "-n", String(SEARCH_LIMIT), "--all", LOG_FORMAT, ...args], { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
       this.searching = false;
       if (this.root !== root) {
         return;
@@ -389,7 +390,7 @@ export const sectionMethods = {
   },
 
   // A commit's (or stash's) changed files, loaded when expanded.
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} kind @param {any} id @param {any} cx @returns {any} */
   toggleExpand(kind, id, cx) {
     const key = `${kind}:${id}`;
     if (this.expanded.has(key)) {
@@ -400,9 +401,9 @@ export const sectionMethods = {
     this.expanded.set(key, null);
     cx.notify();
     const root = this.root;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const args = kind === STASH_KIND ? ["stash", "show", "--name-status", "--no-renames", id] : ["show", "--format=", "--name-status", "--no-renames", "-m", "--first-parent", id];
-      const result = await git(args, { cwd: root, on: this.on }).catch(() => null);
+      const result = await git(args, { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
       if (this.root !== root || !this.expanded.has(key)) {
         return;
       }
@@ -411,34 +412,34 @@ export const sectionMethods = {
     });
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} spec @param {any} args @returns {any} */
   confirmGit(spec, args) {
     askConfirm(MOD, { ...spec, action: { cmd: "git", args, cwd: this.root, on: this.on ?? null, doing: spec.doing, done: spec.done, root: this.root } });
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} name @returns {any} */
   switchBranch(name) {
     this.confirmGit({ title: `Switch to ${name}?`, detail: "Uncommitted changes come along if they don't clash; otherwise git refuses and nothing changes.", label: "Switch", doing: "Switching", done: `On ${name}` }, ["switch", name]);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} name @returns {any} */
   checkoutRemote(name) {
     const local = withoutRemote(name);
     this.confirmGit({ title: `Check out ${local}?`, detail: `Makes a local ${local} that tracks ${name} and switches to it.`, label: "Check Out", doing: "Checking out", done: `On ${local}` }, ["switch", "--track", name]);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} branch @returns {any} */
   deleteBranch(branch) {
     this.confirmGit({ title: `Delete branch ${branch.name}?`, detail: "Only if it's merged: git refuses to delete unmerged work. The remote branch stays.", label: "Delete", danger: true, doing: "Deleting", done: `Deleted ${branch.name}` }, ["branch", "-d", branch.name]);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} stash @param {any} kind @returns {any} */
   stashAction(stash, kind) {
-    const spec = {
+    const spec = /** @type {Record<string, any>} */ ({
       apply: { title: `Apply ${stash.ref}?`, detail: `${stash.subject}. The stash stays in the list; conflicts are left in the files for you to resolve.`, label: "Apply", doing: "Applying", done: `Applied ${stash.ref}` },
       pop: { title: `Pop ${stash.ref}?`, detail: `${stash.subject}. Applies it and removes it from the list (kept if it conflicts).`, label: "Pop", doing: "Popping", done: `Popped ${stash.ref}` },
       drop: { title: `Drop ${stash.ref}?`, detail: `${stash.subject}. Deletes the stash without applying it.`, label: "Drop", danger: true, doing: "Dropping", done: `Dropped ${stash.ref}` },
-    }[kind];
+    })[kind];
     this.confirmGit(spec, ["stash", kind, stash.ref]);
   },
 
@@ -446,7 +447,7 @@ export const sectionMethods = {
     showInViewer(GRAPH_MOD, { root: this.root, on: this.on ?? null }, `Graph · ${baseName(this.root)}`);
   },
 
-  runSectionCmd(command, cx) {
+  runSectionCmd(/** @type {any} */ command, /** @type {any} */ cx) {
     switch (command.cmd) {
       case "graph": return this.openGraph();
       case "compareWith": return this.setCompareBase(command.ref, cx);
@@ -457,8 +458,8 @@ export const sectionMethods = {
     }
   },
 
-  stashMenu(colors, stash) {
-    const stashCmd = (kind) => ({ cmd: "stash", kind, ref: stash.ref, subject: stash.subject });
+  stashMenu(/** @type {any} */ colors, /** @type {any} */ stash) {
+    const stashCmd = (/** @type {any} */ kind) => ({ cmd: "stash", kind, ref: stash.ref, subject: stash.subject });
     openScmMenu(this.uid, [
       { id: "apply", icon: "download", color: colors.ansi2, label: "Apply Stash…", cmd: stashCmd("apply") },
       { id: "pop", icon: "arrow-up", color: colors.ansi4, label: "Pop Stash…", cmd: stashCmd("pop") },
@@ -468,7 +469,7 @@ export const sectionMethods = {
     ]);
   },
 
-  commitActions(commit, kind) {
+  commitActions(/** @type {any} */ commit, /** @type {any} */ kind) {
     const colors = theme();
     if (kind === STASH_KIND) {
       this.stashMenu(colors, commit);
@@ -493,33 +494,33 @@ export const sectionMethods = {
   branchMenu() {
     const colors = theme();
     const list = Array.isArray(this.data.branches) ? this.data.branches : [];
-    const items = [{ id: "new", icon: "branch-plus", color: colors.ansi2, label: "New Branch…", cmd: { cmd: "branchAsk" } }];
+    const items = /** @type {any[]} */ ([{ id: "new", icon: "branch-plus", color: colors.ansi2, label: "New Branch…", cmd: { cmd: "branchAsk" } }]);
     if (list.length > 1) {
       items.push({ header: "Switch to", id: "h1" });
     }
-    for (const branch of list.filter((candidate) => !candidate.current).slice(0, BRANCH_MENU_LIMIT)) {
+    for (const branch of list.filter((/** @type {any} */ candidate) => !candidate.current).slice(0, BRANCH_MENU_LIMIT)) {
       items.push({ id: `b-${branch.name}`, icon: "branch", color: colors.ansi2, label: branch.name, sub: timeAgo(msFromSeconds(branch.at)), cmd: { cmd: "switchBranch", name: branch.name } });
     }
     items.push({ sep: true, id: "s1" }, { id: "graph", icon: "pipeline", color: colors.accent, label: "Open Commit Graph", cmd: { cmd: "graph" } });
     openScmMenu(this.uid, items, BRANCH_MENU_WIDTH);
   },
 
-  laneColor(colors, index) {
+  laneColor(/** @type {any} */ colors, /** @type {any} */ index) {
     const palette = [colors.accent, colors.ansi2, colors.ansi5, colors.ansi3, colors.ansi6, colors.ansi4, colors.ansi1];
     return palette[index % palette.length];
   },
 
   // One commit's slice of the graph: lines above and below the dot, the joint, and the dot
   // (hollow for merges and for commits not pushed yet).
-  lanes(colors, row, width, outgoing) {
+  lanes(/** @type {any} */ colors, /** @type {any} */ row, /** @type {any} */ width, /** @type {any} */ outgoing) {
     const el = div().relative().w(width * LANE_WIDTH + LANE_PADDING * 2).h(ROW_HEIGHT).flex_none();
     const mid = ROW_HEIGHT / 2;
-    const laneX = (lane) => lane * LANE_WIDTH + LANE_WIDTH / 2 + LANE_PADDING;
-    const segment = (lane, top) => div().absolute().left(laneX(lane) - 1).top(top).w(2).h(mid).bg(this.laneColor(colors, lane));
-    for (const lane of row.top.filter((lane) => lane < width)) {
+    const laneX = (/** @type {any} */ lane) => lane * LANE_WIDTH + LANE_WIDTH / 2 + LANE_PADDING;
+    const segment = (/** @type {any} */ lane, /** @type {any} */ top) => div().absolute().left(laneX(lane) - 1).top(top).w(2).h(mid).bg(this.laneColor(colors, lane));
+    for (const lane of row.top.filter((/** @type {any} */ lane) => lane < width)) {
       el.child(segment(lane, 0));
     }
-    for (const lane of row.bottom.filter((lane) => lane < width)) {
+    for (const lane of row.bottom.filter((/** @type {any} */ lane) => lane < width)) {
       el.child(segment(lane, mid));
     }
     const [spanStart, spanEnd] = row.span;
@@ -535,20 +536,20 @@ export const sectionMethods = {
     return el;
   },
 
-  avatar(colors, name, size = AVATAR_SIZE) {
+  avatar(/** @type {any} */ colors, /** @type {any} */ name, size = AVATAR_SIZE) {
     const color = colors[colorSlot(name)] ?? colors.accent;
-    return div().size(size).flex_none().rounded(size / 2).flex().items_center().justify_center().bg(tint(color, "33"))
+    return div().size(size).flex_none().rounded(size / 2).flex().items_center().justify_center().bg(/** @type {`#${string}`} */ (tint(color, "33")))
       .text_size(Math.round(size * AVATAR_TEXT_RATIO)).font_semibold().text_color(color).child(initials(name));
   },
 
-  refPill(colors, ref) {
-    const color = { head: colors.accent, branch: colors.ansi2, remote: colors.ansi4, tag: colors.ansi5 }[ref.kind];
-    return h_flex().flex_shrink(1).min_w(56).h(16).max_w(120).px(5).gap(3).items_center().rounded(8).overflow_hidden().bg(tint(color, "26")).text_size(TEXT.tiny).text_color(color)
+  refPill(/** @type {any} */ colors, /** @type {any} */ ref) {
+    const color = /** @type {Record<string, any>} */ ({ head: colors.accent, branch: colors.ansi2, remote: colors.ansi4, tag: colors.ansi5 })[ref.kind];
+    return h_flex().flex_shrink(1).min_w(56).h(16).max_w(120).px(5).gap(3).items_center().rounded(8).overflow_hidden().bg(/** @type {`#${string}`} */ (tint(color, "26"))).text_size(TEXT.tiny).text_color(color)
       .child(Icon(refIcon(ref.kind), 9)).child(div().min_w(0).truncate().child(ref.name))
       .when(Boolean(ref.synced), (el) => el.child(Icon("cloud", 9)));
   },
 
-  fileLine(colors, file, depth, open, tree = false) {
+  fileLine(/** @type {any} */ colors, /** @type {any} */ file, /** @type {any} */ depth, /** @type {any} */ open, tree = false) {
     const letter = file.status === "A" || file.status === "D" ? file.status : "M";
     const color = markColor(letter, colors);
     const slash = file.path.lastIndexOf("/");
@@ -559,10 +560,10 @@ export const sectionMethods = {
       .child(FileIcon(this.icons, file.path, { size: 14 }))
       .child(div().flex_shrink(1).min_w(40).max_w(190).truncate().text_color(color).when(letter === "D", (el) => el.line_through()).child(name))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(colors.dim).child(slash > 0 && !tree ? file.path.slice(0, slash) : ""))
-      .child(div().w(16).h(16).flex_none().flex().items_center().justify_center().rounded(4).bg(tint(color, "22")).text_size(TEXT.tiny).font_semibold().text_color(color).child(file.status));
+      .child(div().w(16).h(16).flex_none().flex().items_center().justify_center().rounded(4).bg(/** @type {`#${string}`} */ (tint(color, "22"))).text_size(TEXT.tiny).font_semibold().text_color(color).child(file.status));
   },
 
-  commitTooltip(commit, kind, outgoing) {
+  commitTooltip(/** @type {any} */ commit, /** @type {any} */ kind, /** @type {any} */ outgoing) {
     if (kind === STASH_KIND) {
       return `${commit.ref} · ${commit.subject}\nClick: files · right-click: apply, pop, drop`;
     }
@@ -570,7 +571,7 @@ export const sectionMethods = {
     return `${commit.hash.slice(0, SHORT_SHA)} · ${commit.author} · ${date}${outgoing ? " · not pushed yet" : ""}\n${commit.subject}\nClick: files · right-click: more`;
   },
 
-  commitRowEnd(colors, commit, kind, id, depth, outgoing) {
+  commitRowEnd(/** @type {any} */ colors, /** @type {any} */ commit, /** @type {any} */ kind, /** @type {any} */ id, /** @type {any} */ depth, /** @type {any} */ outgoing) {
     const hot = this.hot === `${kind}:${id}`;
     if (hot && kind === STASH_KIND) {
       return [
@@ -589,17 +590,17 @@ export const sectionMethods = {
     return outgoing ? [div().flex_none().text_size(TEXT.caption).text_color(colors.ansi6).child("↑"), age] : [age];
   },
 
-  commitBackground(colors, hot, open) {
+  commitBackground(/** @type {any} */ colors, /** @type {any} */ hot, /** @type {any} */ open) {
     if (hot) {
       return colors.hover;
     }
     return open ? tint(colors.accent, "14") : TRANSPARENT;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} commit @param {any} kind @param {any} depth @param {any} graph @param {any} files @returns {any} */
   expandedLines(colors, commit, kind, depth, graph, files) {
     const pad = graph ? graph.width * LANE_WIDTH + 30 : 40 + depth * INDENT;
-    const note = (text) => div().pl(pad).h(22).text_size(TEXT.caption).text_color(colors.dim).child(text);
+    const note = (/** @type {any} */ text) => div().pl(pad).h(22).text_size(TEXT.caption).text_color(colors.dim).child(text);
     if (!files) {
       return [note("Loading…")];
     }
@@ -608,14 +609,14 @@ export const sectionMethods = {
     }
     const open = kind === STASH_KIND ? { scope: STASH_KIND, ref: commit.ref, subject: commit.subject } : { scope: COMMIT_KIND, sha: commit.hash, subject: commit.subject };
     if (this.view !== "tree") {
-      return files.map((file) => this.fileLine(colors, file, depth + 2, open));
+      return files.map((/** @type {any} */ file) => this.fileLine(colors, file, depth + 2, open));
     }
-    const out = [];
+    const out = /** @type {any[]} */ ([]);
     this.walkCommitTree(colors, commitTree(files), depth + 2, "", `${open.sha ?? open.ref}`, open, out);
     return out;
   },
 
-  walkCommitTree(colors, node, depth, prefix, scopeId, open, out) {
+  walkCommitTree(/** @type {any} */ colors, /** @type {any} */ node, /** @type {any} */ depth, /** @type {any} */ prefix, /** @type {any} */ scopeId, /** @type {any} */ open, /** @type {any} */ out) {
     for (const [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
       let label = name;
       let current = child;
@@ -642,7 +643,7 @@ export const sectionMethods = {
   },
 
   // A commit or stash row; `graph` = { row, width, outgoing } in the Commits section.
-  commitLine(colors, commit, depth = 0, kind = COMMIT_KIND, graph = null) {
+  commitLine(/** @type {any} */ colors, /** @type {any} */ commit, depth = 0, kind = COMMIT_KIND, /** @type {any} */ graph = null) {
     const id = kind === STASH_KIND ? commit.ref : commit.hash;
     const key = `${kind}:${id}`;
     const open = this.expanded.has(key);
@@ -671,19 +672,19 @@ export const sectionMethods = {
     return lines;
   },
 
-  sectionHead(colors, id, label, icon, color, count, actions = []) {
+  sectionHead(/** @type {any} */ colors, /** @type {any} */ id, /** @type {any} */ label, /** @type {any} */ icon, /** @type {any} */ color, /** @type {any} */ count, /** @type {any} */ actions = []) {
     const open = this.open.has(id);
     return h_flex().id(`sec-${id}`).h(28).flex_none().mt(4).mx(4).pl(6).pr(4).gap(6).items_center().rounded(5).cursor_pointer()
       .hover((style) => style.bg(colors.hover)).on_click((_e, cx) => this.toggleSection(id, cx))
       .child(Icon(open ? "chevron-down" : "chevron-right", 11).text_color(colors.dim))
-      .child(div().size(20).flex_none().rounded(5).flex().items_center().justify_center().bg(tint(color, "22")).child(Icon(icon, 12).text_color(color)))
+      .child(div().size(20).flex_none().rounded(5).flex().items_center().justify_center().bg(/** @type {`#${string}`} */ (tint(color, "22"))).child(Icon(icon, 12).text_color(color)))
       .child(div().text_size(TEXT.caption).font_semibold().text_color(colors.foreground).child(label))
       .when(count !== undefined && count !== null, (el) => el.child(this.pill(count, color)))
       .child(div().flex_1())
       .children(actions);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} id @param {RefRowOptions} options @returns {any} */
   refRow(colors, id, { icon, iconColor, name, nameColor, sub, at, right = [], onClick, tip }) {
     const hot = this.hot === id;
     return this.hoverable(h_flex().id(id).h(ROW_HEIGHT).flex_none().mx(4).pl(24).pr(4).gap(6).items_center().rounded(5).text_size(TEXT.small)
@@ -694,15 +695,15 @@ export const sectionMethods = {
       .child(div().flex_shrink(1).min_w(40).max_w(170).truncate().text_color(nameColor ?? colors.foreground).child(name))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(colors.dim).child(sub ?? ""))
       .when(hot, (el) => el.children(right))
-      .when(!hot && Boolean(at), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(timeAgo(msFromSeconds(at))))), id);
+      .when(!hot && Boolean(at), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(timeAgo(msFromSeconds(/** @type {any} */ (at)))))), id);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} id @param {any} name @returns {any} */
   compareButton(id, name) {
     return IconButton({ id, icon: "compare", label: `Compare HEAD with ${name}`, size: 20, onClick: (cx) => this.setCompareBase(name, cx) });
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} id @returns {any} */
   sectionActions(id) {
     if (id === COMMITS) {
       return [IconButton({ id: "graph", icon: "pipeline", label: "Open Commit Graph", size: 20, onClick: () => this.openGraph() })];
@@ -716,9 +717,9 @@ export const sectionMethods = {
     return [];
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} branches @returns {any} */
   renderBranches(colors, branches) {
-    return branches.map((branch) => this.refRow(colors, `br-${branch.name}`, {
+    return branches.map((/** @type {any} */ branch) => this.refRow(colors, `br-${branch.name}`, {
       icon: branch.current ? "check" : "branch",
       iconColor: branch.current ? colors.accent : colors.ansi2,
       name: branch.name,
@@ -734,7 +735,7 @@ export const sectionMethods = {
     }));
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} branches @returns {any} */
   renderRemotes(colors, branches) {
     const out = [];
     for (const [remote, list] of groupByRemote(branches)) {
@@ -753,7 +754,7 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} stashes @returns {any} */
   renderStashes(colors, stashes) {
     const out = stashes.length ? [] : [Message("No stashes. ⋯ › Stash Changes puts your work aside.")];
     for (const stash of stashes) {
@@ -762,7 +763,7 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} tags @returns {any} */
   renderTags(colors, tags) {
     const out = tags.length ? [] : [Message("No tags.")];
     for (const tag of tags) {
@@ -772,7 +773,7 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} id @param {any} data @returns {any} */
   sectionBody(colors, id, data) {
     if (data === undefined) {
       return [Message("Loading…")];
@@ -788,10 +789,10 @@ export const sectionMethods = {
       [TAGS]: () => this.renderTags(colors, data),
       [COMPARE]: () => this.renderCompare(colors, data),
     };
-    return renderers[id]?.() ?? [];
+    return /** @type {Record<string, any>} */ (renderers)[id]?.() ?? [];
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @returns {any} */
   renderSections(colors) {
     const out = [];
     for (const [id, label, icon, colorKey] of SECTIONS) {
@@ -805,17 +806,17 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} cx @returns {any} */
   loadMoreCommits(cx) {
     this.commitCount += PAGE;
     this.loadSection(COMMITS, cx);
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} incoming @returns {any} */
   incomingRows(colors, incoming) {
     const open = !this.closed.has(INCOMING_KEY);
     const head = h_flex().id("inc").h(ROW_HEIGHT).flex_none().mx(4).pl(8).pr(6).gap(6).items_center().rounded(5).cursor_pointer()
-      .bg(tint(colors.ansi4, "14")).hover((style) => style.bg(tint(colors.ansi4, "26"))).text_size(TEXT.small).on_click((_e, cx) => this.toggleGroup(INCOMING_KEY, cx))
+      .bg(/** @type {`#${string}`} */ (tint(colors.ansi4, "14"))).hover((style) => style.bg(/** @type {`#${string}`} */ (tint(colors.ansi4, "26")))).text_size(TEXT.small).on_click((_e, cx) => this.toggleGroup(INCOMING_KEY, cx))
       .child(Icon(open ? "chevron-down" : "chevron-right", 11).text_color(colors.dim))
       .child(Icon("arrow-down", 12).text_color(colors.ansi4))
       .child(div().flex_1().min_w(0).truncate().text_color(colors.ansi4).font_medium().child(`Incoming from ${this.upstream}`))
@@ -829,10 +830,10 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} data @returns {any} */
   renderCommits(colors, data) {
     const out = data.incoming.length ? this.incomingRows(colors, data.incoming) : [];
-    data.commits.forEach((commit, index) => {
+    data.commits.forEach((/** @type {any} */ commit, /** @type {any} */ index) => {
       out.push(...this.commitLine(colors, commit, 0, COMMIT_KIND, { row: data.rows[index], width: data.width, outgoing: data.outgoing.has(commit.hash) }));
     });
     if (data.more) {
@@ -842,13 +843,13 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} mode @param {any} cx @returns {any} */
   setSearchMode(mode, cx) {
     this.searchMode = mode;
     cx.notify();
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @returns {any} */
   searchBox(colors) {
     return v_flex().flex_none().px(10).py(6).gap(6)
       .child(h_flex().gap(4).children(MODES.map(([id, label]) =>
@@ -862,7 +863,7 @@ export const sectionMethods = {
         .child(IconButton({ id: "search-go", icon: this.searching ? "spinner" : "chevron-right", spinning: this.searching, label: "Search (Enter)", size: 20, onClick: (cx) => this.runSearch(cx) })));
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @returns {any} */
   searchResults(colors) {
     const { commits, mode, q: query, error } = this.results;
     const out = [h_flex().h(22).px(12).items_center().text_size(TEXT.caption).text_color(colors.muted)
@@ -877,11 +878,11 @@ export const sectionMethods = {
   },
 
   // What this branch has that its base doesn't.
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} data @returns {any} */
   compareRows(colors, data) {
     const base = FULL_SHA.test(data.base) ? data.base.slice(0, SHORT_SHA) : data.base;
     const branch = this.branch ?? "HEAD";
-    const out = [h_flex().h(28).mx(10).my(2).px(10).gap(6).items_center().rounded(6).bg(tint(colors.accent, "14")).text_size(TEXT.caption)
+    const out = [h_flex().h(28).mx(10).my(2).px(10).gap(6).items_center().rounded(6).bg(/** @type {`#${string}`} */ (tint(colors.accent, "14"))).text_size(TEXT.caption)
       .child(Icon("compare", 12).text_color(colors.accent))
       .child(div().flex_1().min_w(0).truncate().text_color(colors.foreground).child(`${branch}  ⟷  ${base}`))
       .child(div().text_color(colors.ansi6).child(`↑${data.commits.length}`))
@@ -902,7 +903,7 @@ export const sectionMethods = {
     return out;
   },
 
-  /** @param {any} [_] @returns {any} */
+  /** @param {any} colors @param {any} data @returns {any} */
   renderCompare(colors, data) {
     const out = [this.searchBox(colors)];
     if (this.results) {

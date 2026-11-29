@@ -12,6 +12,8 @@ import {
   sortProjects, parseConfigText, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, baseName,
 } from "./projects-core.js";
 
+/** @typedef {import("./projects-core.js").Project} Project */
+
 class HerdrVscodeProjects extends View {
   static MOD = "herdr-vscode-projects";
   static ROW_PX = 24;
@@ -25,18 +27,22 @@ class HerdrVscodeProjects extends View {
   // zsh: each argument is a glob pattern (~ already expanded); prints every match.
   static DISCOVER_SCRIPT = 'setopt null_glob extended_glob; for g in "$@"; do print -rl -- ${~g}; done';
 
+  /** @param {any} space @param {any} colors */
   static statusColor(space, colors) {
+    /** @type {Record<string, any>} */
     const byStatus = { working: colors.working, blocked: colors.blocked, done: colors.done, idle: colors.idle };
     return byStatus[space?.status] ?? colors.ansi2;
   }
 
   // A herdr-vscode-files tab of the shown space already named after the config file.
+  /** @param {string} name */
   static openConfigTab(name) {
     const space = spaces().find((candidate) => candidate.active);
     const fileTabs = new Set(panes().filter((pane) => pane.mod === HerdrVscodeProjects.FILES_MOD).map((pane) => pane.tab));
     return space?.tabs.find((tab) => tab.name === name && fileTabs.has(tab.id))?.id ?? null;
   }
 
+  /** @param {string|null} text */
   static parse(text) {
     try {
       return text ? JSON.parse(text) : null;
@@ -45,19 +51,20 @@ class HerdrVscodeProjects extends View {
     }
   }
 
+  /** @param {any} given @param {any} cx */
   init(given, cx) {
     const options = props() ?? given ?? {};
     if (options.menu) {
-      this.menu = new ProjectsMenu(options.menu, (project, asTab) => this.open(project, asTab), cx);
+      this.menu = new ProjectsMenu(options.menu, (/** @type {Project} */ project, /** @type {boolean} */ asTab) => this.open(project, asTab), cx);
       return;
     }
-    loadIcons(this, cx);
-    this.projects = [];
+    loadIcons(/** @type {any} */ (this), cx);
+    this.projects = /** @type {Project[]} */ ([]);
     this.selected = 0;
     this.scanning = false;
     this.error = null;
     this.filter = InputState.new({ placeholder: "Filter projects" });
-    this.filter.on("change", (_event, cx) => {
+    this.filter.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       this.selected = 0;
       cx.notify();
     });
@@ -66,9 +73,9 @@ class HerdrVscodeProjects extends View {
       return;
     }
     this.load(cx);
-    cx.timer.every(HerdrVscodeProjects.REFRESH_MS, (cx) => this.discover(cx));
-    cx.timer.every(HerdrVscodeProjects.OPEN_REFRESH_MS, (cx) => cx.notify());
-    cx.spawn(async (cx) => {
+    cx.timer.every(HerdrVscodeProjects.REFRESH_MS, (/** @type {any} */ cx) => this.discover(cx));
+    cx.timer.every(HerdrVscodeProjects.OPEN_REFRESH_MS, (/** @type {any} */ cx) => cx.notify());
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
         if (command === "focus") {
@@ -88,19 +95,21 @@ class HerdrVscodeProjects extends View {
     });
   }
 
+  /** @param {string} file */
   path(file) {
     return `${home()}/${file}`;
   }
 
   async readConfig() {
-    const text = await readTextFile(this.path(CONFIG_FILE)).catch(() => null);
+    const text = await readTextFile(this.path(CONFIG_FILE)).catch(() => /** @type {string|null} */ (null));
     return { text, ...parseConfigText(text) };
   }
 
   // The cache paints at once; discovery then replaces it.
+  /** @param {any} cx */
   load(cx) {
-    cx.spawn(async (cx) => {
-      const cached = pickCache(HerdrVscodeProjects.parse(await readTextFile(this.path(CACHE_FILE)).catch(() => null)));
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const cached = pickCache(HerdrVscodeProjects.parse(await readTextFile(this.path(CACHE_FILE)).catch(() => /** @type {string|null} */ (null))));
       if (cached.length && this.projects.length === 0) {
         this.projects = cached;
         cx.notify();
@@ -109,13 +118,14 @@ class HerdrVscodeProjects extends View {
     });
   }
 
+  /** @param {any} cx */
   discover(cx) {
     if (this.scanning) {
       return;
     }
     this.scanning = true;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const read = await this.readConfig();
         if (read.error) {
@@ -129,7 +139,7 @@ class HerdrVscodeProjects extends View {
           await this.saveCache(next);
         }
       } catch (error) {
-        this.error = String(error?.message ?? error);
+        this.error = String(/** @type {any} */ (error)?.message ?? error);
         logError("herdr-vscode-projects", "discovery failed", this.error);
       }
       this.scanning = false;
@@ -138,6 +148,7 @@ class HerdrVscodeProjects extends View {
   }
 
   // Every glob at once; a failed glob is reported and the others still count.
+  /** @param {any} config */
   async globMatches(config) {
     const plan = discoveryPlan(config.globs, config.excludes, home());
     const runs = [
@@ -154,6 +165,7 @@ class HerdrVscodeProjects extends View {
   }
 
   // find exits 1 on an unreadable folder but still prints the rest: only no output is a failure.
+  /** @param {any} command @param {any} args @param {any} label */
   async execChecked(command, args, label) {
     const result = await exec(command, args, { timeout: HerdrVscodeProjects.DISCOVER_TIMEOUT_MS });
     if (result.code !== 0 && !result.stdout.trim()) {
@@ -162,20 +174,23 @@ class HerdrVscodeProjects extends View {
     return result.stdout;
   }
 
+  /** @param {any} projects */
   async saveCache(projects) {
     const file = this.path(CACHE_FILE);
-    const previous = await readTextFile(file).catch(() => null);
+    const previous = await readTextFile(file).catch(() => /** @type {string|null} */ (null));
     await this.ensureFolder(file);
     await writeTextFile(file, `${JSON.stringify(projects)}\n`, previous).catch((error) => logError("herdr-vscode-projects", "cache not saved", String(error)));
   }
 
+  /** @param {any} file */
   async ensureFolder(file) {
-    await exec("mkdir", ["-p", file.replace(/\/[^/]*$/, "")]).catch(() => null);
+    await exec("mkdir", ["-p", file.replace(/\/[^/]*$/, "")]).catch(() => /** @type {any} */ (null));
   }
 
   // Applies `change` to the raw config and writes it back with every other key kept.
+  /** @param {any} change @param {any} done @param {any} cx */
   editConfigFile(change, done, cx) {
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const { text, raw, error } = await this.readConfig();
       const file = this.path(CONFIG_FILE);
       if (error) {
@@ -187,32 +202,35 @@ class HerdrVscodeProjects extends View {
         await writeTextFile(file, `${JSON.stringify(change(raw ?? DEFAULT_CONFIG), null, 2)}\n`, text);
         toast("herdr-vscode-projects", { ...done, level: "success" });
       } catch (error) {
-        toast("herdr-vscode-projects", { title: "Couldn't change projects.json", body: String(error?.message ?? error), level: "error" });
+        toast("herdr-vscode-projects", { title: "Couldn't change projects.json", body: String(/** @type {any} */ (error)?.message ?? error), level: "error" });
       }
       this.discover(cx);
     });
   }
 
+  /** @param {any} cx */
   addCurrent(cx) {
     const cwd = focusInfo().cwd ?? spaces().find((space) => space.active)?.folder;
     if (!cwd) {
       toast("herdr-vscode-projects", { title: "No folder to add", body: "Focus a terminal in the project first." });
       return;
     }
-    this.editConfigFile((raw) => addManualProject(raw, cwd), { title: "Project added", body: cwd }, cx);
+    this.editConfigFile((/** @type {any} */ raw) => addManualProject(raw, cwd, null), { title: "Project added", body: cwd }, cx);
   }
 
+  /** @param {any} project @param {any} cx */
   removeManual(project, cx) {
-    this.editConfigFile((raw) => removeManualProject(raw, project.path), { title: "Project removed", body: project.path }, cx);
+    this.editConfigFile((/** @type {any} */ raw) => removeManualProject(raw, project.path), { title: "Project removed", body: project.path }, cx);
   }
 
   // Opens projects.json in the herdr-vscode-files viewer, in Edit mode (⌘S saves).
+  /** @param {any} cx */
   editConfig(cx) {
     cx.spawn(async () => {
       const file = this.path(CONFIG_FILE);
       if ((await this.readConfig()).text === null) {
         await this.ensureFolder(file);
-        await writeTextFile(file, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`, null).catch(() => null);
+        await writeTextFile(file, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`, null).catch(() => /** @type {any} */ (null));
       }
       const open = HerdrVscodeProjects.openConfigTab(baseName(file));
       if (open) {
@@ -229,6 +247,7 @@ class HerdrVscodeProjects extends View {
   }
 
   // As a space: the one already working there, else a new one.
+  /** @param {any} project @param {any} asTab */
   open(project, asTab) {
     if (asTab) {
       run("tab.new", { folder: project.path });
@@ -242,6 +261,7 @@ class HerdrVscodeProjects extends View {
     run("space.new", { folder: project.path, name: project.name });
   }
 
+  /** @param {any} asTab */
   openSelected(asTab) {
     const project = this.shown()[this.selected];
     if (project) {
@@ -249,7 +269,9 @@ class HerdrVscodeProjects extends View {
     }
   }
 
+  /** @param {any} event @param {any} cx */
   onKey(event, cx) {
+    /** @type {Record<string, number>} */
     const moves = { down: 1, up: -1 };
     if (!(event.key in moves)) {
       return;
@@ -260,6 +282,7 @@ class HerdrVscodeProjects extends View {
     cx.notify();
   }
 
+  /** @param {any} project @param {any} index @param {any} context */
   row(project, index, context) {
     const { colors, allSpaces, busy } = context;
     const space = spaceFor(project, allSpaces);
@@ -277,7 +300,7 @@ class HerdrVscodeProjects extends View {
         cx.stop_propagation();
         ProjectsMenu.open(project);
       })
-      .child(FileIcon(this.icons, project.path, { dir: true, open: Boolean(space), size: HerdrVscodeProjects.ICON_PX }))
+      .child(FileIcon(/** @type {any} */ (this).icons, project.path, { dir: true, open: Boolean(space), size: HerdrVscodeProjects.ICON_PX }))
       .child(div().flex_1().min_w(0).truncate().text_color(space ? colors.foreground : colors.muted).child(project.name))
       .when(Boolean(space) || working, (el) => el.child(Dot(space ? HerdrVscodeProjects.statusColor(space, colors) : colors.dim)))
       .when(project.source === MANUAL, (el) => el.child(IconButton({ id: `rm-${project.path}`, icon: "x", label: "Remove this pinned project",
@@ -285,6 +308,7 @@ class HerdrVscodeProjects extends View {
       .child(IconButton({ id: `tab-${project.path}`, icon: "plus", label: "Open as a new tab here", onClick: () => this.open(project, true) }));
   }
 
+  /** @param {any} colors */
   toolbar(colors) {
     return h_flex().h(30).flex_none().px(6).gap(2).items_center().border_b(1).border_color(colors.border)
       .child(Icon("search", 12).text_color(colors.dim).ml(4))
@@ -305,7 +329,7 @@ class HerdrVscodeProjects extends View {
     if (this.menu) {
       return this.menu.render();
     }
-    const colors = theme();
+    const colors = /** @type {any} */ (theme());
     const shown = this.shown();
     const allSpaces = spaces();
     const context = { colors, allSpaces, busy: busyPaths(shown, panes()) };

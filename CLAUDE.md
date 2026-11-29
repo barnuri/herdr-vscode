@@ -91,6 +91,11 @@ These settings stay in files that the Herdr plugins share, so one config drives 
 
 After a Herdr app or core update, use the `herdr-upstream-watch` skill (`skills/herdr-upstream-watch/SKILL.md`). It runs `node tools/upstream-check.mjs`, compares new releases with what the mods use, updates `docs/upstream-watch.md`, and commits `docs/`.
 
+## Lint and types
+
+- Before a commit run `node tools/autofix.mjs` (oxlint `--fix`, lint, `tsc` on `shared/`). Details and known conflicts: `docs/autofix.md`.
+- `npm run lint` and `npm run typecheck` run the same checks. Use `npx tsc`, not a global `tsc`.
+
 ## Rules
 
 - Follow `~/.config/opencode/skills/dev-guidelines/references/coding-principles.md`.

@@ -31,12 +31,13 @@ class HerdrVscodeChanges extends View {
     Object.assign(this.prototype, panelMethods, diffMethods, sectionMethods, scmPopupMethods, confirmMethods);
   }
 
+  /** @type {Record<string, string>} */
   static VIEW_COMMANDS = { viewAsTree: "tree", viewAsList: "flat" };
 
   /** @param {ViewOptions} given @param {any} cx @returns {void} */
   init(given, cx) {
     const options = props() ?? given ?? {};
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     if (options.repoMenu) {
       this.repoMenu = options.repoMenu;
       return;
@@ -46,18 +47,18 @@ class HerdrVscodeChanges extends View {
       return;
     }
     if (options.scmMenu || options.scmAsk) {
-      this.initScmPopup(options, cx);
+      /** @type {any} */ (this).initScmPopup(options, cx);
       return;
     }
     if (options.mode === HerdrVscodeChanges.VIEW_MODE) {
       this.mode = HerdrVscodeChanges.VIEW_MODE;
       if (!checking()) {
-        this.initDiff(options, cx);
+        /** @type {any} */ (this).initDiff(options, cx);
       }
       return;
     }
     this.part = options.part === HerdrVscodeChanges.HISTORY_PART ? HerdrVscodeChanges.HISTORY_PART : HerdrVscodeChanges.CHANGES_PART;
-    this.initPanelView(cx);
+    /** @type {any} */ (this).initPanelView(cx);
   }
 
   /** @param {ViewOptions} options @param {any} cx @returns {void} */
@@ -80,21 +81,21 @@ class HerdrVscodeChanges extends View {
 
   /** @returns {void} */
   syncPlaceholder() {
-    if (this.placeholderBranch === this.branch || this.message.value()) {
+    if (this.placeholderBranch === /** @type {any} */ (this).branch || this.message.value()) {
       return;
     }
-    this.placeholderBranch = this.branch;
-    this.message = HerdrVscodeChanges.messageState(this.branch);
-    this.message.on("change", (_e, cx) => cx.notify());
+    this.placeholderBranch = /** @type {any} */ (this).branch;
+    this.message = HerdrVscodeChanges.messageState(/** @type {any} */ (this).branch);
+    this.message.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
   }
 
   // One timer chain: the next read waits for the last one and backs off while the repo is
   // unchanged or git is slow. A hidden window reads nothing.
   /** @param {any} cx @returns {void} */
   scheduleRefresh(cx) {
-    cx.timer.after(this.pollPacer.nextMs(), (cx) => {
+    cx.timer.after(this.pollPacer.nextMs(), (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
-        this.refresh(cx, true);
+        /** @type {any} */ (this).refresh(cx, true);
       }
       this.scheduleRefresh(cx);
     });
@@ -104,21 +105,21 @@ class HerdrVscodeChanges extends View {
   initPanelView(cx) {
     this.message = HerdrVscodeChanges.messageState(null);
     this.search = InputState.new({ placeholder: "Search commits" });
-    this.initPanel(cx);
-    this.initSections();
+    /** @type {any} */ (this).initPanel(cx);
+    /** @type {any} */ (this).initSections();
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeChanges.FOLLOW_MS, (cx) => this.followPanel(cx));
-    cx.timer.every(HerdrVscodeChanges.COMMAND_MS, (cx) => this.takeScmCommand(cx));
+    cx.timer.every(HerdrVscodeChanges.FOLLOW_MS, (/** @type {any} */ cx) => /** @type {any} */ (this).followPanel(cx));
+    cx.timer.every(HerdrVscodeChanges.COMMAND_MS, (/** @type {any} */ cx) => /** @type {any} */ (this).takeScmCommand(cx));
     this.pollPacer = new PollPacer({ baseMs: HerdrVscodeChanges.REFRESH_MS, maxMs: HerdrVscodeChanges.REFRESH_MAX_MS });
     this.scheduleRefresh(cx);
     // Key bindings and `herdr-app do herdr-vscode-changes.viewAsTree` (or .viewAsList).
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
-        const view = HerdrVscodeChanges.VIEW_COMMANDS[await nextCommand()];
+        const view = HerdrVscodeChanges.VIEW_COMMANDS[/** @type {string} */ (await nextCommand())];
         if (view) {
-          this.setView(view, cx);
+          /** @type {any} */ (this).setView(view, cx);
         }
       }
     });
@@ -132,13 +133,13 @@ class HerdrVscodeChanges extends View {
     if (this.confirmSpec) {
       return ConfirmView(this);
     }
-    if (this.scmMenu) {
-      return this.renderScmMenu();
+    if (/** @type {any} */ (this).scmMenu) {
+      return /** @type {any} */ (this).renderScmMenu();
     }
-    if (this.scmAsk) {
-      return this.renderScmAsk();
+    if (/** @type {any} */ (this).scmAsk) {
+      return /** @type {any} */ (this).renderScmAsk();
     }
-    return this.mode === HerdrVscodeChanges.VIEW_MODE ? this.renderDiff() : this.renderPanel();
+    return this.mode === HerdrVscodeChanges.VIEW_MODE ? /** @type {any} */ (this).renderDiff() : /** @type {any} */ (this).renderPanel();
   }
 }
 

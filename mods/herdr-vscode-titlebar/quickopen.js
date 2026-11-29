@@ -9,7 +9,7 @@ import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
 
 // A typed path: absolute (/x), home (~/x), dot-relative (./x, ../x) or any path with a slash.
-const isPathQuery = (text) => /^(~\/?|\/|\.{1,2}\/)/.test(text) || text.includes("/");
+const isPathQuery = (/** @type {any} */ text) => /^(~\/?|\/|\.{1,2}\/)/.test(text) || text.includes("/");
 
 export const QO_ROW = 24;
 export const QO_ROWS = 18;
@@ -76,15 +76,15 @@ const SYMBOL_LOOK = {
 };
 const DEFAULT_SYMBOL_LOOK = ["•", "muted"];
 
-const sameFile = (a, b) => a.root.path === b.root.path && a.rel === b.rel;
-const plain = (text) => [{ text, hit: false }];
-const note = (text, desc = []) => [{ kind: "note", key: "n", label: plain(text), desc }];
-const isFileMode = (kind) => kind === "preview" || kind === "diff";
-const withoutFile = (list, file) => list.filter((entry) => !(entry?.root?.path === file.root.path && entry.rel === file.rel));
+const sameFile = (/** @type {any} */ a, /** @type {any} */ b) => a.root.path === b.root.path && a.rel === b.rel;
+const plain = (/** @type {any} */ text) => [{ text, hit: false }];
+const note = (/** @type {any} */ text, /** @type {any} */ desc = []) => [{ kind: "note", key: "n", label: plain(text), desc }];
+const isFileMode = (/** @type {any} */ kind) => kind === "preview" || kind === "diff";
+const withoutFile = (/** @type {any} */ list, /** @type {any} */ file) => list.filter((/** @type {any} */ entry) => !(entry?.root?.path === file.root.path && entry.rel === file.rel));
 
 /** @type {any} */
 export const quickMethods = {
-  initQuick(options, cx) {
+  initQuick(/** @type {any} */ options, /** @type {any} */ cx) {
     this.quick = true;
     this.files = null;
     this.cursor = 0;
@@ -105,8 +105,8 @@ export const quickMethods = {
       this.query.set_value(start);
       this.query.set_selected_range({ start: start.length, end: start.length });
     }
-    this.query.on("change", (_e, cx) => this.changed(cx));
-    this.query.on("submit", (e, cx) => this.choose(this.cursor, cx, Boolean(e?.secondary)));
+    this.query.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => this.changed(cx));
+    this.query.on("submit", (/** @type {any} */ e, /** @type {any} */ cx) => this.choose(this.cursor, cx, Boolean(e?.secondary)));
     this.query.focus();
     this.current = this.currentFile();
     this.loadFiles(cx);
@@ -122,12 +122,12 @@ export const quickMethods = {
     return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd }] : [];
   },
 
-  loadFiles(cx) {
+  loadFiles(/** @type {any} */ cx) {
     const roots = this.roots();
-    cx.spawn(async (cx) => {
-      const lists = await Promise.all(roots.map(async (root) => {
-        const out = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(() => null);
-        return out?.code === 0 ? out.stdout.split("\0").filter(Boolean).map((rel) => ({ root, rel })) : [];
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const lists = await Promise.all(roots.map(async (/** @type {any} */ root) => {
+        const out = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(/** @returns {any} */ () => null);
+        return out?.code === 0 ? out.stdout.split("\0").filter(Boolean).map((/** @type {any} */ rel) => ({ root, rel })) : [];
       }));
       this.files = lists.flat();
       this.prepared = prepareFiles(this.files);
@@ -152,7 +152,7 @@ export const quickMethods = {
     return { root, rel, on: value.on ?? null };
   },
 
-  changed(cx, keepCursor = false) {
+  changed(/** @type {any} */ cx, keepCursor = false) {
     if (!keepCursor) {
       this.cursor = 0;
     }
@@ -175,9 +175,9 @@ export const quickMethods = {
 
   // A typed path is relative to the current folder (`..` and `~` work), or absolute. It opens
   // even outside the workspace; the row exists only when the file exists.
-  resolvePath(text, cx) {
+  resolvePath(/** @type {any} */ text, /** @type {any} */ cx) {
     const gen = ++this.pathGen;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const file = await this.resolvePathQuery(text);
       if (gen !== this.pathGen) {
         return;
@@ -187,10 +187,10 @@ export const quickMethods = {
     });
   },
 
-  async resolvePathQuery(text) {
+  async resolvePathQuery(/** @type {any} */ text) {
     const context = ctx();
     const on = context.on ?? null;
-    const result = await exec("sh", ["-c", PATH_SCRIPT, "herdr-vscode-path", text, context.cwd ?? ""], { on }).catch(() => null);
+    const result = await exec("sh", ["-c", PATH_SCRIPT, "herdr-vscode-path", text, context.cwd ?? ""], { on }).catch(/** @returns {any} */ () => null);
     const abs = result?.code === 0 ? result.stdout.trim() : "";
     if (!abs) {
       return null;
@@ -200,16 +200,16 @@ export const quickMethods = {
     return { root: { name: baseName(dir) || "/", path: dir }, rel: abs.slice(slash + 1), on };
   },
 
-  loadCurrentText(cx) {
+  loadCurrentText(/** @type {any} */ cx) {
     this.currentText = null;
     const file = this.current;
-    cx.spawn(async (cx) => {
-      this.currentText = (await readTextFile(`${file.root.path}/${file.rel}`, { on: file.on }).catch(() => null)) ?? "";
+    cx.spawn(async (/** @type {any} */ cx) => {
+      this.currentText = (await readTextFile(`${file.root.path}/${file.rel}`, { on: file.on }).catch(/** @returns {any} */ () => null)) ?? "";
       this.refresh(cx);
     });
   },
 
-  refresh(cx) {
+  refresh(/** @type {any} */ cx) {
     this.rowsCache = this.rows();
     this.cursor = Math.min(this.cursor, Math.max(0, this.rowsCache.length - 1));
     this.reveal();
@@ -228,7 +228,7 @@ export const quickMethods = {
     this.top = Math.max(0, Math.min(this.top, Math.max(0, count - QO_ROWS)));
   },
 
-  scrollBy(event, cx) {
+  scrollBy(/** @type {any} */ event, /** @type {any} */ cx) {
     const count = this.rowsCache.length;
     if (count <= QO_ROWS) {
       return;
@@ -247,19 +247,20 @@ export const quickMethods = {
   },
 
   // Ranks in slices between frames so typing stays responsive on large repos.
-  rankAsync(text, cx) {
+  rankAsync(/** @type {any} */ text, /** @type {any} */ cx) {
     const gen = ++this.rankGen;
     const prepared = this.prepared;
     const words = queryWords(text);
+    /** @type {any[]} */
     const scored = [];
-    const step = (from, cx) => {
+    const step = /** @returns {any} */ (/** @type {any} */ from, /** @type {any} */ cx) => {
       if (gen !== this.rankGen) {
         return;
       }
       const to = Math.min(from + SLICE, prepared.length);
       scoreSlice(prepared, words, from, to, scored);
       if (to < prepared.length) {
-        return void cx.timer.after(0, (cx) => step(to, cx));
+        return void cx.timer.after(0, (/** @type {any} */ cx) => step(to, cx));
       }
       this.fileHits = { text, list: topFiles(prepared, scored, text, MAX_FILE_HITS) };
       this.refresh(cx);
@@ -267,18 +268,18 @@ export const quickMethods = {
     step(0, cx);
   },
 
-  searchText(text, cx) {
+  searchText(/** @type {any} */ text, /** @type {any} */ cx) {
     const gen = ++this.textGen;
     if (!text) {
       this.textHits = [];
       return;
     }
     this.textHits = null;
-    cx.timer.after(TEXT_SEARCH_DELAY_MS, (cx) => {
+    cx.timer.after(TEXT_SEARCH_DELAY_MS, (/** @type {any} */ cx) => {
       if (gen !== this.textGen) {
         return;
       }
-      cx.spawn(async (cx) => {
+      cx.spawn(async (/** @type {any} */ cx) => {
         const hits = await this.grepRoots(text);
         if (gen !== this.textGen) {
           return;
@@ -289,26 +290,27 @@ export const quickMethods = {
     });
   },
 
-  async grepRoots(text) {
+  async grepRoots(/** @type {any} */ text) {
     const args = grepArgs(text, {});
-    const groups = await Promise.all(this.roots().map(async (root) => {
-      const result = await git(args, { cwd: root.path, timeout: TEXT_SEARCH_TIMEOUT_MS }).catch(() => null);
+    const groups = await Promise.all(this.roots().map(async (/** @type {any} */ root) => {
+      const result = await git(args, { cwd: root.path, timeout: TEXT_SEARCH_TIMEOUT_MS }).catch(/** @returns {any} */ () => null);
       return { root, ...parseGrep(result?.code === 0 ? result.stdout : "", { maxMatches: MAX_TEXT_HITS }) };
     }));
     return groups
-      .flatMap((group) => group.files.flatMap((file) => file.matches.map((match) => ({ root: group.root, rel: file.rel, ...match }))))
+      .flatMap((group) => group.files.flatMap((/** @type {any} */ file) => file.matches.map((/** @type {any} */ match) => ({ root: group.root, rel: file.rel, ...match }))))
       .slice(0, MAX_TEXT_HITS);
   },
 
   recentFiles() {
-    const live = new Set(this.roots().map((root) => root.path));
-    return (shared(RECENT_KEY) ?? []).filter((entry) => entry?.root?.path && entry.rel && (live.size === 0 || live.has(entry.root.path)))
-      .map((entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? entry.root, rel: entry.rel }));
+    const live = new Set(this.roots().map((/** @type {any} */ root) => root.path));
+    return /** @type {any[]} */ (shared(RECENT_KEY) ?? []).filter((/** @type {any} */ entry) => entry?.root?.path && entry.rel && (live.size === 0 || live.has(entry.root.path)))
+      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? entry.root, rel: entry.rel }));
   },
 
   // The rows for the current query: { kind, group?, label runs, description runs, icon, … }.
   rows() {
     const query = parseQuery(this.query.value());
+    /** @type {Record<string, () => any>} */
     const builders = {
       help: () => this.helpRows(),
       commands: () => this.commandRows(query),
@@ -319,7 +321,7 @@ export const quickMethods = {
     return (builders[query.mode] ?? (() => this.fileRows(query)))();
   },
 
-  fileRow(item, group, at, line) {
+  fileRow(/** @type {any} */ item, /** @type {any} */ group, /** @type {any} */ at, /** @type {any} */ line) {
     const multi = this.roots().length > 1;
     const name = baseName(item.rel);
     const cut = item.rel.length - name.length;
@@ -332,16 +334,16 @@ export const quickMethods = {
   },
 
   helpRows() {
-    return HELP.map(([prefix, what]) => ({ kind: "help", key: `h:${prefix}`, prefix, icon: { glyph: prefix || "…", color: "accent" }, label: plain(what), desc: [] }));
+    return HELP.map(([prefix, what]) => ({ kind: "help", key: `h:${prefix}`, prefix, icon: { glyph: prefix || "…", color: "accent" }, label: plain(what), desc: /** @type {any[]} */ ([]) }));
   },
 
-  commandItems(list, bound) {
+  commandItems(/** @type {any} */ list, /** @type {any} */ bound) {
     const items = new Map();
     for (const [action, label] of VX_COMMANDS) {
       items.set(action, { action, label });
     }
     for (const command of list) {
-      if (!command.args.some((arg) => arg.required)) {
+      if (!command.args.some((/** @type {any} */ arg) => arg.required)) {
         items.set(command.name, { action: command.name, label: commandLabel(command.name), about: command.about });
       }
     }
@@ -353,20 +355,20 @@ export const quickMethods = {
     return items;
   },
 
-  commandRows(query) {
+  commandRows(/** @type {any} */ query) {
     const list = commands() ?? [];
     const bound = keys() ?? [];
-    const keyFor = (action) => bound.find((binding) => binding.action === action && KEY_SECTIONS.includes(binding.section))?.keys ?? null;
+    const keyFor = (/** @type {any} */ action) => bound.find((binding) => binding.action === action && KEY_SECTIONS.includes(binding.section))?.keys ?? null;
     const items = this.commandItems(list, bound);
-    const recent = (shared(CMD_RECENT_KEY) ?? []).filter((action) => items.has(action));
+    const recent = (/** @type {any[]} */ (shared(CMD_RECENT_KEY) ?? [])).filter((/** @type {any} */ action) => items.has(action));
     const all = [...items.values()];
     const scored = query.text
       ? all.map((command) => ({ command, match: matchPath(command.label, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
       : [
-        ...recent.map((action) => items.get(action)).filter(Boolean).map((command) => ({ command, match: null })),
-        ...all.filter((command) => !recent.includes(command.action)).sort((a, b) => a.label.localeCompare(b.label)).map((command) => ({ command, match: null })),
+        ...recent.map((/** @type {any} */ action) => items.get(action)).filter(Boolean).map((/** @type {any} */ command) => ({ command, match: /** @type {any} */ (null) })),
+        ...all.filter((command) => !recent.includes(command.action)).sort((a, b) => a.label.localeCompare(b.label)).map((command) => ({ command, match: /** @type {any} */ (null) })),
       ];
-    const groupAt = (index) => {
+    const groupAt = (/** @type {any} */ index) => {
       if (query.text || !recent.length) {
         return null;
       }
@@ -377,11 +379,11 @@ export const quickMethods = {
     };
     return scored.slice(0, MAX_COMMANDS).map(({ command, match }, index) => ({
       kind: "command", key: `c:${command.action}`, action: command.action, group: groupAt(index),
-      label: runsOf(command.label, match?.at ?? []), desc: [], tip: command.about, keys: keyFor(command.action),
+      label: runsOf(command.label, match?.at ?? []), desc: /** @type {any[]} */ ([]), tip: command.about, keys: keyFor(command.action),
     }));
   },
 
-  lineRows(query) {
+  lineRows(/** @type {any} */ query) {
     const file = this.current;
     if (!file) {
       return note("Open a file in the editor first, then go to a line.");
@@ -395,7 +397,7 @@ export const quickMethods = {
     return [{ kind: "line", key: "l", file, line, icon: { ui: "arrow-down" }, label: plain(label), desc: plain(baseName(file.rel)) }];
   },
 
-  symbolRows(query) {
+  symbolRows(/** @type {any} */ query) {
     const file = this.current;
     if (!file) {
       return note("Open a file in the editor first, then go to a symbol.");
@@ -406,12 +408,12 @@ export const quickMethods = {
     const symbols = symbolsOf(this.currentText);
     const hits = query.text
       ? symbols.map((symbol) => ({ symbol, match: matchPath(symbol.name, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
-      : symbols.map((symbol) => ({ symbol, match: null }));
+      : symbols.map((symbol) => ({ symbol, match: /** @type {any} */ (null) }));
     if (!hits.length) {
       return note(symbols.length ? "No matching symbols." : "No symbols found in this file.");
     }
     return hits.map(({ symbol, match }, index) => {
-      const [glyph, color] = SYMBOL_LOOK[symbol.kind] ?? DEFAULT_SYMBOL_LOOK;
+      const [glyph, color] = /** @type {Record<string, any>} */ (SYMBOL_LOOK)[symbol.kind] ?? DEFAULT_SYMBOL_LOOK;
       return {
         kind: "line", key: `s:${symbol.line}:${symbol.name}`, file, line: symbol.line, group: index === 0 ? `symbols (${hits.length})` : null,
         icon: { glyph, color }, label: runsOf(symbol.name, match?.at ?? []), desc: plain(symbol.kind), right: `Ln ${symbol.line}`,
@@ -419,7 +421,7 @@ export const quickMethods = {
     });
   },
 
-  textRows(query) {
+  textRows(/** @type {any} */ query) {
     if (!query.text) {
       return note("Type to search for text in every repo of the workspace.");
     }
@@ -430,7 +432,7 @@ export const quickMethods = {
       return note("No results found.");
     }
     const multi = this.roots().length > 1;
-    return this.textHits.map((hit, index) => {
+    return this.textHits.map((/** @type {any} */ hit, /** @type {any} */ index) => {
       const snippet = matchSnippet(hit.text, hit.col, query.text.length, SNIPPET);
       return {
         kind: "file", key: `t:${hit.root.path}:${hit.rel}:${hit.line}:${hit.col}`, file: { root: hit.root, rel: hit.rel }, line: hit.line,
@@ -441,25 +443,25 @@ export const quickMethods = {
     });
   },
 
-  fileRows(query) {
+  fileRows(/** @type {any} */ query) {
     const recent = this.recentFiles();
     if (!query.text) {
       if (!recent.length) {
         return note("No recently opened files. Type to search every repo, or ? for help.");
       }
       return recent.slice(0, MAX_RECENT_FILES)
-        .map((item, index) => ({ ...this.fileRow(item, index === 0 ? "recently opened" : null, [], query.line), recent: true }));
+        .map((/** @type {any} */ item, /** @type {any} */ index) => ({ ...this.fileRow(item, index === 0 ? "recently opened" : null, [], query.line), recent: true }));
     }
     // A typed path that exists comes first, even outside the workspace.
     const pathFile = this.pathHit?.text === query.text ? this.pathHit.file : null;
     const pathRows = pathFile ? [this.fileRow(pathFile, "path", [], query.line)] : [];
     const recentHits = rankFiles(recent, query.text, MAX_RECENT_HITS);
     // The last finished ranking stays up until the one for the new query lands.
-    const others = (this.fileHits?.list ?? []).filter((item) => !recentHits.some((hit) => sameFile(hit, item)) && !(pathFile && sameFile(pathFile, item)));
+    const others = (this.fileHits?.list ?? []).filter((/** @type {any} */ item) => !recentHits.some((hit) => sameFile(hit, item)) && !(pathFile && sameFile(pathFile, item)));
     const out = [
       ...pathRows,
       ...recentHits.map((item, index) => ({ ...this.fileRow(item, index === 0 && !pathRows.length ? "recently opened" : null, item.at, query.line), recent: true })),
-      ...others.map((item, index) => this.fileRow(item, index === 0 && !pathRows.length && !recentHits.length ? "file results" : null, item.at, query.line)),
+      ...others.map((/** @type {any} */ item, /** @type {any} */ index) => this.fileRow(item, index === 0 && !pathRows.length && !recentHits.length ? "file results" : null, item.at, query.line)),
     ];
     const ranking = !this.prepared || this.fileHits?.text !== query.text;
     if (!out.length) {
@@ -472,17 +474,17 @@ export const quickMethods = {
     closeOverlay(props()?.overlay);
   },
 
-  remember(file) {
+  remember(/** @type {any} */ file) {
     const rest = withoutFile(shared(RECENT_KEY) ?? [], file);
     setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel }, ...rest].slice(0, MAX_RECENT_FILES));
   },
 
-  forget(file, cx) {
+  forget(/** @type {any} */ file, /** @type {any} */ cx) {
     setShared(RECENT_KEY, withoutFile(shared(RECENT_KEY) ?? [], file));
     this.refresh(cx);
   },
 
-  openFile(file, line, side) {
+  openFile(/** @type {any} */ file, /** @type {any} */ line, /** @type {any} */ side) {
     this.remember(file);
     const value = { root: file.root.path, on: file.on ?? null, rel: file.rel, ...(line ? { line } : {}) };
     if (!side) {
@@ -496,7 +498,7 @@ export const quickMethods = {
     });
   },
 
-  choose(index, cx, side = false) {
+  choose(/** @type {any} */ index, /** @type {any} */ cx, side = false) {
     const rows = this.rowsCache;
     const row = rows[Math.min(index, rows.length - 1)];
     if (!row || row.kind === "note") {
@@ -515,14 +517,14 @@ export const quickMethods = {
     if (row.kind !== "command") {
       return;
     }
-    setShared(CMD_RECENT_KEY, [row.action, ...(shared(CMD_RECENT_KEY) ?? []).filter((action) => action !== row.action)].slice(0, MAX_RECENT_COMMANDS));
+    setShared(CMD_RECENT_KEY, [row.action, ...(/** @type {any[]} */ (shared(CMD_RECENT_KEY) ?? [])).filter((/** @type {any} */ action) => action !== row.action)].slice(0, MAX_RECENT_COMMANDS));
     const target = actionToRun(row.action, commands() ?? []);
     if (target) {
       run(target.name, target.args);
     }
   },
 
-  move(to, count, cx) {
+  move(/** @type {any} */ to, /** @type {any} */ count, /** @type {any} */ cx) {
     if (!count) {
       return;
     }
@@ -532,7 +534,7 @@ export const quickMethods = {
   },
 
   // Rows are cached and elements are single-use, so rows keep a description and drawing makes the element.
-  iconEl(t, icon) {
+  iconEl(/** @type {any} */ t, /** @type {any} */ icon) {
     if (icon.file) {
       return FileIcon(this.icons, icon.file, { size: 16 });
     }
@@ -542,13 +544,13 @@ export const quickMethods = {
     return div().text_color(t[icon.color] ?? t.muted).font_medium().child(icon.glyph);
   },
 
-  drawRow(t, row, index, cur, mac) {
-    const runsEl = (runs, base, size) => h_flex().flex_none().min_w(0).overflow_hidden().whitespace_nowrap().text_size(size)
-      .children(runs.filter((part) => part.text).map((part) => div().flex_none().whitespace_nowrap().text_color(part.hit ? t.accent : base).when(part.hit, (el) => el.font_semibold()).child(part.text)));
+  drawRow(/** @type {any} */ t, /** @type {any} */ row, /** @type {any} */ index, /** @type {any} */ cur, /** @type {any} */ mac) {
+    const runsEl = (/** @type {any} */ runs, /** @type {any} */ base, /** @type {any} */ size) => h_flex().flex_none().min_w(0).overflow_hidden().whitespace_nowrap().text_size(size)
+      .children(runs.filter((/** @type {any} */ part) => part.text).map((/** @type {any} */ part) => div().flex_none().whitespace_nowrap().text_color(part.hit ? t.accent : base).when(part.hit, (el) => el.font_semibold()).child(part.text)));
     const selected = index === cur && row.kind !== "note";
     const showActions = (selected || this.hovered === row.key) && (row.kind === "file" || row.kind === "line");
-    const action = (id, icon, tip, handler) => div().id(`qa-${id}-${index}`).size(18).flex_none().flex().items_center().justify_center().rounded(3)
-      .text_color(t.foreground).hover((s) => s.bg(tint(t.foreground, "22"))).tooltip(tip)
+    const action = (/** @type {any} */ id, /** @type {any} */ icon, /** @type {any} */ tip, /** @type {any} */ handler) => div().id(`qa-${id}-${index}`).size(18).flex_none().flex().items_center().justify_center().rounded(3)
+      .text_color(t.foreground).hover((s) => s.bg(/** @type {`#${string}`} */ (tint(t.foreground, "22")))).tooltip(tip)
       .on_click((_e, cx) => { cx.stop_propagation(); handler(cx); }).child(Icon(icon, 13));
     return h_flex().id(`qo-${row.key}`).h(QO_ROW).w_full().px(5)
       .child(h_flex().id(`qi-${row.key}`).size_full().pl(6).pr(4).gap(6).items_center().rounded(4)
@@ -566,10 +568,10 @@ export const quickMethods = {
         .when(Boolean(row.group), (el) => el.child(div().flex_none().text_size(12).text_color(t.dim).child(row.group)))
         .when(showActions, (el) => el
           .child(action("side", "split", "Open to the Side (⌘Enter)", () => { this.close(); this.openFile(row.file, row.line, true); }))
-          .when(Boolean(row.recent), (inner) => inner.child(action("forget", "x", "Remove from Recently Opened", (cx) => this.forget(row.file, cx))))));
+          .when(Boolean(row.recent), (inner) => inner.child(action("forget", "x", "Remove from Recently Opened", (/** @type {any} */ cx) => this.forget(row.file, cx))))));
   },
 
-  hoverRow(key, hovering, cx) {
+  hoverRow(/** @type {any} */ key, /** @type {any} */ hovering, /** @type {any} */ cx) {
     let next = this.hovered;
     if (hovering) {
       next = key;
@@ -583,7 +585,8 @@ export const quickMethods = {
     cx.notify();
   },
 
-  onQuickKey(event, cur, count, cx) {
+  onQuickKey(/** @type {any} */ event, /** @type {any} */ cur, /** @type {any} */ count, /** @type {any} */ cx) {
+    /** @type {Record<string, () => any>} */
     const targets = {
       down: () => cur + 1,
       up: () => cur - 1,
@@ -602,7 +605,7 @@ export const quickMethods = {
   },
 
   renderQuick() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const rows = this.rowsCache;
     const cur = Math.min(this.cursor, Math.max(0, rows.length - 1));
     const mac = window()?.platform === "macos";
@@ -617,8 +620,8 @@ export const quickMethods = {
           .child(Input.new(this.query).flex_1().h(24).text_size(13))))
       .child(v_flex().id("qo-rows").flex_none().w_full().h(listHeight).mb(6).relative().overflow_hidden()
         .on_scroll_wheel((event, cx) => this.scrollBy(event, cx))
-        .children(rows.slice(top, top + QO_ROWS).map((row, offset) => this.drawRow(t, row, top + offset, cur, mac)))
-        .when(rows.length > QO_ROWS, (el) => el.child(div().absolute().right(1).w(6).rounded(3).bg(tint(t.foreground, "30"))
+        .children(rows.slice(top, top + QO_ROWS).map((/** @type {any} */ row, /** @type {any} */ offset) => this.drawRow(t, row, top + offset, cur, mac)))
+        .when(rows.length > QO_ROWS, (el) => el.child(div().absolute().right(1).w(6).rounded(3).bg(/** @type {`#${string}`} */ (tint(t.foreground, "30")))
           .top(Math.round((top / rows.length) * listHeight)).h(Math.max(MIN_THUMB_HEIGHT, Math.round((QO_ROWS / rows.length) * listHeight))))));
   },
 };

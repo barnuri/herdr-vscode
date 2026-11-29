@@ -10,33 +10,37 @@ const OPTION_ALPHA = "33";
 const BAR_WIDTH = 440;
 const TOAST_MS = 2500;
 
+/** @param {any} t @param {string} id @param {string} label @param {string} tip @param {boolean} on @param {(cx: any) => void} onClick */
 function toggle(t, id, label, tip, on, onClick) {
   return div().id(id).h(20).min_w(22).px(3).flex().items_center().justify_center().rounded(4).cursor_pointer()
     .text_size(TEXT.caption).font_medium().tooltip(tip)
-    .when(on, (el) => el.bg(tint(t.accent, OPTION_ALPHA)).border_1().border_color(t.accent).text_color(t.foreground))
-    .when(!on, (el) => el.text_color(t.muted).hover((style) => style.bg(t.hover)))
-    .on_click((_e, cx) => onClick(cx)).child(label);
+    .when(on, (/** @type {any} */ el) => el.bg(tint(t.accent, OPTION_ALPHA)).border_1().border_color(t.accent).text_color(t.foreground))
+    .when(!on, (/** @type {any} */ el) => el.text_color(t.muted).hover((/** @type {any} */ style) => style.bg(t.hover)))
+    .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => onClick(cx)).child(label);
 }
 
+/** @param {any} t @param {string} id @param {string} label @param {string} tip @param {(cx: any) => void} onClick */
 function textButton(t, id, label, tip, onClick) {
   return div().id(id).px(6).h(22).flex().items_center().rounded(4).cursor_pointer().text_size(TEXT.caption)
-    .text_color(t.muted).hover((style) => style.bg(t.hover)).tooltip(tip).on_click((_e, cx) => onClick(cx)).child(label);
+    .text_color(t.muted).hover((/** @type {any} */ style) => style.bg(t.hover)).tooltip(tip).on_click((/** @type {any} */ _e, /** @type {any} */ cx) => onClick(cx)).child(label);
 }
 
 // Find and replace inside the open file (⌘F, ⌥⌘F), working on the editor's text and selection.
+/** @type {Object<string, any>} */
 export const findMethods = {
+  /** @param {any} cx */
   initFind(cx) {
     this.findOpts = { caseSensitive: false, word: false, regex: false };
-    const fromSettings = () => OPTION_KEYS.forEach((key) => {
+    const fromSettings = () => OPTION_KEYS.forEach((/** @type {any} */ key) => {
       this.findOpts[key] = getSetting("find", key, this.findOpts[key]) === true;
     });
     fromSettings();
     whenSettings(cx, fromSettings);
     this.findQuery = InputState.new({ placeholder: "Find" });
     this.findWith = InputState.new({ placeholder: "Replace" });
-    this.findQuery.on("change", (_e, cx) => this.findRefresh(cx, { select: true }));
-    this.findQuery.on("submit", (event, cx) => this.findStep(cx, Boolean(event?.shift)));
-    this.findWith.on("submit", (_e, cx) => this.findReplaceOne(cx));
+    this.findQuery.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => this.findRefresh(cx, { select: true }));
+    this.findQuery.on("submit", (/** @type {any} */ event, /** @type {any} */ cx) => this.findStep(cx, Boolean(event?.shift)));
+    this.findWith.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.findReplaceOne(cx));
     this.findOpen = false;
     this.findShowReplace = false;
     this.findHits = [];
@@ -44,6 +48,7 @@ export const findMethods = {
   },
 
   // ⌘F / ⌥⌘F: opens the bar on the file's editor, starting the editor when the file shows as read-only code.
+  /** @param {any} cx @param {{ replace?: boolean }} [options] */
   openFind(cx, { replace = false } = {}) {
     if (!this.file || this.file.on) {
       return;
@@ -75,6 +80,7 @@ export const findMethods = {
     cx.notify();
   },
 
+  /** @param {any} cx */
   closeFind(cx) {
     this.findOpen = false;
     this.findHits = [];
@@ -82,6 +88,7 @@ export const findMethods = {
     cx.notify();
   },
 
+  /** @param {string} key @param {any} cx */
   setFindOption(key, cx) {
     this.findOpts[key] = !this.findOpts[key];
     setSetting("find", key, this.findOpts[key]);
@@ -93,6 +100,7 @@ export const findMethods = {
   },
 
   // Recounts the matches; `select` also moves the editor's selection to the nearest one.
+  /** @param {any} cx @param {{ select?: boolean }} [options] */
   findRefresh(cx, { select = false } = {}) {
     if (!this.findOpen || !this.editor) {
       return;
@@ -106,6 +114,7 @@ export const findMethods = {
     cx.notify();
   },
 
+  /** @param {number} index */
   findSelect(index) {
     const hit = this.findHits[index];
     if (hit) {
@@ -118,6 +127,7 @@ export const findMethods = {
     return range ? matchIndexAt(this.findHits, range.start, range.end) : -1;
   },
 
+  /** @param {any} cx @param {boolean} [backward] */
   findStep(cx, backward = false) {
     if (!this.editor) {
       return;
@@ -128,6 +138,7 @@ export const findMethods = {
     cx.notify();
   },
 
+  /** @param {any} cx */
   findReplaceOne(cx) {
     if (!this.editor) {
       return;
@@ -145,6 +156,7 @@ export const findMethods = {
     this.findStep(cx);
   },
 
+  /** @param {any} cx */
   findReplaceAll(cx) {
     if (!this.editor) {
       return;
@@ -153,7 +165,7 @@ export const findMethods = {
     const result = replaceAll(this.editor.value(), pattern, this.findWith.value(), this.findOpts.regex);
     if (result.count) {
       this.editor.set_value(result.text);
-      toast("herdr-vscode-files", { title: `Replaced ${result.count} ${result.count === 1 ? "occurrence" : "occurrences"}`, level: "success", timeout: TOAST_MS });
+      toast("herdr-vscode-files", /** @type {any} */ ({ title: `Replaced ${result.count} ${result.count === 1 ? "occurrence" : "occurrences"}`, level: "success", timeout: TOAST_MS }));
     }
     this.findRefresh(cx);
   },
@@ -173,6 +185,7 @@ export const findMethods = {
   },
 
   // Keys while focus is in the editor or the bar: Escape closes, ⌃F / ⌃H open it (⌘F and ⌥⌘F are layout keys).
+  /** @param {any} event @param {any} cx */
   findKey(event, cx) {
     const modifiers = event.modifiers ?? {};
     if (event.key === "escape" && this.findOpen) {
@@ -193,30 +206,31 @@ export const findMethods = {
     return false;
   },
 
+  /** @param {any} t */
   findBar(t) {
     const count = this.findCount();
-    const field = (state) => h_flex().flex_1().min_w(0).h(24).pl(6).pr(3).gap(2).items_center().rounded(4).border_1().border_color(t.border).bg(t.background)
+    const field = (/** @type {any} */ state) => h_flex().flex_1().min_w(0).h(24).pl(6).pr(3).gap(2).items_center().rounded(4).border_1().border_color(t.border).bg(t.background)
       .child(Input.new(state).flex_1().h(22).text_size(TEXT.small));
     return v_flex().id("pv-find").flex_none().w(BAR_WIDTH).max_w_full().self_end().mr(14).mt(2).p(4).gap(4).rounded(6).border_1().border_color(t.border).bg(t.raised ?? t.chrome)
-      .on_key_down((event, cx) => this.findKey(event, cx))
+      .on_key_down((/** @type {any} */ event, /** @type {any} */ cx) => this.findKey(event, cx))
       .child(h_flex().gap(4).items_center()
-        .child(div().id("pv-find-mode").size(18).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
-          .tooltip("Toggle Replace").on_click((_e, cx) => {
+        .child(div().id("pv-find-mode").size(18).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer().hover((/** @type {any} */ style) => style.bg(t.hover))
+          .tooltip("Toggle Replace").on_click((/** @type {any} */ _e, /** @type {any} */ cx) => {
             this.findShowReplace = !this.findShowReplace;
             cx.notify();
           }).child(Icon(this.findShowReplace ? "chevron-down" : "chevron-right", 13).text_color(t.muted)))
         .child(h_flex().flex_1().min_w(0).h(24).pl(6).pr(3).gap(2).items_center().rounded(4).border_1().border_color(this.findError ? t.ansi1 : t.border).bg(t.background)
           .child(Input.new(this.findQuery).flex_1().h(22).text_size(TEXT.small))
-          .child(toggle(t, "pv-find-case", "Aa", "Match Case", this.findOpts.caseSensitive, (cx) => this.setFindOption("caseSensitive", cx)))
-          .child(toggle(t, "pv-find-word", "ab", "Match Whole Word", this.findOpts.word, (cx) => this.setFindOption("word", cx)))
-          .child(toggle(t, "pv-find-regex", ".*", "Use Regular Expression", this.findOpts.regex, (cx) => this.setFindOption("regex", cx))))
+          .child(toggle(t, "pv-find-case", "Aa", "Match Case", this.findOpts.caseSensitive, (/** @type {any} */ cx) => this.setFindOption("caseSensitive", cx)))
+          .child(toggle(t, "pv-find-word", "ab", "Match Whole Word", this.findOpts.word, (/** @type {any} */ cx) => this.setFindOption("word", cx)))
+          .child(toggle(t, "pv-find-regex", ".*", "Use Regular Expression", this.findOpts.regex, (/** @type {any} */ cx) => this.setFindOption("regex", cx))))
         .child(div().flex_none().min_w(54).text_size(TEXT.caption).text_color(this.findError || count === "No results" ? t.ansi1 : t.dim).truncate().child(count))
-        .child(IconButton({ id: "pv-find-prev", icon: "chevron-up", label: "Previous Match (⇧Enter)", size: 22, onClick: (cx) => this.findStep(cx, true) }))
-        .child(IconButton({ id: "pv-find-next", icon: "chevron-down", label: "Next Match (Enter)", size: 22, onClick: (cx) => this.findStep(cx) }))
-        .child(IconButton({ id: "pv-find-close", icon: "x", label: "Close (Escape)", size: 22, onClick: (cx) => this.closeFind(cx) })))
-      .when(this.findShowReplace, (el) => el.child(h_flex().gap(4).items_center().pl(22)
+        .child(IconButton({ id: "pv-find-prev", icon: "chevron-up", label: "Previous Match (⇧Enter)", size: 22, onClick: (/** @type {any} */ cx) => this.findStep(cx, true) }))
+        .child(IconButton({ id: "pv-find-next", icon: "chevron-down", label: "Next Match (Enter)", size: 22, onClick: (/** @type {any} */ cx) => this.findStep(cx) }))
+        .child(IconButton({ id: "pv-find-close", icon: "x", label: "Close (Escape)", size: 22, onClick: (/** @type {any} */ cx) => this.closeFind(cx) })))
+      .when(this.findShowReplace, (/** @type {any} */ el) => el.child(h_flex().gap(4).items_center().pl(22)
         .child(field(this.findWith))
-        .child(textButton(t, "pv-replace-one", "Replace", "Replace (Enter)", (cx) => this.findReplaceOne(cx)))
-        .child(textButton(t, "pv-replace-all", "All", "Replace All", (cx) => this.findReplaceAll(cx)))));
+        .child(textButton(t, "pv-replace-one", "Replace", "Replace (Enter)", (/** @type {any} */ cx) => this.findReplaceOne(cx)))
+        .child(textButton(t, "pv-replace-all", "All", "Replace All", (/** @type {any} */ cx) => this.findReplaceAll(cx)))));
   },
 };

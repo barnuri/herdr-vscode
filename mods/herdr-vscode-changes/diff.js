@@ -55,7 +55,7 @@ const RULER_ALPHA = "cc";
 /** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
-/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void}} DiffState */
+/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void}} DiffState */
 
 /** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
 function diffArgs(target, context = null) {
@@ -139,6 +139,7 @@ function changeKind(row) {
 // Runs of changed rows as { kind, start, end } over the row indexes.
 /** @param {DiffRow[]} items @returns {{kind: string, start: number, end: number}[]} */
 function changeRuns(items) {
+  /** @type {{kind: string, start: number, end: number}[]} */
   const runs = [];
   items.forEach((row, index) => {
     const kind = changeKind(row);
@@ -152,11 +153,14 @@ function changeRuns(items) {
   return runs;
 }
 
+/** @param {any} value */
 const lineNumber = (value) => (value !== undefined ? String(value) : "");
 
+/** @param {any} target */
 const stageableScope = (target) => target.scope === "unstaged" || target.scope === "staged";
 
 // The working tree side is editable in the split layout (a local repo; writeTextFile has no `on`).
+/** @param {any} target */
 const editableTarget = (target) => Boolean(target && !target.on && (target.untracked || target.scope === "unstaged"));
 // scm.editButton (default on): the split diff header gets an Edit button that swaps the right side
 // for the whole working file in an editor. That editor does not line up with the left rows (no scroll
@@ -164,15 +168,17 @@ const editableTarget = (target) => Boolean(target && !target.on && (target.untra
 // view. Delete the button, this flag and the editor path once herdr-app#1239 ships.
 const editButtonOn = () => getSetting("scm", "editButton", true) !== false;
 
+/** @param {any} head */
 const isMergeDiff = (head) => /^diff --(cc|combined)/.test(head[0] ?? "");
 
 // Puts each hunk's header row before the first side-by-side row at or after the hunk's new start, so
 // hunk navigation and staging keep working on the whole-file rows.
+/** @param {any} pairs @param {any} headers */
 function spliceHunks(pairs, headers) {
   const out = [];
   let next = 0;
   let lastNew = 0;
-  const anchorOf = (header) => {
+  const anchorOf = (/** @type {any} */ header) => {
     const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(header.text);
     const start = Number(match?.[1] ?? 0);
     return start + (match?.[2] === "0" ? 1 : 0);
@@ -190,27 +196,27 @@ function spliceHunks(pairs, headers) {
   return [...out, ...headers.slice(next)];
 }
 
-export const diffMethods = {
+export const diffMethods = /** @type {any} */ ({
   /** @this {DiffState} @param {{space?: any, target?: DiffTarget, fixed?: boolean}} options @param {any} cx */
   initDiff(options, cx) {
     this.viewSpace = options.space;
     // A tab opened directly (herdr-app do tab.new --mod herdr-vscode-changes --props {...}) names its diff.
     this.propsTarget = options.target?.root && options.target?.path ? options.target : null;
     this.fixed = Boolean(options.fixed && this.propsTarget);
-    const splitOf = (fallback) => getSetting("scm", "diffLayout", fallback) === DIFF_SPLIT;
+    const splitOf = (/** @type {any} */ fallback) => getSetting("scm", "diffLayout", fallback) === DIFF_SPLIT;
     this.split = splitOf(localStorage.getItem(OLD_SPLIT_KEY) === OLD_SPLIT_ON ? DIFF_SPLIT : DIFF_INLINE);
     whenSettings(cx, () => {
       this.split = splitOf(this.split ? DIFF_SPLIT : DIFF_INLINE);
     });
     this.scroller = VirtualListScrollHandle.new();
     // The target is cheap to check: follow a click at once, reload git every POLL_MS.
-    cx.timer.every(FOLLOW_MS, (cx) => this.syncDiff(cx));
-    cx.timer.every(POLL_MS, (cx) => {
+    cx.timer.every(FOLLOW_MS, (/** @type {any} */ cx) => this.syncDiff(cx));
+    cx.timer.every(POLL_MS, (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
         this.syncDiff(cx, true);
       }
     });
-    cx.timer.every(AUTOSAVE_TICK_MS, (cx) => this.autoSaveWorking(cx));
+    cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => this.autoSaveWorking(cx));
     watchLinks(cx);
     this.syncDiff(cx);
   },
@@ -372,9 +378,9 @@ export const diffMethods = {
 
   /** @this {DiffState} @param {any} colors @param {any} syntax @param {DiffRow|null} row @param {any} lang @param {"inline"|"left"|"right"} side */
   cell(colors, syntax, row, lang, side) {
-    const size = codeSize();
+    const size = /** @type {number} */ (codeSize());
     if (!row) {
-      return div().flex_1().h_full().bg(tint((/** @type {`#${string}`} */ (colors.raised)), "80"));
+      return div().flex_1().h_full().bg(/** @type {any} */ (tint((/** @type {`#${string}`} */ (colors.raised)), "80")));
     }
     const background = row.kind === ADDED ? tint((/** @type {`#${string}`} */ (colors.ansi2)), "1f") : row.kind === REMOVED ? tint((/** @type {`#${string}`} */ (colors.ansi1)), "1f") : null;
     const runs = lexCached(row.text, lang);
@@ -437,10 +443,10 @@ export const diffMethods = {
 
   /** @this {DiffState} @param {DiffTarget} target @param {string} text @param {any} cx */
   openWorkingEditor(target, text, cx) {
-    const colors = syntaxColors(theme());
+    const colors = syntaxColors(/** @type {any} */ (theme()));
     this.editor = EditorState.new({
-      language: editorLanguageOf(target.path) ?? undefined, value: text, font_family: codeFont(), font_size: codeSize(), soft_wrap: codeWrap(),
-      syntax: editorSyntax(colors),
+      language: editorLanguageOf(target.path) ?? undefined, value: text, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(),
+      syntax: editorSyntax(/** @type {any} */ (colors)),
     });
     this.saved = text;
     this.editorTarget = target;
@@ -482,7 +488,7 @@ export const diffMethods = {
     this.editorTarget = null;
   },
 
-  /** @this {DiffState} @param {any} cx @param {{quiet?: boolean}} [options] */
+  /** @this {DiffState} @param {any} cx */
   saveWorking(cx, { quiet = false } = {}) {
     const target = this.editorTarget;
     if (!this.editor || !target || !this.workingDirty() || this.savingWorking) {
@@ -500,14 +506,14 @@ export const diffMethods = {
         }
         bump(target.root);
         if (!quiet) {
-          toast(MOD, { title: `Saved ${name}`, level: "success", timeout: SUCCESS_TIMEOUT_MS });
+          toast(MOD, /** @type {any} */ ({ title: `Saved ${name}`, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
         }
         // Realign: the left side and the hunks come from a fresh git diff.
         this.lastRaw = null;
         this.loadDiff(cx);
       } catch (/** @type {any} */ error) {
         const body = STALE_WRITE.test(String(error)) ? "The file changed on disk since it was loaded. Undo your edit to follow the file." : String(error?.message ?? error);
-        toast(MOD, { title: `Not saved: ${name}`, body, level: "error", timeout: ERROR_TIMEOUT_MS });
+        toast(MOD, /** @type {any} */ ({ title: `Not saved: ${name}`, body, level: "error", timeout: ERROR_TIMEOUT_MS }));
       } finally {
         this.savingWorking = false;
         cx.notify();
@@ -533,13 +539,13 @@ export const diffMethods = {
         if (result.code !== 0) {
           throw new Error((result.stderr || result.stdout).trim());
         }
-        toast("herdr-vscode-changes", { title: unstage ? "Hunk unstaged" : "Hunk staged", body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS });
+        toast("herdr-vscode-changes", /** @type {any} */ ({ title: unstage ? "Hunk unstaged" : "Hunk staged", body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
         bump(target.root);
         this.lastLines = null;
         this.loadingDiff = false;
         this.loadDiff(cx);
       } catch (/** @type {any} */ error) {
-        toast("herdr-vscode-changes", { title: `${unstage ? "Unstage" : "Stage"} hunk failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS });
+        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${unstage ? "Unstage" : "Stage"} hunk failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS }));
       } finally {
         this.applying = false;
         cx.notify();
@@ -547,6 +553,7 @@ export const diffMethods = {
     });
   },
 
+  /** @param {any} colors */
   hunkBar(colors) {
     const count = this.hunks.hunks.length;
     const unstage = this.target.scope === "staged";
@@ -556,7 +563,7 @@ export const diffMethods = {
       .child(div().text_size(TEXT.caption).text_color(colors.muted).child(`${this.hunk + 1}/${count}`))
       .child(IconButton({ id: "h-next", icon: "chevron-down", label: "Next hunk", size: 20, onClick: (cx) => this.goHunk(1, cx) }))
       .child(h_flex().id("h-apply").h(22).ml(2).px(8).gap(5).items_center().rounded(6).cursor_pointer()
-        .bg(tint(color, "26")).text_color(color).text_size(TEXT.caption).font_medium().hover((style) => style.bg(tint(color, "40")))
+        .bg(/** @type {any} */ (tint(/** @type {any} */ (color), "26"))).text_color(color).text_size(TEXT.caption).font_medium().hover((style) => style.bg(/** @type {any} */ (tint(/** @type {any} */ (color), "40"))))
         .tooltip(unstage ? "Move this hunk back to the working changes (git apply --cached --reverse)" : "Stage only this hunk (git apply --cached)")
         .on_click((_e, cx) => this.applyHunk(cx))
         .child(this.applying ? Icon("spinner", 11).spin(SPIN_MS) : Icon(unstage ? "minus" : "plus", 11))
@@ -572,19 +579,22 @@ export const diffMethods = {
     return `${Math.round(this.splitRatio() * 1000) / 10}%`;
   },
 
+  /** @param {any} colors */
   splitDivider(colors) {
     return div().w(SPLIT_DIVIDER_WIDTH).h_full().flex_none().flex().justify_center()
       .child(div().w(1).h_full().bg(colors.border));
   },
 
   // Drag it left or right (the whole diff view follows the pointer). Never inside a virtual list's rows: they are rebuilt every frame.
+  /** @param {any} element */
   draggableDivider(element) {
-    return element.id("d-divider").cursor_col_resize().on_mouse_down("left", (_event, cx) => {
+    return element.id("d-divider").cursor_col_resize().on_mouse_down("left", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       this.splitDragging = true;
       cx.stop_propagation();
     });
   },
 
+  /** @param {any} event @param {any} cx */
   moveSplitDrag(event, cx) {
     const width = event.bounds?.width;
     if (!this.splitDragging || !width || !event.local_position) {
@@ -594,6 +604,7 @@ export const diffMethods = {
     cx.notify();
   },
 
+  /** @param {any} cx */
   endSplitDrag(cx) {
     if (!this.splitDragging) {
       return;
@@ -604,6 +615,7 @@ export const diffMethods = {
     cx.notify();
   },
 
+  /** @param {any} split @param {any} cx */
   setSplit(split, cx) {
     this.split = split;
     if (!split) {
@@ -621,6 +633,7 @@ export const diffMethods = {
   },
 
   // The Edit button: the right side becomes the working file's editor (saved on ⌘S / auto save), or back to the aligned rows.
+  /** @param {any} editing @param {any} cx */
   setEditing(editing, cx) {
     this.editing = editing;
     if (editing) {
@@ -631,10 +644,12 @@ export const diffMethods = {
     cx.notify();
   },
 
+  /** @param {any} target */
   canEdit(target) {
     return editButtonOn() && this.split && editableTarget(target);
   },
 
+  /** @param {any} colors @param {any} target */
   diffHeader(colors, target) {
     const name = target.path.split("/").pop();
     const dir = target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
@@ -653,6 +668,7 @@ export const diffMethods = {
       .child(IconButton({ id: "d-split", icon: "split", label: "Side by side", active: this.split, size: 22, onClick: (cx) => this.setSplit(true, cx) }));
   },
 
+  /** @param {any} colors @param {any} row @param {any} height */
   hunkHeaderRow(colors, row, height) {
     const selected = this.hunks && row.hunk === this.hunk;
     return h_flex().h(height).w_full().px(10).gap(8).items_center().bg(selected ? tint(colors.accent, "2a") : colors.raised).text_color(colors.accent)
@@ -662,6 +678,7 @@ export const diffMethods = {
         .child(selected ? "● selected hunk" : "click to select")));
   },
 
+  /** @param {any} colors @param {any} syntax @param {any} lang @param {any} height @param {any} row */
   diffRow(colors, syntax, lang, height, row) {
     if (row.kind === HUNK_ROW) {
       return this.hunkHeaderRow(colors, row, height);
@@ -679,6 +696,7 @@ export const diffMethods = {
     return h_flex().h(height).w_full().child(this.cell(colors, syntax, row, lang, "inline"));
   },
 
+  /** @param {any} colors @param {any} kind */
   rulerColor(colors, kind) {
     if (kind === "added") {
       return colors.ansi2;
@@ -687,6 +705,7 @@ export const diffMethods = {
   },
 
   // Where the changes are, over the whole file (like VS Code's overview ruler); a click jumps there.
+  /** @param {any} colors @param {any} items */
   changeRuler(colors, items) {
     const count = items.length;
     if (!count) {
@@ -704,9 +723,10 @@ export const diffMethods = {
         cx.notify();
       })
       .children(runs.map((run) => div().absolute().left_0().w_full().top(`${(run.start / count) * 100}%`).h(`${((run.end - run.start) / count) * 100}%`)
-        .min_h(RULER_MIN_MARK).bg(tint(this.rulerColor(colors, run.kind), RULER_ALPHA))));
+        .min_h(RULER_MIN_MARK).bg(/** @type {any} */ (tint(/** @type {any} */ (this.rulerColor(colors, run.kind)), RULER_ALPHA)))));
   },
 
+  /** @param {any} key @param {any} cx */
   selectHunkByKey(key, cx) {
     if (!key.startsWith(HUNK_KEY_PREFIX) || !this.hunks) {
       return;
@@ -717,11 +737,12 @@ export const diffMethods = {
 
   // Split layout with an editable working tree: the HEAD/index side of each row on the left
   // (blank where the right only adds), the whole working file in the editor on the right.
+  /** @param {any} colors @param {any} syntax @param {any} lang @param {any} size @param {any} height */
   editableBody(colors, syntax, lang, size, height) {
     const items = this.pairs;
     const listId = `diff-${this.diffKey}-e`;
-    const itemKey = (index) => (items[index]?.kind === HUNK_ROW ? `${HUNK_KEY_PREFIX}${items[index].hunk}` : `r${index}`);
-    const leftRow = (row) => {
+    const itemKey = (/** @type {number} */ index) => (items[index]?.kind === HUNK_ROW ? `${HUNK_KEY_PREFIX}${items[index].hunk}` : `r${index}`);
+    const leftRow = (/** @type {any} */ row) => {
       if (row.kind === HUNK_ROW) {
         return this.hunkHeaderRow(colors, row, height);
       }
@@ -730,7 +751,7 @@ export const diffMethods = {
       }
       return h_flex().h(height).w_full().child(this.cell(colors, syntax, row.left, lang, "left"));
     };
-    const drawRange = (range) => items.slice(range.start, range.end).map(leftRow);
+    const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map(leftRow);
     return h_flex().id("d-body").flex_1().min_h(0).font_family(codeFont()).text_size(size)
       .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
       .child(div().w(this.splitWidth()).min_w(0).h_full().relative()
@@ -750,18 +771,19 @@ export const diffMethods = {
         .child(Editor.new(this.editor).size_full()));
   },
 
+  /** @param {any} colors @param {any} target */
   diffBody(colors, target) {
     const syntax = syntaxColors(colors);
     const lang = languageOf(target.path);
-    const size = codeSize();
+    const size = /** @type {number} */ (codeSize());
     const height = Math.round(size * codeLineHeight());
     if (this.split && this.editor) {
       return this.editableBody(colors, syntax, lang, size, height);
     }
     const items = (this.split ? this.pairs : this.lines) ?? this.rows ?? [];
     const listId = `diff-${this.diffKey}-${this.split ? "s" : "i"}`;
-    const itemKey = (index) => (items[index]?.kind === HUNK_ROW ? `${HUNK_KEY_PREFIX}${items[index].hunk}` : `r${index}`);
-    const drawRange = (range) => items.slice(range.start, range.end).map((row) => this.diffRow(colors, syntax, lang, height, row));
+    const itemKey = (/** @type {number} */ index) => (items[index]?.kind === HUNK_ROW ? `${HUNK_KEY_PREFIX}${items[index].hunk}` : `r${index}`);
+    const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map((/** @type {any} */ row) => this.diffRow(colors, syntax, lang, height, row));
     // Widest line sets the content width, so long lines scroll sideways instead of clipping.
     // Side by side, each side gets half the width, so the content is twice the widest side.
     let widest = 0;
@@ -781,13 +803,13 @@ export const diffMethods = {
       .child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0())
       .child(this.changeRuler(colors, items))
       .when(this.split, (el) => el.child(this.draggableDivider(div().absolute().top_0().left(this.splitWidth()).w(SPLIT_DIVIDER_WIDTH).h_full())
-        .hover((handle) => handle.bg(tint(colors.accent, SPLIT_HANDLE_HOVER)))));
+        .hover((/** @type {any} */ handle) => handle.bg(tint(/** @type {any} */ (colors.accent), SPLIT_HANDLE_HOVER)))));
   },
 
   renderDiff() {
     const colors = theme();
     const target = this.target;
-    const root = v_flex().id("herdr-vscode-diff").size_full().min_w(0).min_h(0).overflow_hidden().bg(colors.background).text_color(colors.foreground).text_size(TEXT.body);
+    const root = v_flex().id("herdr-vscode-diff").size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {`#${string}`} */ (colors.background)).text_color(/** @type {`#${string}`} */ (colors.foreground)).text_size(TEXT.body);
     if (!target) {
       return root.child(Message("Pick a file in Changes to see its diff here."));
     }
@@ -805,4 +827,4 @@ export const diffMethods = {
     }
     return root;
   },
-};
+});

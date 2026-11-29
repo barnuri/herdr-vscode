@@ -98,7 +98,7 @@ class RunningProbe {
     }
   }
 
-  /** @returns {function(import("./running-core.js").RunningPane): (string|null)} */
+  /** @returns {(pane: import("./running-core.js").RunningPane) => (string|null)} */
   orchOf() {
     return orchLookup({ activity: this.activity, jobs: this.jobs });
   }
@@ -116,7 +116,7 @@ class RunningProbe {
     });
   }
 
-  /** @param {any} cx @param {function(): void} done @returns {void} */
+  /** @param {any} cx @param {() => void} done @returns {void} */
   refreshGit(cx, done = () => {}) {
     if (this.busy || this.wanted.length === 0) {
       done();
@@ -159,7 +159,7 @@ class RunningProbe {
     });
   }
 
-  /** @param {any} cx @param {function(): void} done @returns {void} */
+  /** @param {any} cx @param {() => void} done @returns {void} */
   refreshOrch(cx, done = () => {}) {
     const startedAt = Date.now();
     cx.spawn(async (/** @type {any} */ cx) => {

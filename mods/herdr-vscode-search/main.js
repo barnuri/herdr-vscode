@@ -205,7 +205,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {SearchRoot} root @param {string} query @param {string} include @param {string} exclude @returns {Promise<SearchGroup>} */
   async searchRoot(root, query, include, exclude) {
     /** @param {string[]} args @returns {Promise<any>} */
-    const grep = (/** @type {string[]} */ args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => null);
+    const grep = (/** @type {string[]} */ args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
     let result = await grep(grepArgs(query, { ...this.opts, include, exclude }));
     // A git without PCRE gets the same search with POSIX extended regexes.
     if (result?.code === HerdrVscodeSearch.GIT_USAGE_ERROR && /perl|pcre/i.test(result.stderr ?? "")) {
@@ -356,14 +356,14 @@ export default class HerdrVscodeSearch extends View {
     const links = linksIn(match.text, { fileDir: abs.slice(0, abs.lastIndexOf("/")), root: row.g.root.path });
     const colored = (/** @type {number} */ from, /** @type {number} */ to) => linkedRunChildren(sliceRuns(runs, from, to),
       links.map((link) => ({ ...link, start: link.start - from, end: link.end - from })), /** @type {any} */ ({
-        idPrefix: `${row.key}-${from}`, colorOf: (run) => (run.kind ? /** @type {`#${string}`} */ (syntax[/** @type {keyof typeof syntax} */ (run.kind)]) : /** @type {`#${string}`} */ (t.foreground)), linkColor: /** @type {`#${string}`} */ (t.accent),
+        idPrefix: `${row.key}-${from}`, colorOf: (/** @type {any} */ run) => (run.kind ? /** @type {`#${string}`} */ (syntax[/** @type {keyof typeof syntax} */ (run.kind)]) : /** @type {`#${string}`} */ (t.foreground)), linkColor: /** @type {`#${string}`} */ (t.accent),
       }));
     return h_flex().id(row.key).h(HerdrVscodeSearch.ROW_HEIGHT).w_full().pl(pad + HerdrVscodeSearch.MATCH_EXTRA_PAD_PX).pr(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_size(TEXT.small)
         .when(snippet.ellipsis, (el) => el.child(part().text_color(t.dim).child("…")))
         .children(colored(snippet.headFrom, snippet.start))
-        .child(part().rounded(2).when(this.showReplace, (el) => el.line_through()).bg(tint(this.showReplace ? t.ansi1 : t.ansi3, HerdrVscodeSearch.HIT_ALPHA)).text_color(t.foreground).child(snippet.hit))
-        .when(this.showReplace, (el) => el.child(part().rounded(2).bg(tint(t.ansi2, HerdrVscodeSearch.HIT_ALPHA)).text_color(t.foreground).child(this.replacement.value())))
+        .child(part().rounded(2).when(this.showReplace, (el) => el.line_through()).bg(/** @type {`#${string}`} */ (tint(/** @type {`#${string}`} */ (this.showReplace ? t.ansi1 : t.ansi3), HerdrVscodeSearch.HIT_ALPHA))).text_color(/** @type {`#${string}`} */ (t.foreground)).child(snippet.hit))
+        .when(this.showReplace, (el) => el.child(part().rounded(2).bg(/** @type {`#${string}`} */ (tint(/** @type {`#${string}`} */ (t.ansi2), HerdrVscodeSearch.HIT_ALPHA))).text_color(/** @type {`#${string}`} */ (t.foreground)).child(this.replacement.value())))
         .children(colored(snippet.end, snippet.tailEnd)))
       .child(div().flex_none().pl(6).text_size(TEXT.caption).text_color(t.dim).child(String(match.line)));
   }
@@ -556,7 +556,7 @@ export default class HerdrVscodeSearch extends View {
   optionToggle(t, key, label, tip) {
     return div().id(`opt-${key}`).h(20).min_w(22).px(3).flex().items_center().justify_center().rounded(4).cursor_pointer()
       .text_size(TEXT.caption).font_medium().tooltip(tip)
-      .when(this.opts[key], (el) => el.bg(tint(/** @type {`#${string}`} */ (t.accent), HerdrVscodeSearch.OPTION_ALPHA)).border_1().border_color(t.accent).text_color(t.foreground))
+      .when(this.opts[key], (el) => el.bg(/** @type {`#${string}`} */ (tint(/** @type {`#${string}`} */ (t.accent), HerdrVscodeSearch.OPTION_ALPHA))).border_1().border_color(/** @type {`#${string}`} */ (t.accent)).text_color(/** @type {`#${string}`} */ (t.foreground)))
       .when(!this.opts[key], (el) => el.text_color(t.muted).hover((style) => style.bg(t.hover)))
       .on_click((_e, cx) => this.toggle(key, cx)).child(label);
   }

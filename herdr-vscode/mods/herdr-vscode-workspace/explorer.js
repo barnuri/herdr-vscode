@@ -183,7 +183,7 @@ export const explorerMethods = {
     this.indexing = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        for (const /** @type {ExplorerRoot} */ root of missing) {
+        for (const root of /** @type {ExplorerRoot[]} */ (missing)) {
           const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(() => /** @type {null} */ (null));
           this.index.set(root.path, result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : []);
         }

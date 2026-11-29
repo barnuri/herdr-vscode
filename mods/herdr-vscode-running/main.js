@@ -156,7 +156,7 @@ class HerdrVscodeRunning extends View {
 
   /** @param {string} key @returns {boolean} */
   isCollapsed(key) {
-    return this.prefs.collapsible && Boolean(this.prefs.collapsed[key]);
+    return this.prefs.collapsible && Boolean(/** @type {Record<string, boolean>} */ (this.prefs.collapsed)[key]);
   }
 
   /** @param {string} key @param {any} cx @returns {void} */
@@ -173,7 +173,7 @@ class HerdrVscodeRunning extends View {
   /** @param {any[]} folders @param {any[]} tree @param {any} cx @returns {void} */
   collapseAll(folders, tree, cx) {
     const keys = [...folders.map((folder) => folder.path), ...HerdrVscodeRunning.dirKeys(tree)];
-    const allCollapsed = keys.every((key) => this.prefs.collapsed[key]);
+    const allCollapsed = keys.every((key) => /** @type {Record<string, boolean>} */ (this.prefs.collapsed)[key]);
     this.setPref({ collapsed: allCollapsed ? {} : Object.fromEntries(keys.map((key) => [key, true])), collapsible: true }, cx);
   }
 
@@ -266,7 +266,7 @@ class HerdrVscodeRunning extends View {
 
   /** @param {Record<string, `#${string}`>} colors @param {any[]} folders @param {any[]} tree @returns {any} */
   toolbar(colors, folders, tree) {
-    const textButton = (/** @type {string} */ id, /** @type {string} */ label, /** @type {string} */ tip, /** @type {function(any, any): void} */ onClick) => h_flex().id(id).h(20).px(6).items_center().rounded(4).cursor_pointer()
+    const textButton = (/** @type {string} */ id, /** @type {string} */ label, /** @type {string} */ tip, /** @type {(a: any, b: any) => void} */ onClick) => h_flex().id(id).h(20).px(6).items_center().rounded(4).cursor_pointer()
       .text_size(TEXT.caption).text_color(colors.muted).hover((style) => style.bg(colors.hover).text_color(colors.foreground))
       .tooltip(tip).on_click(onClick).child(label);
     return h_flex().h(28).flex_none().px(6).gap(2).items_center().border_b(1).border_color(colors.border)

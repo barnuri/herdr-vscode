@@ -5,6 +5,7 @@ const TYPE_CHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "types", "
 const LINT_SCRIPTS = ["lint:check", "lint"];
 export const CHECK_SCRIPTS = [...TYPE_CHECK_SCRIPTS, ...LINT_SCRIPTS];
 
+// oxlint-disable-next-line no-control-regex -- matches the ANSI escape byte on purpose
 const ANSI_ESCAPE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const TSC_PAREN_LINE = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/;
 const TSC_PRETTY_LINE = /^(.+?):(\d+):(\d+) - (error|warning) (TS\d+): (.*)$/;

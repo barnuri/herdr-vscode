@@ -86,7 +86,7 @@ class HerdrVscodeStatus extends View {
   /** @param {HostContext} cx */
   follow(cx) {
     const key = /** @type {string} */ (contextKey(ctx()));
-    if (key === this.key && changedAt() === this.seenChange) {
+    if (key === /** @type {any} */ (this).key && changedAt() === this.seenChange) {
       return;
     }
     this.key = key;
@@ -138,13 +138,13 @@ class HerdrVscodeStatus extends View {
     const top = await repoTop(this.tops, context.cwd, context.on);
     if (!top) {
       if (contextKey(ctx()) === key) {
-        this.repo = { top: null, cwd: context.cwd, on: context.on };
+        this.repo = /** @type {Repo} */ ({ top: null, cwd: context.cwd, on: context.on });
       }
       return;
     }
     const [status, stash] = await Promise.all([
       git(HerdrVscodeStatus.STATUS_ARGS, { cwd: top, on: context.on }),
-      git(HerdrVscodeStatus.STASH_ARGS, { cwd: top, on: context.on }).catch((/** @type {unknown} */ _error) => null),
+      git(HerdrVscodeStatus.STASH_ARGS, { cwd: top, on: context.on }).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null)),
     ]);
     if (contextKey(ctx()) !== key || status.code !== 0) {
       return;
@@ -198,7 +198,7 @@ class HerdrVscodeStatus extends View {
     this.revealPanel("ci", "ci", "No CI panel in this layout");
   }
 
-  /** @param {Theme} t @param {string} id @param {{ icon?: string, color?: string, tip?: string, onClick?: (cx: HostContext) => void }} options @param {...unknown[]} kids */
+  /** @param {Theme} t @param {string} id @param {{ icon?: string, color?: string, tip?: string, onClick?: (cx: HostContext) => void }} options @param {...unknown} kids */
   chip(t, id, options, ...kids) {
     const { icon, color, tip, onClick } = options;
     const vs = this.style === "vscode";
@@ -207,7 +207,7 @@ class HerdrVscodeStatus extends View {
       .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
       .when(Boolean(icon), (el) => el.child(Icon(icon, vs ? 14 : 11).text_color(color ?? t.dim)))
-      .children(kids.filter((kid) => kid !== null && kid !== undefined && kid !== ""));
+      .children(/** @type {any} */ (kids.filter((kid) => kid !== null && kid !== undefined && kid !== "")));
   }
 
   renderMenu() {
@@ -226,6 +226,7 @@ class HerdrVscodeStatus extends View {
       .child(item("fetch", "Fetch…", "update ↑ ↓ from the remote", "fetch"));
   }
 
+  /** @param {any} context */
   folderName(context) {
     if (this.repo?.top) {
       return baseName(this.repo.top);
@@ -255,9 +256,9 @@ class HerdrVscodeStatus extends View {
     if (!repo?.branch && !repo?.detached) {
       return null;
     }
-    const copyBranch = (cx) => {
+    const copyBranch = (/** @type {any} */ cx) => {
       cx.write_to_clipboard(repo.branch ?? "HEAD");
-      toast("herdr-vscode-status", { title: "Copied", body: repo.branch ?? "HEAD", timeout: HerdrVscodeStatus.COPY_TOAST_MS });
+      toast("herdr-vscode-status", /** @type {any} */ ({ title: "Copied", body: repo.branch ?? "HEAD", timeout: HerdrVscodeStatus.COPY_TOAST_MS }));
     };
     return this.chip(t, "st-branch", { icon: "branch", color: t.foreground, tip: `${repo.upstream ? `Tracks ${repo.upstream} · ` : ""}Click to copy`, onClick: copyBranch },
       div().max_w(wide ? 260 : 150).truncate().child(repo.detached ? "detached" : repo.branch));
@@ -303,22 +304,22 @@ class HerdrVscodeStatus extends View {
   // The VS Code style adds problems and ports on the left, the repo's pipeline and the workspace on the right.
   /** @param {Theme} t @param {boolean} mid @param {unknown[]} left @param {unknown[]} right */
   addVscodeChips(t, mid, left, right) {
-    const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), shared("herdr-vscode.checks") ?? {});
+    const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), /** @type {any} */ (shared("herdr-vscode.checks") ?? {}));
     /** @param {string} view */
     const openPanel = (view) => {
-      setShared("herdr-vscode.panel", { ...(shared("herdr-vscode.panel") ?? {}), view });
+      setShared("herdr-vscode.panel", { .../** @type {any} */ (shared("herdr-vscode.panel") ?? {}), view });
       run("layout.show", { id: "bottom" });
     };
     left.push(this.chip(t, "st-problems", { color: problems.errors ? t.ansi1 : t.muted, tip: `${problems.errors} errors, ${problems.warnings} warnings · open Problems`, onClick: () => openPanel("problems") },
       div().child(`✕ ${problems.errors}`), div().text_color(problems.warnings ? t.ansi3 : t.muted).child(`⚠ ${problems.warnings}`)));
-    const ports = shared("herdr-vscode.ports");
+    const ports = /** @type {any} */ (shared("herdr-vscode.ports"));
     if (ports && mid) {
       left.push(this.chip(t, "st-ports", { icon: "plug", color: t.muted, tip: `${HerdrVscodeStatus.plural(ports, "listening port")} · open Ports`, onClick: () => openPanel("ports") }, String(ports)));
     }
-    const ci = this.repo?.top ? shared("herdr-vscode.ci.summary")?.[this.repo.top] : null;
+    const ci = this.repo?.top ? /** @type {any} */ (shared("herdr-vscode.ci.summary"))?.[this.repo.top] : null;
     if (ci) {
       const look = stateLook(ci.kind, t);
-      const word = HerdrVscodeStatus.CI_WORDS[ci.kind] ?? ci.kind;
+      const word = HerdrVscodeStatus.CI_WORDS[/** @type {keyof typeof HerdrVscodeStatus.CI_WORDS} */ (ci.kind)] ?? ci.kind;
       right.push(this.chip(t, "st-ci", { icon: "ci", color: look.color, tip: `CI: ${ci.label ?? word}${ci.number ? ` #${ci.number}` : ""} · open CI / CD`, onClick: () => this.showCi() },
         div().child(`${look.glyph} ${word}`)));
     }
@@ -341,12 +342,12 @@ class HerdrVscodeStatus extends View {
       return this.renderMenu();
     }
     const vs = this.style === "vscode";
-    const t = theme();
+    const t = /** @type {Theme} */ (theme());
     const context = ctx();
     const wide = this.width >= HerdrVscodeStatus.WIDE_WIDTH;
     const mid = this.width >= HerdrVscodeStatus.MID_WIDTH;
     const left = this.leftChips(t, context, vs, wide, mid);
-    const right = [];
+    const right = /** @type {any[]} */ ([]);
     if (vs) {
       this.addVscodeChips(t, mid, left, right);
     }

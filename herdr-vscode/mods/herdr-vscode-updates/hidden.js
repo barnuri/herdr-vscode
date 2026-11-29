@@ -9,6 +9,7 @@ const TTL_MS = 15000;
 /** @param {string[]} addresses */
 export function markHidden(addresses) {
   const now = Date.now();
+  // oxlint-disable-next-line unicorn/no-useless-fallback-in-spread -- tsc rejects spreading a possibly-undefined value
   const map = /** @type {Record<string, number>} */ ({ .../** @type {Record<string, number>} */ (shared(KEY) ?? {}) });
   for (const address of addresses) {
     if (address) {

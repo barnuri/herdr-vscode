@@ -15,11 +15,11 @@ class HerdrVscodeEmpty extends View {
 
   render() {
     const t = theme();
-    return v_flex().id("herdr-vscode-empty").size_full().items_center().justify_center().gap(10).bg(t.background)
+    return v_flex().id("herdr-vscode-empty").size_full().items_center().justify_center().gap(10).bg(/** @type {`#${string}`} */ (t.background))
       .children(HerdrVscodeEmpty.SHORTCUTS.map((shortcut) => h_flex().id(`empty-${shortcut.id}`).gap(16).px(12).py(4).rounded(6)
-        .cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => run(shortcut.action))
-        .child(div().w(HerdrVscodeEmpty.LABEL_WIDTH).text_right().text_size(TEXT.body).text_color(t.muted).child(shortcut.label))
-        .child(div().text_size(TEXT.body).text_color(t.dim).child(shortcut.keys))));
+        .cursor_pointer().hover((s) => s.bg(/** @type {`#${string}`} */ (t.hover))).on_click(() => run(shortcut.action))
+        .child(div().w(HerdrVscodeEmpty.LABEL_WIDTH).text_right().text_size(TEXT.body).text_color(/** @type {`#${string}`} */ (t.muted)).child(shortcut.label))
+        .child(div().text_size(TEXT.body).text_color(/** @type {`#${string}`} */ (t.dim)).child(shortcut.keys))));
   }
 }
 

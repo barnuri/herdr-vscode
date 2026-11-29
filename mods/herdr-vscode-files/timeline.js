@@ -15,7 +15,7 @@ const ROW_HEIGHT = 22;
 const MS_PER_SECOND = 1000;
 const FOLLOWED_KINDS = new Set(["preview", "diff"]);
 
-/** @typedef {{ section?: string, tlFile: any, tlItems: any[] | null, tlBusy?: boolean, followTimeline: function(any): void, loadTimeline: function(any): void, timelineRow: function(any, TimelineFile, TimelineCommit): any }} TimelineThis */
+/** @typedef {{ section?: string, tlFile: any, tlItems: any[] | null, tlBusy?: boolean, followTimeline: (cx: any) => void, loadTimeline: (cx: any) => void, timelineRow: (t: any, file: TimelineFile, commit: TimelineCommit) => any }} TimelineThis */
 /** @typedef {{ root: string, on: string | null, rel: string }} TimelineFile */
 /** @typedef {{ hash: string, short: string, author: string, subject: string, at: number }} TimelineCommit */
 

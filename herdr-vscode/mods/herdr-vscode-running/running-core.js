@@ -235,7 +235,7 @@ function terminalStatus(pane) {
   return pane.program?.shell === false ? BUSY_STATUS : SHELL_STATUS;
 }
 
-/** @param {RunningPane} pane @param {{spaceId: string, spaceName: string, tabName: string}|undefined} place @param {function(RunningPane): (string|null)} orchOf @returns {RunningRow} */
+/** @param {RunningPane} pane @param {{spaceId: string, spaceName: string, tabName: string}|undefined} place @param {(pane: RunningPane) => (string|null)} orchOf @returns {RunningRow} */
 function rowOf(pane, place, orchOf) {
   const isAgent = pane.status !== null && pane.status !== undefined;
   const label = pane.program?.name ?? pane.app ?? "shell";
@@ -276,7 +276,7 @@ function summarize(folder) {
 // Groups terminal panes by their repo root (from `roots`, keyed by cwd) or else their cwd, in
 // Herdr's order: spaces, then tabs, then panes, as they were opened.
 // `orchOf(pane)` names the orch work an idle agent still runs (see orchLookup), else null.
-/** @param {{panes: RunningPane[], spaces?: any[], roots?: Record<string, string>, orchOf?: function(RunningPane): (string|null)}} input @returns {RunningFolder[]} */
+/** @param {{panes: RunningPane[], spaces?: any[], roots?: Record<string, string>, orchOf?: (pane: RunningPane) => (string|null)}} input @returns {RunningFolder[]} */
 export function groupRunning({ panes, spaces = [], roots = {}, orchOf = () => null }) {
   const places = spaceIndex(spaces);
   const folders = new Map();
@@ -322,7 +322,7 @@ const isIdleShell = (row) => row.kind === "terminal" && row.status === SHELL_STA
 /** @param {RunningRow} row @returns {boolean} */
 const isIdleAgent = (row) => row.kind === "agent" && IDLE_AGENT_STATUSES.has(/** @type {string} */ (row.status)) && !row.orchSummary;
 
-/** @type {Record<string, function(RunningFolder[]): RunningRow[]>} */
+/** @type {Record<string, (folders: RunningFolder[]) => RunningRow[]>} */
 const CLOSE_SELECTORS = {
   "empty-folders": (folders) => folders.filter((folder) => folder.rows.every(isIdleShell)).flatMap((folder) => folder.rows.filter((row) => !row.attachOnly)),
   "idle-agents-and-empty-folders": (folders) => folders.flatMap((folder) => {
@@ -337,7 +337,7 @@ const CLOSE_SELECTORS = {
 
 /** @param {RunningFolder[]} folders @param {string} mode @returns {RunningRow[]} */
 export function planClose(folders, mode) {
-  const select = /** @type {Record<string, function(RunningFolder[]): RunningRow[]>} */ (CLOSE_SELECTORS)[mode];
+  const select = /** @type {Record<string, (folders: RunningFolder[]) => RunningRow[]>} */ (CLOSE_SELECTORS)[mode];
   if (!select) {
     throw new Error(`unknown close mode "${mode}" (use one of: ${CLOSE_MODES.join(", ")})`);
   }
@@ -478,7 +478,7 @@ export function parseOrchJobs(json) {
 const bareAddress = (terminal) => String(terminal ?? "").split("/").pop() ?? "";
 
 // The orchOf for groupRunning: an activity record for the pane or terminal, else live child jobs.
-/** @param {{activity?: Map<string, string>, jobs?: Map<string, number>}} input @returns {function(RunningPane): (string|null)} */
+/** @param {{activity?: Map<string, string>, jobs?: Map<string, number>}} input @returns {(pane: RunningPane) => (string|null)} */
 export function orchLookup({ activity = new Map(), jobs = new Map() }) {
   return (pane) => {
     const terminal = bareAddress(pane.terminal);

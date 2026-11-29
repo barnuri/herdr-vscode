@@ -5,16 +5,20 @@ import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, 
 import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
 import { primaryAction, discardPlan, subjectInfo } from "./scm-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, tint, SPIN_MS } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { isLight } from "./icons-core.js";
 import { workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { RepoButton } from "./repo-picker.js";
-import { askConfirm, runAction } from "./actions.js";
+import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
-import { toast, logError } from "./log.js";
+import { toast as toastRaw, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
+
+const tint = /** @type {(color: any, alpha?: string) => `#${string}`} */ (tintRaw);
+const toast = /** @type {(...args: any[]) => any} */ (toastRaw);
+const askConfirm = /** @type {(...args: any[]) => any} */ (askConfirmRaw);
 
 const MOD = "herdr-vscode-changes";
 const HISTORY_PART = "history";
@@ -43,7 +47,7 @@ const DECORATION = {
   dark: { M: "#E2C08D", A: "#73C991", U: "#73C991", R: "#73C991", C: "#73C991", D: "#C74E39", conflict: "#E4676B" },
   light: { M: "#895503", A: "#587C0C", U: "#587C0C", R: "#587C0C", C: "#587C0C", D: "#AD0707", conflict: "#AD0707" },
 };
-const BADGE = { dark: { bg: "#616161", fg: "#F8F8F8" }, light: { bg: "#CCCCCC", fg: "#3B3B3B" } };
+const BADGE = /** @type {Record<string, {bg: `#${string}`, fg: `#${string}`}>} */ ({ dark: { bg: "#616161", fg: "#F8F8F8" }, light: { bg: "#CCCCCC", fg: "#3B3B3B" } });
 const DISABLED_BUTTON_ALPHA = "80";
 const WRITE_TIMEOUT_MS = 120000;
 const SUCCESS_TIMEOUT_MS = 3000;
@@ -58,21 +62,21 @@ const STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--
 const NUMSTAT_ARGS = ["--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv"];
 const REMOTE_COMMANDS = new Set(["fetch", "pull", "push", "sync", "publish"]);
 
-const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const plural = (/** @type {any} */ count, /** @type {any} */ word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-const tone = (colors) => (isLight(colors.background) ? "light" : "dark");
-const decorationColor = (colors, letter, conflict) => DECORATION[tone(colors)][conflict ? "conflict" : letter] ?? colors.foreground;
+const tone = (/** @type {any} */ colors) => (isLight(colors.background) ? "light" : "dark");
+const decorationColor = (/** @type {any} */ colors, /** @type {any} */ letter, /** @type {any} */ conflict) => /** @type {any} */ (DECORATION)[tone(colors)][conflict ? "conflict" : letter] ?? colors.foreground;
 
-const commandFailure = (result) => new Error((result.stderr || result.stdout).trim());
+const commandFailure = (/** @type {any} */ result) => new Error((result.stderr || result.stdout).trim());
 
-function stagedLetter(file) {
+function stagedLetter(/** @type {any} */ file) {
   if (file.x === "A" || file.x === "D") {
     return file.x;
   }
   return "M";
 }
 
-function unstagedLetter(file) {
+function unstagedLetter(/** @type {any} */ file) {
   if (file.untracked) {
     return "U";
   }
@@ -82,7 +86,7 @@ function unstagedLetter(file) {
   return file.y === "D" ? "D" : "M";
 }
 
-function primaryIcon(kind) {
+function primaryIcon(/** @type {any} */ kind) {
   if (kind === "sync") {
     return "sync";
   }
@@ -92,13 +96,13 @@ function primaryIcon(kind) {
   return kind === AMEND ? "pencil" : "commit-check";
 }
 
-function syncDetail(behind, ahead, afterCommit) {
+function syncDetail(/** @type {any} */ behind, /** @type {any} */ ahead, /** @type {any} */ afterCommit) {
   const pulls = behind ? `Pulls ${plural(behind, "commit")}${ahead ? ", replaying your unpushed commits on top" : ""}` : "Pulls anything new";
   const pushes = ahead ? `, then pushes ${afterCommit ? "your commits" : plural(ahead, "commit")}. Other people will see them.` : ".";
   return `${pulls}${pushes}`;
 }
 
-function discardDetail(restore, trash, single) {
+function discardDetail(/** @type {any} */ restore, /** @type {any} */ trash, /** @type {any} */ single) {
   const restoreText = single ? "It goes" : `${plural(restore.length, "edited file")} go`;
   const trashText = single ? "This new file goes" : `${plural(trash.length, "new file")} go`;
   return [
@@ -108,8 +112,8 @@ function discardDetail(restore, trash, single) {
   ].filter(Boolean).join(" ");
 }
 
-function buildTree(files) {
-  const root = { dirs: new Map(), files: [] };
+function buildTree(/** @type {any} */ files) {
+  const root = /** @type {any} */ ({ dirs: new Map(), files: [] });
   for (const file of files) {
     const parts = file.path.split("/");
     parts.pop();
@@ -126,11 +130,12 @@ function buildTree(files) {
 }
 
 // Folds a chain of single-child folders into one label.
-function filesUnder(node) {
+/** @returns {any[]} */
+function filesUnder(/** @type {any} */ node) {
   return [...node.files, ...[...node.dirs.values()].flatMap(filesUnder)];
 }
 
-function foldSingleChildren(name, node) {
+function foldSingleChildren(/** @type {any} */ name, /** @type {any} */ node) {
   let label = name;
   let current = node;
   while (current.files.length === 0 && current.dirs.size === 1) {
@@ -144,8 +149,8 @@ function foldSingleChildren(name, node) {
 /** @typedef {{path: string, conflict?: boolean, conflictKind?: string, x?: string, y?: string, untracked?: boolean}} FileEntry */
 /** @typedef {{background: `#${string}`, foreground: `#${string}`, border: `#${string}`, selected: `#${string}`, hover: `#${string}`, dim: `#${string}`, muted: `#${string}`, input?: `#${string}`, accent: `#${string}`, accent_foreground?: `#${string}`, ansi1: `#${string}`, ansi2: `#${string}`, ansi3: `#${string}`}} PanelColors */
 
-export const panelMethods = {
-  initPanel(cx) {
+export const panelMethods = /** @type {any} */ ({
+  initPanel(/** @type {any} */ cx) {
     this.uid = `scm-${Date.now().toString(ID_RADIX)}-${Math.random().toString(ID_RADIX).slice(ID_SUFFIX_START, ID_SUFFIX_END)}`;
     this.tops = new Map();
     this.files = [];
@@ -155,7 +160,7 @@ export const panelMethods = {
     } catch {
       this.closed = new Set();
     }
-    const viewOf = (fallback) => (getSetting("scm", "view", fallback) === VIEW_TREE ? VIEW_TREE : VIEW_FLAT);
+    const viewOf = (/** @type {any} */ fallback) => (getSetting("scm", "view", fallback) === VIEW_TREE ? VIEW_TREE : VIEW_FLAT);
     this.view = viewOf(localStorage.getItem(OLD_VIEW_KEY));
     whenSettings(cx, () => {
       this.view = viewOf(this.view);
@@ -163,7 +168,7 @@ export const panelMethods = {
     this.amend = false;
     this.ahead = 0;
     this.behind = 0;
-    this.message.on("change", (_e, cx) => cx.notify());
+    this.message.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
   },
 
   // The repo to show. A repo picked here wins until focus moves to another terminal (or its folder
@@ -185,7 +190,7 @@ export const panelMethods = {
     return this.lastContext ?? spaceCtx();
   },
 
-  followPanel(cx) {
+  followPanel(/** @type {any} */ cx) {
     const key = contextKey(this.scmContext());
     if (key !== this.key) {
       this.key = key;
@@ -202,8 +207,8 @@ export const panelMethods = {
   },
 
   // Menu commands (Open Changes, Stage, ...) arrive on a shared key: checked every COMMAND_MS.
-  takeScmCommand(cx) {
-    const cmd = shared(COMMAND_KEY);
+  takeScmCommand(/** @type {any} */ cx) {
+    const cmd = /** @type {any} */ (shared(COMMAND_KEY));
     if (cmd?.owner !== this.uid || cmd.id === this.seenCmd) {
       return;
     }
@@ -212,7 +217,7 @@ export const panelMethods = {
     cx.notify();
   },
 
-  applyStatus(top, context, results) {
+  applyStatus(/** @type {any} */ top, /** @type {any} */ context, /** @type {any} */ results) {
     const { status, staged, unstaged, head } = results;
     const parsed = parseStatus(status.stdout);
     if (top !== this.root) {
@@ -234,7 +239,7 @@ export const panelMethods = {
     return `${top}|${this.head}|${parsed.upstream}|${parsed.ahead}|${parsed.behind}|${status.stdout}`;
   },
 
-  async readRepo(context, key, cx) {
+  async readRepo(/** @type {any} */ context, /** @type {any} */ key, /** @type {any} */ cx) {
     const top = await repoTop(this.tops, context.cwd, context.on);
     if (contextKey(this.scmContext()) !== key) {
       return;
@@ -244,7 +249,7 @@ export const panelMethods = {
       this.error = "Not a git repository. Pick a repo in Workspace.";
       return;
     }
-    const runGit = (args) => git(args, { cwd: top, on: context.on });
+    const runGit = (/** @type {any} */ args) => git(args, { cwd: top, on: context.on });
     const startedAt = Date.now();
     const [status, staged, unstaged, head] = await Promise.all([
       runGit(STATUS_ARGS),
@@ -269,7 +274,7 @@ export const panelMethods = {
 
   // A refresh asked for while one runs (the repo changed) runs right after it, not on the next timer.
   // `polled` is the timer's: any other caller (a click, a git action, a repo switch) resets the poll to its base rate.
-  refresh(cx, polled = false) {
+  refresh(/** @type {any} */ cx, polled = false) {
     if (!polled) {
       this.pollPacer?.reset();
     }
@@ -283,12 +288,12 @@ export const panelMethods = {
       return;
     }
     this.loading = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await this.readRepo(context, key, cx);
       } catch (error) {
-        logError("herdr-vscode-changes", "read repo failed", String(error?.message ?? error));
-        this.error = String(error?.message ?? error);
+        logError("herdr-vscode-changes", "read repo failed", String(/** @type {any} */ (error)?.message ?? error));
+        this.error = String(/** @type {any} */ (error)?.message ?? error);
       } finally {
         this.loading = false;
         cx.notify();
@@ -300,13 +305,13 @@ export const panelMethods = {
     });
   },
 
-  setView(view, cx) {
+  setView(/** @type {any} */ view, /** @type {any} */ cx) {
     this.view = view;
     setSetting("scm", "view", this.view);
     cx.notify();
   },
 
-  runFileCmd(command, file, cx) {
+  runFileCmd(/** @type {any} */ command, /** @type {any} */ file, /** @type {any} */ cx) {
     switch (command.cmd) {
       case STAGE: return this.index(STAGE, [file], cx);
       case UNSTAGE: return this.index(UNSTAGE, [file], cx);
@@ -316,8 +321,8 @@ export const panelMethods = {
     }
   },
 
-  runCmd(command, cx) {
-    const file = command.path ? this.files.find((candidate) => candidate.path === command.path) : null;
+  runCmd(/** @type {any} */ command, /** @type {any} */ cx) {
+    const file = command.path ? this.files.find((/** @type {any} */ candidate) => candidate.path === command.path) : null;
     if (REMOTE_COMMANDS.has(command.cmd)) {
       return this.askGit(command.cmd, {}, cx);
     }
@@ -334,9 +339,9 @@ export const panelMethods = {
       case "openFile": return this.openFile(command.path);
       case "reveal": return exec("open", ["-R", `${this.root}/${command.path}`]).catch(() => {});
       case VIEW_COMMAND: return this.setView(command.value, cx);
-      case "stashAsk": return openScmAsk(this.uid, { kind: "stash", staged: Boolean(command.staged) });
+      case "stashAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "stash", staged: Boolean(command.staged) }));
       case "stashPush": return this.stashPush(command, cx);
-      case "branchAsk": return openScmAsk(this.uid, { kind: "branch", from: this.branch ?? this.head?.slice(0, SHORT_SHA) });
+      case "branchAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "branch", from: this.branch ?? this.head?.slice(0, SHORT_SHA) }));
       case "createBranch": return this.createBranch(command, cx);
       case "checkout": return this.branchMenu();
       default: return this.runSectionCmd(command, cx);
@@ -344,7 +349,7 @@ export const panelMethods = {
   },
 
   // A write that a dialog already confirmed: run it, report how it went, reread everything.
-  runWrite(args, { doing, done }, cx) {
+  runWrite(/** @type {any} */ args, /** @type {{doing: any, done: any}} */ { doing, done }, /** @type {any} */ cx) {
     const root = this.root;
     if (!root || this.busy) {
       return;
@@ -352,7 +357,7 @@ export const panelMethods = {
     this.busy = true;
     this.note = null;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const result = await git(args, { cwd: root, on: this.on, timeout: WRITE_TIMEOUT_MS });
         if (result.code !== 0) {
@@ -361,8 +366,8 @@ export const panelMethods = {
         toast("herdr-vscode-changes", { title: done, body: (result.stdout || result.stderr).trim().split("\n").pop() || undefined, level: "success", timeout: SUCCESS_TIMEOUT_MS });
         bump(root);
       } catch (error) {
-        logError("herdr-vscode-changes", `${doing} failed`, String(error?.message ?? error));
-        this.note = `${doing} failed: ${error.message}`;
+        logError("herdr-vscode-changes", `${doing} failed`, String(/** @type {any} */ (error)?.message ?? error));
+        this.note = `${doing} failed: ${/** @type {any} */ (error).message}`;
       } finally {
         this.busy = false;
         this.refresh(cx);
@@ -370,7 +375,7 @@ export const panelMethods = {
     });
   },
 
-  stashPush(command, cx) {
+  stashPush(/** @type {any} */ command, /** @type {any} */ cx) {
     const args = ["stash", "push"];
     if (command.staged) {
       args.push("--staged");
@@ -383,7 +388,7 @@ export const panelMethods = {
     this.runWrite(args, { doing: "Stash", done: "Stashed" }, cx);
   },
 
-  createBranch(command, cx) {
+  createBranch(/** @type {any} */ command, /** @type {any} */ cx) {
     if (!command.value) {
       return;
     }
@@ -391,12 +396,12 @@ export const panelMethods = {
     this.runWrite(args, { doing: "New branch", done: command.switch ? `On ${command.value}` : `Created ${command.value}` }, cx);
   },
 
-  gitAction(args, doing, done) {
+  gitAction(/** @type {any} */ args, /** @type {any} */ doing, /** @type {any} */ done) {
     return { cmd: "git", args, cwd: this.root, on: this.on ?? null, doing, done, root: this.root };
   },
 
   // Sync pulls, then pushes, with git's own config (no --rebase / --ff-only flags), like VS Code.
-  syncSpec(branch, upstream, ahead, afterCommit) {
+  syncSpec(/** @type {any} */ branch, /** @type {any} */ upstream, /** @type {any} */ ahead, /** @type {any} */ afterCommit) {
     const steps = [];
     if (this.behind || !afterCommit) {
       steps.push({ cmd: "git", args: ["pull"] });
@@ -413,7 +418,7 @@ export const panelMethods = {
     };
   },
 
-  gitSpec(kind, { afterCommit = false } = {}) {
+  gitSpec(/** @type {any} */ kind, { afterCommit = false } = {}) {
     const name = baseName(this.root);
     const branch = this.branch ?? "HEAD";
     const upstream = this.upstream ?? "its upstream";
@@ -434,7 +439,7 @@ export const panelMethods = {
   },
 
   // Fetch, pull, push, sync and publish run with the primary button's spinner until git ends.
-  askGit(kind, options, cx) {
+  askGit(/** @type {any} */ kind, /** @type {any} */ options, /** @type {any} */ cx) {
     if (!this.root || this.busy) {
       return;
     }
@@ -447,7 +452,7 @@ export const panelMethods = {
     this.busy = true;
     this.note = null;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await runAction(this.gitSpec(resolvedKind, options).action);
       } finally {
@@ -457,7 +462,7 @@ export const panelMethods = {
     });
   },
 
-  indexArgs(action, paths) {
+  indexArgs(/** @type {any} */ action, /** @type {any} */ paths) {
     if (action === STAGE) {
       return ["--literal-pathspecs", "add", "--", ...paths];
     }
@@ -467,8 +472,8 @@ export const panelMethods = {
     return ["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--", ...paths];
   },
 
-  async runIndex(action, files) {
-    const paths = files.filter((file) => !file.conflict).map((file) => file.path);
+  async runIndex(/** @type {any} */ action, /** @type {any} */ files) {
+    const paths = files.filter((/** @type {any} */ file) => !file.conflict).map((/** @type {any} */ file) => file.path);
     for (let i = 0; i < paths.length; i += INDEX_BATCH) {
       const result = await git(this.indexArgs(action, paths.slice(i, i + INDEX_BATCH)), { cwd: this.root, on: this.on });
       if (result.code !== 0) {
@@ -479,21 +484,21 @@ export const panelMethods = {
   },
 
   // Stage all leaves conflicts alone: staging one marks it resolved with its markers still in.
-  index(action, files, cx) {
-    if (!this.root || this.busy || !files?.some((file) => !file.conflict)) {
+  index(/** @type {any} */ action, /** @type {any} */ files, /** @type {any} */ cx) {
+    if (!this.root || this.busy || !files?.some((/** @type {any} */ file) => !file.conflict)) {
       return;
     }
     this.busy = true;
     this.note = null;
     cx.notify();
     const root = this.root;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await this.runIndex(action, files);
         bump(root);
       } catch (error) {
-        logError("herdr-vscode-changes", "stage/unstage failed", String(error?.message ?? error));
-        this.note = `${action === STAGE ? "Stage" : "Unstage"} failed: ${error.message}`;
+        logError("herdr-vscode-changes", "stage/unstage failed", String(/** @type {any} */ (error)?.message ?? error));
+        this.note = `${action === STAGE ? "Stage" : "Unstage"} failed: ${/** @type {any} */ (error).message}`;
       } finally {
         this.busy = false;
         this.refresh(cx);
@@ -501,7 +506,7 @@ export const panelMethods = {
     });
   },
 
-  askDiscard(files) {
+  askDiscard(/** @type {any} */ files) {
     const { restore, trash } = discardPlan(files);
     const count = restore.length + trash.length;
     if (!count || !this.root) {
@@ -524,8 +529,8 @@ export const panelMethods = {
     });
   },
 
-  loadAmendMessage(cx) {
-    cx.spawn(async (cx) => {
+  loadAmendMessage(/** @type {any} */ cx) {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const result = await git(["log", "-1", "--format=%B"], { cwd: this.root, on: this.on });
       if (result.code === 0 && !this.message.value().trim()) {
         this.message.set_value(result.stdout.trimEnd());
@@ -535,7 +540,7 @@ export const panelMethods = {
     });
   },
 
-  setAmend(on, cx) {
+  setAmend(/** @type {any} */ on, /** @type {any} */ cx) {
     this.amend = on;
     if (on && !this.message.value().trim() && this.head) {
       this.loadAmendMessage(cx);
@@ -551,9 +556,9 @@ export const panelMethods = {
 
   groups() {
     return {
-      conflicts: this.files.filter((file) => file.conflict),
-      staged: this.files.filter((file) => file.staged),
-      unstaged: this.files.filter((file) => file.unstaged && !file.conflict),
+      conflicts: this.files.filter((/** @type {any} */ file) => file.conflict),
+      staged: this.files.filter((/** @type {any} */ file) => file.staged),
+      unstaged: this.files.filter((/** @type {any} */ file) => file.unstaged && !file.conflict),
     };
   },
 
@@ -566,7 +571,7 @@ export const panelMethods = {
     });
   },
 
-  commitMode(primary, kind) {
+  commitMode(/** @type {any} */ primary, /** @type {any} */ kind) {
     if (this.amend) {
       return AMEND;
     }
@@ -574,7 +579,7 @@ export const panelMethods = {
   },
 
   // Returns true when the commit can go ahead; may set a note explaining why not.
-  canCommit(mode, message, groups) {
+  canCommit(/** @type {any} */ mode, /** @type {any} */ message, /** @type {any} */ groups) {
     if (!this.root || this.busy || !message || groups.conflicts.length) {
       return false;
     }
@@ -588,7 +593,7 @@ export const panelMethods = {
     return mode !== AMEND || Boolean(this.head);
   },
 
-  async runCommit({ mode, message, root, expectedHead, unstaged }) {
+  async runCommit(/** @type {{mode: any, message: any, root: any, expectedHead: any, unstaged: any}} */ { mode, message, root, expectedHead, unstaged }) {
     if (mode === AMEND) {
       const head = await git(["rev-parse", "--verify", "HEAD"], { cwd: root, on: this.on });
       if (head.stdout.trim() !== expectedHead) {
@@ -612,7 +617,7 @@ export const panelMethods = {
   },
 
   // then: null | "push" | "sync"; kind forces "commit" / "commitAll" from the ⌄ menu.
-  commit(cx, then = null, kind = null) {
+  commit(/** @type {any} */ cx, /** @type {any} */ then = null, /** @type {any} */ kind = null) {
     const primary = this.primary();
     if (!kind && (primary.kind === "sync" || primary.kind === "publish")) {
       return primary.enabled && this.askGit(primary.kind, {}, cx);
@@ -628,14 +633,14 @@ export const panelMethods = {
     this.busy = true;
     this.note = null;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       let committed = false;
       try {
         await this.runCommit({ mode, message, root, expectedHead, unstaged: groups.unstaged });
         committed = true;
       } catch (error) {
-        logError("herdr-vscode-changes", "commit failed", String(error?.message ?? error));
-        this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${error.message}`;
+        logError("herdr-vscode-changes", "commit failed", String(/** @type {any} */ (error)?.message ?? error));
+        this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${/** @type {any} */ (error).message}`;
       } finally {
         this.busy = false;
         this.refresh(cx);
@@ -647,7 +652,7 @@ export const panelMethods = {
     return undefined;
   },
 
-  toggleGroup(id, cx) {
+  toggleGroup(/** @type {any} */ id, /** @type {any} */ cx) {
     if (!this.closed.delete(id)) {
       this.closed.add(id);
     }
@@ -656,21 +661,21 @@ export const panelMethods = {
   },
 
   // A group's "Open Changes": the diff of its first file (the viewer shows one diff per space).
-  openAll(files, scope) {
+  openAll(/** @type {any} */ files, /** @type {any} */ scope) {
     if (files[0]) {
       this.openDiff(files[0], scope);
     }
   },
 
-  openDiff(file, scope) {
+  openDiff(/** @type {any} */ file, /** @type {any} */ scope) {
     showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, scope, untracked: file.untracked }, baseName(file.path));
   },
 
-  openFile(path) {
+  openFile(/** @type {any} */ path) {
     showInViewer(FILES_MOD, { root: this.root, on: this.on ?? null, rel: path }, baseName(path));
   },
 
-  fileMenu(file, scope) {
+  fileMenu(/** @type {any} */ file, /** @type {any} */ scope) {
     const isStaged = scope === STAGED;
     const deleted = isStaged ? file.x === "D" : file.y === "D";
     const indexItem = isStaged
@@ -689,7 +694,7 @@ export const panelMethods = {
     ]);
   },
 
-  pullSub(upstream) {
+  pullSub(/** @type {any} */ upstream) {
     if (this.behind) {
       return `↓${this.behind}`;
     }
@@ -733,8 +738,8 @@ export const panelMethods = {
     ], COMMIT_MENU_WIDTH);
   },
 
-  hoverable(el, key) {
-    return el.on_hover((on, cx) => {
+  hoverable(/** @type {any} */ el, /** @type {any} */ key) {
+    return el.on_hover((/** @type {any} */ on, /** @type {any} */ cx) => {
       if (on) {
         this.hot = key;
       } else if (this.hot === key) {
@@ -744,13 +749,13 @@ export const panelMethods = {
     });
   },
 
-  pill(text, color) {
+  pill(/** @type {any} */ text, /** @type {any} */ color) {
     return div().flex_none().h(16).min_w(18).px(5).flex().items_center().justify_center().rounded(8)
       .bg(tint(color, "26")).text_size(TEXT.tiny).font_medium().text_color(color).child(String(text));
   },
 
   // VS Code's count badge: grey, rounded, right-aligned.
-  countBadge(colors, count) {
+  countBadge(/** @type {any} */ colors, /** @type {any} */ count) {
     const badge = BADGE[tone(colors)];
     return div().flex_none().h(18).min_w(18).px(6).flex().items_center().justify_center().rounded(9)
       .bg(badge.bg).text_size(TEXT.caption).text_color(badge.fg).child(String(count));
@@ -766,7 +771,7 @@ export const panelMethods = {
   /** @param {FileEntry} file @param {string} scope @param {string} key @param {boolean} deleted */
   fileRowActions(file, scope, key, deleted) {
     const isStaged = scope === STAGED;
-    /** @param {string} id @param {string} icon @param {string} label @param {function(any=): any} onClick */
+    /** @param {string} id @param {string} icon @param {string} label @param {(...args: any[]) => any} onClick */
     const button = (id, icon, label, onClick) => IconButton({ id: `${id}-${key}`, icon, label, size: 20, disabled: this.busy, onClick });
     const actions = [];
     if (!deleted) {
@@ -830,7 +835,7 @@ export const panelMethods = {
   folderRowActions(files, scope, id) {
     const isStaged = scope === STAGED;
     const ready = files.filter((/** @type {FileEntry} */ file) => !file.conflict);
-    /** @param {string} key @param {string} icon @param {string} label @param {function(any=): any} onClick */
+    /** @param {string} key @param {string} icon @param {string} label @param {(...args: any[]) => any} onClick */
     const button = (key, icon, label, onClick) => IconButton({ id: `${key}-${id}`, icon, label, size: 20, disabled: this.busy || !ready.length, onClick });
     const actions = [];
     if (!isStaged) {
@@ -866,19 +871,19 @@ export const panelMethods = {
         this.walkTree(colors, folded.node, scope, depth + 1, `${prefix}${folded.label}/`, out);
       }
     }
-    for (const file of node.files.sort((a, b) => a.path.localeCompare(b.path))) {
+    for (const file of node.files.sort((/** @type {any} */ a, /** @type {any} */ b) => a.path.localeCompare(b.path))) {
       out.push(this.fileRow(colors, file, scope, depth));
     }
   },
 
-  treeRows(colors, files, scope) {
-    const out = [];
+  treeRows(/** @type {any} */ colors, /** @type {any} */ files, /** @type {any} */ scope) {
+    const out = /** @type {any[]} */ ([]);
     this.walkTree(colors, buildTree(files), scope, 0, "", out);
     return out;
   },
 
   // A VS Code resource group row: twistie, label, hover actions, count badge.
-  groupHead(colors, id, label, count, _color, _icon, actions = []) {
+  groupHead(/** @type {any} */ colors, /** @type {any} */ id, /** @type {any} */ label, /** @type {any} */ count, /** @type {any} */ _color, /** @type {any} */ _icon, actions = /** @type {any[]} */ ([])) {
     const open = !this.closed.has(id);
     const key = `g:${id}`;
     const row = h_flex().id(`g-${id}`).h(GROUP_HEIGHT).flex_none().pl(treePadding(0)).pr(12).gap(2).items_center().cursor_pointer()
@@ -890,7 +895,7 @@ export const panelMethods = {
     return this.hoverable(row, key);
   },
 
-  group(colors, id, label, files, scope, color, icon, actions) {
+  group(/** @type {any} */ colors, /** @type {any} */ id, /** @type {any} */ label, /** @type {any} */ files, /** @type {any} */ scope, /** @type {any} */ color, /** @type {any} */ icon, /** @type {any} */ actions) {
     if (!files.length) {
       return [];
     }
@@ -900,7 +905,7 @@ export const panelMethods = {
     if (!open) {
       return out;
     }
-    out.push(...(this.view === VIEW_TREE ? this.treeRows(colors, shown, scope) : shown.map((file) => this.fileRow(colors, file, scope))));
+    out.push(...(this.view === VIEW_TREE ? this.treeRows(colors, shown, scope) : shown.map((/** @type {any} */ file) => this.fileRow(colors, file, scope))));
     if (files.length > SHOWN_FILES_LIMIT) {
       out.push(Message(`Showing ${SHOWN_FILES_LIMIT} of ${files.length}.`));
     }
@@ -908,7 +913,7 @@ export const panelMethods = {
   },
 
   // VS Code 1.9x's Graph section at the bottom of Source Control: the commit graph.
-  graphGroup(colors) {
+  graphGroup(/** @type {any} */ colors) {
     const open = !this.closed.has(GRAPH_GROUP);
     const out = [this.groupHead(colors, GRAPH_GROUP, "Graph", null, null, null, [
       IconButton({ id: "gr-open", icon: "pipeline", label: "Open Commit Graph", size: 20, onClick: () => this.runCmd({ cmd: "graph" }) }),
@@ -919,13 +924,13 @@ export const panelMethods = {
     return out;
   },
 
-  messageCard(colors) {
+  messageCard(/** @type {any} */ colors) {
     const info = subjectInfo(this.message.value());
     const infoColor = info.level === "over" ? colors.ansi1 : info.level === "long" ? colors.ansi3 : colors.dim;
     return v_flex().id("c-card").flex_none().rounded(2).border_1().border_color(this.amend ? colors.ansi3 : colors.border).bg(colors.input ?? colors.background)
       .on_key_down((event, cx) => {
         // ⌘Enter, ⌥Enter and ⌃Enter commit; a plain Enter is a new line.
-        const modifiers = event.modifiers ?? {};
+        const modifiers = /** @type {any} */ (event.modifiers ?? {});
         if (event.key !== "enter" || !(modifiers.platform || modifiers.alt || modifiers.control)) {
           return;
         }
@@ -941,7 +946,7 @@ export const panelMethods = {
   },
 
   // VS Code's primary action button: full width, blue, with a split dropdown.
-  commitButton(colors) {
+  commitButton(/** @type {any} */ colors) {
     const primary = this.primary();
     const solid = primary.enabled;
     const accent = primary.kind === AMEND ? colors.ansi3 : colors.accent;
@@ -962,12 +967,12 @@ export const panelMethods = {
         .child(Icon("chevron-down", 14)));
   },
 
-  dismissNote(cx) {
+  dismissNote(/** @type {any} */ cx) {
     this.note = null;
     cx.notify();
   },
 
-  commitBox(colors) {
+  commitBox(/** @type {any} */ colors) {
     return v_flex().flex_none().pl(20).pr(12).pt(2).pb(6).gap(6)
       .child(this.messageCard(colors))
       .child(this.commitButton(colors))
@@ -989,7 +994,7 @@ export const panelMethods = {
       .child(IconButton({ id: "c-more", icon: "more", label: "More Actions… (View as Tree/List, Pull, Push, Checkout, Stash)", size: 22, onClick: () => this.moreMenu() }));
   },
 
-  cleanTree(colors) {
+  cleanTree(/** @type {any} */ colors) {
     return h_flex().mx(10).my(4).px(10).py(8).gap(8).items_center().rounded(6).bg(tint(colors.ansi2, "14"))
       .child(Icon("check", 13).text_color(colors.ansi2)).child(div().text_size(TEXT.small).text_color(colors.muted).child("Working tree clean"));
   },
@@ -997,7 +1002,7 @@ export const panelMethods = {
   renderPanel() {
     const colors = theme();
     const groups = this.groups();
-    const panel = v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(colors.background).text_color(colors.foreground).child(this.panelHead());
+    const panel = v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (colors).background).text_color(/** @type {any} */ (colors).foreground).child(this.panelHead());
     if (!this.root) {
       return panel.child(Message(this.error ?? "Pick a repo in Workspace, or focus a terminal inside one."));
     }
@@ -1028,4 +1033,4 @@ export const panelMethods = {
     body.children(this.graphGroup(colors));
     return panel.child(body);
   },
-};
+});

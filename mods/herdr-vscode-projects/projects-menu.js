@@ -20,11 +20,14 @@ class ProjectsMenu {
 
   static URL_INDEX = 2;
 
+  /** @param {string} url */
   static urlItem(url) {
-    return { label: "Open repository", icon: "external", act: { type: "url", url } };
+    return /** @type {any} */ ({ label: "Open repository", icon: "external", act: { type: "url", url } });
   }
 
+  /** @param {any} project */
   static items(project) {
+    /** @type {any[]} */
     const items = [
       { label: "Open", icon: "folder", act: { type: "space", project } },
       { label: "Open in new tab", icon: "plus", act: { type: "tab", project } },
@@ -38,6 +41,7 @@ class ProjectsMenu {
 
   // Opens at once (an overlay opened after an await never shows); the popup copy looks up the
   // repository link itself, so the height keeps a row for it.
+  /** @param {any} project */
   static open(project) {
     const items = ProjectsMenu.items(project);
     const height = ProjectsMenu.HEAD_PX + (items.length + 1) * ProjectsMenu.ROW_PX + ProjectsMenu.PAD_PX;
@@ -45,13 +49,14 @@ class ProjectsMenu {
   }
 
   // `openProject(project, asTab)` is the view's own open (a space, or a tab).
+  /** @param {any} menu @param {any} openProject @param {any} cx */
   constructor(menu, openProject, cx) {
     this.menu = menu;
     this.openProject = openProject;
     this.selected = 0;
     this.focus = cx.focus_handle();
     this.focus.focus();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const url = await repoWebPage(menu.path);
       if (url) {
         this.menu = { ...this.menu, items: this.menu.items.toSpliced(ProjectsMenu.URL_INDEX, 0, ProjectsMenu.urlItem(url)) };
@@ -60,20 +65,23 @@ class ProjectsMenu {
     });
   }
 
+  /** @param {any} act @param {any} cx */
   fire(act, cx) {
+    /** @type {Record<string, () => any>} */
     const actions = {
       space: () => this.openProject(act.project, false),
       tab: () => this.openProject(act.project, true),
       url: () => exec("open", [act.url]).catch((error) => toast("herdr-vscode-projects", { title: "Couldn't open the repository", body: String(error), level: "error" })),
       copy: () => {
         cx.write_to_clipboard(act.path);
-        toast("herdr-vscode-projects", { title: "Path copied", body: act.path, timeout: ProjectsMenu.COPIED_TOAST_MS });
+        toast("herdr-vscode-projects", { title: "Path copied", body: act.path, ...{ timeout: ProjectsMenu.COPIED_TOAST_MS } });
       },
       remove: () => run(`${ProjectsMenu.REMOVE_COMMAND}${act.path}`),
     };
     actions[act.type]?.();
   }
 
+  /** @param {any} index @param {any} cx */
   choose(index, cx) {
     const item = this.menu.items[index];
     closeOverlay(props()?.overlay);
@@ -82,8 +90,10 @@ class ProjectsMenu {
     }
   }
 
+  /** @param {any} event @param {any} cx */
   onKey(event, cx) {
     const last = this.menu.items.length - 1;
+    /** @type {Record<string, number>} */
     const moves = { down: 1, up: -1 };
     if (event.key in moves) {
       this.selected = Math.min(last, Math.max(0, this.selected + moves[event.key]));
@@ -99,6 +109,7 @@ class ProjectsMenu {
     }
   }
 
+  /** @param {any} t @param {any} item @param {any} index */
   row(t, item, index) {
     return h_flex().id(`menu-${index}`).h(ProjectsMenu.ROW_PX).px(8).gap(8).items_center().rounded(6).cursor_pointer()
       .when(index === this.selected, (el) => el.bg(t.selected))
@@ -109,14 +120,14 @@ class ProjectsMenu {
   }
 
   render() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     return v_flex().id("projects-menu").size_full().p(4).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.focus)
       .on_key_down((event, cx) => this.onKey(event, cx))
       .child(v_flex().px(8).pt(4).pb(6)
         .child(div().truncate().text_size(TEXT.small).font_semibold().child(this.menu.title ?? ""))
         .when(Boolean(this.menu.subtitle), (el) => el.child(div().truncate().text_size(TEXT.caption).text_color(t.dim).child(this.menu.subtitle))))
-      .children(this.menu.items.map((item, index) => this.row(t, item, index)));
+      .children(this.menu.items.map((/** @type {any} */ item, /** @type {any} */ index) => this.row(t, item, index)));
   }
 }
 

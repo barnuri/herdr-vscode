@@ -20,7 +20,7 @@ import { revealMethods } from "./reveal.js";
 import { menuMethods, post } from "./menus.js";
 
 // Popups and dialogs post commands (shared "herdr-vscode.ws.cmd") that this panel runs, so a closing popup never drops half an action.
-class HerdrVscodeWorkspace extends View {
+class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   static MOD = "herdr-vscode-workspace";
   static STATUS_MS = 10000;
   static STATUS_MAX_MS = 60000;
@@ -38,12 +38,12 @@ class HerdrVscodeWorkspace extends View {
   static RESIZE_THRESHOLD = 4;
   static TRANSPARENT = "#00000000";
   // True when git ignores every changed path (build output, caches): no rescan for those.
-  static async allIgnored(root, paths) {
+  static async allIgnored(/** @type {any} */ root, /** @type {any} */ paths) {
     const sample = paths.slice(0, 200);
     if (!sample.length || paths.length > sample.length) {
       return false;
     }
-    const result = await git(["check-ignore", ...sample], { cwd: root }).catch(() => null);
+    const result = await git(["check-ignore", ...sample], { cwd: root }).catch(/** @returns {any} */ () => null);
     if (!result || (result.code !== 0 && result.code !== 1)) {
       return false;
     }
@@ -89,31 +89,31 @@ class HerdrVscodeWorkspace extends View {
   static UNTITLED_SCRIPT = 'n=1; while [ -e "$1/Untitled-$n" ]; do n=$((n+1)); done; printf "Untitled-%s" "$n"';
   static FILES_MOD = "herdr-vscode-files";
 
-  static errorText(error) {
-    return String(error?.message ?? error);
+  static errorText(/** @type {any} */ error) {
+    return String(/** @type {any} */ (error)?.message ?? error);
   }
 
-  static workspaceKey(ws) {
+  static workspaceKey(/** @type {any} */ ws) {
     return ws?.file ?? ws?.dir;
   }
 
-  static workspaceTitle(ws) {
+  static workspaceTitle(/** @type {any} */ ws) {
     if (!ws) {
       return "Workspace";
     }
     return ws.file ? `${ws.name} (Workspace)` : ws.name;
   }
 
-  static gitError(stderr) {
+  static gitError(/** @type {any} */ stderr) {
     if (HerdrVscodeWorkspace.NOT_A_REPO.test(stderr)) {
       return "not a git repo";
     }
     return (stderr || "git failed").trim();
   }
 
-  init(given, cx) {
+  init(/** @type {any} */ given, /** @type {any} */ cx) {
     const initProps = props() ?? given ?? {};
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     if (initProps.confirm) {
       this.confirmSpec = initProps.confirm;
       this.confirmOverlay = initProps.overlay;
@@ -132,13 +132,13 @@ class HerdrVscodeWorkspace extends View {
     }
     if (initProps.dialog) {
       this.initDialog(initProps.dialog);
-      cx.timer.every(HerdrVscodeWorkspace.REPLY_POLL_MS, (cx) => this.takeReply(cx));
+      cx.timer.every(HerdrVscodeWorkspace.REPLY_POLL_MS, (/** @type {any} */ cx) => this.takeReply(cx));
       return;
     }
     this.initPanel(cx);
   }
 
-  initPanel(cx) {
+  initPanel(/** @type {any} */ cx) {
     this.status = new Map();
     this.tops = new Map();
     this.width = HerdrVscodeWorkspace.INITIAL_WIDTH;
@@ -158,6 +158,7 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
+  /** @returns {any[]} */
   loadRecent() {
     try {
       return JSON.parse(localStorage.getItem(HerdrVscodeWorkspace.KEY_RECENT) ?? "[]");
@@ -166,28 +167,28 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  start(cx) {
+  start(/** @type {any} */ cx) {
     this.recent = this.loadRecent();
     setShared(HerdrVscodeWorkspace.SHARED_RECENT, this.recent);
-    this.cmdSeen = shared(HerdrVscodeWorkspace.SHARED_COMMAND)?.id ?? null;
-    cx.spawn(async (cx) => this.restoreWorkspace(cx));
-    cx.timer.every(HerdrVscodeWorkspace.FOLLOW_MS, (cx) => this.follow(cx));
+    this.cmdSeen = /** @type {any} */ (shared(HerdrVscodeWorkspace.SHARED_COMMAND))?.id ?? null;
+    cx.spawn(async (/** @type {any} */ cx) => this.restoreWorkspace(cx));
+    cx.timer.every(HerdrVscodeWorkspace.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
     this.statusPacer = new PollPacer({ baseMs: HerdrVscodeWorkspace.STATUS_MS, maxMs: HerdrVscodeWorkspace.STATUS_MAX_MS });
     this.scheduleStatus(cx);
-    cx.timer.every(HerdrVscodeWorkspace.RECHECK_FILE_MS, (cx) => {
+    cx.timer.every(HerdrVscodeWorkspace.RECHECK_FILE_MS, (/** @type {any} */ cx) => {
       if (this.ws?.file) {
         this.openFile(this.ws.file, cx, { quiet: true });
       }
     });
   }
 
-  async restoreWorkspace(cx) {
+  async restoreWorkspace(/** @type {any} */ cx) {
     if (localStorage.getItem(HerdrVscodeWorkspace.KEY_CLOSED) === "1") {
       cx.notify();
       return;
     }
     const ws = workspace();
-    if (ws?.roots?.length && (ws.auto || ws.file)) {
+    if (ws?.roots?.length && (/** @type {any} */ (ws).auto || ws.file)) {
       this.adopt(ws, cx);
       return;
     }
@@ -202,7 +203,7 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // Shows a workspace and makes it the one every herdr-vscode mod uses.
-  adopt(ws, cx) {
+  adopt(/** @type {any} */ ws, /** @type {any} */ cx) {
     const changed = JSON.stringify(ws) !== JSON.stringify(this.ws);
     const switched = HerdrVscodeWorkspace.workspaceKey(ws) !== HerdrVscodeWorkspace.workspaceKey(this.ws);
     this.ws = ws;
@@ -220,12 +221,13 @@ class HerdrVscodeWorkspace extends View {
     cx.notify();
   }
 
-  resetForWorkspace(ws, cx) {
+  resetForWorkspace(/** @type {any} */ ws, /** @type {any} */ cx) {
     this.entries = new Map();
     this.index = new Map();
     this.selected = null;
     this.selection = new Set();
     this.anchor = null;
+    /** @type {any[]} */
     this.rowOrder = [];
     this.activeFileSeen = null;
     this.restoreOpen();
@@ -240,16 +242,17 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  remember(ws) {
+  remember(/** @type {any} */ ws) {
     const key = HerdrVscodeWorkspace.workspaceKey(ws);
     const entry = { file: ws.file ?? null, dir: ws.file ? null : ws.dir, name: ws.name };
-    const others = this.recent.filter((recent) => HerdrVscodeWorkspace.workspaceKey(recent) !== key);
+    /** @type {any[]} */
+    const others = this.recent.filter((/** @type {any} */ recent) => HerdrVscodeWorkspace.workspaceKey(recent) !== key);
     this.recent = [entry, ...others].slice(0, HerdrVscodeWorkspace.RECENT);
     localStorage.setItem(HerdrVscodeWorkspace.KEY_RECENT, JSON.stringify(this.recent));
     setShared(HerdrVscodeWorkspace.SHARED_RECENT, this.recent);
   }
 
-  async openFile(file, cx, { quiet = false } = {}) {
+  async openFile(/** @type {any} */ file, /** @type {any} */ cx, { quiet = false } = {}) {
     try {
       const ws = await loadWorkspace(file);
       if (!quiet || JSON.stringify(ws) !== JSON.stringify(this.ws)) {
@@ -257,7 +260,7 @@ class HerdrVscodeWorkspace extends View {
       }
       this.error = null;
     } catch (error) {
-      logError("herdr-vscode-workspace", "workspace discovery failed", String(error?.message ?? error));
+      logError("herdr-vscode-workspace", "workspace discovery failed", String(/** @type {any} */ (error)?.message ?? error));
       if (!quiet) {
         this.error = HerdrVscodeWorkspace.errorText(error);
       }
@@ -265,7 +268,7 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  async openDir(dir, cx) {
+  async openDir(/** @type {any} */ dir, /** @type {any} */ cx) {
     const file = await findWorkspaceFile(dir);
     if (file && file.startsWith(`${dir}/`)) {
       return this.openFile(file, cx);
@@ -286,11 +289,13 @@ class HerdrVscodeWorkspace extends View {
       setShared(HerdrVscodeWorkspace.SHARED_ACTIVE, null);
     }
     this.spaceId = spaceId;
+    /** @type {string} */
     const focusKey = `${focus.terminal ?? ""}|${focus.cwd ?? ""}`;
     if (focusKey === this.focusKey) {
       return;
     }
     const first = this.focusKey === undefined;
+    /** @type {string} */
     this.focusKey = focusKey;
     const current = active();
     if (!first && focus.terminal && current?.by === "pick") {
@@ -299,15 +304,15 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // With no workspace open, the Explorer shows the focused terminal's repo (or folder).
-  followActiveFolder(cx) {
+  followActiveFolder(/** @type {any} */ cx) {
     const cwd = ctx().focus.cwd;
     if (!cwd || (this.ws && !this.ws.auto) || cwd === this.autoCwd) {
       return;
     }
     this.autoCwd = cwd;
     const on = ctx().focus.space?.machine ?? null;
-    cx.spawn(async (cx) => {
-      const top = (await repoTop(this.tops, cwd, on).catch(() => null)) ?? cwd;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const top = (await repoTop(this.tops, cwd, on).catch(/** @returns {any} */ () => null)) ?? cwd;
       if (this.autoCwd !== cwd || (this.ws && !this.ws.auto) || this.ws?.dir === top) {
         return;
       }
@@ -315,7 +320,7 @@ class HerdrVscodeWorkspace extends View {
     });
   }
 
-  follow(cx) {
+  follow(/** @type {any} */ cx) {
     this.followReveal(cx);
     this.followFocus();
     this.followActiveFolder(cx);
@@ -329,7 +334,7 @@ class HerdrVscodeWorkspace extends View {
       this.refreshAll(cx);
       this.reloadOpen(cx);
     }
-    const command = shared(HerdrVscodeWorkspace.SHARED_COMMAND);
+    const command = /** @type {any} */ (shared(HerdrVscodeWorkspace.SHARED_COMMAND));
     if (command?.id && command.id !== this.cmdSeen) {
       this.cmdSeen = command.id;
       this.runCommand(command, cx);
@@ -340,7 +345,7 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  async edit(op, cx) {
+  async edit(/** @type {any} */ op, /** @type {any} */ cx) {
     if (!this.ws?.file) {
       return toast("herdr-vscode-workspace", { title: "Save the workspace first", body: "This is a folder of repos, not a .code-workspace file: use Save Workspace As… in the ⋯ menu.", level: "warning" });
     }
@@ -355,46 +360,46 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  runCommand(command, cx) {
-    const handler = HerdrVscodeWorkspace.COMMAND_HANDLERS[command.cmd];
+  runCommand(/** @type {any} */ command, /** @type {any} */ cx) {
+    const handler = HerdrVscodeWorkspace.COMMAND_HANDLERS[/** @type {keyof typeof HerdrVscodeWorkspace.COMMAND_HANDLERS} */ (command.cmd)];
     if (!handler) {
       return;
     }
-    cx.spawn(async (cx) => this[handler](command, cx));
+    cx.spawn(async (/** @type {any} */ cx) => this[handler](command, cx));
   }
 
-  async commandAddFolder(_command, cx) {
+  async commandAddFolder(/** @type {any} */ _command, /** @type {any} */ cx) {
     const dir = await pickFolder({ prompt: "Add Folder to Workspace" });
     if (dir) {
       await this.edit({ type: "add", paths: [dir] }, cx);
     }
   }
 
-  async commandRemove(command, cx) {
+  async commandRemove(/** @type {any} */ command, /** @type {any} */ cx) {
     await this.edit({ type: "remove", path: command.path }, cx);
     if (active()?.root === command.path) {
       setShared(HerdrVscodeWorkspace.SHARED_ACTIVE, null);
     }
   }
 
-  async commandRename(command, cx) {
+  async commandRename(/** @type {any} */ command, /** @type {any} */ cx) {
     await this.edit({ type: "rename", path: command.path, name: command.name }, cx);
   }
 
-  async commandMove(command, cx) {
+  async commandMove(/** @type {any} */ command, /** @type {any} */ cx) {
     if (command.to >= 0 && command.to < (this.ws?.roots.length ?? 0)) {
       await this.edit({ type: "move", path: command.path, to: command.to }, cx);
     }
   }
 
-  async commandPickOpen(_command, cx) {
+  async commandPickOpen(/** @type {any} */ _command, /** @type {any} */ cx) {
     const dir = await pickFolder({ prompt: "Open a folder holding a .code-workspace file, or a folder of repos" });
     if (dir) {
       await this.openDir(dir, cx);
     }
   }
 
-  async commandOpen(command, cx) {
+  async commandOpen(/** @type {any} */ command, /** @type {any} */ cx) {
     if (command.file) {
       await this.openFile(command.file, cx);
     } else if (command.dir) {
@@ -402,7 +407,7 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  commandClose(_command, cx) {
+  commandClose(/** @type {any} */ _command, /** @type {any} */ cx) {
     this.ws = null;
     setShared(HerdrVscodeWorkspace.SHARED_WORKSPACE, null);
     setShared(HerdrVscodeWorkspace.SHARED_ACTIVE, null);
@@ -410,7 +415,7 @@ class HerdrVscodeWorkspace extends View {
     cx.notify();
   }
 
-  async commandCreate(command, cx) {
+  async commandCreate(/** @type {any} */ command, /** @type {any} */ cx) {
     try {
       const exists = await exec("test", ["-e", command.file]);
       if (exists.code === 0) {
@@ -419,31 +424,31 @@ class HerdrVscodeWorkspace extends View {
       const dir = command.file.replace(/\/[^/]+$/, "");
       await writeText(command.file, stringifyWorkspace(newWorkspace(dir, command.paths)));
       await this.openFile(command.file, cx);
-      toast("herdr-vscode-workspace", { title: `Created ${workspaceName(command.file)}`, body: command.file, level: "success", timeout: HerdrVscodeWorkspace.CREATED_TOAST_MS });
+      toast("herdr-vscode-workspace", /** @type {any} */ ({ title: `Created ${workspaceName(command.file)}`, body: command.file, level: "success", timeout: HerdrVscodeWorkspace.CREATED_TOAST_MS }));
     } catch (error) {
       toast("herdr-vscode-workspace", { title: "Couldn't create the workspace", body: HerdrVscodeWorkspace.errorText(error), level: "error" });
     }
   }
 
-  async commandPickDir(command) {
+  async commandPickDir(/** @type {any} */ command) {
     const dir = await pickFolder({ prompt: "Where to save the .code-workspace file" });
     if (dir) {
       setShared(HerdrVscodeWorkspace.SHARED_REPLY, { id: command.id, dialog: command.dialog, dir });
     }
   }
 
-  async commandPickNewFolder(command) {
+  async commandPickNewFolder(/** @type {any} */ command) {
     const folder = await pickFolder({ prompt: "Add a folder to the new workspace" });
     if (folder) {
       setShared(HerdrVscodeWorkspace.SHARED_REPLY, { id: command.id, dialog: command.dialog, folder });
     }
   }
 
-  commandTerminal(command) {
+  commandTerminal(/** @type {any} */ command) {
     this.openTerminal(command.path);
   }
 
-  commandPreview(command) {
+  commandPreview(/** @type {any} */ command) {
     showInViewer("herdr-vscode-files", { root: command.root, on: null, rel: command.rel }, baseName(command.rel));
   }
 
@@ -452,25 +457,25 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // A kept viewer of its own beside the current pane, like VS Code's Open to the Side.
-  commandOpenSide(command) {
+  commandOpenSide(/** @type {any} */ command) {
     const space = HerdrVscodeWorkspace.activeSpaceId();
     run("pane.split", { direction: "right", mod: HerdrVscodeWorkspace.FILES_MOD, props: { mode: "view", space, fixed: true, file: { root: command.root, rel: command.rel } } });
   }
 
-  commandFileHistory(command) {
+  commandFileHistory(/** @type {any} */ command) {
     const space = HerdrVscodeWorkspace.activeSpaceId();
     run("tab.new", { space, name: `History: ${baseName(command.rel)}`, mod: HerdrVscodeWorkspace.FILES_MOD, props: { mode: "view", space, fixed: true, history: "file", file: { root: command.root, rel: command.rel } } });
   }
 
-  commandClip(command) {
+  commandClip(/** @type {any} */ command) {
     setShared(CLIPBOARD_KEY, { path: command.path, cut: command.cut });
     logInfo(HerdrVscodeWorkspace.MOD, command.cut ? "cut" : "copy", command.path);
   }
 
   // Copies (cp -R) or moves (mv) the clipboard entry into the folder; replacing asks first and trashes the old one.
-  async commandPaste(command) {
-    const clip = shared(CLIPBOARD_KEY);
-    const listing = await exec("ls", ["-A", command.folder]).catch(() => null);
+  async commandPaste(/** @type {any} */ command) {
+    const clip = /** @type {any} */ (shared(CLIPBOARD_KEY));
+    const listing = await exec("ls", ["-A", command.folder]).catch(/** @returns {any} */ () => null);
     const plan = pastePlan(clip, command.folder, (listing?.stdout ?? "").split("\n").filter(Boolean));
     if (plan.skip) {
       toast("herdr-vscode-workspace", { title: "Nothing pasted", body: plan.reason, level: "info" });
@@ -485,17 +490,17 @@ class HerdrVscodeWorkspace extends View {
       await runAction(action);
       return;
     }
-    askConfirm(HerdrVscodeWorkspace.MOD, {
+    askConfirm(HerdrVscodeWorkspace.MOD, /** @type {any} */ ({
       title: `Replace ${baseName(plan.target)}?`,
       detail: `${command.folder} already has it. The old one goes to the Trash.`,
       label: "Replace",
       danger: true,
       action: { ...action, steps: [{ cmd: "trash", args: [plan.target] }, move] },
-    });
+    }));
   }
 
   // Moves the paths to the Trash at once, with no confirm dialog (they can come back from the Trash).
-  async commandDelete(command) {
+  async commandDelete(/** @type {any} */ command) {
     const paths = trashTargets(command.paths ?? [command.path]);
     if (!paths.length) {
       return;
@@ -504,13 +509,13 @@ class HerdrVscodeWorkspace extends View {
     await runAction({ doing: "Deleting", done, root: parentOf(paths[0]), steps: [{ cmd: "trash", args: paths }] });
   }
 
-  async commandRenameFile(command) {
+  async commandRenameFile(/** @type {any} */ command) {
     const name = command.name;
     if (!name || name.includes("/") || name === baseName(command.path)) {
       return;
     }
     const target = `${parentOf(command.path)}/${name}`;
-    const exists = await exec("test", ["-e", target]).catch(() => null);
+    const exists = await exec("test", ["-e", target]).catch(/** @returns {any} */ () => null);
     if (exists?.code === 0) {
       toast("herdr-vscode-workspace", { title: "Not renamed", body: `${name} already exists.`, level: "error" });
       return;
@@ -519,15 +524,15 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // Creates an empty file; the name may hold folders, which are made. Never replaces an existing file.
-  async commandNewFile(command) {
+  async commandNewFile(/** @type {any} */ command) {
     const rel = (command.name ?? "").trim();
     const parts = rel.split("/");
-    if (!rel || rel.startsWith("/") || rel.endsWith("/") || parts.some((part) => part === "" || part === "." || part === "..")) {
+    if (!rel || rel.startsWith("/") || rel.endsWith("/") || parts.some((/** @type {any} */ part) => part === "" || part === "." || part === "..")) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: "Enter a file name, such as file.ts or folder/file.ts.", level: "error" });
       return;
     }
     const target = `${command.dir}/${rel}`;
-    const exists = await exec("test", ["-e", target]).catch(() => null);
+    const exists = await exec("test", ["-e", target]).catch(/** @returns {any} */ () => null);
     if (exists?.code === 0) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: `${rel} already exists.`, level: "error" });
       return;
@@ -542,8 +547,8 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // Plus button: a new Untitled-N file in the folder, opened at once (rename it from the Explorer).
-  async commandNewUntitled(command) {
-    const found = await exec("sh", ["-c", HerdrVscodeWorkspace.UNTITLED_SCRIPT, "sh", command.dir]).catch(() => null);
+  async commandNewUntitled(/** @type {any} */ command) {
+    const found = await exec("sh", ["-c", HerdrVscodeWorkspace.UNTITLED_SCRIPT, "sh", command.dir]).catch(/** @returns {any} */ () => null);
     const name = found?.stdout?.trim();
     if (found?.code !== 0 || !name) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: found?.stderr?.trim() || "No free Untitled name.", level: "error" });
@@ -552,22 +557,22 @@ class HerdrVscodeWorkspace extends View {
     await this.commandNewFile({ dir: command.dir, name });
   }
 
-  commandFinder(command) {
+  commandFinder(/** @type {any} */ command) {
     exec("open", command.reveal ? ["-R", command.path] : [command.path]).catch(() => {});
   }
 
-  commandFetch(command) {
-    askConfirm(HerdrVscodeWorkspace.MOD, {
+  commandFetch(/** @type {any} */ command) {
+    askConfirm(HerdrVscodeWorkspace.MOD, /** @type {any} */ ({
       title: `Fetch ${command.name}?`,
       detail: "Downloads new commits and branches from the remote. Your files and branches don't change.",
       label: "Fetch",
       action: { cmd: "git", args: ["fetch", "--prune"], cwd: command.path, doing: "Fetching", done: `Fetched ${command.name}`, root: command.path },
-    });
+    }));
   }
 
   // A terminal already in that folder (its tab selected), else a new tab there.
-  openTerminal(path) {
-    const inside = (pane) => pane.terminal && pane.cwd && (pane.cwd === path || pane.cwd.startsWith(`${path}/`));
+  openTerminal(/** @type {any} */ path) {
+    const inside = (/** @type {any} */ pane) => pane.terminal && pane.cwd && (pane.cwd === path || pane.cwd.startsWith(`${path}/`));
     const pane = panes().find(inside);
     if (!pane) {
       run("tab.new", { folder: path, name: baseName(path), space: spaces().find((space) => space.active)?.id });
@@ -579,13 +584,13 @@ class HerdrVscodeWorkspace extends View {
 
   // Only the active repo is watched (recursive watches on eight node_modules-heavy repos wake
   // on every install); the rest refresh on the timer.
-  watch(root, cx) {
+  watch(/** @type {any} */ root, /** @type {any} */ cx) {
     this.watcher?.cancel?.();
     this.watching = root;
     if (!root) {
       return;
     }
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       while (this.watching === root) {
         let paths;
         try {
@@ -611,8 +616,8 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // One timer chain: the next pass backs off while no repo changed. A hidden window reads nothing.
-  scheduleStatus(cx) {
-    cx.timer.after(this.statusPacer.nextMs(), (cx) => {
+  scheduleStatus(/** @type {any} */ cx) {
+    cx.timer.after(this.statusPacer.nextMs(), (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
         this.statusPacer.note({ changed: Boolean(this.statusChanged), tookMs: 0 });
         this.statusChanged = false;
@@ -624,9 +629,9 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // The timer's pass: the stalest few repos only.
-  refreshStale(cx) {
+  refreshStale(/** @type {any} */ cx) {
     this.statusFetchedAt ??= new Map();
-    const paths = (this.ws?.roots ?? []).map((root) => root.path);
+    const paths = (this.ws?.roots ?? []).map((/** @type {any} */ root) => root.path);
     const due = stalest(paths, this.statusFetchedAt, Date.now(), HerdrVscodeWorkspace.STATUS_REPOS_PER_PASS, HerdrVscodeWorkspace.STATUS_MIN_AGE_MS);
     for (const path of due) {
       this.statusFetchedAt.set(path, Date.now());
@@ -635,7 +640,7 @@ class HerdrVscodeWorkspace extends View {
   }
 
   // Every repo now (a click, a workspace change): also resets the timer to its base rate.
-  refreshAll(cx) {
+  refreshAll(/** @type {any} */ cx) {
     this.statusPacer?.reset();
     this.statusFetchedAt ??= new Map();
     for (const root of this.ws?.roots ?? []) {
@@ -644,23 +649,23 @@ class HerdrVscodeWorkspace extends View {
     }
   }
 
-  async readStatus(path) {
+  async readStatus(/** @type {any} */ path) {
     try {
       const result = await git(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"], { cwd: path });
       return result.code === 0 ? parseStatus(result.stdout) : { error: HerdrVscodeWorkspace.gitError(result.stderr) };
     } catch (error) {
-      logError("herdr-vscode-workspace", "file op failed", String(error?.message ?? error));
+      logError("herdr-vscode-workspace", "file op failed", String(/** @type {any} */ (error)?.message ?? error));
       return { error: HerdrVscodeWorkspace.errorText(error) };
     }
   }
 
-  refreshOne(path, cx) {
+  refreshOne(/** @type {any} */ path, /** @type {any} */ cx) {
     this.loading ??= new Set();
     if (this.loading.has(path)) {
       return;
     }
     this.loading.add(path);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       let next;
       try {
         next = await this.readStatus(path);
@@ -679,6 +684,7 @@ class HerdrVscodeWorkspace extends View {
 
   // A small summary other mods may show (herdr-vscode-status, herdr-vscode-ci).
   publishSummary() {
+    /** @type {Record<string, any>} */
     const summary = {};
     for (const [path, status] of this.status) {
       summary[path] = status.error
@@ -688,14 +694,14 @@ class HerdrVscodeWorkspace extends View {
     setShared(HerdrVscodeWorkspace.SHARED_GIT, summary);
   }
 
-  refreshEverything(cx) {
+  refreshEverything(/** @type {any} */ cx) {
     this.index = new Map();
     this.refreshAll(cx);
     this.reloadOpen(cx);
     this.followActiveFile(cx, true);
   }
 
-  resize(size, cx) {
+  resize(/** @type {any} */ size, /** @type {any} */ cx) {
     if (Math.abs(size.width - this.width) <= HerdrVscodeWorkspace.RESIZE_THRESHOLD) {
       return;
     }
@@ -703,7 +709,7 @@ class HerdrVscodeWorkspace extends View {
     cx.notify();
   }
 
-  panelHeader(t, narrow) {
+  panelHeader(/** @type {any} */ t, /** @type {any} */ narrow) {
     const ws = this.ws;
     return h_flex().id("ws-head").h(36).flex_none().pl(narrow ? 0 : 12).pr(narrow ? 0 : 6).gap(2).items_center().border_b(1).border_color(t.border)
       .when(narrow, (el) => el.justify_center().child(Icon("layers", 13)))
@@ -718,37 +724,37 @@ class HerdrVscodeWorkspace extends View {
         .child(IconButton({ id: "ws-more", icon: "more", label: "Workspace…", size: 22, onClick: () => this.openMenu({ kind: "header" }) })));
   }
 
-  filterBox(t) {
+  filterBox(/** @type {any} */ t) {
     return h_flex().h(34).flex_none().px(8).items_center()
       .child(h_flex().flex_1().h(26).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.border).bg(t.input ?? t.background)
         .child(Icon("search", 12).text_color(t.dim))
         .child(Input.new(this.filterState).flex_1().h(24).text_size(TEXT.small)));
   }
 
-  actionButton(t, id, icon, label, onClick) {
+  actionButton(/** @type {any} */ t, /** @type {any} */ id, /** @type {any} */ icon, /** @type {any} */ label, /** @type {any} */ onClick) {
     return h_flex().id(id).h(26).px(8).gap(6).items_center().rounded(6).bg(t.raised).cursor_pointer().hover((style) => style.bg(t.hover)).text_size(TEXT.small)
       .on_click(onClick).child(Icon(icon, 13)).child(label);
   }
 
-  recentRow(t, recent) {
+  recentRow(/** @type {any} */ t, /** @type {any} */ recent) {
     const location = recent.file ?? recent.dir;
     return h_flex().id(`rc-${location}`).h(24).px(8).gap(6).items_center().rounded(6).cursor_pointer().hover((style) => style.bg(t.hover))
       .text_size(TEXT.small).tooltip(location).on_click(() => post({ cmd: "open", file: recent.file, dir: recent.dir }))
       .child(Icon("history", 12).text_color(t.dim)).child(div().truncate().child(recent.name));
   }
 
-  noWorkspace(t) {
+  noWorkspace(/** @type {any} */ t) {
     const recent = (this.recent ?? []).slice(0, HerdrVscodeWorkspace.RECENT_SHOWN);
     return v_flex().px(12).py(6).gap(6)
       .child(div().text_size(TEXT.small).text_color(t.dim).whitespace_normal().child("No workspace open."))
       .child(this.actionButton(t, "ws-open", "folder", "Open Workspace…", () => post({ cmd: "pickOpen" })))
       .child(this.actionButton(t, "ws-new", "layers", "New Workspace…", () => this.openDialog({ kind: "new" })))
       .when(recent.length > 0, (el) => el.child(div().pt(4).text_size(TEXT.caption).text_color(t.dim).child("RECENT")))
-      .children(recent.map((entry) => this.recentRow(t, entry)));
+      .children(recent.map((/** @type {any} */ entry) => this.recentRow(t, entry)));
   }
 
-  narrowRoots(t, ws) {
-    return ws.roots.map((root) => div().id(`n-${root.path}`).h(30).flex().items_center().justify_center().cursor_pointer()
+  narrowRoots(/** @type {any} */ t, /** @type {any} */ ws) {
+    return ws.roots.map((/** @type {any} */ root) => div().id(`n-${root.path}`).h(30).flex().items_center().justify_center().cursor_pointer()
       .bg(active()?.root === root.path ? t.selected : HerdrVscodeWorkspace.TRANSPARENT).tooltip(root.name)
       .on_click((_event, cx) => {
         setActive(root, "pick");
@@ -757,7 +763,7 @@ class HerdrVscodeWorkspace extends View {
       .child(Icon("folder", 15).text_color(t.muted)));
   }
 
-  fillBody(t, body, narrow) {
+  fillBody(/** @type {any} */ t, /** @type {any} */ body, /** @type {any} */ narrow) {
     const ws = this.ws;
     if (!ws) {
       if (!narrow) {
@@ -778,7 +784,7 @@ class HerdrVscodeWorkspace extends View {
   renderPanel() {
     const t = theme();
     const narrow = this.width < HerdrVscodeWorkspace.NARROW_WIDTH;
-    const root = v_flex().id(HerdrVscodeWorkspace.MOD).size_full().min_h(0).bg(t.background).text_color(t.foreground)
+    const root = v_flex().id(HerdrVscodeWorkspace.MOD).size_full().min_h(0).bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground))
       .on_size_change((size, cx) => this.resize(size, cx))
       .on_mouse_up("left", () => {
         this.drag = null;
@@ -793,14 +799,14 @@ class HerdrVscodeWorkspace extends View {
         cx.notify();
       });
     if (this.error) {
-      body.child(div().px(16).py(6).text_size(TEXT.small).text_color(t.ansi1).whitespace_normal().child(this.error));
+      body.child(div().px(16).py(6).text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (t.ansi1)).whitespace_normal().child(this.error));
     }
     this.fillBody(t, body, narrow);
     this.scrollToReveal(this.error ? 1 : 0);
     return root.child(body);
   }
 
-  render(cx) {
+  render(/** @type {any} */ cx) {
     if (this.confirmSpec) {
       return ConfirmView(this);
     }

@@ -49,50 +49,50 @@ const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|tiff?|svg|ico)$/i;
 const VIDEO = /\.(mp4|m4v|mov|webm|ogv)$/i;
 const HTML = /\.(html?|xhtml)$/i;
 const MARKDOWN = /\.(md|markdown|mdx)$/i;
-const EXTERNAL_PREVIEW = (rel) => VIDEO.test(rel) || HTML.test(rel);
+const EXTERNAL_PREVIEW = (/** @type {any} */ rel) => VIDEO.test(rel) || HTML.test(rel);
 const NO_BLAME = /no such path|not in the working tree|fatal: no such ref/i;
 const STALE_WRITE = /stale|changed|expected/i;
 // $1 source, $2 copy: copy only when different, so an unchanged image never reloads.
 const COPY = 'mkdir -p -- "$(dirname -- "$2")" && { cmp -s -- "$1" "$2" || cp -- "$1" "$2"; }';
 
-const fileName = (rel) => rel.split("/").pop();
+const fileName = (/** @type {any} */ rel) => rel.split("/").pop();
 
-const parentFolder = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
+const parentFolder = (/** @type {any} */ rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
 
-const commitDiffValue = (file, sha, subject) => ({ root: file.root, on: file.on ?? null, path: file.rel, scope: "commit", sha, subject });
+const commitDiffValue = (/** @type {any} */ file, /** @type {any} */ sha, /** @type {any} */ subject) => ({ root: file.root, on: file.on ?? null, path: file.rel, scope: "commit", sha, subject });
 
-function cachePathFor(abs) {
+function cachePathFor(/** @type {any} */ abs) {
   return `mods/${MOD}/cache/${encodeURIComponent(abs).replace(/%/g, "_").slice(-MAX_CACHE_NAME)}`;
 }
 
-function markBarColor(t, mark) {
-  const colors = { added: t.ansi2, changed: t.ansi3, removed: t.ansi1 };
+function markBarColor(/** @type {any} */ t, /** @type {any} */ mark) {
+  const colors = /** @type {Record<string, any>} */ ({ added: t.ansi2, changed: t.ansi3, removed: t.ansi1 });
   return colors[mark] ?? null;
 }
 
-function blameText(blame) {
+function blameText(/** @type {any} */ blame) {
   if (NOT_COMMITTED.test(blame.sha)) {
     return "You · Not committed yet";
   }
   return `${blame.author} · ${shortAge(blame.time)} · ${blame.summary}`;
 }
 
-function blameErrorText(stderr) {
+function blameErrorText(/** @type {any} */ stderr) {
   if (NO_BLAME.test(stderr)) {
     return "Not committed yet: no blame.";
   }
   return stderr.trim() || "No blame here.";
 }
 
-function toolbarLink(t, id, label, onClick, primary) {
+function toolbarLink(/** @type {any} */ t, /** @type {any} */ id, /** @type {any} */ label, /** @type {any} */ onClick, /** @type {any} */ primary) {
   return div().id(id).px(8).h(22).flex().items_center().rounded(5).cursor_pointer().text_size(TEXT.caption)
     .when(primary, (el) => el.bg(t.solid ?? t.accent).text_color(t.solid_foreground ?? t.accent_foreground))
     .when(!primary, (el) => el.text_color(t.muted).hover((style) => style.bg(t.hover)))
     .on_click((_event, cx) => onClick(cx)).child(label);
 }
 
-export const previewMethods = {
-  initPreview(initProps, cx) {
+export const previewMethods = /** @type {any} */ ({
+  initPreview(/** @type {any} */ initProps, /** @type {any} */ cx) {
     this.viewSpace = initProps.space;
     this.scroller = VirtualListScrollHandle.new();
     this.initFind(cx);
@@ -127,13 +127,13 @@ export const previewMethods = {
       this.wantHistory = initProps.history;
     }
     // The previewed file is cheap to check: follow a click at once, re-read the file every POLL_MS.
-    cx.timer.every(FOLLOW_MS, (cx) => this.syncPreview(cx));
-    cx.timer.every(POLL_MS, (cx) => {
+    cx.timer.every(FOLLOW_MS, (/** @type {any} */ cx) => this.syncPreview(cx));
+    cx.timer.every(POLL_MS, (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
         this.syncPreview(cx, true);
       }
     });
-    cx.timer.every(AUTOSAVE_TICK_MS, (cx) => {
+    cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => {
       this.autoSaveTick(cx);
       this.takeFileMenuCommand(cx);
     });
@@ -172,10 +172,10 @@ export const previewMethods = {
     if (this.fixed || !this.propsFile || viewerValue(MOD, this.viewSpace) || !this.viewSpace) {
       return;
     }
-    setShared(VIEW_KEY, { ...(shared(VIEW_KEY) ?? {}), [this.viewSpace]: { ...this.propsFile, at: Date.now() } });
+    setShared(VIEW_KEY, { ...(/** @type {any} */ (shared(VIEW_KEY)) ?? {}), [this.viewSpace]: { ...this.propsFile, at: Date.now() } });
   },
 
-  resetFile(value, key, cx) {
+  resetFile(/** @type {any} */ value, /** @type {any} */ key, /** @type {any} */ cx) {
     this.autoSaveTick(cx, true);
     this.editor?.release();
     this.writable = false;
@@ -199,7 +199,7 @@ export const previewMethods = {
     }
   },
 
-  syncPreview(cx, poll = false) {
+  syncPreview(/** @type {any} */ cx, poll = false) {
     this.followKept();
     this.sharePropsFile();
     const value = this.fixed ? this.propsFile : viewerValue(MOD, this.viewSpace) ?? this.propsFile;
@@ -223,13 +223,13 @@ export const previewMethods = {
     this.readPreview(cx);
   },
 
-  readPreview(cx) {
+  readPreview(/** @type {any} */ cx) {
     const file = this.file;
     if (!file || this.readingPreview) {
       return;
     }
     this.readingPreview = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         if (IMAGE.test(file.rel)) {
           await this.readImage(file);
@@ -253,7 +253,7 @@ export const previewMethods = {
     });
   },
 
-  async readImage(file) {
+  async readImage(/** @type {any} */ file) {
     if (file.on) {
       this.problem = "Images on another machine can't be shown here.";
       return;
@@ -267,7 +267,7 @@ export const previewMethods = {
 
   // showInViewer(..., { edit: true }) opens the file straight in Edit mode.
   // Files open editable like VS Code's: writable, local, not an image, not truncated, not rendered Markdown.
-  async applyEditWanted(cx) {
+  async applyEditWanted(/** @type {any} */ cx) {
     const wanted = this.editWanted;
     this.editWanted = false;
     if (this.editor || (this.editChecked && !wanted)) {
@@ -288,14 +288,14 @@ export const previewMethods = {
     if (MARKDOWN.test(file.rel) && !this.mdCode) {
       return false;
     }
-    const check = await exec("test", ["-w", `${file.root}/${file.rel}`]).catch(() => null);
+    const check = await exec("test", ["-w", `${file.root}/${file.rel}`]).catch(/** @returns {any} */ () => null);
     this.writable = check?.code === 0;
     return this.writable;
   },
 
   // Auto save (shared "herdr-vscode.files.autoSave": afterDelay by default, or off) writes after a pause
   // in typing, or at once when the shown file changes (leaving = true).
-  autoSaveTick(cx, leaving = false) {
+  autoSaveTick(/** @type {any} */ cx, leaving = false) {
     if (!this.editor || this.untitled) {
       return;
     }
@@ -315,7 +315,7 @@ export const previewMethods = {
   },
 
   // Returns false when the file could not be read at all.
-  async readText(file, cx) {
+  async readText(/** @type {any} */ file, /** @type {any} */ cx) {
     let text = null;
     try {
       text = await readTextFile(`${file.root}/${file.rel}`, { on: file.on });
@@ -336,7 +336,7 @@ export const previewMethods = {
     return true;
   },
 
-  applyText(file, text, cx) {
+  applyText(/** @type {any} */ file, /** @type {any} */ text, /** @type {any} */ cx) {
     this.problem = null;
     if (this.editor && this.editor.value() === this.saved && text !== this.saved) {
       this.editor.set_value(text);
@@ -361,7 +361,7 @@ export const previewMethods = {
   },
 
   // True when the changed-lines gutter must be read again: another file, other text, a repo change, or too old.
-  hunksStale(file) {
+  hunksStale(/** @type {any} */ file) {
     const seen = this.hunksSeen;
     return !seen
       || seen.key !== `${file.on ?? ""}|${file.root}/${file.rel}`
@@ -371,9 +371,9 @@ export const previewMethods = {
   },
 
   // Changed lines since HEAD; an untracked file is all new.
-  async loadHunks(file) {
+  async loadHunks(/** @type {any} */ file) {
     const options = { cwd: file.root, on: file.on };
-    const status = await git(["status", "--porcelain", "--", file.rel], options).catch(() => null);
+    const status = await git(["status", "--porcelain", "--", file.rel], options).catch(/** @returns {any} */ () => null);
     if (status?.code !== 0 || !status.stdout.trim()) {
       this.hunks = [];
       return;
@@ -382,11 +382,11 @@ export const previewMethods = {
       this.hunks = [UNTRACKED_HUNK];
       return;
     }
-    const diff = await git(["diff", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", file.rel], options).catch(() => null);
+    const diff = await git(["diff", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", file.rel], options).catch(/** @returns {any} */ () => null);
     this.hunks = diff?.code === 0 ? parseHunks(diff.stdout) : [];
   },
 
-  toggleBlame(cx) {
+  toggleBlame(/** @type {any} */ cx) {
     this.blameOn = !this.blameOn;
     setSetting("files", "blame", this.blameOn);
     if (this.blameOn) {
@@ -395,13 +395,13 @@ export const previewMethods = {
     cx.notify();
   },
 
-  loadBlame(cx) {
+  loadBlame(/** @type {any} */ cx) {
     const file = this.file;
     if (!file) {
       return;
     }
-    cx.spawn(async (cx) => {
-      const result = await git(["blame", "--porcelain", "--", file.rel], { cwd: file.root, on: file.on }).catch(() => null);
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await git(["blame", "--porcelain", "--", file.rel], { cwd: file.root, on: file.on }).catch(/** @returns {any} */ () => null);
       if (this.file !== file) {
         return;
       }
@@ -418,7 +418,7 @@ export const previewMethods = {
   },
 
   // kind "file": commits that touched this file (following renames); "line": the selected line.
-  openHistory(kind, cx) {
+  openHistory(/** @type {any} */ kind, /** @type {any} */ cx) {
     const file = this.file;
     if (!file || (kind === HISTORY_LINE && !this.selLine)) {
       return;
@@ -429,8 +429,8 @@ export const previewMethods = {
     const args = kind === HISTORY_LINE
       ? ["log", "-n", String(LINE_HISTORY_COUNT), LOG_FORMAT, "--no-patch", `-L${line},${line}:${file.rel}`]
       : ["log", "-n", String(FILE_HISTORY_COUNT), "--follow", LOG_FORMAT, "--", file.rel];
-    cx.spawn(async (cx) => {
-      const result = await git(args, { cwd: file.root, on: file.on }).catch(() => null);
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await git(args, { cwd: file.root, on: file.on }).catch(/** @returns {any} */ () => null);
       if (!this.history || this.history.kind !== kind || this.history.line !== line) {
         return;
       }
@@ -441,7 +441,7 @@ export const previewMethods = {
     });
   },
 
-  toggleFileHistory(cx) {
+  toggleFileHistory(/** @type {any} */ cx) {
     if (this.history?.kind !== HISTORY_FILE) {
       this.openHistory(HISTORY_FILE, cx);
       return;
@@ -450,7 +450,7 @@ export const previewMethods = {
     cx.notify();
   },
 
-  heatColor(t, level) {
+  heatColor(/** @type {any} */ t, /** @type {any} */ level) {
     if (level === undefined) {
       return null;
     }
@@ -458,7 +458,7 @@ export const previewMethods = {
     return step ? t[step[1]] : t.border;
   },
 
-  historyEntry(t, file, commit) {
+  historyEntry(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ commit) {
     return v_flex().id(`h-${commit.hash}`).flex_none().mx(4).px(8).py(4).gap(1).rounded(6).cursor_pointer().hover((style) => style.bg(t.hover))
       .on_click(() => showInViewer("herdr-vscode-changes", commitDiffValue(file, commit.hash, commit.subject), fileName(file.rel)))
       .child(div().truncate().text_size(TEXT.small).text_color(t.foreground).child(commit.subject))
@@ -466,7 +466,7 @@ export const previewMethods = {
         .child(div().font_family(codeFont()).child(commit.short)).child(div().flex_1().truncate().child(commit.author)).child(div().child(shortAge(commit.at))));
   },
 
-  historyList(t) {
+  historyList(/** @type {any} */ t) {
     const history = this.history;
     const list = v_flex().id("pv-hist-list").flex_1().min_h(0).overflow_y_scrollbar().py(4);
     if (history.error) {
@@ -478,10 +478,10 @@ export const previewMethods = {
     if (!history.items.length) {
       return list.child(Message("No commits."));
     }
-    return list.children(history.items.map((commit) => this.historyEntry(t, this.file, commit)));
+    return list.children(history.items.map((/** @type {any} */ commit) => this.historyEntry(t, this.file, commit)));
   },
 
-  historyDrawer(t) {
+  historyDrawer(/** @type {any} */ t) {
     const history = this.history;
     const title = history.kind === HISTORY_LINE ? `Line ${history.line} history` : "File history";
     return v_flex().id("pv-history").w(320).flex_none().h_full().border_l(1).border_color(t.border).bg(t.chrome)
@@ -498,7 +498,7 @@ export const previewMethods = {
       .child(this.historyList(t));
   },
 
-  lineMark(lineNumber) {
+  lineMark(/** @type {any} */ lineNumber) {
     for (const hunk of this.hunks ?? []) {
       if (hunk.kind === "removed") {
         if (lineNumber === hunk.newStart + 1) {
@@ -513,7 +513,7 @@ export const previewMethods = {
     return null;
   },
 
-  blameCells(t, i, size, selected) {
+  blameCells(/** @type {any} */ t, /** @type {any} */ i, /** @type {any} */ size, /** @type {any} */ selected) {
     const blame = this.blame?.[i];
     const first = blame && (i === 0 || this.blame[i - 1]?.sha !== blame.sha);
     return [
@@ -524,7 +524,7 @@ export const previewMethods = {
     ];
   },
 
-  codeRow(t, i, layout) {
+  codeRow(/** @type {any} */ t, /** @type {any} */ i, /** @type {any} */ layout) {
     const lineNumber = i + 1;
     const mark = this.lineMark(lineNumber);
     const bar = markBarColor(t, mark);
@@ -532,7 +532,7 @@ export const previewMethods = {
     const selected = this.selLine === lineNumber;
     return h_flex().id(`l${i}`).h(layout.height).w_full().items_center()
       .when(selected, (el) => el.bg(t.selected))
-      .when(!selected && (mark === "added" || mark === "changed"), (el) => el.bg(tint(bar, ADDED_LINE_ALPHA)))
+      .when(!selected && (mark === "added" || mark === "changed"), (el) => el.bg(/** @type {any} */ (tint(bar, ADDED_LINE_ALPHA))))
       .when(layout.blameOn, (el) => el.children(this.blameCells(t, i, layout.size, selected)))
       .child(div().w(3).h_full().flex_none().when(Boolean(bar), (el) => el.bg(bar)))
       .child(div().w(layout.size * GUTTER_RATIO).pr(layout.size * GUTTER_PAD_RATIO).flex_none().text_right().text_color(t.dim).child(String(lineNumber)))
@@ -551,7 +551,7 @@ export const previewMethods = {
     return { fileDir: abs.slice(0, abs.lastIndexOf("/")), root: this.file.root };
   },
 
-  clickLine(key, cx) {
+  clickLine(/** @type {any} */ key, /** @type {any} */ cx) {
     const lineNumber = Number(key.slice(1)) + 1;
     this.selLine = this.selLine === lineNumber ? null : lineNumber;
     if (this.history?.kind === HISTORY_LINE && this.selLine) {
@@ -560,8 +560,8 @@ export const previewMethods = {
     cx.notify();
   },
 
-  codeRows(t) {
-    const size = codeSize();
+  codeRows(/** @type {any} */ t) {
+    const size = /** @type {number} */ (codeSize());
     const lines = this.lines ?? [];
     const blameOn = Boolean(this.blameOn && this.blame);
     const layout = {
@@ -573,9 +573,9 @@ export const previewMethods = {
       this.lexed = new LexCache(lines, layout.lang);
     }
     const listId = `pv-${this.fileKey}`;
-    const widest = lines.reduce((longest, line) => Math.max(longest, line.length), 0);
+    const widest = lines.reduce((/** @type {any} */ longest, /** @type {any} */ line) => Math.max(longest, line.length), 0);
     const minWidth = Math.max(MIN_CODE_WIDTH, (widest * CHAR_WIDTH_RATIO + 6) * size + (blameOn ? BLAME_W + 4 : 0));
-    const renderRange = (range) => {
+    const renderRange = (/** @type {any} */ range) => {
       const out = [];
       for (let i = range.start; i < range.end; i++) {
         out.push(this.codeRow(t, i, layout));
@@ -597,12 +597,12 @@ export const previewMethods = {
     return this.file ? `${this.file.root}/${this.file.rel}` : null;
   },
 
-  setDirty(on) {
+  setDirty(/** @type {any} */ on) {
     const key = this.dirtyKey();
     if (!key) {
       return;
     }
-    const all = shared(DIRTY_KEY) ?? {};
+    const all = /** @type {any} */ (shared(DIRTY_KEY)) ?? {};
     if (Boolean(all[key]) === on) {
       return;
     }
@@ -615,20 +615,20 @@ export const previewMethods = {
     setShared(DIRTY_KEY, next);
   },
 
-  startEdit(cx, { auto = false } = {}) {
+  startEdit(/** @type {any} */ cx, { auto = false } = {}) {
     if (!this.file || this.file.on || this.text === undefined || this.text === null) {
       return;
     }
     if (!auto) {
       this.keepTab();
     }
-    const colors = syntaxColors(theme());
+    const colors = syntaxColors(/** @type {any} */ (theme()));
     this.editor = EditorState.new({
-      language: editorLanguageOf(this.file.rel) ?? undefined, value: this.text, font_family: codeFont(), font_size: codeSize(), soft_wrap: codeWrap(),
+      language: editorLanguageOf(this.file.rel) ?? undefined, value: this.text, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(),
       syntax: editorSyntax(colors),
     });
     this.saved = this.text;
-    this.editor.on("change", (_event, cx) => {
+    this.editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       const dirty = this.editor.value() !== this.saved;
       this.editedAt = Date.now();
       if (dirty) {
@@ -638,16 +638,16 @@ export const previewMethods = {
       this.findRefresh(cx);
       cx.notify();
     });
-    this.editor.on("blur", (_event, cx) => this.autoSaveTick(cx, true));
+    this.editor.on("blur", (/** @type {any} */ _event, /** @type {any} */ cx) => this.autoSaveTick(cx, true));
     if (!auto) {
       this.editor.focus();
     }
     cx.notify();
   },
 
-  stopEdit(cx) {
+  stopEdit(/** @type {any} */ cx) {
     if (this.editor && this.editor.value() !== this.saved) {
-      toast("herdr-vscode-files", { title: "Unsaved changes", body: "Save (⌘S) or Revert first.", timeout: UNSAVED_TOAST_MS });
+      toast("herdr-vscode-files", /** @type {any} */ ({ title: "Unsaved changes", body: "Save (⌘S) or Revert first.", timeout: UNSAVED_TOAST_MS }));
       return;
     }
     this.editor?.release();
@@ -656,7 +656,7 @@ export const previewMethods = {
     cx.notify();
   },
 
-  toggleEdit(cx) {
+  toggleEdit(/** @type {any} */ cx) {
     if (this.editor) {
       this.stopEdit(cx);
     } else {
@@ -664,7 +664,7 @@ export const previewMethods = {
     }
   },
 
-  revert(cx) {
+  revert(/** @type {any} */ cx) {
     if (!this.editor) {
       return;
     }
@@ -673,7 +673,7 @@ export const previewMethods = {
     cx.notify();
   },
 
-  save(cx, { quiet = false } = {}) {
+  save(/** @type {any} */ cx, { quiet = false } = {}) {
     const file = this.file;
     if (!this.editor || !file) {
       return;
@@ -690,7 +690,7 @@ export const previewMethods = {
       return;
     }
     this.saving = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await writeTextFile(`${file.root}/${file.rel}`, text, this.saved);
         logInfo(MOD, quiet ? "auto saved" : "saved", `${file.root}/${file.rel}`);
@@ -699,14 +699,14 @@ export const previewMethods = {
         this.setDirty(false);
         bump(file.root);
         if (!quiet) {
-          toast("herdr-vscode-files", { title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS });
+          toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
         }
       } catch (error) {
         logError(MOD, "save failed", `${file.root}/${file.rel}: ${error}`);
         const body = STALE_WRITE.test(String(error))
           ? "The file changed on disk since you opened it. Revert to load it, then edit again."
-          : String(error?.message ?? error);
-        toast("herdr-vscode-files", { title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS });
+          : String(/** @type {any} */ (error)?.message ?? error);
+        toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS }));
       } finally {
         this.saving = false;
       }
@@ -714,7 +714,7 @@ export const previewMethods = {
     });
   },
 
-  setMdCode(on, cx) {
+  setMdCode(/** @type {any} */ on, /** @type {any} */ cx) {
     this.mdCode = on;
     if (!on && this.editor && this.editor.value() === this.saved) {
       this.editor.release();
@@ -722,7 +722,7 @@ export const previewMethods = {
     }
     if (on) {
       this.editChecked = false;
-      cx.spawn(async (cx) => {
+      cx.spawn(async (/** @type {any} */ cx) => {
         await this.applyEditWanted(cx);
         cx.notify();
       });
@@ -730,25 +730,25 @@ export const previewMethods = {
     cx.notify();
   },
 
-  codeTools(t, el) {
+  codeTools(/** @type {any} */ t, /** @type {any} */ el) {
     const lineLabel = this.selLine ? `History of line ${this.selLine}` : "Click a line, then show its history";
     return el
-      .when(Boolean(this.selLine), (row) => row.child(div().text_size(TEXT.caption).text_color(t.dim).child(`line ${this.selLine}`)))
+      .when(Boolean(this.selLine), (/** @type {any} */ row) => row.child(div().text_size(TEXT.caption).text_color(t.dim).child(`line ${this.selLine}`)))
       .child(IconButton({ id: "pv-find", icon: "search", label: "Find (⌘F)", active: Boolean(this.findOpen), onClick: (cx) => this.openFind(cx), size: 22 }))
       .child(IconButton({ id: "pv-blame", icon: "blame", label: this.blameOn ? "Hide blame" : "Blame (author · age per line, heatmap)", active: Boolean(this.blameOn), onClick: (cx) => this.toggleBlame(cx), size: 22 }))
       .child(IconButton({ id: "pv-hist", icon: "history", label: "File history", active: this.history?.kind === HISTORY_FILE, onClick: (cx) => this.toggleFileHistory(cx), size: 22 }))
       .child(IconButton({ id: "pv-lhist", icon: "line-history", label: lineLabel, disabled: !this.selLine, active: this.history?.kind === HISTORY_LINE, onClick: (cx) => this.openHistory(HISTORY_LINE, cx), size: 22 }));
   },
 
-  editTools(t, el) {
+  editTools(/** @type {any} */ t, /** @type {any} */ el) {
     const unsaved = Boolean(this.editor) && this.editor?.value() !== this.saved;
     return el
-      .when(unsaved, (row) => row
-        .child(toolbarLink(t, "pv-revert", "Revert", (cx) => this.revert(cx), false))
-        .child(toolbarLink(t, "pv-save", this.untitled ? "Save As ⌘S" : "Save ⌘S", (cx) => this.save(cx), true)));
+      .when(unsaved, (/** @type {any} */ row) => row
+        .child(toolbarLink(t, "pv-revert", "Revert", (/** @type {any} */ cx) => this.revert(cx), false))
+        .child(toolbarLink(t, "pv-save", this.untitled ? "Save As ⌘S" : "Save ⌘S", (/** @type {any} */ cx) => this.save(cx), true)));
   },
 
-  previewToolbar(t, file, isMarkdown) {
+  previewToolbar(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ isMarkdown) {
     const abs = `${file.root}/${file.rel}`;
     const showsCode = !isMarkdown || this.mdCode;
     const editable = !file.on && !IMAGE.test(file.rel) && !EXTERNAL_PREVIEW(file.rel) && showsCode && this.text !== undefined;
@@ -764,7 +764,7 @@ export const previewMethods = {
   },
 
   // The selected line's full blame, like GitLens' current-line annotation.
-  selectedBlameBar(t, file, blame) {
+  selectedBlameBar(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ blame) {
     const uncommitted = NOT_COMMITTED.test(blame.sha);
     const date = blame.time ? new Date(blame.time * MS_PER_SECOND).toISOString().slice(0, ISO_DATE_LENGTH) : "";
     return h_flex().h(24).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).bg(t.chrome).text_size(TEXT.caption).text_color(t.muted)
@@ -778,7 +778,7 @@ export const previewMethods = {
         .child("open commit diff")));
   },
 
-  previewBody(t, file, isMarkdown) {
+  previewBody(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ isMarkdown) {
     if (this.problem) {
       return Message(this.problem);
     }
@@ -823,7 +823,7 @@ export const previewMethods = {
   },
 
   renderPreview() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const file = this.file;
     const root = v_flex().id("herdr-vscode-preview").size_full().min_w(0).min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(TEXT.body);
     if (!file) {
@@ -848,4 +848,4 @@ export const previewMethods = {
     }
     return root;
   },
-};
+});

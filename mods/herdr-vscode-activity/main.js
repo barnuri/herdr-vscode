@@ -296,7 +296,7 @@ class HerdrVscodeActivity extends View {
     for (const section of HerdrVscodeActivity.EXPLORER_SECTIONS) {
       const node = findNode(/** @type {any} */ (layout()), section.id);
       if (node) {
-        shown[section.id] = override[section.id] ?? !node.hidden;
+        shown[section.id] = /** @type {{ [key: string]: boolean }} */ (override)[section.id] ?? !node.hidden;
       }
     }
     return shown;
@@ -373,8 +373,10 @@ class HerdrVscodeActivity extends View {
   }
 
   /** @param {any} el @param {Theme} t @param {string} id */
+  /** @param {any} el @param {Theme} t @param {string} id */
   draggable(el, t, id) {
-    const target = this.drag && this.drag !== id && this.dropTarget === id;
+    /** @type {any} */
+    const target = this.drag && this.drag !== id && /** @type {any} */ (this).dropTarget === id;
     return el
       .on_mouse_down("right", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         cx.stop_propagation();
@@ -385,10 +387,10 @@ class HerdrVscodeActivity extends View {
           return;
         }
         this.drag = id;
-        this.dropTarget = null;
+        this.dropTarget = /** @type {string | null} */ (null);
       })
       .on_hover((/** @type {boolean} */ hovered, /** @type {HostContext} */ cx) => {
-        if (this.drag && hovered && this.dropTarget !== id) {
+        if (this.drag && hovered && /** @type {any} */ (this).dropTarget !== id) {
           this.dropTarget = id;
           cx.notify();
         }
@@ -417,7 +419,7 @@ class HerdrVscodeActivity extends View {
       .child(IconAt(icon, 22))
       .when(isText, (el) => el.child(div().absolute().right(6).bottom(8).h(15).min_w(15).px(4).rounded(8)
         .flex().items_center().justify_center().bg(t.accent).text_color(foreground).text_size(9.5).font_medium().child(badge)))
-      .when(isDot, (el) => el.child(div().absolute().right(10).bottom(11).size(8).rounded(4).bg(badge)));
+      .when(isDot, (el) => el.child(div().absolute().right(10).bottom(11).size(8).rounded(4).bg(/** @type {`#${string}`} */ (badge))));
   }
 
   renderTitle() {

@@ -148,7 +148,7 @@ class HerdrVscodeTabs extends View {
   }
 
   static activeSpace() {
-    return spaces().find((s) => s.active);
+    return /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
   }
 
   /** @param {any} given @param {HostContext} cx */
@@ -161,7 +161,7 @@ class HerdrVscodeTabs extends View {
       this.confirmFocus.focus();
       return;
     }
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     if (options.menu) {
       this.menu = options.menu;
       return;
@@ -169,14 +169,14 @@ class HerdrVscodeTabs extends View {
     if (options.breadcrumbs) {
       this.crumbs = true;
       if (!checking()) {
-        cx.timer.every(HerdrVscodeTabs.FOLLOW_MS, (cx) => cx.notify());
+        cx.timer.every(HerdrVscodeTabs.FOLLOW_MS, (/** @type {any} */ cx) => cx.notify());
       }
       return;
     }
     if (options.list || options.overlay) {
       this.listFocus = cx.focus_handle();
       // mod.open:herdr-vscode-tabs (a key) opens the switcher.
-      this.initList(options.list ? options : { list: { mode: "switch" } }, cx);
+      /** @type {any} */ (this).initList(options.list ? options : { list: { mode: "switch" } }, cx);
       return;
     }
     this.initBar(options, cx);
@@ -198,10 +198,10 @@ class HerdrVscodeTabs extends View {
     if (checking()) {
       return;
     }
-    this.cmdSeen = shared(HerdrVscodeTabs.KEY_CMD)?.id ?? null;
-    cx.timer.every(HerdrVscodeTabs.FOLLOW_MS, (cx) => this.follow(cx));
-    cx.timer.every(HerdrVscodeTabs.SCRIPTS_RESCAN_MS, (cx) => { this.scriptsKey = null; this.detectScripts(cx); });
-    cx.spawn(async (cx) => {
+    /** @type {any} */ (this).cmdSeen = /** @type {any} */ (/** @type {{ id?: string } | null} */ (shared(HerdrVscodeTabs.KEY_CMD))?.id ?? null);
+    cx.timer.every(HerdrVscodeTabs.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
+    cx.timer.every(HerdrVscodeTabs.SCRIPTS_RESCAN_MS, (/** @type {any} */ cx) => { /** @type {any} */ (this).scriptsKey = /** @type {any} */ (null); this.detectScripts(cx); });
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
         if (command === "switch") {
@@ -226,6 +226,7 @@ class HerdrVscodeTabs extends View {
     });
   }
 
+  /** @param {HostContext} cx */
   follow(cx) {
     this.detectScripts(cx);
     this.recordRecentTab();
@@ -250,10 +251,10 @@ class HerdrVscodeTabs extends View {
 
   applyPostedCommand() {
     const posted = /** @type {{ id?: string, cmd?: "keep" | "pin" | "unpin", tab?: string } | null} */ (shared(HerdrVscodeTabs.KEY_CMD));
-    if (!posted?.id || posted.id === this.cmdSeen) {
+    if (!posted?.id || posted.id === /** @type {any} */ (this).cmdSeen) {
       return;
     }
-    this.cmdSeen = posted.id;
+    /** @type {any} */ (this).cmdSeen = posted.id;
     if (posted.cmd === "keep") {
       this.keep(posted.tab);
     }
@@ -272,7 +273,7 @@ class HerdrVscodeTabs extends View {
     this.pruneAt = Date.now();
     const live = new Set(spaces().flatMap((s) => (s.tabs ?? []).map((t) => t.id)));
     for (const key of [HerdrVscodeTabs.KEY_KEPT, HerdrVscodeTabs.KEY_PINNED]) {
-      const map = shared(key) ?? {};
+      const map = /** @type {{ [id: string]: unknown }} */ (shared(key) ?? {});
       const kept = Object.fromEntries(Object.entries(map).filter(([id]) => live.has(id)));
       if (Object.keys(kept).length !== Object.keys(map).length) {
         setShared(key, kept);
@@ -322,6 +323,7 @@ class HerdrVscodeTabs extends View {
   }
 
   // One wheel notch, or a short swipe, moves one tab; further steps need a longer swipe.
+  /** @param {HostEvent} event */
   wheel(event) {
     if (event.delta_lines) {
       if (event.delta_lines.y) {
@@ -347,6 +349,7 @@ class HerdrVscodeTabs extends View {
   }
 
   // The right-panel buttons remember each space's open panel.
+  /** @param {any} space @param {any} panel @param {any} body */
   syncPanel(space, panel, body) {
     if (!space || !panel) {
       return;
@@ -369,6 +372,7 @@ class HerdrVscodeTabs extends View {
   }
 
   // Returns true while a restore is in flight, so the stale panel state isn't recorded.
+  /** @param {any} space @param {any} now */
   restorePanel(space, now) {
     const first = this.space === undefined;
     this.space = space.id;
@@ -390,11 +394,13 @@ class HerdrVscodeTabs extends View {
     return true;
   }
 
+  /** @param {string} id */
   showPanel(id) {
     run("layout.select", { stack: "panel-body", child: id });
     run("layout.show", { id: "panel" });
   }
 
+  /** @param {HostContext} cx */
   openGraph(cx) {
     const context = ctx();
     if (!context.cwd) {
@@ -409,15 +415,16 @@ class HerdrVscodeTabs extends View {
     });
   }
 
+  /** @param {HostContext} cx */
   detectScripts(cx) {
     const context = ctx();
     const key = contextKey(context);
-    if (key === this.scriptsKey || this.scanning) {
+    if (key === /** @type {any} */ (this).scriptsKey || this.scanning) {
       return;
     }
-    this.scriptsKey = key;
+    /** @type {any} */ (this).scriptsKey = /** @type {any} */ (key);
     this.scanning = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const top = context.cwd ? await repoTop(this.tops, context.cwd, context.on) : null;
         const followsFocus = context.source === "focus" || context.source === "repo";
@@ -433,6 +440,7 @@ class HerdrVscodeTabs extends View {
     });
   }
 
+  /** @param {any} t @param {any} stop */
   scriptsControl(t, stop) {
     const project = this.project;
     if (!project) {
@@ -457,12 +465,14 @@ class HerdrVscodeTabs extends View {
         .child(Icon("play", 11)));
   }
 
+  /** @param {any} described */
   static tabFile(described) {
     const value = described.value;
     const rel = value?.rel ?? value?.path;
     return value?.root && rel ? `${value.root}/${rel}` : null;
   }
 
+  /** @param {any} t @param {any} tab */
   static statusMark(t, tab) {
     if (tab.status === "working") {
       return Icon("spinner", 12).text_color(t.working).spin(900);
@@ -473,6 +483,7 @@ class HerdrVscodeTabs extends View {
     return null;
   }
 
+  /** @param {any} described @param {any} pinned @param {any} italic */
   static tabTooltip(described, pinned, italic) {
     let hint = "";
     if (pinned) {
@@ -483,6 +494,7 @@ class HerdrVscodeTabs extends View {
     return [described.label, described.context, hint].filter(Boolean).join("\n");
   }
 
+  /** @param {any} event @param {any} cx @param {any} tab @param {any} index @param {any} italic */
   pressTab(event, cx, tab, index, italic) {
     cx.stop_propagation();
     this.pressed = index;
@@ -496,16 +508,18 @@ class HerdrVscodeTabs extends View {
     }
   }
 
+  /** @param {any} tab @param {any} index @param {any} shown */
   releaseTab(tab, index, shown) {
     const from = this.pressed;
     this.pressed = null;
     if (from !== null && from !== index) {
-      run("tab.move", { id: shown[from].id, index: shown.findIndex((x) => x.id === tab.id) + 1 });
+      run("tab.move", { id: shown[from].id, index: shown.findIndex((/** @type {any} */ x) => x.id === tab.id) + 1 });
     } else {
       run("tab.select", { id: tab.id });
     }
   }
 
+  /** @param {any} tabId @param {any} hovering @param {any} cx */
   hoverTab(tabId, hovering, cx) {
     if (hovering) {
       this.hovered = tabId;
@@ -515,21 +529,23 @@ class HerdrVscodeTabs extends View {
     cx.notify();
   }
 
+  /** @param {any} el @param {any} t @param {any} tab @param {any} pinned */
   styleTab(el, t, tab, pinned) {
     if (this.style === "vscode") {
       return el.h_full().pl(HerdrVscodeTabs.EDGE_PADDING).pr(pinned ? 10 : 6).relative().border_r(1).border_color(t.border)
         .bg(tab.active ? t.background : t.chrome).text_color(tab.active ? t.foreground : t.muted)
-        .when(!tab.active, (inner) => inner.hover((s) => s.bg(t.hover)));
+        .when(!tab.active, (/** @type {any} */ inner) => inner.hover((/** @type {any} */ s) => s.bg(t.hover)));
     }
     return el.h(29).px(10).rounded(7).border(1).border_color(tab.active ? t.border : t.chrome).bg(tab.active ? t.raised : t.chrome)
-      .text_color(tab.active ? t.foreground : t.muted).hover((s) => s.bg(t.hover));
+      .text_color(tab.active ? t.foreground : t.muted).hover((/** @type {any} */ s) => s.bg(t.hover));
   }
 
+  /** @param {any} t @param {any} tab @param {any} stop @param {{ showClose: any, dirty: any, status: any }} state */
   tabTrailing(t, tab, stop, { showClose, dirty, status }) {
     if (showClose) {
       return div().id(`close-${tab.id}`).size(18).flex().items_center().justify_center().rounded(4).text_color(t.dim)
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); HerdrVscodeTabs.closeTab(tab, "tab close button"); })
+        .hover((/** @type {any} */ s) => s.bg(t.hover).text_color(t.foreground))
+        .on_mouse_down("left", stop).on_click((/** @type {any} */ _e, /** @type {any} */ cx) => { cx.stop_propagation(); HerdrVscodeTabs.closeTab(tab, "tab close button"); })
         .child(Icon("x", 12));
     }
     if (dirty) {
@@ -538,40 +554,42 @@ class HerdrVscodeTabs extends View {
     return status ?? div();
   }
 
+  /** @param {any} t @param {any} tab @param {any} index @param {any} shown @param {any} active @param {any} space @param {any} stop */
   tabEl(t, tab, index, shown, active, space, stop) {
     const described = describeTab(tab, space.id);
-    const pinned = Boolean(shared(HerdrVscodeTabs.KEY_PINNED)?.[tab.id]);
+    const pinned = Boolean(/** @type {{ [key: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {})[tab.id]);
     const italic = HerdrVscodeTabs.isFileKind(described.kind) && described.preview;
     const color = repoColor(described.repo, t);
     const file = HerdrVscodeTabs.tabFile(described);
-    const dirty = Boolean(file && shared(HerdrVscodeTabs.KEY_DIRTY)?.[file]) || HerdrVscodeTabs.untitledDirty(tab);
+    const dirty = Boolean(file && /** @type {{ [key: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_DIRTY) ?? {})[file]) || HerdrVscodeTabs.untitledDirty(tab);
     const showClose = !pinned && (this.hovered === tab.id || (tab.active && !dirty));
     const status = HerdrVscodeTabs.statusMark(t, tab);
     const el = h_flex().id(`tab-${tab.id}`).flex_none().items_center().gap(6).text_size(12.8)
-      .when(index <= active, (inner) => inner.on_size_change((_s, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
+      .when(index <= active, (/** @type {any} */ inner) => inner.on_size_change((/** @type {any} */ _s, /** @type {any} */ cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
       .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic))
-      .on_hover((hovering, cx) => this.hoverTab(tab.id, hovering, cx))
-      .on_mouse_down("left", (event, cx) => this.pressTab(event, cx, tab, index, italic))
+      .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx))
+      .on_mouse_down("left", (/** @type {any} */ event, /** @type {any} */ cx) => this.pressTab(event, cx, tab, index, italic))
       .on_mouse_up("left", () => this.releaseTab(tab, index, shown))
-      .on_mouse_down("right", (_e, cx) => {
+      .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
         cx.stop_propagation();
         openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 300, props: { menu: { tab: tab.id, preview: italic } } });
       });
     this.styleTab(el, t, tab, pinned)
-      .when(Boolean(color) && !pinned, (inner) => inner.child(div().w(3).h(14).flex_none().rounded(2).bg(color)))
-      .child(tabIcon(described, this.icons, 14));
+      .when(Boolean(color) && !pinned, (/** @type {any} */ inner) => inner.child(div().w(3).h(14).flex_none().rounded(2).bg(color)))
+      .child(tabIcon(described, /** @type {any} */ (this).icons, 14));
     if (pinned) {
-      return el.when(Boolean(status), (inner) => inner.child(status));
+      return el.when(Boolean(status), (/** @type {any} */ inner) => inner.child(status));
     }
     return el
-      .child(div().max_w(170).truncate().when(italic, (inner) => inner.italic()).child(tab.zoomed ? `${described.label} Z` : described.label))
+      .child(div().max_w(170).truncate().when(italic, (/** @type {any} */ inner) => inner.italic()).child(tab.zoomed ? `${described.label} Z` : described.label))
       .when(Boolean(described.context) && described.context !== described.label,
-        (inner) => inner.child(div().max_w(140).truncate().text_size(11.5).text_color(t.dim).child(described.context)))
+        (/** @type {any} */ inner) => inner.child(div().max_w(140).truncate().text_size(11.5).text_color(t.dim).child(described.context)))
       .child(div().w(18).flex_none().flex().items_center().justify_center()
         .child(this.tabTrailing(t, tab, stop, { showClose, dirty, status })));
   }
 
   // Root path, folder parts and file of the active tab, or null when there's nothing to show.
+  /** @param {any} described @param {any} roots */
   static crumbPath(described, roots) {
     if (HerdrVscodeTabs.isFileKind(described.kind) && described.value?.root) {
       return { rootPath: described.value.root, parts: (described.file ?? "").split("/").filter(Boolean), fileIcon: described.file };
@@ -587,34 +605,37 @@ class HerdrVscodeTabs extends View {
     return { rootPath: null, parts: cwd.replace(home(), "~").split("/").filter(Boolean), fileIcon: null };
   }
 
+  /** @param {any} t @param {any} id @param {any} label @param {{ icon?: any, tip?: any, onClick?: any, last?: any }} [options] */
   static crumb(t, id, label, { icon, tip, onClick, last } = {}) {
     return h_flex().id(id).h(20).px(3).gap(4).flex_none().items_center().rounded(4)
-      .text_color(last ? t.foreground : t.muted).when(Boolean(tip), (el) => el.tooltip(tip))
-      .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { onClick(); cx.notify(); }))
-      .when(Boolean(icon), (el) => el.child(icon)).child(div().max_w(220).truncate().child(label));
+      .text_color(last ? t.foreground : t.muted).when(Boolean(tip), (/** @type {any} */ el) => el.tooltip(tip))
+      .when(Boolean(onClick), (/** @type {any} */ el) => el.cursor_pointer().hover((/** @type {any} */ s) => s.bg(t.hover).text_color(t.foreground)).on_click((/** @type {any} */ _e, /** @type {any} */ cx) => { onClick(); cx.notify(); }))
+      .when(Boolean(icon), (/** @type {any} */ el) => el.child(icon)).child(div().max_w(220).truncate().child(label));
   }
 
+  /** @param {any} root @param {any} roots */
   static revealRoot(root, roots) {
-    if (roots.some((candidate) => candidate.path === root.path)) {
+    if (roots.some((/** @type {any} */ candidate) => candidate.path === root.path)) {
       setActive(root, "pick");
     }
     run("layout.select", { stack: "sidebar-views", child: "explorer" });
     run("layout.show", { id: "sidebar" });
   }
 
+  /** @param {any} value */
   static diffScope(value) {
     return value.scope === "commit" ? `@ ${String(value.sha ?? "").slice(0, HerdrVscodeTabs.SHORT_SHA)}` : value.scope;
   }
 
   renderCrumbs() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const space = HerdrVscodeTabs.activeSpace();
     const tab = space?.tabs?.find((x) => x.active);
     const bar = h_flex().id("herdr-vscode-crumbs").size_full().px(12).gap(2).items_center().overflow_hidden().bg(t.background).text_size(TEXT.small).text_color(t.muted);
     if (!tab) {
       return bar;
     }
-    const described = describeTab(tab, space.id);
+    const described = describeTab(/** @type {any} */ (tab), space.id);
     if (described.kind === "graph") {
       return bar.child(Icon("git-commit", 13).text_color(t.accent)).child(div().pl(4).child(tab.name));
     }
@@ -634,12 +655,12 @@ class HerdrVscodeTabs extends View {
         onClick: () => HerdrVscodeTabs.revealRoot(root, roots),
       }));
     }
-    parts.forEach((part, index) => {
+    parts.forEach((/** @type {any} */ part, /** @type {any} */ index) => {
       const last = index === parts.length - 1;
       if (items.length) {
         items.push(Icon("chevron-right", 12).text_color(t.dim));
       }
-      items.push(HerdrVscodeTabs.crumb(t, `cr-${index}`, part, { last, icon: last && fileIcon ? FileIcon(this.icons, fileIcon, { size: 13 }) : null }));
+      items.push(HerdrVscodeTabs.crumb(t, `cr-${index}`, part, { last, icon: last && fileIcon ? FileIcon(/** @type {any} */ (this).icons, fileIcon, { size: 13 }) : null }));
     });
     if (described.kind === "diff" && described.value?.scope) {
       items.push(div().pl(6).text_size(TEXT.caption).text_color(t.dim).child(HerdrVscodeTabs.diffScope(described.value)));
@@ -647,15 +668,17 @@ class HerdrVscodeTabs extends View {
     return bar.children(items);
   }
 
+  /** @param {any} root @param {any} win @param {any} vs */
   lightsPadding(root, win, vs) {
     const sidebar = findNode(root, "sidebar");
     if (vs || win?.platform !== "macos" || win.titlebar !== "none" || win.fullscreen || !root?.traffic_lights) {
       return HerdrVscodeTabs.EDGE_PADDING;
     }
-    const sidebarWidth = sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0;
-    return Math.max(HerdrVscodeTabs.EDGE_PADDING, (root.traffic_lights[0] + HerdrVscodeTabs.TRAFFIC_LIGHTS_EXTRA) / settings().zoom - sidebarWidth);
+    const sidebarWidth = sidebar?.hidden ? 0 : /** @type {any} */ (sidebar?.size)?.px ?? 0;
+    return Math.max(HerdrVscodeTabs.EDGE_PADDING, (root.traffic_lights[0] + HerdrVscodeTabs.TRAFFIC_LIGHTS_EXTRA) / /** @type {any} */ (settings()).zoom - sidebarWidth);
   }
 
+  /** @param {any} shown @param {any} active */
   followSelection(shown, active) {
     if (shown[active]?.id === this.selected && active === this.selectedIndex) {
       return;
@@ -667,14 +690,16 @@ class HerdrVscodeTabs extends View {
     }
   }
 
+  /** @param {any} t @param {any} root @param {any} stop */
   panelButtons(t, root, stop) {
     const panel = findNode(root, "panel");
     const body = findNode(root, "panel-body");
-    const present = new Set((body?.children ?? []).map((child) => child.id));
+    const present = new Set((body?.children ?? []).map((/** @type {any} */ child) => child.id));
+    /** @param {string[]} entry */
     const panelButton = ([id, label, icon]) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12)
-        .bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover))
+        .bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted).hover((/** @type {any} */ s) => s.bg(t.hover))
         .on_mouse_down("left", stop)
         .on_click(() => (on ? run("layout.hide", { id: "panel" }) : this.showPanel(id)))
         .child(Icon(icon, 14)).child(label);
@@ -687,25 +712,27 @@ class HerdrVscodeTabs extends View {
       return ConfirmView(this);
     }
     if (this.menu) {
-      return this.renderMenu();
+      return /** @type {any} */ (this).renderMenu();
     }
     if (this.crumbs) {
       return this.renderCrumbs();
     }
-    if (this.list) {
-      return this.renderList();
+    if (/** @type {any} */ (this).list) {
+      return /** @type {any} */ (this).renderList();
     }
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const space = HerdrVscodeTabs.activeSpace();
     const shown = visibleTabs(space).filter((x) => !HerdrVscodeTabs.isEmptyTab(x));
     const active = shown.findIndex((x) => x.active);
     this.followSelection(shown, active);
+    /** @type {(e: any, cx: any) => void} */
     const stop = (_e, cx) => cx.stop_propagation();
     const vs = this.style === "vscode";
+    /** @param {any} id @param {any} label @param {any} action @param {any} [tip] */
     const button = (id, label, action, tip) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim)
-      .when(Boolean(tip), (el) => el.tooltip(tip))
-      .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop).on_click(action).child(label);
-    const root = layout();
+      .when(Boolean(tip), (/** @type {any} */ el) => el.tooltip(tip))
+      .hover((/** @type {any} */ s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop).on_click(action).child(label);
+    const root = /** @type {any} */ (layout());
     const win = window();
     const lights = this.lightsPadding(root, win, vs);
     this.syncPanel(space, findNode(root, "panel"), findNode(root, "panel-body"));

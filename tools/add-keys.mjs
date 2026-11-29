@@ -18,7 +18,7 @@ function readKeys() {
     return JSON.parse(fs.readFileSync(keysFile, "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") {
-      throw new Error(`${keysFile} isn't valid JSON; fix it first (${error.message})`);
+      throw new Error(`${keysFile} isn't valid JSON; fix it first (${error.message})`, { cause: error });
     }
     return {};
   }

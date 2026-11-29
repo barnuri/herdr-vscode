@@ -30,21 +30,21 @@ class HerdrVscodeTitlebar extends View {
   static STEPS = { back: -1, forward: 1 };
   static VERSIONS_MIN_WIDTH = 900;
 
-  init(given, cx) {
+  init(/** @type {any} */ given, /** @type {any} */ cx) {
     const options = props() ?? given ?? {};
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     if (options.goto) {
-      return this.initQuick(options, cx);
+      return /** @type {any} */ (this).initQuick(options, cx);
     }
     this.width = HerdrVscodeTitlebar.DEFAULT_WIDTH;
     this.nav = new Map();
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeTitlebar.TRACK_MS, (cx) => this.track(cx));
+    cx.timer.every(HerdrVscodeTitlebar.TRACK_MS, (/** @type {any} */ cx) => this.track(cx));
     this.updatesWorker = new UpdatesWorker();
     this.updatesWorker.start(cx);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
         this.handleCommand(command);
@@ -53,16 +53,16 @@ class HerdrVscodeTitlebar extends View {
     });
   }
 
-  handleCommand(command) {
+  handleCommand(/** @type {any} */ command) {
     if (Object.hasOwn(HerdrVscodeTitlebar.GOTO_PREFIXES, command)) {
-      this.openGoto(HerdrVscodeTitlebar.GOTO_PREFIXES[command]);
+      this.openGoto(/** @type {Record<string, string>} */ (HerdrVscodeTitlebar.GOTO_PREFIXES)[command]);
     }
     if (Object.hasOwn(HerdrVscodeTitlebar.STEPS, command)) {
-      this.go(HerdrVscodeTitlebar.STEPS[command]);
+      this.go(/** @type {Record<string, number>} */ (HerdrVscodeTitlebar.STEPS)[command]);
     }
   }
 
-  track(cx) {
+  track(/** @type {any} */ cx) {
     const space = spaces().find((s) => s.active);
     const tab = space?.tabs?.find((t) => t.active)?.id;
     if (!space || !tab) {
@@ -80,7 +80,7 @@ class HerdrVscodeTitlebar extends View {
     cx.notify();
   }
 
-  stepTarget(step) {
+  stepTarget(/** @type {any} */ step) {
     const space = spaces().find((s) => s.active);
     const history = space && this.nav.get(space.id);
     if (!history) {
@@ -89,7 +89,7 @@ class HerdrVscodeTitlebar extends View {
     return { space, next: navStep(history, step, new Set((space.tabs ?? []).map((t) => t.id))) };
   }
 
-  go(step) {
+  go(/** @type {any} */ step) {
     const target = this.stepTarget(step);
     if (!target?.next) {
       return;
@@ -99,21 +99,21 @@ class HerdrVscodeTitlebar extends View {
     run("tab.select", { id: this.going });
   }
 
-  canGo(step) {
+  canGo(/** @type {any} */ step) {
     return Boolean(this.stepTarget(step)?.next);
   }
 
   // Quick Open sits over the command center, like VS Code's.
   openGoto(query = "") {
-    const width = Math.round(Math.min(HerdrVscodeTitlebar.QUICK_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.QUICK_MIN_WIDTH, this.width * HerdrVscodeTitlebar.QUICK_WIDTH_RATIO)));
+    const width = Math.round(Math.min(HerdrVscodeTitlebar.QUICK_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.QUICK_MIN_WIDTH, /** @type {any} */ (this).width * HerdrVscodeTitlebar.QUICK_WIDTH_RATIO)));
     openOverlay({
       mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height: QO_HEAD + QO_ROWS * QO_ROW + HerdrVscodeTitlebar.QUICK_PADDING,
       at: { x: Math.round((this.width - width) / 2), y: HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query } },
     });
   }
 
-  static lightsPadding(root, win) {
-    const zoom = settings().zoom || 1;
+  static lightsPadding(/** @type {any} */ root, /** @type {any} */ win) {
+    const zoom = /** @type {any} */ (settings()).zoom || 1;
     if (win?.platform === "macos" && !win.fullscreen && root?.traffic_lights) {
       return (root.traffic_lights[0] + HerdrVscodeTitlebar.TRAFFIC_LIGHTS_EXTRA) / zoom;
     }
@@ -121,7 +121,7 @@ class HerdrVscodeTitlebar extends View {
   }
 
   // Like herdr's auto-update status item: "app 1.2.3 · core 0.4.0", then "↑ 1.2.4" when one waits.
-  versions(t, stop) {
+  versions(/** @type {any} */ t, /** @type {any} */ stop) {
     const label = versionsLabel(updates());
     if (!label) {
       return div();
@@ -134,17 +134,17 @@ class HerdrVscodeTitlebar extends View {
   }
 
   render() {
-    if (this.quick) {
-      return this.renderQuick();
+    if (/** @type {any} */ (this).quick) {
+      return /** @type {any} */ (this).renderQuick();
     }
-    const t = theme();
-    const root = layout();
+    const t = /** @type {any} */ (theme());
+    const root = /** @type {any} */ (layout());
     const win = window();
     const lights = HerdrVscodeTitlebar.lightsPadding(root, win);
-    const stop = (_e, cx) => cx.stop_propagation();
+    const stop = (/** @type {any} */ _e, /** @type {any} */ cx) => cx.stop_propagation();
     const ws = workspace();
     const label = ws?.name ?? (ctx().root?.name ?? "Herdr");
-    const toggle = (id, icon, tip, on, action) => div().id(`tb-${id}`).size(26).flex_none().flex().items_center().justify_center().rounded(5)
+    const toggle = (/** @type {any} */ id, /** @type {any} */ icon, /** @type {any} */ tip, /** @type {any} */ on, /** @type {any} */ action) => div().id(`tb-${id}`).size(26).flex_none().flex().items_center().justify_center().rounded(5)
       .text_color(on ? t.foreground : t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_mouse_down("left", stop).on_click(action).child(Icon(icon, 15));
     const side = findNode(root, "sidebar");

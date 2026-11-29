@@ -57,7 +57,8 @@ function askTitle(ask) {
   return ask.staged ? "Stash staged changes" : "Stash changes";
 }
 
-export const scmPopupMethods = {
+export const scmPopupMethods = /** @type {any} */ ({
+  /** @param {any} options @param {any} cx */
   initScmPopup(options, cx) {
     if (options.scmMenu) {
       this.scmMenu = options.scmMenu;
@@ -66,8 +67,8 @@ export const scmPopupMethods = {
     this.scmAsk = options.scmAsk;
     const isBranch = this.scmAsk.kind === ASK_BRANCH;
     this.askInput = InputState.new({ placeholder: isBranch ? "Branch name, e.g. feat/new-thing" : "Message (optional)" });
-    this.askInput.on("change", (_e, cx) => cx.notify());
-    this.askInput.on("submit", (_e, cx) => this.askSubmit(cx));
+    this.askInput.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.askInput.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.askSubmit(cx));
     this.askToggles = isBranch ? { switch: true } : { untracked: true, staged: Boolean(this.scmAsk.staged) };
     this.askInput.focus();
     this.askFocus = cx.focus_handle();
@@ -77,6 +78,7 @@ export const scmPopupMethods = {
     closeOverlay(props()?.overlay);
   },
 
+  /** @param {any} item @param {any} cx */
   chooseItem(item, cx) {
     if (item.copy) {
       cx.write_to_clipboard(item.copy);
@@ -90,6 +92,7 @@ export const scmPopupMethods = {
     this.closeScm();
   },
 
+  /** @param {any} colors @param {any} item */
   menuItem(colors, item) {
     if (item.sep) {
       return div().id(item.id).h(1).my(4).flex_none().bg(colors.border);
@@ -109,12 +112,13 @@ export const scmPopupMethods = {
   },
 
   renderScmMenu() {
-    const colors = theme();
+    const colors = /** @type {any} */ (theme());
     return v_flex().id("scm-menu").size_full().p(6).bg(colors.popover ?? colors.surface).text_color(colors.foreground).text_size(TEXT.small)
       .child(v_flex().id("scm-menu-list").flex_none().h(listHeight(this.scmMenu.items)).overflow_y_scrollbar()
-        .children(this.scmMenu.items.map((item) => this.menuItem(colors, item))));
+        .children(this.scmMenu.items.map((/** @type {any} */ item) => this.menuItem(colors, item))));
   },
 
+  /** @param {any} _cx */
   askSubmit(_cx) {
     const ask = this.scmAsk;
     const value = this.askInput.value().trim();
@@ -125,6 +129,7 @@ export const scmPopupMethods = {
     this.closeScm();
   },
 
+  /** @param {any} colors @param {any} key @param {any} label @param {any} tip */
   toggleRow(colors, key, label, tip) {
     const on = this.askToggles[key];
     return h_flex().id(`tg-${key}`).gap(8).items_center().cursor_pointer().text_size(TEXT.small).text_color(on ? colors.foreground : colors.muted).tooltip(tip)
@@ -138,7 +143,7 @@ export const scmPopupMethods = {
   },
 
   renderScmAsk() {
-    const colors = theme();
+    const colors = /** @type {any} */ (theme());
     const ask = this.scmAsk;
     const isBranch = ask.kind === ASK_BRANCH;
     const isStash = ask.kind === ASK_STASH;
@@ -155,7 +160,7 @@ export const scmPopupMethods = {
         this.closeScm();
       })
       .child(h_flex().gap(8).items_center()
-        .child(div().size(26).rounded(7).flex().items_center().justify_center().bg(tint(kindColor))
+        .child(div().size(26).rounded(7).flex().items_center().justify_center().bg(/** @type {any} */ (tint(kindColor)))
           .child(Icon(isBranch ? "branch" : "archive", 14).text_color(kindColor)))
         .child(div().text_size(TEXT.title).font_semibold().child(askTitle(ask)))
         .child(div().flex_1())
@@ -171,4 +176,4 @@ export const scmPopupMethods = {
         .child(Button({ id: "ask-no", label: "Cancel", onClick: () => this.closeScm() }))
         .child(Button({ id: "ask-yes", label: isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
   },
-};
+});

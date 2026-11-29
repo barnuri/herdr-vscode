@@ -383,8 +383,8 @@ function scanTag(cursor, spec) {
 }
 
 // Inside a tag: attribute names, and the closing > or />.
-/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
-function scanInTag(cursor, spec) {
+/** @param {Cursor} cursor @param {LexSpec} _spec @returns {ScanResult | null} */
+function scanInTag(cursor, _spec) {
   if (!cursor.inTag) {
     return null;
   }
@@ -483,7 +483,7 @@ function wordKind(word, after, spec, cursor) {
     return keywordKind(word, spec);
   }
   if (spec.commands) {
-    if (/^=/.test(after)) {
+    if (after.startsWith('=')) {
       return "variable";
     }
     return atCommandStart(cursor) ? "fn" : null;
@@ -787,7 +787,7 @@ function lexYaml(line, state) {
     cursor.push(line.length, "string");
     return { runs: cursor.finish(), state };
   }
-  if (/^(---|\.\.\.)\s*$/.test(line) || /^%/.test(line)) {
+  if (/^(---|\.\.\.)\s*$/.test(line) || line.startsWith('%')) {
     cursor.push(line.length, "punct");
     return { runs: cursor.finish(), state: null };
   }
@@ -1117,5 +1117,6 @@ export const syntaxColors = (t) => ({
   heading: t.ansi4, bold: t.ansi4, raw: t.ansi2, link: t.ansi4, list: t.ansi4, quote: t.dim,
   selector: t.ansi3, property: t.ansi6, value: t.ansi2, punct: t.dim, entity: t.ansi6, yamlKey: t.ansi4,
   component: t.ansi3, interp: t.ansi5, atRule: t.ansi5, operator: t.foreground, arrow: t.ansi5,
+  // oxlint-disable-next-line unicorn/no-useless-fallback-in-spread -- tsc rejects spreading a possibly-undefined value
   ...((/** @type {Record<string, Record<string, string>>} */ (VSCODE_SYNTAX))[String(t.background ?? "").toLowerCase()] ?? {}),
 });

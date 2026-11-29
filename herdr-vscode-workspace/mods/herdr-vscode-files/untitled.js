@@ -14,6 +14,7 @@ const SAVED_TOAST_MS = 1500;
 const ERROR_TOAST_MS = 8000;
 
 // The tab of this buffer: Untitled names are unique in a window.
+/** @param {string} name */
 function tabNamed(name) {
   const modTabs = new Set(panes().filter((pane) => pane.mod === MOD).map((pane) => pane.tab));
   return spaces().flatMap((space) => space.tabs).find((tab) => tab.name === name && modTabs.has(tab.id))?.id ?? null;
@@ -44,7 +45,7 @@ export const untitledMethods = {
     this.hunks = [];
     this.fixed = true;
     this.startEdit(cx);
-    cx.timer.every(ANSWER_POLL_MS, (cx) => this.takeSaveAsAnswer(cx));
+    cx.timer.every(ANSWER_POLL_MS, (/** @type {any} */ cx) => this.takeSaveAsAnswer(cx));
   },
 
   /** @returns {string | null} */
@@ -59,12 +60,12 @@ export const untitledMethods = {
 
   /** @param {any} cx */
   takeSaveAsAnswer(cx) {
-    const answer = shared(SAVE_AS_KEY);
+    const answer = /** @type {SaveAsAnswer} */ (shared(SAVE_AS_KEY));
     if (!this.untitled || answer?.token !== this.untitled.name || answer.at === this.saveAsAt) {
       return;
     }
     this.saveAsAt = answer.at;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       await this.writeUntitled(answer.path, cx);
       cx.notify();
     });
@@ -78,26 +79,27 @@ export const untitledMethods = {
     const dir = path.slice(0, cut) || "/";
     const rel = path.slice(cut + 1);
     try {
-      if ((await readTextFile(path).catch(() => null)) !== null) {
+      if ((await readTextFile(path).catch(/** @returns {null} */ () => null)) !== null) {
         throw new Error(`${path} already exists. Save under another name.`);
       }
       await exec("mkdir", ["-p", dir]);
       await writeTextFile(path, text, null);
     } catch (error) {
-      toast("herdr-vscode-files", { title: "Not saved", body: String(error?.message ?? error), level: "error", timeout: ERROR_TOAST_MS });
+      toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: ERROR_TOAST_MS }));
       return;
     }
     this.becomeFile(dir, rel, text, cx);
-    toast("herdr-vscode-files", { title: `Saved ${rel}`, body: path, level: "success", timeout: SAVED_TOAST_MS });
+    toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${rel}`, body: path, level: "success", timeout: SAVED_TOAST_MS }));
   },
 
   /** @param {string} dir @param {string} rel @param {string} text @param {any} cx */
   becomeFile(dir, rel, text, cx) {
     this.setDirty(false);
     const tab = tabNamed(this.untitled.name);
+    /** @type {any} */
     const value = { root: dir, on: null, rel };
     if (tab) {
-      setShared(KEPT_KEY, { ...(shared(KEPT_KEY) ?? {}), [tab]: { mod: MOD, value } });
+      setShared(KEPT_KEY, { .../** @type {Object<string, any>} */ (shared(KEPT_KEY) ?? {}), [tab]: { mod: MOD, value } });
       run("tab.rename", { id: tab, name: rel });
     }
     this.untitled = null;
@@ -109,6 +111,6 @@ export const untitledMethods = {
     this.editor?.release();
     this.editor = null;
     this.startEdit(cx);
-    cx.timer.every(POLL_MS, (cx) => this.syncPreview(cx, true));
+    cx.timer.every(POLL_MS, (/** @type {any} */ cx) => this.syncPreview(cx, true));
   },
 };

@@ -21,7 +21,7 @@ const NEEDS_YOU = ["blocked", "done"];
 /** @typedef {{ id: string, name?: string, active?: boolean, index?: number, status?: string, settled?: boolean, [key: string]: unknown }} Tab */
 /** @typedef {{ id: string, active?: boolean, tabs?: Tab[], [key: string]: unknown }} Space */
 /** @typedef {{ kind?: string, label: string, context?: string, preview?: boolean, repo?: string, [key: string]: unknown }} TabDescription */
-/** @typedef {{ [key: string]: unknown }} Theme */
+/** @typedef {{ [key: string]: any }} Theme */
 /** @typedef {any} HostContext */
 /** @typedef {{ id: string, icon?: string, label?: string, sep?: boolean, twice?: boolean, run?: () => unknown, [key: string]: unknown }} MenuItem */
 
@@ -43,24 +43,25 @@ const isItalic = (described) => (described.kind === "preview" || described.kind 
  * @typedef {{ list?: { mode: "switch" | "list" }, filter?: any, cursor?: number, listFocus?: any, icons?: unknown, armed?: string, menu?: { tab: string, preview?: boolean }, constructor: { closeTab: (tab: Tab, reason?: string) => void }, [key: string]: unknown }} PopupHost
  */
 
-/** @type {PopupHost & Record<string, any>} */
+/** @type {Record<string, any>} */
 export const popupMethods = {
   /** @param {{ list: { mode: "switch" | "list" } }} options @param {HostContext} cx */
   initList(options, cx) {
     this.list = options.list;
     const switching = options.list.mode === "switch";
     this.filter = InputState.new({ placeholder: switching ? "Switch to tab" : "Search tabs" });
-    this.filter.on("change", (_e, cx) => { this.cursor = 0; cx.notify(); });
-    this.filter.on("submit", (_e, cx) => this.chooseAt(this.cursor ?? 0, cx));
+    this.filter.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => { this.cursor = 0; cx.notify(); });
+    this.filter.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.chooseAt(this.cursor ?? 0, cx));
     this.filter.focus();
     this.cursor = switching ? 1 : 0;
   },
 
   listedTabs() {
-    const space = spaces().find((s) => s.active);
+    const space = /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
     let tabs = visibleTabs(space);
     if (this.list.mode === "switch") {
-      const mru = shared(MRU_KEY)?.[space?.id] ?? [];
+      const mru = /** @type {{ [spaceId: string]: string[] }} */ (shared(MRU_KEY) ?? {})[space?.id ?? ""] ?? [];
+      /** @param {Tab} tab */
       const rank = (tab) => {
         if (tab.active) {
           return -1;
@@ -72,7 +73,7 @@ export const popupMethods = {
     }
     const query = this.filter.value().trim().toLowerCase();
     return tabs
-      .map((tab) => ({ t: tab, d: describeTab(tab, space.id) }))
+      .map((tab) => ({ t: tab, d: describeTab(/** @type {any} */ (tab), space.id) }))
       .filter(({ d }) => !query || `${d.label} ${d.context}`.toLowerCase().includes(query));
   },
 
@@ -120,7 +121,7 @@ export const popupMethods = {
   },
 
   renderList() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const items = this.listedTabs();
     const cur = Math.min(this.cursor ?? 0, Math.max(0, items.length - 1));
     return v_flex().id("herdr-vscode-tabs-list").size_full().p(6).gap(4).bg(t.popover ?? t.surface).text_color(t.foreground)
@@ -130,27 +131,27 @@ export const popupMethods = {
         .child(Icon("search", 12).text_color(t.dim)).child(Input.new(this.filter).flex_1().h(28).text_size(TEXT.small))
         .child(div().text_size(TEXT.caption).text_color(t.dim).child(`${items.length}`)))
       .child(v_flex().id("herdr-vscode-tabs-rows").flex_none().h(Math.max(ROW, Math.min(MAX_VISIBLE_ROWS, items.length) * (ROW + 1))).overflow_y_scrollbar().gap(1)
-        .children(items.map((item, index) => this.listRow(t, item, index, cur))))
+        .children(items.map((/** @type {any} */ item, /** @type {any} */ index) => this.listRow(t, item, index, cur))))
       .when(!items.length, (el) => el.child(div().p(8).text_size(TEXT.small).text_color(t.dim).child("No matching tabs.")));
   },
 
   /** @param {{ tab: string, preview?: boolean }} menu */
   menuItems(menu) {
-    const space = spaces().find((s) => s.active);
+    const space = /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
     const tabs = visibleTabs(space);
     const index = tabs.findIndex((tab) => tab.id === menu.tab);
     const others = tabs.filter((tab) => tab.id !== menu.tab);
     const right = tabs.slice(index + 1);
-    const pinned = Boolean(shared(PINNED_KEY)?.[menu.tab]);
+    const pinned = Boolean(/** @type {{ [key: string]: unknown }} */ (shared(PINNED_KEY) ?? {})[menu.tab]);
     const autoSaveOn = autoSaveMode(getSetting("files", "autoSave", AUTOSAVE_DEFAULT)) !== AUTOSAVE_OFF;
     return [
       menu.preview && { id: "keep", icon: "check", label: "Keep Open", run: () => postTabs({ cmd: "keep", tab: menu.tab }) },
       { id: "pin", icon: pinned ? "minus" : "up", label: pinned ? "Unpin" : "Pin", run: () => postTabs({ cmd: pinned ? "unpin" : "pin", tab: menu.tab }) },
       { id: "rename", icon: "pencil", label: "Rename…", run: () => run("tab.rename", { id: menu.tab }) },
       { sep: true, id: "s1" },
-      { id: "close", icon: "x", label: "Close", run: () => { const tab = tabs.find((candidate) => candidate.id === menu.tab); if (tab) this.constructor.closeTab(tab, "menu Close"); } },
-      others.length && { id: "others", icon: "x", label: `Close Others (${others.length})`, twice: true, run: () => others.forEach((tab) => this.constructor.closeTab(tab, "menu Close Others")) },
-      right.length && { id: "right", icon: "x", label: `Close to the Right (${right.length})`, twice: true, run: () => right.forEach((tab) => this.constructor.closeTab(tab, "menu Close to the Right")) },
+      { id: "close", icon: "x", label: "Close", run: () => { const tab = tabs.find((candidate) => candidate.id === menu.tab); if (tab) /** @type {any} */ (this.constructor).closeTab(tab, "menu Close"); } },
+      others.length && { id: "others", icon: "x", label: `Close Others (${others.length})`, twice: true, run: () => others.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close Others")) },
+      right.length && { id: "right", icon: "x", label: `Close to the Right (${right.length})`, twice: true, run: () => right.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close to the Right")) },
       { id: "settle", icon: "archive", label: "Put Away (keeps running)", run: () => run("tab.settle", { id: menu.tab }) },
       { sep: true, id: "s2" },
       { id: "autosave", icon: autoSaveOn ? "check" : "minus", label: autoSaveOn ? "Auto Save: on (after delay)" : "Auto Save: off", run: () => setSetting("files", "autoSave", autoSaveOn ? AUTOSAVE_OFF : AUTOSAVE_AFTER_DELAY) },
@@ -182,8 +183,8 @@ export const popupMethods = {
   },
 
   renderMenu() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     return v_flex().id("herdr-vscode-tabs-menu").size_full().p(6).bg(t.popover ?? t.surface).text_color(t.foreground).text_size(TEXT.small)
-      .children(this.menuItems(this.menu).map((item) => this.menuRow(t, item)));
+      .children(this.menuItems(this.menu).map((/** @type {any} */ item) => this.menuRow(t, item)));
   },
 };
