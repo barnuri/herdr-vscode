@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["oxc", "unicorn"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "env": { "es2022": true, "browser": true, "node": true },
+  "globals": { "herdr": "readonly" },
+  "ignorePatterns": ["tests/fixtures","node_modules", "agent-spec", "mods/*/gpui-kit.d.ts", "mods/**/*.d.ts"]
+}
