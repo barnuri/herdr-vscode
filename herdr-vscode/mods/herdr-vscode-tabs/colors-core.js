@@ -4,6 +4,7 @@ export const PALETTE = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1", "a
 const FNV_OFFSET_BASIS = 2166136261;
 const FNV_PRIME = 16777619;
 
+/** @param {unknown} name @returns {number} */
 export function hashName(name) {
   let hash = FNV_OFFSET_BASIS;
   for (const char of String(name ?? "")) {
@@ -13,4 +14,5 @@ export function hashName(name) {
   return hash;
 }
 
+/** @param {unknown} name */
 export const colorSlot = (name) => PALETTE[hashName(name) % PALETTE.length];

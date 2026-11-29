@@ -1,3 +1,10 @@
+/** @typedef {{ id?: string, children?: LayoutNode[], content?: unknown, [key: string]: unknown }} LayoutNode */
+
+/**
+ * @param {LayoutNode | null | undefined} node
+ * @param {string} id
+ * @returns {LayoutNode | null}
+ */
 export function findNode(node, id) {
   if (!node) {
     return null;
@@ -15,8 +22,14 @@ export function findNode(node, id) {
 }
 
 // A deep copy of `tree` where the node `id` has `content` (null when there's no such node).
+/**
+ * @param {LayoutNode} tree
+ * @param {string} id
+ * @param {unknown} content
+ */
 export function withContent(tree, id, content) {
   let found = false;
+  /** @param {LayoutNode} node @returns {LayoutNode} */
   const walk = (node) => {
     const copy = { ...node };
     if (node.id === id) {
@@ -34,6 +47,12 @@ export function withContent(tree, id, content) {
 
 // A deep copy of `tree` with child `childId` of node `parentId` moved first ("left") or last
 // ("right"); null when nothing moves.
+/**
+ * @param {LayoutNode} tree
+ * @param {string} parentId
+ * @param {string} childId
+ * @param {"left" | "right"} side
+ */
 export function withChildAt(tree, parentId, childId, side) {
   const parent = findNode(tree, parentId);
   const kids = parent?.children ?? [];
@@ -43,6 +62,7 @@ export function withChildAt(tree, parentId, childId, side) {
   }
   const others = kids.filter((child) => child.id !== childId);
   const ordered = side === "left" ? [kids[index], ...others] : [...others, kids[index]];
+  /** @param {LayoutNode} node @returns {LayoutNode} */
   const walk = (node) => {
     const copy = { ...node };
     if (node.id === parentId) {
@@ -57,11 +77,17 @@ export function withChildAt(tree, parentId, childId, side) {
 
 // Puts `node` right after the child `siblingId` in its parent's children (null: no sibling, or
 // a node with that id already exists).
+/**
+ * @param {LayoutNode} tree
+ * @param {string} siblingId
+ * @param {LayoutNode} node
+ */
 export function withChildAfter(tree, siblingId, node) {
   if (findNode(tree, node.id)) {
     return null;
   }
   let placed = false;
+  /** @param {LayoutNode} current @returns {LayoutNode} */
   const walk = (current) => {
     const copy = { ...current };
     if (Array.isArray(current.children)) {
@@ -80,10 +106,16 @@ export function withChildAfter(tree, siblingId, node) {
 
 // Puts `node` first in the children of `parentId` (null: no such parent, or a node with that id
 // already exists).
+/**
+ * @param {LayoutNode} tree
+ * @param {string} parentId
+ * @param {LayoutNode} node
+ */
 export function withChildFirst(tree, parentId, node) {
   if (findNode(tree, node.id) || !Array.isArray(findNode(tree, parentId)?.children)) {
     return null;
   }
+  /** @param {LayoutNode} current @returns {LayoutNode} */
   const walk = (current) => {
     const copy = { ...current };
     if (current.id === parentId) {

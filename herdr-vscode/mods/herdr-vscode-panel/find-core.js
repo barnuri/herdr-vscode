@@ -4,9 +4,15 @@
 const MAX_MATCHES = 20000;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
 
+/** @param {string} text */
 export const escapeRegex = (text) => text.replace(ESCAPE, "\\$&");
 
 // A global RegExp for the query and options, or { error } for an invalid regular expression.
+/**
+ * @param {string} query
+ * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean}} options
+ * @returns {{pattern: RegExp|null, error: string|null}}
+ */
 export function buildPattern(query, { caseSensitive = false, word = false, regex = false } = {}) {
   if (!query) {
     return { pattern: null, error: null };
@@ -15,12 +21,14 @@ export function buildPattern(query, { caseSensitive = false, word = false, regex
   try {
     return { pattern: new RegExp(word ? `\\b(?:${source})\\b` : source, `gm${caseSensitive ? "" : "i"}`), error: null };
   } catch (error) {
-    return { pattern: null, error: String(error?.message ?? error) };
+    return { pattern: null, error: String(/** @type {{message?: unknown}} */ (error)?.message ?? error) };
   }
 }
 
 // Every match as { start, end }, in order. A zero-length match is skipped.
+/** @param {string} text @param {RegExp|null} pattern @param {number} [limit] */
 export function findMatches(text, pattern, limit = MAX_MATCHES) {
+  /** @type {{start: number, end: number}[]} */
   const matches = [];
   if (!pattern) {
     return matches;
@@ -37,6 +45,7 @@ export function findMatches(text, pattern, limit = MAX_MATCHES) {
 }
 
 // The match to select next: the first at or after `from` (or the last at or before it going back), wrapping.
+/** @param {{start: number, end: number}[]} matches @param {number} from @param {boolean} [backward] */
 export function nextMatchIndex(matches, from, backward = false) {
   if (!matches.length) {
     return -1;
@@ -54,9 +63,11 @@ export function nextMatchIndex(matches, from, backward = false) {
 }
 
 // The match covering exactly [start, end), or -1.
+/** @param {{start: number, end: number}[]} matches @param {number} start @param {number} end */
 export const matchIndexAt = (matches, start, end) => matches.findIndex((match) => match.start === start && match.end === end);
 
 // $1, $&, $$ and $<name> in a regular-expression replacement.
+/** @param {string} template @param {RegExpExecArray} found */
 export function expandTemplate(template, found) {
   return template.replace(/\$(\d{1,2}|&|\$|<([^>]+)>)/g, (all, token, name) => {
     if (token === "$") {
@@ -73,6 +84,10 @@ export function expandTemplate(template, found) {
 }
 
 // The replacement for the match starting at `start`: a literal, or the template expanded in regex mode.
+/**
+ * @param {string} text @param {RegExp} pattern @param {number} start
+ * @param {string} replacement @param {boolean} regex
+ */
 export function replacementAt(text, pattern, start, replacement, regex) {
   if (!regex) {
     return replacement;
@@ -84,6 +99,7 @@ export function replacementAt(text, pattern, start, replacement, regex) {
 }
 
 // The text with every match replaced, and how many were.
+/** @param {string} text @param {RegExp|null} pattern @param {string} replacement @param {boolean} regex */
 export function replaceAll(text, pattern, replacement, regex) {
   const matches = findMatches(text, pattern);
   if (!matches.length) {
@@ -99,6 +115,10 @@ export function replaceAll(text, pattern, replacement, regex) {
 }
 
 // The text with only the match starting at `start` replaced.
+/**
+ * @param {string} text @param {RegExp} pattern @param {number} start @param {number} end
+ * @param {string} replacement @param {boolean} regex
+ */
 export function replaceOne(text, pattern, start, end, replacement, regex) {
   return text.slice(0, start) + replacementAt(text, pattern, start, replacement, regex) + text.slice(end);
 }

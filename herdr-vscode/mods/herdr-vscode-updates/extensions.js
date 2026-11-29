@@ -11,17 +11,20 @@ const LIST_SCRIPT = 'for d in "$1"/*/; do if [ -f "$d$2" ]; then echo "$(basenam
 
 export const modsDir = () => `${appHome()}/mods`;
 
+/** @returns {Promise<{ manifests: any[], errors: (string | undefined)[] }>} */
 export async function scanExtensions() {
-  const listing = await exec("sh", ["-c", LIST_SCRIPT, SCRIPT_NAME, modsDir(), MANIFEST_FILE, LEGACY_MANIFEST_FILE]).catch((error) => {
-    logError("extensions", "extension scan failed", String(error?.message ?? error));
+  const listing = await exec("sh", ["-c", LIST_SCRIPT, SCRIPT_NAME, modsDir(), MANIFEST_FILE, LEGACY_MANIFEST_FILE]).catch(/** @returns {null} */ (/** @type {unknown} */ error) => {
+    logError("extensions", "extension scan failed", String((/** @type {{ message?: unknown } | null | undefined} */ (error))?.message ?? error));
     return null;
   });
   const folders = (listing?.stdout ?? "").split("\n").filter(Boolean);
+  /** @type {any[]} */
   const manifests = [];
+  /** @type {(string | undefined)[]} */
   const errors = [];
   for (const entry of folders) {
     const folder = entry.split("/")[0];
-    const source = await readTextFile(`${modsDir()}/${entry}`).catch(() => null);
+    const source = await readTextFile(`${modsDir()}/${entry}`).catch(/** @returns {null} */ () => null);
     const parsed = parseManifest(source ?? "", folder);
     if (parsed.manifest) {
       manifests.push(parsed.manifest);
@@ -32,9 +35,11 @@ export async function scanExtensions() {
   return { manifests, errors };
 }
 
-export const extensions = () => shared(EXTENSIONS_KEY)?.manifests ?? [];
+/** @returns {any[]} */
+export const extensions = () => /** @type {{ manifests?: any[] }} */ (shared(EXTENSIONS_KEY) ?? {}).manifests ?? [];
 
 // Returns true when the published list changed.
+/** @param {{ manifests: any[], errors: (string | undefined)[] }} found */
 export function publishExtensions(found) {
   const before = JSON.stringify(shared(EXTENSIONS_KEY) ?? null);
   if (before === JSON.stringify(found)) {

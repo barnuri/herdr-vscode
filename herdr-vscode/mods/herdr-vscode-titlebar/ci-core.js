@@ -2,15 +2,18 @@
 //   run = { id, number, title, ref, sha, kind, label, created, started, finished, url, event, actor, workflow }
 //   job = { id, name, stage, kind, label, started, finished, seconds, url, artifacts }
 
+/** @type {Record<string, string>} */
 const GITLAB_KINDS = {
   running: "running", created: "queued", waiting_for_resource: "queued", preparing: "queued",
   pending: "queued", scheduled: "queued", success: "success", failed: "failure",
   canceled: "canceled", canceling: "canceled", skipped: "skipped", manual: "manual",
 };
+/** @type {Record<string, string>} */
 const GITHUB_CONCLUSION_KINDS = {
   success: "success", failure: "failure", timed_out: "failure", startup_failure: "failure",
   cancelled: "canceled", skipped: "skipped", action_required: "manual", neutral: "skipped", stale: "skipped",
 };
+/** @type {Record<string, string>} */
 const LABELS = {
   running: "running", queued: "queued", success: "passed", failure: "failed",
   warning: "passed with warnings", canceled: "canceled", skipped: "skipped", manual: "manual",
@@ -20,15 +23,18 @@ const DEFAULT_STAGE = "jobs";
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
+/** @type {[string, number][]} */
 const SINCE_UNITS = [["d", 86400], ["h", 3600], ["m", 60]];
 const TRAILING_COMMENT = /\s+#.*$/;
 const VARIABLE_LINE = /^\s*([A-Za-z_][\w.-]*):\s*(.*?)\s*$/;
 
+/** @param {string} status @param {boolean} [allowFailure] */
 export function glKind(status, allowFailure = false) {
   const kind = GITLAB_KINDS[status] ?? "queued";
   return kind === "failure" && allowFailure ? "warning" : kind;
 }
 
+/** @param {string} [status] @param {string} [conclusion] */
 export function ghKind(status, conclusion) {
   if (status === "in_progress") {
     return "running";
@@ -39,28 +45,33 @@ export function ghKind(status, conclusion) {
   return GITHUB_CONCLUSION_KINDS[conclusion] ?? "skipped";
 }
 
+/** @param {string} kind */
 export const labelOf = (kind) => LABELS[kind] ?? kind;
+/** @param {string} kind */
 export const isDone = (kind) => !ACTIVE_KINDS.includes(kind);
 
+/** @param {any} pipeline */
 export function glRun(pipeline) {
   const kind = glKind(pipeline.status);
   return {
     id: pipeline.id, number: pipeline.iid ?? pipeline.id, title: pipeline.name || pipeline.commit?.title || null,
     ref: pipeline.ref, sha: pipeline.sha, kind, label: labelOf(kind), created: pipeline.created_at,
     started: pipeline.started_at ?? null, finished: pipeline.finished_at ?? null, url: pipeline.web_url,
-    event: pipeline.source ?? null, actor: pipeline.user?.username ?? null, workflow: null,
+    event: pipeline.source ?? null, actor: pipeline.user?.username ?? null, workflow: /** @type {string | null} */ (null),
   };
 }
 
+/** @param {any} job */
 export function glJob(job) {
   const kind = glKind(job.status, job.allow_failure);
   return {
     id: job.id, name: job.name, stage: job.stage ?? DEFAULT_STAGE, kind, label: labelOf(kind),
     started: job.started_at ?? null, finished: job.finished_at ?? null, seconds: job.duration ?? null, url: job.web_url,
-    artifacts: (job.artifacts ?? []).some((artifact) => artifact.file_type === "archive"),
+    artifacts: (job.artifacts ?? []).some((/** @type {{ file_type?: string }} */ artifact) => artifact.file_type === "archive"),
   };
 }
 
+/** @param {any} run */
 export function ghRun(run) {
   const kind = ghKind(run.status, run.conclusion);
   return {
@@ -71,6 +82,7 @@ export function ghRun(run) {
   };
 }
 
+/** @param {any} job */
 export function ghJob(job) {
   const kind = ghKind(job.status, job.conclusion);
   const startedMs = job.started_at ? Date.parse(job.started_at) : null;
@@ -83,7 +95,9 @@ export function ghJob(job) {
 }
 
 // Jobs grouped by stage, in first-seen stage order (GitLab returns newest first, so reverse).
+/** @param {{ stage: string }[]} jobs */
 export function byStage(jobs) {
+  /** @type {Map<string, any[]>} */
   const stages = new Map();
   for (const job of jobs) {
     if (!stages.has(job.stage)) {
@@ -94,6 +108,7 @@ export function byStage(jobs) {
   return [...stages].map(([stage, stageJobs]) => ({ stage, jobs: stageJobs }));
 }
 
+/** @param {number | null} [seconds] */
 export function duration(seconds) {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
     return "";
@@ -109,6 +124,7 @@ export function duration(seconds) {
   return `${Math.floor(minutes / MINUTES_PER_HOUR)}h ${minutes % MINUTES_PER_HOUR}m`;
 }
 
+/** @param {string} [iso] @param {number} [now] */
 export function since(iso, now = Date.now()) {
   if (!iso) {
     return "";
@@ -118,17 +134,22 @@ export function since(iso, now = Date.now()) {
   return unit ? `${Math.floor(elapsed / unit[1])}${unit[0]} ago` : "just now";
 }
 
+/** @param {unknown} value */
 function unquote(value) {
   const text = String(value ?? "").trim();
   const quoted = (text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"));
   return quoted ? text.slice(1, -1) : text;
 }
 
+/** @typedef {{ key: string, value: string, description: string | null, options: string[] | null }} GitlabVariable */
+
+/** @param {string} key @param {string} rawValue @returns {GitlabVariable} */
 function topLevelVariable(key, rawValue) {
   const value = rawValue && !rawValue.startsWith("#") ? unquote(rawValue.replace(TRAILING_COMMENT, "")) : "";
   return { key, value, description: null, options: null };
 }
 
+/** @param {GitlabVariable} variable @param {string} field @param {string} rawValue */
 function readVariableField(variable, field, rawValue) {
   const value = rawValue.replace(TRAILING_COMMENT, "");
   if (field === "value") {
@@ -142,13 +163,16 @@ function readVariableField(variable, field, rawValue) {
 
 // Top-level `variables:` of a .gitlab-ci.yml: [{ key, value, description, options }].
 // Enough YAML for that block: `KEY: value`, or `KEY:` with value/description/options under it.
+/** @param {unknown} yaml @returns {GitlabVariable[]} */
 export function gitlabVariables(yaml) {
   const lines = String(yaml ?? "").replace(/\r/g, "").split("\n");
   const start = lines.findIndex((line) => /^variables:\s*(#.*)?$/.test(line));
   if (start < 0) {
     return [];
   }
+  /** @type {GitlabVariable[]} */
   const variables = [];
+  /** @type {GitlabVariable | null} */
   let current = null;
   let indent = null;
   for (const line of lines.slice(start + 1)) {

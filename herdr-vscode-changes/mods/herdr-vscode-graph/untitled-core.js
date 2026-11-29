@@ -5,18 +5,26 @@ export const UNTITLED_COUNTER_KEY = "herdr-vscode.untitled.next";
 const UNTITLED_NAME = /^Untitled-(\d+)$/;
 const FOLDER_ONLY = new Set(["~", ".", ".."]);
 
+/** @param {unknown} name */
 export const isUntitledName = (name) => UNTITLED_NAME.test(String(name ?? ""));
 
 // The dirty marker an untitled buffer shares in shared("herdr-vscode.dirty").
+/** @param {string} name */
 export const untitledDirtyKey = (name) => `untitled:${name}`;
 
 // The next free number: past the window's counter and every Untitled-N tab still open.
+/**
+ * @param {unknown[]} tabNames
+ * @param {number} [counter]
+ */
 export function nextUntitledNumber(tabNames, counter = 0) {
   const open = tabNames.map((name) => Number(UNTITLED_NAME.exec(String(name ?? ""))?.[1] ?? 0));
   return Math.max(counter, ...open, 0) + 1;
 }
 
+/** @param {string} path */
 function normalize(path) {
+  /** @type {string[]} */
   const parts = [];
   for (const part of path.split("/")) {
     if (part === "..") {
@@ -30,6 +38,11 @@ function normalize(path) {
 
 // The Save As answer as { path, dir, name }, or { error }. "~/x" is in home; a relative path is in
 // `folder` (the active repo); "." and ".." are resolved.
+/**
+ * @param {unknown} answer
+ * @param {string | null | undefined} folder
+ * @param {string} home
+ */
 export function resolveSaveAs(answer, folder, home) {
   const text = String(answer ?? "").trim();
   if (!text) {
@@ -54,12 +67,23 @@ export function resolveSaveAs(answer, folder, home) {
 }
 
 // The empty editor's tab: its only pane is the empty-editor mod, never a terminal.
+/**
+ * @typedef {{ id?: string, tab?: string, mod?: string, terminal?: boolean }} PaneInfo
+ * @param {string} tabId
+ * @param {PaneInfo[]} allPanes
+ * @param {string} emptyMod
+ */
 export function isEmptyEditorTab(tabId, allPanes, emptyMod) {
   const own = allPanes.filter((pane) => pane.tab === tabId);
   return own.length === 1 && own[0].mod === emptyMod && !own[0].terminal;
 }
 
 // What a tab.close log line needs: the tab and every pane in it, terminals marked.
+/**
+ * @param {{ id: string, name?: string }} tab
+ * @param {PaneInfo[]} allPanes
+ * @param {string} reason
+ */
 export function closeDetail(tab, allPanes, reason) {
   const own = allPanes.filter((pane) => pane.tab === tab.id);
   return { reason, tab: tab.id, name: tab.name, panes: own.map((pane) => pane.id), terminals: own.filter((pane) => pane.terminal).map((pane) => pane.id) };

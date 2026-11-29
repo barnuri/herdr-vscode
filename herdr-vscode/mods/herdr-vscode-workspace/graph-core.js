@@ -9,6 +9,7 @@ const REF_KINDS = [
   { prefix: "tag: ", kind: "tag" },
 ];
 
+/** @param {string} stdout */
 export function parseGraphLog(stdout) {
   return splitRecords(stdout).map(([hash, parents, refs, author, at, subject]) => ({
     hash,
@@ -20,6 +21,7 @@ export function parseGraphLog(stdout) {
   }));
 }
 
+/** @param {string} ref */
 function refLabel(ref) {
   const prefixed = REF_KINDS.find(({ prefix }) => ref.startsWith(prefix));
   if (prefixed) {
@@ -35,14 +37,18 @@ function refLabel(ref) {
 }
 
 // "HEAD -> main", "origin/main", "tag: v1" -> labels with a kind for colouring.
+/** @param {string[]} refs */
 export function refLabels(refs) {
   return refs.map(refLabel);
 }
 
+/** @param {(string | null)[]} lanes */
 const occupiedColumns = (lanes) => lanes.map((hash, index) => (hash ? index : -1)).filter((index) => index >= 0);
 
+/** @param {{ hash: string, parents: string[] }[]} commits */
 export function layoutGraph(commits) {
   // The commit each column is waiting for.
+  /** @type {(string | null)[]} */
   const lanes = [];
   const rows = [];
   let width = 0;
@@ -54,6 +60,7 @@ export function layoutGraph(commits) {
     lanes.push(null);
     return lanes.length - 1;
   };
+  /** @param {string} parent */
   const columnFor = (parent) => {
     const existing = lanes.indexOf(parent);
     if (existing >= 0) {
@@ -69,6 +76,7 @@ export function layoutGraph(commits) {
     if (col < 0) {
       col = freeColumn();
     }
+    /** @type {number[]} */
     const joined = [];
     lanes.forEach((hash, index) => {
       if (hash === commit.hash && index !== col) {

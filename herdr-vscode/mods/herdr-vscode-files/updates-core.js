@@ -3,6 +3,7 @@
 // with two app keys: autoUpdateApp and autoUpdateCore. Pure.
 export const UPDATE_CONFIG_FILE = ".config/herdr/plugins/config/barnuri.auto-update/config.json";
 export const UPDATES_VIEW = "ext-updates";
+/** @type {Record<string, any>} */
 export const UPDATE_DEFAULTS = {
   autoUpdateMajors: true,
   autoUpdateMinors: true,
@@ -15,15 +16,20 @@ export const UPDATE_TOGGLES = ["autoUpdateApp", "autoUpdateCore", "autoUpdatePat
 export const MIN_CHECK_INTERVAL_MINUTES = 15;
 const BUSY_STATUSES = new Set(["working", "blocked"]);
 const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)/;
+/** @type {Record<string, string>} */
 const KIND_KEYS = { major: "autoUpdateMajors", minor: "autoUpdateMinors", patch: "autoUpdatePatches" };
 const MS_PER_MINUTE = 60000;
 const MS_PER_SECOND = 1000;
 
+/** @param {unknown} value @returns {boolean} */
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 // The config file's text as { raw, config, error }: unknown keys stay in raw for writing back.
+/** @param {string | null} text @returns {{ raw: any, config: Record<string, any>, error: string | null }} */
 export function readUpdateConfig(text) {
+  /** @type {any} */
   let raw = {};
+  /** @type {string | null} */
   let error = null;
   if (text && String(text).trim()) {
     try {
@@ -31,7 +37,7 @@ export function readUpdateConfig(text) {
       raw = isObject(parsed) ? parsed : {};
       error = isObject(parsed) ? null : "not a JSON object";
     } catch (parseError) {
-      error = parseError.message;
+      error = /** @type {Error} */ (parseError).message;
     }
   }
   const config = { ...UPDATE_DEFAULTS };
@@ -44,16 +50,19 @@ export function readUpdateConfig(text) {
 }
 
 // The raw config with `patch` applied; every other key (logLevel, updateWithHandoff...) is kept.
+/** @param {any} raw @param {Record<string, unknown>} patch */
 export function withUpdateConfig(raw, patch) {
   return { ...(isObject(raw) ? raw : {}), ...patch };
 }
 
+/** @param {unknown} text @returns {Record<string, number> | null} */
 export function parseVersion(text) {
   const match = typeof text === "string" ? VERSION_PATTERN.exec(text.trim()) : null;
   return match ? { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) } : null;
 }
 
 // "major" | "minor" | "patch" for a strictly newer latest, else null (equal, older, unparseable).
+/** @param {unknown} current @param {unknown} latest @returns {string | null} */
 export function updateKind(current, latest) {
   const from = parseVersion(current);
   const to = parseVersion(latest);
@@ -69,6 +78,7 @@ export function updateKind(current, latest) {
 }
 
 // { action: "none" | "skip" | "update", kind } for current -> ready under this config.
+/** @param {any} config @param {unknown} current @param {unknown} ready @returns {{ action: string, kind: string | null }} */
 export function decideUpdate(config, current, ready) {
   const kind = updateKind(current, ready);
   if (!kind) {
@@ -77,10 +87,12 @@ export function decideUpdate(config, current, ready) {
   return { action: config[KIND_KEYS[kind]] ? "update" : "skip", kind };
 }
 
-export const busyAgents = (agents) => agents.filter((agent) => BUSY_STATUSES.has(agent.status));
+/** @param {any[]} agents */
+export const busyAgents = (agents) => agents.filter((/** @type {any} */ agent) => BUSY_STATUSES.has(agent.status));
 
 // What to do about a downloaded app update: none, skip (off or kind not allowed), wait (an agent
 // is working or blocked), or update (restart into it).
+/** @param {any} info @param {any} config @param {any[]} agents @returns {{ action: string, kind: string | null, busy: number }} */
 export function appPlan(info, config, agents) {
   if (!info?.app?.updates || !info.app.ready) {
     return { action: "none", kind: null, busy: 0 };
@@ -95,6 +107,7 @@ export function appPlan(info, config, agents) {
 
 // What to do about a newer core: none, managed (a package manager owns it), busy (updating now),
 // skip, or update.
+/** @param {any} info @param {any} config @returns {{ action: string, kind: string | null }} */
 export function corePlan(info, config) {
   const core = info?.core;
   if (!core?.ready) {
@@ -114,17 +127,20 @@ export function corePlan(info, config) {
 }
 
 // A check is due when the last one (ours or the app's own) is older than the interval.
+/** @param {any} config @param {number | null | undefined} lastAttemptMs @param {number | null | undefined} checkedSeconds @param {number} nowMs @returns {boolean} */
 export function checkDue(config, lastAttemptMs, checkedSeconds, nowMs) {
   const last = Math.max(lastAttemptMs ?? 0, (checkedSeconds ?? 0) * MS_PER_SECOND);
   return nowMs - last >= config.checkIntervalMinutes * MS_PER_MINUTE;
 }
 
 // One copy acts at a time: it holds the lease while it renews it within `ttlMs`.
+/** @param {any} lease @param {string} owner @param {number} nowMs @param {number} ttlMs @returns {boolean} */
 export function canAct(lease, owner, nowMs, ttlMs) {
   return !lease || lease.owner === owner || nowMs - (lease.at ?? 0) > ttlMs;
 }
 
 // The title bar text: "app 1.2.3 · core 0.9.1", and the version waiting, if any.
+/** @param {any} info */
 export function versionsLabel(info) {
   if (!info?.app) {
     return null;
@@ -138,7 +154,8 @@ export function versionsLabel(info) {
 }
 
 // Release notes of the versions newer than the running app, newest first.
+/** @param {any} info @returns {any[]} */
 export function waitingNotes(info) {
   const current = info?.app?.version;
-  return (info?.notes ?? []).filter((note) => updateKind(current, note.version) !== null);
+  return (info?.notes ?? []).filter((/** @type {any} */ note) => updateKind(current, note.version) !== null);
 }

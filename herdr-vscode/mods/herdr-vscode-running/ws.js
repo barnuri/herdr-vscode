@@ -20,17 +20,18 @@ const GIT_CHILDREN_SCRIPT = 'for d in "$1"/*/; do [ -e "${d}.git" ] && printf "%
 // The text goes as an argument, never into the script; temp file then rename keeps the write atomic.
 const WRITE_SCRIPT = 'tmp="$1.herdr-vscode-tmp" && printf "%s" "$2" > "$tmp" && mv -f -- "$tmp" "$1"';
 
+/** @param {string} terminal @returns {string | null} */
 const machineOfTerminal = (terminal) => (terminal.includes("/") ? terminal.split("/")[0] : null);
 
 // What has focus: a terminal (pane or layout block) with its folder and branch, or a mod pane.
 export function focusInfo() {
   const focus = focused();
-  const space = spaces().find((candidate) => candidate.id === focus?.space) ?? spaces().find((candidate) => candidate.active) ?? null;
+  const space = spaces().find((/** @type {any} */ candidate) => candidate.id === focus?.space) ?? spaces().find((/** @type {any} */ candidate) => candidate.active) ?? null;
   const machine = space?.machine ?? null;
   if (focus && focus.pane === null && focus.terminal) {
     return { cwd: focus.cwd ?? null, branch: null, on: machineOfTerminal(focus.terminal), terminal: focus.terminal, pane: null, space };
   }
-  const pane = focus?.pane ? panes().find((candidate) => candidate.pane === focus.pane) ?? null : null;
+  const pane = focus?.pane ? panes().find((/** @type {any} */ candidate) => candidate.pane === focus.pane) ?? null : null;
   if (!pane || pane.mod || !pane.terminal) {
     return { cwd: null, branch: null, on: machine, terminal: null, pane, space };
   }
@@ -52,10 +53,11 @@ export function ctx() {
 // The active space's folder only (the name in the top bar and the status bar), whatever file or terminal has focus.
 export function spaceCtx() {
   const focus = focusInfo();
-  return { cwd: focus.space?.folder ?? null, on: focus.space?.machine ?? null, source: "space", root: null, focus };
+  return { cwd: focus.space?.folder ?? null, on: focus.space?.machine ?? null, source: "space", root: /** @type {any} */ (null), focus };
 }
 
 // by "pick": you chose it (wins over the focused terminal until focus moves); "focus": followed.
+/** @param {any} root @param {string} [by] */
 export function setActive(root, by = "pick") {
   const current = active();
   if (current?.root === root.path && current?.by === by) {
@@ -65,39 +67,45 @@ export function setActive(root, by = "pick") {
 }
 
 // Tell every herdr-vscode mod that a repo changed (after stage, commit, pull...).
+/** @param {string | null} [root] */
 export const bump = (root) => setShared(CHANGED_KEY, { root: root ?? null, at: Date.now() });
 export const changedAt = () => shared(CHANGED_KEY)?.at ?? 0;
 
+/** @param {string[]} args @param {{ cwd?: string, on?: string | null, timeout?: number }} [options] */
 export const git = (args, { cwd, on = null, timeout } = {}) =>
   exec("git", [...READ, ...args], { cwd, on, ...(timeout ? { timeout } : {}) });
 
 // The repository top for a folder, or null. Cached per copy (pass the copy's own Map).
+/** @param {Map<string, string | null>} cache @param {string} cwd @param {string | null} [on] @returns {Promise<string | null>} */
 export async function repoTop(cache, cwd, on) {
   const key = `${on ?? ""}|${cwd}`;
   if (cache.has(key)) {
     return cache.get(key);
   }
-  const result = await git(["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+  const result = await git(["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => /** @type {any} */ (null));
   const top = result?.code === 0 ? result.stdout.trim() : null;
   cache.set(key, top);
   return top;
 }
 
 // The nearest *.code-workspace at or above `dir` (stopping at home), or null.
+/** @param {string} dir */
 export async function findWorkspaceFile(dir) {
   if (!dir) {
     return null;
   }
-  const result = await exec("sh", ["-c", FIND_WORKSPACE_SCRIPT, SCRIPT_NAME, dir]).catch(() => null);
+  const result = await exec("sh", ["-c", FIND_WORKSPACE_SCRIPT, SCRIPT_NAME, dir]).catch(() => /** @type {any} */ (null));
   return result?.code === 0 && result.stdout ? result.stdout : null;
 }
 
 // A folder with no workspace file: its immediate subfolders that are git repos.
+/** @param {string} dir */
 export async function folderRoots(dir) {
-  const result = await exec("sh", ["-c", GIT_CHILDREN_SCRIPT, SCRIPT_NAME, dir]).catch(() => null);
-  return (result?.stdout ?? "").split("\n").filter(Boolean).map((path) => ({ name: baseName(path), path }));
+  const result = await exec("sh", ["-c", GIT_CHILDREN_SCRIPT, SCRIPT_NAME, dir]).catch(() => /** @type {any} */ (null));
+  return (result?.stdout ?? "").split("\n").filter(Boolean).map((/** @type {string} */ path) => ({ name: baseName(path), path }));
 }
 
+/** @param {string} file @returns {Promise<string>} */
 async function readWorkspaceText(file) {
   const text = await readTextFile(file);
   if (text === null) {
@@ -106,11 +114,13 @@ async function readWorkspaceText(file) {
   return text;
 }
 
+/** @param {string} file */
 export async function loadWorkspace(file) {
   const text = await readWorkspaceText(file);
   return { file, name: workspaceName(file), roots: rootsFromWorkspace(file, parseJsonc(text)) };
 }
 
+/** @param {string} path @param {string} text @param {string | null} [on] */
 export async function writeText(path, text, on = null) {
   const result = await exec("sh", ["-c", WRITE_SCRIPT, "herdr-vscode-write", path, text], { on });
   if (result.code !== 0) {
@@ -120,6 +130,7 @@ export async function writeText(path, text, on = null) {
 
 // Reads the file again right before writing, so whatever VS Code saved meanwhile is kept and
 // only this one edit (see ws-core editFolders) is applied on top.
+/** @param {string} file @param {any} op */
 export async function editWorkspaceFile(file, op) {
   const text = await readWorkspaceText(file);
   const next = editFolders(parseJsonc(text), parentOf(file), op);

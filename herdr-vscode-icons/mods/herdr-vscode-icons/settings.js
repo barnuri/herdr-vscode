@@ -11,6 +11,7 @@ const SETTINGS_DIR = ".config/herdr-vscode";
 const SETTINGS_FILE = "settings.json";
 const MKDIR_TIMEOUT_MS = 5000;
 
+/** @type {Promise<any> | null} */
 let loading = null;
 let writing = Promise.resolve();
 
@@ -18,7 +19,7 @@ export const settingsDir = () => `${home()}/${SETTINGS_DIR}`;
 export const settingsPath = () => `${settingsDir()}/${SETTINGS_FILE}`;
 
 async function readSettingsFile() {
-  const text = await readTextFile(settingsPath()).catch(() => null);
+  const text = await readTextFile(settingsPath()).catch(/** @returns {null} */ () => null);
   const { settings, error } = parseSettings(text);
   if (error) {
     logError(MOD, "settings.json is not valid JSON", error);
@@ -44,11 +45,15 @@ export function loadSettings({ force = false } = {}) {
 }
 
 // For a view's init: loads the settings, then runs `apply` (to copy settings into the view) and re-renders.
+/**
+ * @param {any} cx
+ * @param {(cx: any) => void} [apply]
+ */
 export function whenSettings(cx, apply = () => {}) {
   if (checking()) {
     return;
   }
-  cx.spawn(async (cx) => {
+  cx.spawn(async (/** @type {any} */ cx) => {
     await loadSettings();
     apply(cx);
     cx.notify();
@@ -57,11 +62,20 @@ export function whenSettings(cx, apply = () => {}) {
 
 export const settingsLoaded = () => Boolean(shared(CACHE_KEY));
 
+/**
+ * @param {string} section
+ * @param {string} key
+ * @param {unknown} [fallback]
+ */
 export const getSetting = (section, key, fallback) => readSetting(shared(CACHE_KEY), section, key, fallback);
 
 // terminal.inPanel: terminals show in the bottom panel, not in the editor tab bar.
 export const terminalsInPanel = () => getSetting("terminal", "inPanel", true) !== false;
 
+/**
+ * @param {string} section
+ * @param {Record<string, unknown>} values
+ */
 async function writeSettings(section, values) {
   try {
     const { text, settings, error } = await readSettingsFile();
@@ -71,10 +85,14 @@ async function writeSettings(section, values) {
     await exec("mkdir", ["-p", settingsDir()], { timeout: MKDIR_TIMEOUT_MS });
     await writeTextFile(settingsPath(), formatSettings(withSettings(settings, section, values)), text);
   } catch (error) {
-    logError(MOD, "could not save settings.json", String(error?.message ?? error));
+    logError(MOD, "could not save settings.json", String(/** @type {Error} */ (error)?.message ?? error));
   }
 }
 
+/**
+ * @param {string} section
+ * @param {Record<string, unknown>} values
+ */
 export function setSettings(section, values) {
   const loaded = settingsLoaded();
   setShared(CACHE_KEY, withSettings(shared(CACHE_KEY) ?? {}, section, values));
@@ -89,16 +107,22 @@ export function setSettings(section, values) {
   return writing;
 }
 
+/**
+ * @param {string} section
+ * @param {string} key
+ * @param {unknown} value
+ */
 export const setSetting = (section, key, value) => setSettings(section, { [key]: value });
 
 // Re-reads settings.json when it changes on disk (a hand edit, the VS Code importer), so every
 // view that reads getSetting() at render follows at once. One mod (activity) runs this.
+/** @param {any} cx */
 export function watchSettings(cx) {
   if (checking()) {
     return;
   }
   cx.spawn(async () => {
-    await exec("mkdir", ["-p", settingsDir()], { timeout: MKDIR_TIMEOUT_MS }).catch(() => null);
+    await exec("mkdir", ["-p", settingsDir()], { timeout: MKDIR_TIMEOUT_MS }).catch(/** @returns {null} */ () => null);
     for (;;) {
       try {
         await watchFolder(settingsDir());

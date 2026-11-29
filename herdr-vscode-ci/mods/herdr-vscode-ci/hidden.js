@@ -6,6 +6,7 @@ import { shared, setShared } from "herdr";
 const KEY = "herdr-vscode.running.hidden";
 const TTL_MS = 15000;
 
+/** @param {string[]} addresses */
 export function markHidden(addresses) {
   const now = Date.now();
   const map = { ...(shared(KEY) ?? {}) };
@@ -21,15 +22,17 @@ export function markHidden(addresses) {
 const TITLES_KEY = "herdr-vscode.running.titles";
 
 export function knownTitles() {
-  const titles = () => shared(TITLES_KEY) ?? {};
+  /** @returns {Record<string, string>} */
+  const titles = () => /** @type {Record<string, string>} */ (shared(TITLES_KEY) ?? {});
   return {
-    has: (address) => address in titles(),
-    get: (address) => titles()[address],
-    set: (address, title) => setShared(TITLES_KEY, { ...titles(), [address]: title }),
+    has: (/** @type {string} */ address) => address in titles(),
+    get: (/** @type {string} */ address) => titles()[address],
+    set: (/** @type {string} */ address, /** @type {string} */ title) => setShared(TITLES_KEY, { ...titles(), [address]: title }),
   };
 }
 
 export function hiddenSet() {
   const now = Date.now();
-  return new Set(Object.entries(shared(KEY) ?? {}).filter(([, at]) => now - at < TTL_MS).map(([address]) => address));
+  const hidden = /** @type {Record<string, number>} */ (shared(KEY) ?? {});
+  return new Set(Object.entries(hidden).filter(([, at]) => now - at < TTL_MS).map(([address]) => address));
 }

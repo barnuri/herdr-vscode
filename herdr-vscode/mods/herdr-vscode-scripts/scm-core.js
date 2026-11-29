@@ -8,11 +8,18 @@ const PATCH_HEADER = /^(diff --git |index |--- |\+\+\+ |old mode |new mode )/;
 const INVALID_BRANCH = /\.\.|[~^:?*[\\]|@\{|\/\/|\/$|^\/|\.lock$|\.$|^-/;
 const NEED_MESSAGE = "Type a message first";
 
+/**
+ * @param {number} count
+ * @param {string} word
+ */
 const plural = (count, word) => `${word}${count === 1 ? "" : "s"}`;
 
 // The big button under the message box, VS Code's way: Commit, or Commit All when nothing is
 // staged, or, with nothing to commit, Sync Changes / Publish Branch.
 // state = { amend, staged, unstaged, conflicts, ahead, behind, upstream, branch, head, message, busy }
+/**
+ * @param {{ amend?: boolean, staged?: number, unstaged?: number, conflicts?: number, ahead?: number, behind?: number, upstream?: string | null, branch?: string | null, head?: string | null, message?: string | null, busy?: boolean }} state
+ */
 export function primaryAction(state) {
   const hasMessage = Boolean(String(state.message ?? "").trim());
   if (state.conflicts) {
@@ -41,6 +48,7 @@ export function primaryAction(state) {
 
 // Discard for rows of Changes: tracked files go back to the index's copy (`git restore
 // --worktree`), new files go to the Trash. Conflicted files are left alone.
+/** @param {{ conflict?: boolean, untracked?: boolean, unstaged?: boolean, path: string }[] | null | undefined} files */
 export function discardPlan(files) {
   const candidates = (files ?? []).filter((file) => !file.conflict);
   return {
@@ -50,8 +58,11 @@ export function discardPlan(files) {
 }
 
 // `git diff` output lines -> the header (diff --git, index, ---, +++) and its hunks.
+/** @param {string[] | null | undefined} lines */
 export function splitHunks(lines) {
+  /** @type {string[]} */
   const head = [];
+  /** @type {string[][]} */
   const hunks = [];
   for (const line of lines ?? []) {
     if (line.startsWith("@@")) {
@@ -66,12 +77,17 @@ export function splitHunks(lines) {
 }
 
 // One hunk as a patch for `git apply --cached` (add --reverse to unstage a staged hunk).
+/**
+ * @param {string[]} head
+ * @param {string[]} hunk
+ */
 export function hunkPatch(head, hunk) {
   const keep = head.filter((line) => PATCH_HEADER.test(line));
   return `${[...keep, ...hunk].join("\n")}\n`;
 }
 
 // "Maya Chen" -> "MC", "leo" -> "LE".
+/** @param {unknown} name */
 export function initials(name) {
   const words = String(name ?? "").replace(/[<(].*$/, "").trim().split(/[\s._-]+/).filter(Boolean);
   if (!words.length) {
@@ -83,6 +99,12 @@ export function initials(name) {
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
+/**
+ * @param {number} add
+ * @param {number} del
+ * @param {number} filled
+ * @param {number} total
+ */
 function plusBlocks(add, del, filled, total) {
   const rounded = Math.round((filled * add) / total);
   const plus = add && !rounded ? 1 : rounded;
@@ -90,6 +112,11 @@ function plusBlocks(add, del, filled, total) {
 }
 
 // GitHub's five little blocks for +add -del: ["+", "+", "-", " ", " "].
+/**
+ * @param {number | null | undefined} add
+ * @param {number | null | undefined} del
+ * @param {number} [n]
+ */
 export function statBlocks(add, del, n = STAT_BLOCK_COUNT) {
   const total = (add ?? 0) + (del ?? 0);
   if (!total) {
@@ -100,6 +127,7 @@ export function statBlocks(add, del, n = STAT_BLOCK_COUNT) {
   return [...Array(plus).fill("+"), ...Array(filled - plus).fill("-"), ...Array(n - filled).fill(" ")];
 }
 
+/** @param {number} length */
 function subjectLevel(length) {
   if (length > SUBJECT_HARD_LIMIT) {
     return "over";
@@ -108,6 +136,7 @@ function subjectLevel(length) {
 }
 
 // The subject line's length against the usual 50 / 72 limits.
+/** @param {unknown} message */
 export function subjectInfo(message) {
   const len = String(message ?? "").split("\n")[0].trim().length;
   return { len, level: subjectLevel(len) };
@@ -115,6 +144,10 @@ export function subjectInfo(message) {
 
 // A web link to a commit for GitHub / GitLab remotes, else null. remote = parseRemote(url) with
 // its host already resolved from an SSH alias.
+/**
+ * @param {{ host?: string, path?: string } | null | undefined} remote
+ * @param {string | null | undefined} sha
+ */
 export function commitUrl(remote, sha) {
   if (!remote?.host || !sha) {
     return null;
@@ -131,6 +164,7 @@ export function commitUrl(remote, sha) {
 
 // The web page of a repo: remote = parseRemote(url) with its host already resolved from an SSH
 // alias. Any host gets https://<host>/<path>; null when there is no remote.
+/** @param {{ host?: string, path?: string } | null | undefined} remote */
 export function repoWebUrl(remote) {
   if (!remote?.host || !remote.path) {
     return null;
@@ -139,11 +173,13 @@ export function repoWebUrl(remote) {
 }
 
 // The real host in `ssh -G <alias>` output (Host entries in ~/.ssh/config), or null.
+/** @param {unknown} output */
 export function sshHostname(output) {
   return /^hostname\s+(\S+)/m.exec(String(output ?? ""))?.[1] ?? null;
 }
 
 // A branch name git would accept (the common rules of `git check-ref-format --branch`).
+/** @param {unknown} name */
 export function badBranchName(name) {
   const text = String(name ?? "");
   if (!text.trim()) {

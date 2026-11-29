@@ -1,5 +1,6 @@
 // JSON with comments and trailing commas (VS Code's .code-workspace, settings.json).
 
+/** @param {string} text @param {number} openQuote @returns {number} */
 function stringEnd(text, openQuote) {
   let index = openQuote + 1;
   while (index < text.length && text[index] !== '"') {
@@ -8,6 +9,7 @@ function stringEnd(text, openQuote) {
   return index;
 }
 
+/** @param {string} src @returns {string} */
 function stripComments(src) {
   let out = "";
   let i = 0;
@@ -33,6 +35,7 @@ function stripComments(src) {
   return out;
 }
 
+/** @param {string} text @param {number} commaAt @returns {boolean} */
 function closesContainer(text, commaAt) {
   let index = commaAt + 1;
   while (index < text.length && /\s/.test(text[index])) {
@@ -41,6 +44,7 @@ function closesContainer(text, commaAt) {
   return text[index] === "}" || text[index] === "]";
 }
 
+/** @param {string} text @returns {string} */
 function stripTrailingCommas(text) {
   let clean = "";
   for (let i = 0; i < text.length; i++) {
@@ -59,10 +63,12 @@ function stripTrailingCommas(text) {
   return clean;
 }
 
+/** @param {unknown} text @returns {string} */
 export function stripJsonc(text) {
   return stripTrailingCommas(stripComments(String(text ?? "")));
 }
 
+/** @param {unknown} text @returns {unknown} */
 export function parseJsonc(text) {
   return JSON.parse(stripJsonc(text));
 }

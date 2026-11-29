@@ -7,14 +7,17 @@ export const AUTOSAVE_DELAY_MS = 1000;
 
 const COPY_SUFFIX = " copy";
 
+/** @param {unknown} path */
 const nameOf = (path) => String(path ?? "").replace(/\/+$/, "").split("/").pop();
 
+/** @param {string} name @returns {[string, string]} */
 function splitExtension(name) {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
 }
 
 // "a.txt" → "a copy.txt", then "a copy 2.txt", … : the first name not in `taken`.
+/** @param {string} name @param {Set<string>} taken */
 export function copyName(name, taken) {
   const [stem, extension] = splitExtension(name);
   let candidate = `${stem}${COPY_SUFFIX}${extension}`;
@@ -26,6 +29,7 @@ export function copyName(name, taken) {
 
 // Where a pasted entry lands in `folder` (names = what is there now).
 // { skip } when nothing would change; { conflict } when it would replace a file and needs asking.
+/** @param {{ path?: string, cut?: boolean } | null | undefined} clip @param {string} folder @param {Iterable<string>} names */
 export function pastePlan(clip, folder, names) {
   const source = String(clip?.path ?? "");
   const name = nameOf(source);
@@ -44,6 +48,7 @@ export function pastePlan(clip, folder, names) {
 }
 
 // The paths to trash: no duplicates, and none inside another path in the list.
+/** @param {string[] | null | undefined} paths */
 export function trashTargets(paths) {
   const unique = [...new Set((paths ?? []).filter(Boolean))].sort();
   return unique.filter((path) => !unique.some((other) => other !== path && path.startsWith(`${other}/`)));
@@ -51,6 +56,7 @@ export function trashTargets(paths) {
 
 // Explorer selection after a click on `key`. `order` = the visible row keys, top to bottom.
 // cmd toggles one row; shift selects from the anchor to `key`; a plain click selects only `key`.
+/** @param {{ selection: Iterable<string>, anchor: string, order: string[], key: string, cmd?: boolean, shift?: boolean }} args */
 export function selectClick({ selection, anchor, order, key, cmd = false, shift = false }) {
   if (shift && anchor && order.includes(anchor) && order.includes(key)) {
     const [from, to] = [order.indexOf(anchor), order.indexOf(key)].sort((a, b) => a - b);
@@ -68,9 +74,11 @@ export function selectClick({ selection, anchor, order, key, cmd = false, shift 
   return { selection: new Set([key]), anchor: key };
 }
 
+/** @param {unknown} rel */
 const encodePath = (rel) => String(rel).split("/").map(encodeURIComponent).join("/");
 
 // "#L5" or a range: GitHub writes "#L5-L9", GitLab "#L5-9".
+/** @param {string} provider @param {{ start?: number, end?: number } | null | undefined} lines */
 export function lineAnchor(provider, lines) {
   const start = lines?.start;
   if (!start) {
@@ -84,6 +92,7 @@ export function lineAnchor(provider, lines) {
 }
 
 // The web page of `rel` at `ref` for a GitHub / GitLab remote ({ host, path }), else null.
+/** @param {{ host?: string, path?: string } | null | undefined} remote @param {string} ref @param {string} rel @param {{ start?: number, end?: number } | null} [lines] */
 export function fileWebUrl(remote, ref, rel, lines = null) {
   if (!remote?.host || !remote.path || !ref || !rel) {
     return null;
@@ -99,9 +108,11 @@ export function fileWebUrl(remote, ref, rel, lines = null) {
 // The Git remote link menu rows for `links` ([{ ref, url }]): one link gives the plain
 // "Git: Open Remote Link"; on a side branch the default branch's link comes first and every
 // label names its branch. Each row: { id, kind: "open" | "copy", label, url }.
+/** @param {{ ref?: string, url?: string }[] | null | undefined} links */
 export function remoteLinkItems(links) {
   const shown = (links ?? []).filter((link) => link?.url);
   const named = shown.length > 1;
+  /** @param {string} kind @param {string} verb @param {{ ref?: string, url?: string }} link @param {number} index */
   const row = (kind, verb, link, index) => ({
     id: `remote-${kind}${named ? `-${index}` : ""}`,
     kind,
@@ -114,10 +125,12 @@ export function remoteLinkItems(links) {
   ];
 }
 
+/** @param {unknown} value */
 export const autoSaveMode = (value) => (value === AUTOSAVE_OFF ? AUTOSAVE_OFF : AUTOSAVE_DEFAULT);
 
 // Save now? Only a dirty, writable buffer in afterDelay mode, once the typing paused for `delay`
 // (or at once when focus left / the tab changed).
+/** @param {{ mode: string, dirty: boolean, writable: boolean, editedAt: number, now: number, blurred?: boolean, delay?: number }} args */
 export function autoSaveDue({ mode, dirty, writable, editedAt, now, blurred = false, delay = AUTOSAVE_DELAY_MS }) {
   if (autoSaveMode(mode) === AUTOSAVE_OFF || !dirty || !writable) {
     return false;

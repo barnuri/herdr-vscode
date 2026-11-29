@@ -5,6 +5,15 @@
 
 import { VSCODE_SYNTAX } from "./vscode-syntax-core.js";
 
+/** @typedef {{ text: string, kind: string | null }} Run
+ * @typedef {{ kind?: string, until?: string, interp?: string | null, vars?: boolean, makeVars?: boolean, fence?: string, lang?: string, inner?: LexState | null, block?: number, run?: boolean, recipe?: boolean }} LexState
+ * @typedef {{ line?: string, block?: string[], tpl?: string, triple?: boolean, kw?: Set<string>, prim?: Set<string>, control?: boolean | Set<string>, ids?: boolean, escapes?: boolean, regex?: boolean, jsx?: boolean, arrow?: boolean, pascalCalls?: boolean, anyCase?: boolean, wordComment?: boolean, vars?: boolean, commands?: boolean, prefixes?: boolean, keys?: boolean, data?: boolean, markup?: boolean, keyEq?: boolean, tables?: boolean, yaml?: boolean, css?: boolean, docker?: boolean, make?: boolean, md?: boolean, plain?: boolean, lifetimes?: boolean, macros?: boolean, makeVars?: boolean, lang?: string }} LexSpec
+ * @typedef {{ line: string, at: number, plain: number, runs: Run[], prevWord: string, prevEnd?: number, inTag: boolean, tagBraces?: number, stringPrefix?: string | null, push: (end: number, kind: string | null) => void, append: (runs: Run[], end: number) => void, finish: () => Run[] }} Cursor
+ * @typedef {{ stop: boolean, state?: LexState | null }} ScanResult
+ * @typedef {{ runs: Run[], state: LexState | null }} LexResult
+ */
+
+/** @param {string} list */
 const words = (list) => new Set(list.split(" "));
 const KEYWORDS = {
   js: words("abstract as async await break case catch class const continue debugger declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let namespace new of override private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield"),
@@ -34,6 +43,7 @@ const DECLARES_TYPE = words("class interface struct enum trait type impl extends
 const DECLARES_FN = words("def function fn func");
 const MAKE_DIRECTIVES = words("include -include sinclude ifeq ifneq ifdef ifndef else endif define endef export unexport override vpath");
 const C_BLOCK = ["/*", "*/"];
+/** @type {Record<string, LexSpec>} */
 const SPECS = {
   js: { line: "//", block: C_BLOCK, tpl: "`", kw: KEYWORDS.js, prim: PRIMITIVES.js, control: true, ids: true, escapes: true, regex: true, jsx: true, arrow: true },
   py: { line: "#", triple: true, kw: KEYWORDS.py, prim: PRIMITIVES.py, control: true, ids: true, escapes: true, prefixes: true },
@@ -52,6 +62,7 @@ const SPECS = {
   md: { md: true },
   txt: { plain: true },
 };
+/** @type {Record<string, string>} */
 const LANGUAGE_BY_EXTENSION = {
   js: "js", mjs: "js", cjs: "js", jsx: "js", ts: "js", tsx: "js", mts: "js", cts: "js", vue: "js", svelte: "js",
   py: "py", pyi: "py", go: "go", rs: "rs", sh: "sh", bash: "sh", zsh: "sh", fish: "sh", env: "sh",
@@ -61,8 +72,10 @@ const LANGUAGE_BY_EXTENSION = {
   html: "html", htm: "html", xml: "html", svg: "html", md: "md", markdown: "md", mk: "make",
   txt: "txt", log: "txt", csv: "txt", lock: "txt",
 };
+/** @type {Record<string, string>} */
 const LANGUAGE_BY_NAME = { dockerfile: "docker", makefile: "make", gnumakefile: "make", ".env": "sh", ".gitignore": "sh", ".dockerignore": "sh", ".zshrc": "sh", ".bashrc": "sh", "jenkinsfile": "c", ".gitlab-ci.yml": "yaml" };
 // Markdown fence info strings -> our languages.
+/** @type {Record<string, string>} */
 const FENCE_LANGUAGES = {
   ts: "js", typescript: "js", tsx: "js", js: "js", javascript: "js", jsx: "js", json: "json", jsonc: "json",
   py: "py", python: "py", go: "go", golang: "go", rs: "rs", rust: "rs", sh: "sh", bash: "sh", zsh: "sh", shell: "sh", console: "sh",
@@ -95,6 +108,7 @@ const MAKE_RULE = /^([^\s:#=][^:#=]*?)(:{1,2})(?!=)/;
 const DOCKER_INSTRUCTION = /^(\s*)([A-Za-z]+)(?=\s|$)/;
 const LINE_CONTINUES = /\\\s*$/;
 
+/** @param {unknown} path */
 export function languageOf(path) {
   const name = String(path ?? "").split("/").pop().toLowerCase();
   if (LANGUAGE_BY_NAME[name]) {
@@ -110,6 +124,7 @@ export function languageOf(path) {
   return LANGUAGE_BY_EXTENSION[extension] ?? "txt";
 }
 
+/** @param {string} line @param {number} from @param {string} quote */
 function closeAt(line, from, quote) {
   for (let i = from; i < line.length; i++) {
     if (line[i] === "\\") {
@@ -122,6 +137,7 @@ function closeAt(line, from, quote) {
 }
 
 // The `}` that closes the `{` at `open`, or -1.
+/** @param {string} line @param {number} open @param {number} end */
 function braceEnd(line, open, end) {
   let depth = 0;
   for (let i = open; i < end; i++) {
@@ -134,13 +150,16 @@ function braceEnd(line, open, end) {
   return -1;
 }
 
+/** @param {RegExp} pattern @param {string} line @param {number} at */
 const matchAt = (pattern, line, at) => {
   pattern.lastIndex = at;
   return pattern.exec(line)?.[0] ?? null;
 };
 
+/** @param {string} line @returns {Cursor} */
 function createCursor(line) {
-  const cursor = { line, at: 0, plain: 0, runs: [], prevWord: "", inTag: false };
+  /** @type {Cursor} */
+  const cursor = /** @type {Cursor} */ ({ line, at: 0, plain: 0, runs: [], prevWord: "", inTag: false, push() {}, append() {}, finish() { return []; } });
   const flush = () => {
     if (cursor.at > cursor.plain) {
       cursor.runs.push({ text: line.slice(cursor.plain, cursor.at), kind: null });
@@ -173,6 +192,7 @@ function createCursor(line) {
 
 // [at, end) is a string: escapes, shell variables and interpolations get their own kinds.
 // `interp`: "${" (JS templates) or "{" (Python f-strings), where an expression starts.
+/** @param {Cursor} cursor @param {number} end @param {LexSpec} spec @param {{ interp?: string | null, vars?: boolean, kind?: string }} [options] */
 function pushString(cursor, end, spec, { interp = null, vars = false, kind = "string" } = {}) {
   const { line } = cursor;
   let i = cursor.at;
@@ -213,10 +233,13 @@ function pushString(cursor, end, spec, { interp = null, vars = false, kind = "st
   cursor.push(end, kind);
 }
 
+/** @type {ScanResult} */
 const CONSUMED = { stop: false };
+/** @param {LexState | null} state @returns {ScanResult} */
 const stopWith = (state) => ({ stop: true, state });
 
 // An opening that may not close on this line: a block comment, a triple or template string.
+/** @param {Cursor} cursor @param {LexSpec} spec @param {number} closeEnd @param {string} kind @param {string} until @param {{ interp?: string | null, vars?: boolean }} [extra] @returns {ScanResult} */
 function scanOpen(cursor, spec, closeEnd, kind, until, extra = {}) {
   const end = closeEnd < 0 ? cursor.line.length : closeEnd;
   if (kind === "string") {
@@ -227,6 +250,7 @@ function scanOpen(cursor, spec, closeEnd, kind, until, extra = {}) {
   return closeEnd < 0 ? stopWith({ kind, until, ...extra }) : CONSUMED;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanLineComment(cursor, spec) {
   const { line, at } = cursor;
   const previous = line[at - 1] ?? "";
@@ -244,6 +268,7 @@ function scanLineComment(cursor, spec) {
   return stopWith(null);
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanBlockComment(cursor, spec) {
   if (!spec.block || !cursor.line.startsWith(spec.block[0], cursor.at)) {
     return null;
@@ -253,6 +278,7 @@ function scanBlockComment(cursor, spec) {
   return scanOpen(cursor, spec, end < 0 ? end : end + close.length, "comment", close);
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanTripleString(cursor, spec) {
   const quote = spec.triple && TRIPLE_QUOTES.find((candidate) => cursor.line.startsWith(candidate, cursor.at));
   if (!quote) {
@@ -261,6 +287,7 @@ function scanTripleString(cursor, spec) {
   return scanOpen(cursor, spec, closeAt(cursor.line, cursor.at + quote.length, quote), "string", quote);
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanTemplateString(cursor, spec) {
   const char = cursor.line[cursor.at];
   if (!spec.tpl || char !== spec.tpl) {
@@ -271,6 +298,7 @@ function scanTemplateString(cursor, spec) {
 }
 
 // A Rust lifetime ('a, 'static) is not a char literal.
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanLifetime(cursor, spec) {
   const { line, at } = cursor;
   if (!spec.lifetimes || line[at] !== "'" || !/[A-Za-z_]/.test(line[at + 1] ?? "")) {
@@ -287,6 +315,7 @@ function scanLifetime(cursor, spec) {
   return CONSUMED;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanQuotedString(cursor, spec) {
   const char = cursor.line[cursor.at];
   if (char !== '"' && char !== "'") {
@@ -306,6 +335,7 @@ function scanQuotedString(cursor, spec) {
   return CONSUMED;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanRegex(cursor, spec) {
   const { line, at } = cursor;
   if (!spec.regex || line[at] !== "/" || line[at + 1] === "/" || line[at + 1] === "*" || !REGEX_BEFORE.test(line.slice(0, at))) {
@@ -333,6 +363,7 @@ function scanRegex(cursor, spec) {
 }
 
 // <Tag attr="x"> in HTML, and in JS (JSX) where an expression can start.
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanTag(cursor, spec) {
   const { line, at } = cursor;
   const isMarkup = spec.markup || (spec.jsx && JSX_BEFORE.test(line.slice(0, at)));
@@ -352,6 +383,7 @@ function scanTag(cursor, spec) {
 }
 
 // Inside a tag: attribute names, and the closing > or />.
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanInTag(cursor, spec) {
   if (!cursor.inTag) {
     return null;
@@ -379,6 +411,7 @@ function scanInTag(cursor, spec) {
   return CONSUMED;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanEntity(cursor, spec) {
   const { line, at } = cursor;
   if (!spec.markup || line[at] !== "&") {
@@ -392,6 +425,7 @@ function scanEntity(cursor, spec) {
   return CONSUMED;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanVariable(cursor, spec) {
   const { line, at } = cursor;
   if (!spec.vars || line[at] !== "$") {
@@ -405,6 +439,7 @@ function scanVariable(cursor, spec) {
   return CONSUMED;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanArrow(cursor, spec) {
   if (!spec.arrow || !cursor.line.startsWith("=>", cursor.at)) {
     return null;
@@ -413,6 +448,7 @@ function scanArrow(cursor, spec) {
   return CONSUMED;
 }
 
+/** @param {Cursor} cursor @returns {ScanResult | null} */
 function scanNumber(cursor) {
   const { line, at } = cursor;
   if (!/\d/.test(line[at]) || IDENTIFIER_CHAR.test(line[at - 1] ?? "")) {
@@ -422,14 +458,17 @@ function scanNumber(cursor) {
   return CONSUMED;
 }
 
+/** @param {string} word */
 const isTypeName = (word) => /^[A-Z][a-z]\w*[a-z]\w*$/.test(word) || (/^[A-Z][A-Za-z]+$/.test(word) && word.length > 2 && /[a-z]/.test(word));
 
 // The first word of a shell command: after the line start, a pipe, ;, &&, (, or then/do/else.
+/** @param {Cursor} cursor */
 function atCommandStart(cursor) {
   const before = cursor.line.slice(0, cursor.at).trimEnd();
   return before === "" || /[|;&({]$|\$\($|`$/.test(before) || /(?:^|\s)(?:then|do|else|if|while|until|!|sudo|exec|time)$/.test(before);
 }
 
+/** @param {string} word @param {LexSpec} spec */
 function keywordKind(word, spec) {
   const control = spec.control instanceof Set ? spec.control : spec.control && CONTROL;
   if (control && control.has(word)) {
@@ -438,6 +477,7 @@ function keywordKind(word, spec) {
   return "keyword";
 }
 
+/** @param {string} word @param {string} after @param {LexSpec} spec @param {Cursor} cursor @returns {string | null} */
 function wordKind(word, after, spec, cursor) {
   if (spec.anyCase ? spec.kw.has(word.toLowerCase()) : spec.kw.has(word)) {
     return keywordKind(word, spec);
@@ -486,6 +526,7 @@ function wordKind(word, after, spec, cursor) {
   return spec.ids ? "variable" : null;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanWord(cursor, spec) {
   const { line, at } = cursor;
   const char = line[at];
@@ -518,12 +559,14 @@ function scanWord(cursor, spec) {
   return CONSUMED;
 }
 
+/** @type {Array<(cursor: Cursor, spec: LexSpec) => ScanResult | null>} */
 const SCANNERS = [scanLineComment, scanBlockComment, scanTripleString, scanTemplateString, scanLifetime, scanQuotedString, scanRegex,
   scanInTag, scanTag, scanEntity, scanVariable, scanArrow, scanNumber, scanWord];
 
 // Characters that start no token: skipped without asking every scanner.
 const INERT = new Set([" ", "\t", ".", ",", ";", "(", ")", "]", "=", "+", "*", "%", "^", "~", ":", "?", "|"]);
 
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {LexState | null} */
 function scanLine(cursor, spec) {
   const { line } = cursor;
   while (cursor.at < line.length) {
@@ -549,6 +592,7 @@ function scanLine(cursor, spec) {
 }
 
 // Closes the comment or string carried in from the previous line; false when it stays open.
+/** @param {Cursor} cursor @param {LexSpec} spec @param {LexState} state */
 function resumeState(cursor, spec, state) {
   const isComment = state.kind === "comment";
   const end = isComment ? cursor.line.indexOf(state.until) : closeAt(cursor.line, 0, state.until);
@@ -561,6 +605,7 @@ function resumeState(cursor, spec, state) {
   return end >= 0;
 }
 
+/** @param {Cursor} cursor @param {LexSpec} spec */
 function scanKey(cursor, spec) {
   const key = /^(\s*(?:-\s+)?)(["']?[\w.@/$-]+["']?)(?=\s*[:=](\s|$))/.exec(cursor.line);
   if (!key || !spec.keys) {
@@ -570,6 +615,7 @@ function scanKey(cursor, spec) {
   cursor.push(cursor.at + key[2].length, "key");
 }
 
+/** @param {string} line @param {LexSpec} spec @param {LexState | null} state @returns {LexResult} */
 function lexCode(line, spec, state) {
   const cursor = createCursor(line);
   if (state?.kind && !resumeState(cursor, spec, state)) {
@@ -592,6 +638,7 @@ function lexCode(line, spec, state) {
 }
 
 // Code inside a line: [from, line end) lexed as `lang`, appended to `cursor`.
+/** @param {Cursor} cursor @param {number} from @param {string} lang @param {LexState | null} [state] @returns {LexState | null} */
 function appendLexed(cursor, from, lang, state = null) {
   cursor.at = Math.max(cursor.at, from);
   const result = lexLine(cursor.line.slice(cursor.at), lang, state);
@@ -599,6 +646,7 @@ function appendLexed(cursor, from, lang, state = null) {
   return result.state;
 }
 
+/** @param {Cursor} cursor */
 function lexMarkdownInline(cursor) {
   const { line } = cursor;
   MD_INLINE.lastIndex = cursor.at;
@@ -619,6 +667,7 @@ function lexMarkdownInline(cursor) {
   }
 }
 
+/** @param {string} line @param {LexState | null} state @returns {LexResult} */
 function lexMarkdown(line, state) {
   const cursor = createCursor(line);
   const fence = FENCE.exec(line);
@@ -653,6 +702,7 @@ function lexMarkdown(line, state) {
 }
 
 // A YAML value: quoted, number, constant, anchor/alias, tag, flow collection or a plain string.
+/** @param {Cursor} cursor @param {number} end */
 function pushYamlValue(cursor, end) {
   const { line } = cursor;
   while (cursor.at < end && /\s/.test(line[cursor.at])) {
@@ -682,6 +732,7 @@ function pushYamlValue(cursor, end) {
   cursor.push(cursor.at + text.length, kind);
 }
 
+/** @param {Cursor} cursor @param {number} end */
 function lexYamlFlow(cursor, end) {
   const { line } = cursor;
   while (cursor.at < end) {
@@ -709,6 +760,7 @@ function lexYamlFlow(cursor, end) {
   }
 }
 
+/** @param {string} line @param {number} from */
 const yamlCommentAt = (line, from) => {
   let quote = null;
   for (let i = from; i < line.length; i++) {
@@ -726,6 +778,7 @@ const yamlCommentAt = (line, from) => {
   return line.length;
 };
 
+/** @param {string} line @param {LexState | null} state @returns {LexResult} */
 function lexYaml(line, state) {
   const cursor = createCursor(line);
   const indent = line.length - line.trimStart().length;
@@ -765,6 +818,7 @@ function lexYaml(line, state) {
 
 // CSS / SCSS / Less without a grammar: a line with { (or ending in ",") is a selector, a
 // `name:` line is a declaration, and an @-line is an at-rule.
+/** @param {string} line @param {LexState | null} state @returns {LexResult} */
 function lexCss(line, state) {
   const spec = SPECS.css;
   const cursor = createCursor(line);
@@ -860,6 +914,7 @@ function lexCss(line, state) {
   return { runs: cursor.finish(), state: null };
 }
 
+/** @param {string} line @param {LexState | null} state @returns {LexResult} */
 function lexDocker(line, state) {
   const spec = SPECS.docker;
   const cursor = createCursor(line);
@@ -894,6 +949,7 @@ function lexDocker(line, state) {
   return { runs: cursor.finish(), state: subState };
 }
 
+/** @param {string} line @param {LexState | null} state @returns {LexResult} */
 function lexMake(line, state) {
   const spec = SPECS.make;
   const recipe = { ...SPECS.sh, makeVars: true, lang: "sh" };
@@ -929,6 +985,7 @@ for (const [lang, spec] of Object.entries(SPECS)) {
 }
 
 // One line -> { runs: [{text, kind}], state } ; state carries what is still open at its end.
+/** @param {string} line @param {string} lang @param {LexState | null} [state] @returns {LexResult} */
 export function lexLine(line, lang, state = null) {
   const spec = SPECS[lang] ?? SPECS.txt;
   if (spec.plain || line.length > MAX_LEXED_LINE) {
@@ -952,7 +1009,9 @@ export function lexLine(line, lang, state = null) {
   return lexCode(line, spec, state);
 }
 
+/** @param {string[]} lines @param {string} lang @returns {Run[][]} */
 export function lexLines(lines, lang) {
+  /** @type {LexState | null} */
   let state = null;
   return lines.map((line) => {
     const result = lexLine(line, lang, state);
@@ -963,13 +1022,17 @@ export function lexLines(lines, lang) {
 
 // A whole file, lexed lazily: only up to the last row asked for, each line once.
 export class LexCache {
+  /** @param {string[]} lines @param {string} lang */
   constructor(lines, lang) {
     this.lines = lines;
     this.lang = lang;
+    /** @type {Run[][]} */
     this.runs = [];
+    /** @type {LexState | null} */
     this.state = null;
   }
 
+  /** @param {number} index @returns {Run[]} */
   runsAt(index) {
     for (let i = this.runs.length; i <= index && i < this.lines.length; i++) {
       const result = lexLine(this.lines[i], this.lang, this.state);
@@ -981,9 +1044,11 @@ export class LexCache {
 }
 
 const LINE_CACHE_LIMIT = 4000;
+/** @type {Map<string, Run[]>} */
 const lineCache = new Map();
 
 // One line with no state (diff rows, search hits), cached by language and text.
+/** @param {string} line @param {string} lang @returns {Run[]} */
 export function lexCached(line, lang) {
   const key = `${lang}\0${line}`;
   let runs = lineCache.get(key);
@@ -998,6 +1063,7 @@ export function lexCached(line, lang) {
 }
 
 // The runs covering text [from, to).
+/** @param {Run[]} runs @param {number} from @param {number} to @returns {Run[]} */
 export function sliceRuns(runs, from, to) {
   const out = [];
   let at = 0;
@@ -1013,6 +1079,7 @@ export function sliceRuns(runs, from, to) {
 
 // The built-in editor (tree-sitter) knows languages by full name: "md" or "ts" alone get no
 // highlighting, so it is named from the file extension, not from our lexer's language.
+/** @type {Record<string, string>} */
 const EDITOR_LANGUAGE_BY_EXTENSION = {
   rs: "rust", js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "javascript", ts: "typescript", mts: "typescript", cts: "typescript",
   tsx: "tsx", py: "python", pyi: "python", go: "go", json: "json", jsonc: "json", json5: "json", yml: "yaml", yaml: "yaml", toml: "toml",
@@ -1020,8 +1087,10 @@ const EDITOR_LANGUAGE_BY_EXTENSION = {
   html: "html", htm: "html", xml: "html", svg: "html", sql: "sql", c: "c", h: "c", cc: "cpp", cpp: "cpp", hpp: "cpp", java: "java",
   rb: "ruby", zig: "zig", graphql: "graphql", proto: "proto", diff: "diff", patch: "diff", mk: "make",
 };
+/** @type {Record<string, string>} */
 const EDITOR_LANGUAGE_BY_OURS = { sh: "bash", docker: "bash", make: "make", js: "javascript", py: "python", rs: "rust", md: "markdown" };
 
+/** @param {unknown} path */
 export function editorLanguageOf(path) {
   const name = String(path ?? "").split("/").pop().toLowerCase();
   const extension = name.includes(".") ? name.split(".").pop() : "";
@@ -1029,6 +1098,7 @@ export function editorLanguageOf(path) {
 }
 
 // The built-in editor's semantic colors (EditorState `syntax`) from our token colors.
+/** @param {Record<string, string>} colors */
 export const editorSyntax = (colors) => ({
   keyword: colors.keyword, string: colors.string, comment: colors.comment, function: colors.fn, type: colors.type,
   number: colors.number, constant: colors.constvar, boolean: colors.constant, variable: colors.variable,
@@ -1039,6 +1109,7 @@ export const editorSyntax = (colors) => ({
 });
 
 // A herdr-vscode-* theme shows VS Code's own token colors; any other theme maps to its ANSI colors.
+/** @param {{ dim: string, ansi1: string, ansi2: string, ansi3: string, ansi4: string, ansi5: string, ansi6: string, foreground: string, background?: string }} t */
 export const syntaxColors = (t) => ({
   comment: t.dim, string: t.ansi2, number: t.ansi1, keyword: t.ansi5, type: t.ansi3,
   fn: t.ansi4, constant: t.ansi6, key: t.ansi1, tag: t.ansi1,
@@ -1046,5 +1117,5 @@ export const syntaxColors = (t) => ({
   heading: t.ansi4, bold: t.ansi4, raw: t.ansi2, link: t.ansi4, list: t.ansi4, quote: t.dim,
   selector: t.ansi3, property: t.ansi6, value: t.ansi2, punct: t.dim, entity: t.ansi6, yamlKey: t.ansi4,
   component: t.ansi3, interp: t.ansi5, atRule: t.ansi5, operator: t.foreground, arrow: t.ansi5,
-  ...(VSCODE_SYNTAX[String(t.background ?? "").toLowerCase()] ?? {}),
+  ...((/** @type {Record<string, Record<string, string>>} */ (VSCODE_SYNTAX))[String(t.background ?? "").toLowerCase()] ?? {}),
 });

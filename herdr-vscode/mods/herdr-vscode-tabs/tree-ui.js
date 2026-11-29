@@ -10,10 +10,16 @@ const BRIGHT_GUIDE_ALPHA = "90";
 
 export const treeIndent = () => clampIndent(getSetting("explorer", "indent", DEFAULT_INDENT));
 export const treeGuides = () => guideMode(getSetting("explorer", "indentGuides", GUIDES_ALWAYS));
+/** @param {number} depth */
 export const treePadding = (depth) => rowPadding(depth, treeIndent());
 
 // Applies the indent to a row (h_flex) and draws its guides. `hovered`: the tree has the mouse
 // (for "onHover"); `activeLevel`: the guide level drawn brighter (the selected folder), or null.
+/**
+ * @param {any} row
+ * @param {any} t theme
+ * @param {{ depth: number, height: number, firstLevel?: number, hovered?: boolean, activeLevel?: number | null }} options
+ */
 export function withTreeIndent(row, t, { depth, height, firstLevel = 0, hovered = false, activeLevel = null }) {
   const indent = treeIndent();
   const mode = treeGuides();
@@ -29,4 +35,5 @@ export function withTreeIndent(row, t, { depth, height, firstLevel = 0, hovered 
 }
 
 // The twistie slot: a chevron for a folder, the same empty width for a file.
-export const twistieSlot = (chevron) => div().w(TWISTIE_PX).mr(TWISTIE_GAP_PX).flex_none().flex().items_center().justify_center().when(Boolean(chevron), (el) => el.child(chevron));
+/** @param {any} chevron */
+export const twistieSlot = (chevron) => div().w(TWISTIE_PX).mr(TWISTIE_GAP_PX).flex_none().flex().items_center().justify_center().when(Boolean(chevron), (/** @type {any} */ el) => el.child(chevron));

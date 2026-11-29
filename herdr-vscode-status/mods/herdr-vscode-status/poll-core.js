@@ -10,6 +10,7 @@ const DEFAULT_GROWTH = 1.6;
 const DEFAULT_LOAD_FACTOR = 10;
 
 export class PollPacer {
+  /** @param {{baseMs: number, maxMs: number, growth?: number, loadFactor?: number}} options */
   constructor({ baseMs, maxMs, growth = DEFAULT_GROWTH, loadFactor = DEFAULT_LOAD_FACTOR }) {
     this.baseMs = baseMs;
     this.maxMs = Math.max(maxMs, baseMs);
@@ -20,6 +21,7 @@ export class PollPacer {
   }
 
   // Records one finished run: did the result change, and how long did the run take.
+  /** @param {{changed: boolean, tookMs: number}} result */
   note({ changed, tookMs }) {
     this.unchanged = changed ? 0 : this.unchanged + 1;
     this.tookMs = Math.max(0, tookMs);
@@ -39,6 +41,10 @@ export class PollPacer {
 
 // Up to `limit` keys to refresh now: never fetched first, then the oldest fetch that is at least
 // `minAgeMs` old. `fetchedAt` maps key -> ms.
+/**
+ * @param {string[]} keys @param {Map<string, number>} fetchedAt
+ * @param {number} now @param {number} limit @param {number} minAgeMs
+ */
 export function stalest(keys, fetchedAt, now, limit, minAgeMs) {
   return keys
     .map((key) => ({ key, age: fetchedAt.has(key) ? now - fetchedAt.get(key) : Infinity }))

@@ -19,23 +19,24 @@ class UpdatesWorker {
   }
 
   static async readConfigFile() {
-    const text = await readTextFile(UpdatesWorker.configPath()).catch(() => null);
+    const text = await readTextFile(UpdatesWorker.configPath()).catch(() => /** @type {any} */ (null));
     return { text, ...readUpdateConfig(text) };
   }
 
   // Flips one key in the shared config.json, keeping every other key.
+  /** @param {string} key */
   static async toggle(key) {
     const current = await UpdatesWorker.readConfigFile();
     if (current.error) {
       toast("herdr-vscode-updates", { title: "config.json is not valid JSON", body: current.error, level: "error" });
       return;
     }
-    const next = withUpdateConfig(current.raw, { [key]: !current.config[key] });
+    const next = withUpdateConfig(current.raw, { [key]: !(/** @type {Record<string, any>} */ (current.config))[key] });
     try {
       await exec("mkdir", ["-p", UpdatesWorker.configPath().replace(/\/[^/]*$/, "")]);
       await writeTextFile(UpdatesWorker.configPath(), `${JSON.stringify(next, null, 2)}\n`, current.text);
     } catch (error) {
-      toast("herdr-vscode-updates", { title: "Couldn't save config.json", body: String(error?.message ?? error), level: "error" });
+      toast("herdr-vscode-updates", { title: "Couldn't save config.json", body: String(/** @type {any} */ (error)?.message ?? error), level: "error" });
     }
   }
 
@@ -56,6 +57,7 @@ class UpdatesWorker {
     run("app.check_updates");
   }
 
+  /** @param {string} command @param {string} what */
   static async act(command, what) {
     const dryRun = await UpdatesWorker.dryRun();
     if (dryRun) {
@@ -66,6 +68,7 @@ class UpdatesWorker {
     run(command);
   }
 
+  /** @param {string} text @param {boolean} dryRun */
   static report(text, dryRun) {
     const before = UpdatesWorker.status();
     if (before.text !== text || before.dryRun !== dryRun) {
@@ -78,9 +81,10 @@ class UpdatesWorker {
     this.coreTried = null;
   }
 
+  /** @param {any} cx */
   start(cx) {
-    cx.timer.after(UpdatesWorker.FIRST_TICK_MS, (cx) => this.tick(cx));
-    cx.timer.every(UpdatesWorker.TICK_MS, (cx) => this.tick(cx));
+    cx.timer.after(UpdatesWorker.FIRST_TICK_MS, (/** @type {any} */ cx) => this.tick(cx));
+    cx.timer.every(UpdatesWorker.TICK_MS, (/** @type {any} */ cx) => this.tick(cx));
   }
 
   holdLease() {
@@ -92,6 +96,7 @@ class UpdatesWorker {
     return true;
   }
 
+  /** @param {any} cx */
   tick(cx) {
     if (!this.holdLease()) {
       return;
@@ -112,6 +117,7 @@ class UpdatesWorker {
     });
   }
 
+  /** @param {any} info @param {any} config */
   async applyCore(info, config) {
     const plan = corePlan(info, config);
     if (plan.action !== "update" || this.coreTried === info.core.ready) {
@@ -122,6 +128,7 @@ class UpdatesWorker {
     return `Installing core ${info.core.ready}.`;
   }
 
+  /** @param {any} info @param {any} config */
   async applyApp(info, config) {
     const plan = appPlan(info, config, agents() ?? []);
     if (plan.action === "wait") {
@@ -134,6 +141,7 @@ class UpdatesWorker {
     return "";
   }
 
+  /** @param {any} info */
   publishBadge(info) {
     const ready = [info.app?.ready, info.core?.managed ? null : info.core?.ready].filter(Boolean).length;
     const badge = ready > 0 ? ready : null;

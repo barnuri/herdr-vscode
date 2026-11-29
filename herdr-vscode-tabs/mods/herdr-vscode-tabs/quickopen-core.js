@@ -1,6 +1,11 @@
 // Quick Open (⌘P): a word matches a path when its letters appear in order; a contiguous hit in the
 // file name ranks first, then in the path, then scattered ones. All words must match (or the repo name).
 
+/** @typedef {{rel: string, root?: {name?: string}|null}} FileItem */
+/** @typedef {{it: FileItem, p: string, slash: number, root: string}} PreparedFile */
+/** @typedef {{score: number, at: number[]}} PathMatch */
+/** @typedef {{name: string, args: {name: string, required?: boolean}[]}} CommandSpec */
+
 const NAME_HIT_SCORE = 10000;
 const NAME_NOT_AT_START_PENALTY = 500;
 const PATH_HIT_SCORE = 5000;
@@ -37,11 +42,14 @@ const NOT_METHODS = new Set(["if", "for", "while", "switch", "catch", "return", 
 const KEY_GLYPHS = { left: "←", right: "→", up: "↑", down: "↓", enter: "↵", escape: "⎋", backspace: "⌫", tab: "⇥", space: "Space" };
 const MAC_MODIFIERS = [["ctrl", "⌃"], ["alt", "⌥"], ["shift", "⇧"], ["cmd", "⌘"]];
 
+/** @param {number} from @param {number} count */
 const range = (from, count) => Array.from({ length: count }, (_, i) => from + i);
 
+/** @param {number[]} indexes */
 const countGaps = (indexes) => indexes.filter((index, i) => i > 0 && index !== indexes[i - 1] + 1).length;
 
 // The tail of the query matched from the end of the file name -> { tail, rest } (rest: query index left).
+/** @param {string} path @param {string} query @param {number} slash */
 function matchNameTail(path, query, slash) {
   const tail = [];
   let end = path.length;
@@ -57,6 +65,7 @@ function matchNameTail(path, query, slash) {
   return { tail, rest };
 }
 
+/** @param {string} path @param {string} query @param {number} last @param {number} limit */
 function matchHead(path, query, last, limit) {
   const head = [];
   let previous = -1;
@@ -72,6 +81,7 @@ function matchHead(path, query, last, limit) {
 }
 
 // One word against a lowercased path -> { score, at: [indexes in path] } or null.
+/** @param {string} path @param {string} query @returns {PathMatch|null} */
 function matchWord(path, query) {
   const slash = path.lastIndexOf("/");
   const name = path.slice(slash + 1);
@@ -95,6 +105,7 @@ function matchWord(path, query) {
 }
 
 // -> { score, at } or null; `alsoName` (a repo name) can satisfy a word on its own.
+/** @param {string} path @param {string} query @param {string} [alsoName] */
 export function matchPath(path, query, alsoName = "") {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) {
@@ -118,12 +129,14 @@ export function matchPath(path, query, alsoName = "") {
   return { score, at: [...at].sort((a, b) => a - b) };
 }
 
+/** @param {string} path @param {string} query */
 export function scorePath(path, query) {
   return matchPath(path, query)?.score ?? NO_MATCH;
 }
 
 // Paths are lowercased once here, every file gets a cheap score (no positions), and only the
 // best `limit` get their matched letters (matchPath).
+/** @param {FileItem[]} items */
 export function prepareFiles(items) {
   return items.map((item) => {
     const path = item.rel.toLowerCase();
@@ -131,6 +144,7 @@ export function prepareFiles(items) {
   });
 }
 
+/** @param {string} path @param {number} slash @param {string} query */
 function scatteredScore(path, slash, query) {
   let previous = -1;
   let gaps = 0;
@@ -151,6 +165,7 @@ function scatteredScore(path, slash, query) {
   return SCATTERED_SCORE + nameHits * SCATTERED_NAME_HIT_BONUS - gaps * SCATTERED_GAP_PENALTY - path.length / SCATTERED_LENGTH_DIVISOR;
 }
 
+/** @param {string} path @param {number} slash @param {string} query */
 function quickWord(path, slash, query) {
   const inName = path.indexOf(query, slash + 1);
   if (inName >= 0) {
@@ -163,8 +178,10 @@ function quickWord(path, slash, query) {
   return scatteredScore(path, slash, query);
 }
 
+/** @param {unknown} query */
 export const queryWords = (query) => String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 
+/** @param {PreparedFile} entry @param {string[]} words */
 function quickScore(entry, words) {
   let score = 0;
   for (const word of words) {
@@ -181,6 +198,7 @@ function quickScore(entry, words) {
 }
 
 // Scores prepared[from..to) into `out` as [score, index]; call it in slices to stay responsive.
+/** @param {PreparedFile[]} prepared @param {string[]} words @param {number} from @param {number} to @param {[number, number][]} out */
 export function scoreSlice(prepared, words, from, to, out) {
   for (let i = from; i < to; i++) {
     const score = quickScore(prepared[i], words);
@@ -192,6 +210,7 @@ export function scoreSlice(prepared, words, from, to, out) {
 }
 
 // The scored [score, index] pairs -> the best `limit` items, each with `score` and `at`.
+/** @param {PreparedFile[]} prepared @param {[number, number][]} scored @param {string} query @param {number} [limit] */
 export function topFiles(prepared, scored, query, limit = DEFAULT_FILE_LIMIT) {
   scored.sort((a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length);
   return scored.slice(0, limit).map(([score, index]) => {
@@ -201,14 +220,17 @@ export function topFiles(prepared, scored, query, limit = DEFAULT_FILE_LIMIT) {
 }
 
 // items: [{ root, rel }] -> best `limit` matches, highest score first, each with `at`.
+/** @param {FileItem[]} items @param {string} query @param {number} [limit] */
 export function rankFiles(items, query, limit = DEFAULT_FILE_LIMIT) {
   const prepared = prepareFiles(items);
   return topFiles(prepared, scoreSlice(prepared, queryWords(query), 0, prepared.length, []), query, limit);
 }
 
 // Split a label into runs for drawing: [{ text, hit }], `at` being indexes into it.
+/** @param {string} text @param {number[]} [at] @param {number} [offset] */
 export function runsOf(text, at = [], offset = 0) {
   const hits = new Set(at.map((index) => index - offset).filter((index) => index >= 0 && index < text.length));
+  /** @type {{text: string, hit: boolean}[]} */
   const runs = [];
   for (let i = 0; i < text.length; i++) {
     const hit = hits.has(i);
@@ -222,12 +244,16 @@ export function runsOf(text, at = [], offset = 0) {
   return runs;
 }
 
+/** @param {string|undefined} text */
 const optionalNumber = (text) => (text ? Number(text) : null);
 
 // Prefixes as in VS Code: > commands, @ symbols, : line, % text, ? help.
+/** @param {unknown} raw */
 export function parseQuery(raw) {
+  /** @type {Record<string, string>} */
+  const queryPrefixes = QUERY_PREFIXES;
   const text = String(raw ?? "").trimStart();
-  const prefixMode = QUERY_PREFIXES[text[0]];
+  const prefixMode = queryPrefixes[text[0]];
   if (prefixMode) {
     return { mode: prefixMode, text: text.slice(1).trim() };
   }
@@ -245,8 +271,9 @@ export function parseQuery(raw) {
   return { mode: "files", text: text.trim() };
 }
 
+/** @param {string} line @param {number} lineNumber */
 function lineSymbol(line, lineNumber) {
-  for (const [pattern, kind] of SYMBOL_PATTERNS) {
+  for (const [pattern, kind] of /** @type {[RegExp, string][]} */ (SYMBOL_PATTERNS)) {
     const match = pattern.exec(line);
     if (!match) {
       continue;
@@ -260,7 +287,9 @@ function lineSymbol(line, lineNumber) {
 }
 
 // -> [{ name, kind, line }]
+/** @param {unknown} text @param {number} [max] */
 export function symbolsOf(text, max = DEFAULT_SYMBOL_LIMIT) {
+  /** @type {{name: string, kind: string, line: number}[]} */
   const symbols = [];
   const lines = String(text ?? "").split("\n");
   for (let i = 0; i < lines.length && symbols.length < max; i++) {
@@ -272,9 +301,11 @@ export function symbolsOf(text, max = DEFAULT_SYMBOL_LIMIT) {
   return symbols;
 }
 
+/** @param {string} text */
 const titleWords = (text) => text.replace(/[-_]/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 
 // "tab.new" -> "Tab: New"; "layout.toggle:sidebar" -> "Layout: Toggle (sidebar)".
+/** @param {unknown} action */
 export function commandLabel(action) {
   const [name, arg] = String(action).split(/:(.*)/s);
   const parts = name.split(".");
@@ -283,6 +314,7 @@ export function commandLabel(action) {
 }
 
 // "cmd--" is cmd + minus: the empty part after the last dash is the "-" key.
+/** @param {unknown} keys */
 function keyParts(keys) {
   const parts = String(keys).split("-");
   return parts.flatMap((part, i) => {
@@ -293,14 +325,17 @@ function keyParts(keys) {
   });
 }
 
+/** @param {string} key */
 function keyGlyph(key) {
-  if (KEY_GLYPHS[key]) {
-    return KEY_GLYPHS[key];
+  const glyph = /** @type {Record<string, string>} */ (KEY_GLYPHS)[key];
+  if (glyph) {
+    return glyph;
   }
   return key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1);
 }
 
 // "cmd-shift-p" -> "⇧⌘P" (macOS order: ⌃ ⌥ ⇧ ⌘); other platforms "Ctrl+Shift+P".
+/** @param {unknown} keys @param {boolean} [mac] */
 export function keyLabel(keys, mac = true) {
   const parts = keyParts(keys);
   const key = parts.pop() ?? "";
@@ -315,6 +350,7 @@ export function keyLabel(keys, mac = true) {
 
 // A key action ("tab.select:3", "herdr-vscode-activity.search") -> run(name, args), using the command
 // list (commands()) to name the argument. null for a command that needs more than it gets.
+/** @param {unknown} action @param {CommandSpec[]} [list] */
 export function actionToRun(action, list = []) {
   const [name, arg] = String(action).split(/:(.*)/s);
   const command = list.find((candidate) => candidate.name === name);

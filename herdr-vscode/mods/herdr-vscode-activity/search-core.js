@@ -8,6 +8,7 @@ const DEFAULT_SNIPPET_BEFORE = 30;
 const DEFAULT_SNIPPET_WIDTH = 160;
 const ELLIPSIS = "…";
 
+/** @param {boolean} regex @param {boolean} perl */
 function patternFlag(regex, perl) {
   if (!regex) {
     return "-F";
@@ -17,6 +18,7 @@ function patternFlag(regex, perl) {
 
 // One comma-separated pattern as pathspecs: a glob, or a folder or file name (matched at any depth
 // unless it names a path), like VS Code's "files to include" and "files to exclude".
+/** @param {string} pattern @param {string} magic */
 function patternSpecs(pattern, magic) {
   const clean = pattern.replace(/^\.\//, "").replace(/\/+$/, "");
   if (!clean) {
@@ -26,14 +28,16 @@ function patternSpecs(pattern, magic) {
   return [`:(${magic})${anchored}`, `:(${magic})${anchored}/**`];
 }
 
+/** @param {unknown} text */
 export const splitPatterns = (text) => String(text ?? "").split(",").map((part) => part.trim()).filter(Boolean);
 
 // The UTF-16 index of a UTF-8 byte offset into the text (git grep columns count bytes).
+/** @param {string} text @param {number} byteOffset */
 export function byteToIndex(text, byteOffset) {
   let bytes = 0;
   let index = 0;
   while (index < text.length && bytes < byteOffset) {
-    const code = text.codePointAt(index);
+    const code = /** @type {number} */ (text.codePointAt(index));
     bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
     index += code > 0xffff ? 2 : 1;
   }
@@ -42,6 +46,10 @@ export function byteToIndex(text, byteOffset) {
 
 // Regular expressions use -P (Perl-compatible, like JavaScript's) unless perl is false (a git
 // built without PCRE), then -E.
+/**
+ * @param {string} query
+ * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean, perl?: boolean}} options
+ */
 export function grepArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true, perl = true } = {}) {
   const args = [...BASE_GREP_ARGS];
   if (!ignoreFiles) {
@@ -60,7 +68,12 @@ export function grepArgs(query, { caseSensitive = false, word = false, regex = f
 }
 
 // "path:line:col:text" lines -> [{ rel, matches: [{ line, col, text }] }] in output order.
+/**
+ * @param {unknown} stdout @param {{maxMatches?: number}} options
+ * @returns {{files: {rel: string, matches: {line: number, col: number, text: string}[]}[], total: number, truncated: boolean}}
+ */
 export function parseGrep(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
+  /** @type {Map<string, {rel: string, matches: {line: number, col: number, text: string}[]}>} */
   const files = new Map();
   let total = 0;
   for (const row of String(stdout ?? "").split("\n")) {
@@ -81,10 +94,14 @@ export function parseGrep(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
 }
 
 // The text before, in, and after the match, trimmed around it so long lines stay readable.
+/**
+ * @param {string} text @param {number} col @param {number} length
+ * @param {{before?: number, width?: number}} options
+ */
 export function matchSnippet(text, col, length, { before = DEFAULT_SNIPPET_BEFORE, width = DEFAULT_SNIPPET_WIDTH } = {}) {
   const start = Math.max(0, col - 1);
   const from = Math.max(0, start - before);
-  const lead = text.slice(from, start).match(/^\s*/)[0].length;
+  const lead = /** @type {RegExpMatchArray} */ (text.slice(from, start).match(/^\s*/))[0].length;
   const head = (from > 0 ? ELLIPSIS : "") + text.slice(from + lead, start);
   const hit = text.slice(start, start + length);
   const tail = text.slice(start + length, start + length + width);

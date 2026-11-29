@@ -16,8 +16,12 @@ const DEFAULT_ICON_SIZE = 14;
 const UNTITLED_MOD = "herdr-vscode-files";
 
 // A status glyph or "[ ! ]" prefix an agent puts in its title, dropped.
+/** @param {string | null | undefined} title */
 const cleanTitle = (title) => (title ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
+/** @typedef {Record<string, any>} Pane */
+
+/** @param {string} live @param {Pane} lead @param {string | undefined} programName */
 function isUsefulTitle(live, lead, programName) {
   const looksLikePath = /^[~/]/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   return Boolean(live) && live !== lead.terminal && live !== programName && !looksLikePath
@@ -25,6 +29,7 @@ function isUsefulTitle(live, lead, programName) {
 }
 
 // A tab nobody named follows its agent's live title; a name you gave stays.
+/** @param {{ named?: boolean, name: string }} tab @param {Pane | undefined} lead */
 function liveLabel(tab, lead) {
   const programName = lead?.program?.name;
   const base = tab.named ? tab.name : programName ?? "Terminal";
@@ -36,6 +41,7 @@ function liveLabel(tab, lead) {
   return followsAgent && isUsefulTitle(live, lead, programName) ? live : base;
 }
 
+/** @param {string} mod */
 function viewerKind(mod) {
   if (mod === GRAPH_MOD) {
     return "graph";
@@ -43,6 +49,7 @@ function viewerKind(mod) {
   return mod === CHANGES_MOD ? "diff" : "preview";
 }
 
+/** @param {{ named?: boolean, name: string }} tab @param {string | null} rel */
 function viewerLabel(tab, rel) {
   if (tab.named) {
     return tab.name;
@@ -50,6 +57,7 @@ function viewerLabel(tab, rel) {
   return rel ? baseName(rel) : tab.name;
 }
 
+/** @param {string | null} rel @param {string | null} root */
 function viewerContext(rel, root) {
   if (rel && rel.includes("/")) {
     return rel.slice(0, rel.lastIndexOf("/"));
@@ -57,6 +65,7 @@ function viewerContext(rel, root) {
   return root ? baseName(root) : "";
 }
 
+/** @param {{ named?: boolean, name: string }} tab @param {string} spaceId @param {string} mod @param {Record<string, any> | undefined} kept */
 function describeViewer(tab, spaceId, mod, kept) {
   const value = kept?.value ?? (mod === GRAPH_MOD ? null : viewerValue(mod, spaceId));
   const rel = value?.rel ?? value?.path ?? null;
@@ -73,6 +82,7 @@ function describeViewer(tab, spaceId, mod, kept) {
   };
 }
 
+/** @param {Pane | undefined} lead */
 function terminalKind(lead) {
   if (lead?.program?.agent) {
     return "agent";
@@ -80,14 +90,15 @@ function terminalKind(lead) {
   return lead?.terminal ? "terminal" : "mod";
 }
 
+/** @param {{ id: string, name: string, named?: boolean }} tab @param {string} spaceId @returns {Record<string, any>} */
 export function describeTab(tab, spaceId) {
-  const inTab = panes().filter((pane) => pane.tab === tab.id);
-  const lead = inTab.find((pane) => pane.program?.agent) ?? inTab.find((pane) => pane.terminal) ?? inTab[0];
-  const modPane = inTab.find((pane) => pane.mod && VIEWERS.has(pane.mod));
+  const inTab = panes().filter((/** @type {Pane} */ pane) => pane.tab === tab.id);
+  const lead = inTab.find((/** @type {Pane} */ pane) => pane.program?.agent) ?? inTab.find((/** @type {Pane} */ pane) => pane.terminal) ?? inTab[0];
+  const modPane = inTab.find((/** @type {Pane} */ pane) => pane.mod && VIEWERS.has(pane.mod));
   if (modPane?.mod === UNTITLED_MOD && isUntitledName(tab.name) && !keptTabs()[tab.id]) {
     return { kind: "preview", lead: modPane, label: tab.name, context: "", repo: null, file: null, preview: false, value: null };
   }
-  if (modPane && !inTab.some((pane) => pane.terminal)) {
+  if (modPane && !inTab.some((/** @type {Pane} */ pane) => pane.terminal)) {
     return describeViewer(tab, spaceId, modPane.mod, keptTabs()[tab.id]);
   }
   const cwd = lead?.cwd ?? null;
@@ -102,6 +113,7 @@ export function describeTab(tab, spaceId) {
   };
 }
 
+/** @param {Record<string, any>} description @param {unknown} icons @param {number} [size] */
 export function tabIcon(description, icons, size = DEFAULT_ICON_SIZE) {
   const t = theme();
   if (description.kind === "preview" || description.kind === "diff") {
@@ -117,4 +129,5 @@ export function tabIcon(description, icons, size = DEFAULT_ICON_SIZE) {
   return program.tint ? svg(program.icon).size(size).flex_none().text_color(t.muted) : image(program.icon).size(size).flex_none();
 }
 
+/** @param {string | null} repo @param {Record<string, any>} [t] */
 export const repoColor = (repo, t = theme()) => (repo ? t[colorSlot(repo)] ?? t.accent : null);

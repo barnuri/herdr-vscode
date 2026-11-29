@@ -9,30 +9,45 @@ const RECENT_FILES_KEY = "herdr-vscode.goto.recent";
 const FILES_MOD = "herdr-vscode-files";
 const PREVIEW_MODS = [FILES_MOD, "herdr-vscode-changes"];
 
+/** @param {string} mod */
 const viewKey = (mod) => `${mod}.view`;
 
 // Tabs you kept (double-click a preview in herdr-vscode-tabs) hold their own file and are never reused.
 // shared("herdr-vscode.tabs.kept") = { [tabId]: { mod, value } }.
 export const keptTabs = () => shared(KEPT_TABS_KEY) ?? {};
 
+/**
+ * @param {string} mod
+ * @param {string} spaceId
+ */
 export function viewerTab(mod, spaceId) {
-  const space = spaces().find((candidate) => candidate.id === spaceId);
-  const tabIds = new Set((space?.tabs ?? []).map((tab) => tab.id));
+  const space = spaces().find((/** @type {any} */ candidate) => candidate.id === spaceId);
+  const tabIds = new Set((space?.tabs ?? []).map((/** @type {any} */ tab) => tab.id));
   const kept = keptTabs();
-  return panes().find((pane) => pane.mod === mod && tabIds.has(pane.tab) && !kept[pane.tab])?.tab ?? null;
+  return panes().find((/** @type {any} */ pane) => pane.mod === mod && tabIds.has(pane.tab) && !kept[pane.tab])?.tab ?? null;
 }
 
+/**
+ * @param {string} tabId
+ * @param {string} mod
+ */
 export const isPreviewTab = (tabId, mod) => PREVIEW_MODS.includes(mod) && !keptTabs()[tabId];
 
 // Quick Open's "recently opened": every local file previewed, from anywhere.
+/** @param {{ root: string, rel: string }} value */
 function rememberRecentFile(value) {
-  const rest = (shared(RECENT_FILES_KEY) ?? []).filter((recent) => !(recent?.root?.path === value.root && recent.rel === value.rel));
+  const rest = (shared(RECENT_FILES_KEY) ?? []).filter((/** @type {any} */ recent) => !(recent?.root?.path === value.root && recent.rel === value.rel));
   const entry = { root: { name: value.root.split("/").pop(), path: value.root }, rel: value.rel };
   setShared(RECENT_FILES_KEY, [entry, ...rest].slice(0, MAX_RECENT_FILES));
 }
 
+/**
+ * @param {string} mod
+ * @param {any} value
+ * @param {string} name
+ */
 export function showInViewer(mod, value, name) {
-  const space = spaces().find((candidate) => candidate.active);
+  const space = spaces().find((/** @type {any} */ candidate) => candidate.active);
   if (!space) {
     return;
   }
@@ -58,4 +73,8 @@ export function showInViewer(mod, value, name) {
   run("tab.new", { space: space.id, name, mod, props: { mode: "view", space: space.id } });
 }
 
+/**
+ * @param {string} mod
+ * @param {string} spaceId
+ */
 export const viewerValue = (mod, spaceId) => (shared(viewKey(mod)) ?? {})[spaceId] ?? null;

@@ -19,15 +19,20 @@ const CHECK_COLUMN_WIDTH = 14;
 const BRANCH_MAX_WIDTH = 100;
 const TRANSPARENT = "#00000000";
 
+/**
+ * @param {any} view
+ * @param {string} mod
+ * @param {string} [current]
+ */
 export function RepoButton(view, mod, current) {
   const t = theme();
   const roots = workspace()?.roots ?? [];
-  const root = roots.find((candidate) => candidate.path === current);
+  const root = roots.find((/** @type {any} */ candidate) => candidate.path === current);
   const label = root?.name ?? (current ? baseName(current) : "Pick a repo");
   return h_flex()
     .id(`${mod}-repo`).h(BUTTON_HEIGHT).min_w(0).px(6).gap(6).items_center().rounded(6).cursor_pointer()
-    .hover((style) => style.bg(t.hover)).tooltip(current ? `${current}\nSwitch repo` : "Switch repo")
-    .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+    .hover((/** @type {any} */ style) => style.bg(t.hover)).tooltip(current ? `${current}\nSwitch repo` : "Switch repo")
+    .on_mouse_down("left", (/** @type {any} */ _event, /** @type {any} */ cx) => cx.stop_propagation())
     .on_click(() => {
       if (!roots.length) {
         return;
@@ -40,11 +45,17 @@ export function RepoButton(view, mod, current) {
     .child(Icon("chevron-down", CHEVRON_SIZE).text_color(t.dim));
 }
 
+/**
+ * @param {any} view
+ * @param {any} root
+ * @param {string} [current]
+ * @param {string} [branch]
+ */
 function RepoRow(view, root, current, branch) {
   const t = theme();
   const selected = root.path === current;
   return h_flex().id(`rp-${root.path}`).h(ROW_HEIGHT).flex_none().px(8).gap(8).items_center().rounded(6).cursor_pointer()
-    .bg(selected ? t.selected : TRANSPARENT).hover((style) => style.bg(t.hover))
+    .bg(selected ? t.selected : TRANSPARENT).hover((/** @type {any} */ style) => style.bg(t.hover))
     .on_click(() => {
       setActive(root, "pick");
       closeOverlay(props()?.overlay);
@@ -52,9 +63,10 @@ function RepoRow(view, root, current, branch) {
     .child(FileIcon(view.icons, root.name, { dir: true, size: REPO_ICON_SIZE }))
     .child(div().flex_1().min_w(0).truncate().text_size(TEXT.small).child(root.name))
     .child(div().max_w(BRANCH_MAX_WIDTH).truncate().text_size(TEXT.caption).text_color(t.dim).child(branch ?? ""))
-    .child(div().w(CHECK_COLUMN_WIDTH).flex_none().when(selected, (el) => el.child(Icon("check", CHECK_SIZE).text_color(t.accent))));
+    .child(div().w(CHECK_COLUMN_WIDTH).flex_none().when(selected, (/** @type {any} */ el) => el.child(Icon("check", CHECK_SIZE).text_color(t.accent))));
 }
 
+/** @param {any} view */
 export function RepoMenu(view) {
   const t = theme();
   const ws = workspace();
@@ -66,5 +78,5 @@ export function RepoMenu(view) {
   return v_flex().id("repo-menu").size_full().p(6).gap(1).bg(t.popover ?? t.surface).text_color(t.foreground)
     .child(div().h(MENU_TITLE_HEIGHT).px(8).flex().items_center().text_size(TEXT.caption).text_color(t.dim).child((ws?.name ?? "Workspace").toUpperCase()))
     .child(v_flex().id("repo-list").flex_none().h(listHeight).overflow_y_scrollbar().gap(1)
-      .children(roots.map((root) => RepoRow(view, root, current, git[root.path]?.branch))));
+      .children(roots.map((/** @type {any} */ root) => RepoRow(view, root, current, git[root.path]?.branch))));
 }

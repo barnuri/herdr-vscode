@@ -8,16 +8,20 @@ const SAFE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const SAFE_MOD = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
 const BADGE_MAX = 999;
 
+/** @param {unknown} value @returns {boolean} */
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+/** @param {unknown} value @returns {string | null} */
 const text = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
 // { manifest } or { error } for the herdr-vscode-extension.json text found in mods/<folder>/.
+/** @param {string} source @param {string} folder @returns {{ error?: string, manifest?: any }} */
 export function parseManifest(source, folder) {
+  /** @type {any} */
   let raw = null;
   try {
     raw = JSON.parse(source);
   } catch (error) {
-    return { error: `${folder}/${MANIFEST_FILE}: ${error.message}` };
+    return { error: `${folder}/${MANIFEST_FILE}: ${/** @type {Error} */ (error).message}` };
   }
   if (!isObject(raw)) {
     return { error: `${folder}/${MANIFEST_FILE}: not an object` };
@@ -45,6 +49,7 @@ export function parseManifest(source, folder) {
 }
 
 // The built-in views, then one per extension (sorted by id; an id already taken is skipped).
+/** @param {any[]} builtins @param {any[]} manifests @returns {any[]} */
 export function mergeViews(builtins, manifests) {
   const taken = new Set(builtins.map((view) => view.id));
   const extensions = [];
@@ -60,6 +65,7 @@ export function mergeViews(builtins, manifests) {
 }
 
 // A shared() value as a badge: a non-empty string, or a positive number (capped at 999+).
+/** @param {unknown} value @returns {string | null} */
 export function badgeText(value) {
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value <= 0) {
@@ -70,17 +76,20 @@ export function badgeText(value) {
   return text(value);
 }
 
+/** @param {any} view */
 export function stackChild(view) {
   return { id: view.id, type: "block", content: { mod: view.extension.view.mod, props: view.extension.view.props } };
 }
 
 // A copy of `tree` whose stack `stackId` has `child` (added, or its content brought up to date),
 // or null when nothing needs to change or there is no such stack.
+/** @param {any} tree @param {string} stackId @param {any} child @returns {any} */
 export function withStackChild(tree, stackId, child) {
   let changed = false;
+  /** @param {any} node @returns {any} */
   const walk = (node) => {
     if (node.id === stackId && Array.isArray(node.children)) {
-      const at = node.children.findIndex((candidate) => candidate.id === child.id);
+      const at = node.children.findIndex((/** @type {any} */ candidate) => candidate.id === child.id);
       if (at === -1) {
         changed = true;
         return { ...node, children: [...node.children, child] };
@@ -89,7 +98,7 @@ export function withStackChild(tree, stackId, child) {
         return node;
       }
       changed = true;
-      return { ...node, children: node.children.map((candidate, index) => (index === at ? { ...candidate, content: child.content } : candidate)) };
+      return { ...node, children: node.children.map((/** @type {any} */ candidate, /** @type {number} */ index) => (index === at ? { ...candidate, content: child.content } : candidate)) };
     }
     return Array.isArray(node.children) ? { ...node, children: node.children.map(walk) } : node;
   };

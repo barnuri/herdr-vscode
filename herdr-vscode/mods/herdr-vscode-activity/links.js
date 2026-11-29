@@ -16,14 +16,18 @@ const MAX_BATCH = 200;
 // Prints the arguments that exist; paths travel as arguments, never as script.
 const EXISTS = 'for p; do [ -e "$p" ] && printf "%s\\n" "$p"; done; exit 0';
 
+/** @type {Map<string, {exists: boolean, at: number}>} */
 const known = new Map();
+/** @type {Set<string>} */
 const queue = new Set();
+/** @type {Map<string, string>} */
 const tops = new Map();
 let pumping = false;
 
 // ~/.config/herdr-app -> ~
 const home = () => parentOf(parentOf(appHome()));
 
+/** @param {string} abs */
 function existsNow(abs) {
   const entry = known.get(abs);
   if (entry && Date.now() - entry.at < CACHE_MS) {
@@ -34,6 +38,7 @@ function existsNow(abs) {
 }
 
 // The first candidate known to exist, or null (unknown ones are queued for the next pump).
+/** @param {string} path @param {{fileDir?: string|null, root?: string|null}} where */
 function resolveExisting(path, where) {
   for (const abs of pathCandidates(path, { ...where, home: home() })) {
     if (existsNow(abs)) {
@@ -45,6 +50,7 @@ function resolveExisting(path, where) {
 
 // Links in one line of text that point at existing files: [{ start, end, abs, line, col }].
 // `where`: { fileDir, root } to resolve relative paths.
+/** @param {unknown} text @param {{fileDir?: string|null, root?: string|null}} where */
 export function linksIn(text, where) {
   return findPathLinks(text)
     .map((link) => ({ ...link, abs: resolveExisting(link.path, where) }))
@@ -73,10 +79,11 @@ export async function pumpLinks() {
 }
 
 // A timer that re-renders the view when newly checked paths turn into links.
+/** @param {{timer: {every: (ms: number, callback: (cx: any) => void) => void}, spawn: (callback: (cx: any) => void|Promise<void>) => void, notify: () => void}} cx @param {number} [everyMs] */
 export function watchLinks(cx, everyMs = 300) {
   cx.timer.every(everyMs, (cx) => {
     if (queue.size) {
-      cx.spawn(async (cx) => {
+      cx.spawn(async (/** @type {{notify: () => void}} */ cx) => {
         if (await pumpLinks()) {
           cx.notify();
         }
@@ -86,9 +93,10 @@ export function watchLinks(cx, everyMs = 300) {
 }
 
 // Opens `abs` in the file editor at `line` and asks the Explorer to reveal it.
+/** @param {string} abs @param {number|null} [line] */
 export async function openPath(abs, line = null) {
-  const top = (await repoTop(tops, parentOf(abs), null).catch(() => null)) ?? null;
-  const roots = [top, ...(workspace()?.roots ?? []).map((root) => root.path ?? root)].filter(Boolean);
+  const top = (await repoTop(tops, parentOf(abs), null).catch(/** @returns {null} */ () => null)) ?? null;
+  const roots = /** @type {string[]} */ ([top, ...(workspace()?.roots ?? []).map((/** @type {{path?: string}|string} */ root) => (/** @type {{path?: string}} */ (root)).path ?? /** @type {string} */ (root))].filter(Boolean));
   const { root, rel } = splitRoot(abs, roots);
   if (top && ctx().cwd !== root && !String(ctx().cwd ?? "").startsWith(`${root}/`)) {
     setActive({ path: root, name: baseName(root) }, "pick");
@@ -98,6 +106,7 @@ export async function openPath(abs, line = null) {
 }
 
 // A rendered-markdown link: local files open here, everything else goes to the browser.
+/** @param {unknown} url @param {{fileDir?: string|null, root?: string|null}} where */
 export function openMarkdownLink(url, where) {
   const target = parseLinkTarget(url);
   if (!target) {
@@ -120,8 +129,12 @@ export const lastReveal = () => shared(REVEAL_KEY) ?? null;
 
 // Code runs as row children; link parts show in the link colour. A handler inside a virtual list's
 // item renderer throws, so the rows cannot open a path on click.
+/**
+ * @param {{text: string, kind: string}[]} runs @param {{start: number, end: number}[]} links
+ * @param {{colorOf: (run: {text: string, kind: string}) => string, linkColor: string}} options
+ */
 export function linkedRunChildren(runs, links, { colorOf, linkColor }) {
-  return splitRunsAtLinks(runs, links).map((run) => {
+  return /** @type {({text: string, kind: string, link?: {start: number, end: number}})[]} */ (splitRunsAtLinks(runs, links)).map((run) => {
     const color = run.link ? linkColor : colorOf(run);
     return div().flex_none().whitespace_nowrap().text_color(color).child(run.text || " ");
   });

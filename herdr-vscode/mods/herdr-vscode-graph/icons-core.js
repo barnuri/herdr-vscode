@@ -9,8 +9,10 @@ const HEX_CHANNEL_OFFSETS = [0, 2, 4];
 const LIGHT_LUMA_THRESHOLD = 128;
 const HEX_RADIX = 16;
 
+/** @param {string} name */
 const strip = (name) => name.replace(/^__(.+)__$/, "$1").replace(/^[._-]/, "");
 
+/** @param {string[]} parts @param {(key: string) => string | undefined} find */
 function pathRuleId(parts, find) {
   for (let i = Math.max(0, parts.length - PATH_RULE_DEPTH); i < parts.length - 1; i++) {
     const id = find(parts.slice(i).join("/"));
@@ -21,6 +23,7 @@ function pathRuleId(parts, find) {
   return undefined;
 }
 
+/** @param {string} name @param {(kind: string, key: string) => string | undefined} get */
 function extensionId(name, get) {
   for (let dot = name.indexOf("."); dot !== -1; dot = name.indexOf(".", dot + 1)) {
     const id = get("fileExtensions", name.slice(dot + 1));
@@ -31,14 +34,21 @@ function extensionId(name, get) {
   return undefined;
 }
 
+/**
+ * @param {{ file: string, folder: string, folderOpen: string, fileNames?: Record<string, string>, fileExtensions?: Record<string, string>, folderNames?: Record<string, string>, folderNamesExpanded?: Record<string, string>, light?: { fileNames?: Record<string, string>, fileExtensions?: Record<string, string>, folderNames?: Record<string, string>, folderNamesExpanded?: Record<string, string>, folder?: string, folderOpen?: string } } | null} table
+ * @param {unknown} path
+ * @param {{ dir?: boolean, open?: boolean, light?: boolean }} [options]
+ */
 export function iconFor(table, path, { dir = false, open = false, light = false } = {}) {
   if (!table) {
     return null;
   }
-  const get = (kind, key) => (light ? table.light?.[kind]?.[key] : undefined) ?? table[kind]?.[key];
+  /** @param {string} kind @param {string} key */
+  const get = (kind, key) => (light ? (/** @type {Record<string, Record<string, string> | undefined>} */ (/** @type {unknown} */ (table.light)))?.[kind]?.[key] : undefined) ?? (/** @type {Record<string, Record<string, string> | undefined>} */ (/** @type {unknown} */ (table)))[kind]?.[key];
   const parts = String(path).toLowerCase().split("/").filter(Boolean);
   const name = parts.at(-1) ?? "";
   const kind = dir ? (open ? "folderNamesExpanded" : "folderNames") : "fileNames";
+  /** @param {string} key */
   const find = (key) => get(kind, key) ?? (dir ? get(kind, strip(key)) : undefined);
   const pathId = pathRuleId(parts, find);
   if (dir) {
@@ -50,6 +60,7 @@ export function iconFor(table, path, { dir = false, open = false, light = false 
 }
 
 // Herdr's theme() has no light flag: a theme is light when its background is.
+/** @param {string | null | undefined} hex */
 export function isLight(hex) {
   const match = /^#([0-9a-f]{6})/i.exec(hex ?? "");
   if (!match) {
