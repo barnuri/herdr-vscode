@@ -89,7 +89,7 @@ These settings stay in files that the Herdr plugins share, so one config drives 
 
 ## Upstream
 
-After a Herdr update, run `node tools/upstream-check.mjs`. It lists new herdr-app releases since `docs/upstream.json`. Update the feature table in `docs/upstream-watch.md`, run it with `--accept`, and commit `docs/`.
+After a Herdr app or core update, use the `herdr-upstream-watch` skill (`skills/herdr-upstream-watch/SKILL.md`). It runs `node tools/upstream-check.mjs`, compares new releases with what the mods use, updates `docs/upstream-watch.md`, and commits `docs/`.
 
 ## Rules
 
