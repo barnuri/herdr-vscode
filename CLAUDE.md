@@ -87,6 +87,10 @@ These settings stay in files that the Herdr plugins share, so one config drives 
 - Theme: the layout's root `theme` (the theme picker changes it); `themes/herdr-vscode-*.json` come
   from `node tools/build-vscode-themes.mjs`.
 
+## Upstream
+
+After a Herdr update, run `node tools/upstream-check.mjs`. It lists new herdr-app releases since `docs/upstream.json`. Update the feature table in `docs/upstream-watch.md`, run it with `--accept`, and commit `docs/`.
+
 ## Rules
 
 - Follow `~/.config/opencode/skills/dev-guidelines/references/coding-principles.md`.
