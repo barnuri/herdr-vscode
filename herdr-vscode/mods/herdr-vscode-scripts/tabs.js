@@ -57,7 +57,7 @@ export function showInViewer(mod, value, name) {
     rememberRecentFile(value);
   }
   const key = viewKey(mod);
-  const all = /** @type {Record<string, any>} */ (shared(key) ?? {});
+  const all = /** @type {Record<string, any>} */ (/** @type {Record<string, any>} */ (shared(key) ?? {}));
   const previous = all[space.id];
   setShared(key, { ...all, [space.id]: { ...value, at: Date.now(), opening: previous?.opening ?? 0 } });
   const tab = viewerTab(mod, space.id);
@@ -70,7 +70,7 @@ export function showInViewer(mod, value, name) {
   if (previous?.opening && Date.now() - previous.opening < PENDING_MS) {
     return;
   }
-  const now = shared(key) ?? {};
+  const now = /** @type {Record<string, any>} */ (shared(key) ?? {});
   setShared(key, { ...now, [space.id]: { ...now[space.id], opening: Date.now() } });
   run("tab.new", { space: space.id, name, mod, props: { mode: "view", space: space.id } });
 }
@@ -79,4 +79,4 @@ export function showInViewer(mod, value, name) {
  * @param {string} mod
  * @param {string} spaceId
  */
-export const viewerValue = (mod, spaceId) => (shared(viewKey(mod)) ?? {})[spaceId] ?? null;
+export const viewerValue = (mod, spaceId) => /** @type {Record<string, any>} */ (shared(viewKey(mod)) ?? {})[spaceId] ?? null;

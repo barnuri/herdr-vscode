@@ -15,6 +15,11 @@ const ROW_HEIGHT = 22;
 const MS_PER_SECOND = 1000;
 const FOLLOWED_KINDS = new Set(["preview", "diff"]);
 
+/** @typedef {{ section?: string, tlFile: any, tlItems: any[] | null, tlBusy?: boolean, followTimeline: function(any): void, loadTimeline: function(any): void, timelineRow: function(any, TimelineFile, TimelineCommit): any }} TimelineThis */
+/** @typedef {{ root: string, on: string | null, rel: string }} TimelineFile */
+/** @typedef {{ hash: string, short: string, author: string, subject: string, at: number }} TimelineCommit */
+
+/** @returns {TimelineFile | null} */
 function activeTabFile() {
   const space = spaces().find((candidate) => candidate.active);
   const tab = space?.tabs?.find((candidate) => candidate.active);
@@ -30,23 +35,27 @@ function activeTabFile() {
   return { root: value.root, on: value.on ?? null, rel };
 }
 
+/** @param {any} t @param {string} text */
 function hint(t, text) {
   return div().px(20).py(6).text_size(TEXT.small).text_color(t.dim).child(text);
 }
 
+/** @type {Object<string, any>} */
 export const timelineMethods = {
+  /** @param {any} initProps @param {any} cx @this {TimelineThis} */
   initTimeline(initProps, cx) {
     this.section = initProps.block ?? "timeline";
     this.tlFile = null;
     this.tlItems = null;
-    cx.timer.every(FOLLOW_MS, (cx) => this.followTimeline(cx));
-    cx.timer.every(RELOAD_MS, (cx) => {
+    cx.timer.every(FOLLOW_MS, (/** @type {any} */ cx) => this.followTimeline(cx));
+    cx.timer.every(RELOAD_MS, (/** @type {any} */ cx) => {
       if (this.tlFile) {
         this.loadTimeline(cx);
       }
     });
   },
 
+  /** @param {any} cx @this {TimelineThis} */
   followTimeline(cx) {
     const file = activeTabFile();
     if (!file || JSON.stringify(file) === JSON.stringify(this.tlFile)) {
@@ -58,15 +67,16 @@ export const timelineMethods = {
     cx.notify();
   },
 
+  /** @param {any} cx @this {TimelineThis} */
   loadTimeline(cx) {
     const file = this.tlFile;
     if (!file || this.tlBusy) {
       return;
     }
     this.tlBusy = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const result = await git(["log", "-n", String(MAX_COMMITS), "--follow", LOG_FORMAT, "--", file.rel], { cwd: file.root, on: file.on }).catch(() => null);
+        const result = await git(["log", "-n", String(MAX_COMMITS), "--follow", LOG_FORMAT, "--", file.rel], { cwd: file.root, on: file.on }).catch(/** @returns {null} */ () => null);
         if (this.tlFile !== file) {
           return;
         }
@@ -78,6 +88,7 @@ export const timelineMethods = {
     });
   },
 
+  /** @param {any} t @param {TimelineFile} file @param {TimelineCommit} commit @returns {any} */
   timelineRow(t, file, commit) {
     return h_flex().id(`tl-${commit.hash}`).h(ROW_HEIGHT).flex_none().pl(20).pr(8).gap(6).items_center().cursor_pointer()
       .hover((style) => style.bg(t.hover)).tooltip(`${commit.short} · ${commit.author}\n${commit.subject}`)
@@ -87,12 +98,13 @@ export const timelineMethods = {
       .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(`${commit.author.split(" ")[0]} · ${timeAgo(commit.at * MS_PER_SECOND)}`));
   },
 
+  /** @this {TimelineThis} @returns {any} */
   renderTimeline() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const open = sectionOpen(this.section);
     const file = this.tlFile;
     const refresh = file
-      ? IconButton({ id: "tl-refresh", icon: "refresh", label: "Refresh", size: 18, spinning: this.tlBusy, onClick: (cx) => this.loadTimeline(cx) })
+      ? IconButton({ id: "tl-refresh", icon: "refresh", label: "Refresh", size: 18, spinning: this.tlBusy, onClick: (/** @type {any} */ cx) => this.loadTimeline(cx) })
       : null;
     const root = v_flex().id("herdr-vscode-timeline").size_full().bg(t.chrome).text_color(t.foreground).overflow_hidden()
       .child(SectionHead(t, { block: this.section, title: file ? `Timeline · ${baseName(file.rel)}` : "Timeline", open, right: [refresh] }));

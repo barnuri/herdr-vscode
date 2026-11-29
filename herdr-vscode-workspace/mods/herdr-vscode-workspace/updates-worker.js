@@ -49,7 +49,7 @@ class UpdatesWorker {
 
   // What the acting copy last decided: { text, dryRun, at }.
   static status() {
-    return shared(UpdatesWorker.STATUS_KEY) ?? { text: "", dryRun: false };
+    return /** @type {{ text: string, dryRun: boolean, at?: number }} */ (shared(UpdatesWorker.STATUS_KEY) ?? { text: "", dryRun: false });
   }
 
   static checkNow() {
@@ -105,7 +105,7 @@ class UpdatesWorker {
       const { config } = await UpdatesWorker.readConfigFile();
       const dryRun = await UpdatesWorker.dryRun();
       const info = updates();
-      if (info.checks && !info.checking && checkDue(config, shared(UpdatesWorker.ATTEMPT_KEY), info.checked, Date.now())) {
+      if (info.checks && !info.checking && checkDue(config, /** @type {number|null} */ (shared(UpdatesWorker.ATTEMPT_KEY)), info.checked, Date.now())) {
         UpdatesWorker.checkNow();
       }
       this.publishBadge(info);

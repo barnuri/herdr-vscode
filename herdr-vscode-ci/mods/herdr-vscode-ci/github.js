@@ -1,6 +1,11 @@
 import { cliJson } from "./ci-cli.js";
 import { ghRun, ghJob } from "./ci-core.js";
 
+/** @typedef {{ id: string|number, name?: string, size?: number, expired?: boolean, size_in_bytes?: number, number?: number, state?: string }} GitHubObject */
+/** @typedef {{ key: string, value: string }} GitHubVariable */
+/** @typedef {{ ref?: string, workflow?: string|number, variables: GitHubVariable[] }} GitHubStart */
+/** @typedef {{ name: string, size: number }} GitHubArtifact */
+
 export class GitHub {
   static CLI = "gh";
   static PUBLIC_HOST = "github.com";
@@ -15,6 +20,7 @@ export class GitHub {
   }
 
   /** @param {string} host @returns {string[]} */
+  /** @param {string} host */
   static hostArgs(host) {
     return host === GitHub.PUBLIC_HOST ? [] : ["--hostname", host];
   }
@@ -44,8 +50,9 @@ export class GitHub {
   }
 
   /** @param {{ ref?: string, per?: number }} [options] @returns {Promise<any[]>} */
+  /** @param {{ ref?: string, per?: number }} [options] */
   async runs({ ref, per = GitHub.DEFAULT_PAGE_SIZE } = {}) {
-    const query = new URLSearchParams({ per_page: String(per), ...(ref ? { branch: ref } : {}) });
+    const query = new /** @type {any} */ (globalThis).URLSearchParams({ per_page: String(per), ...(ref ? { branch: ref } : {}) });
     return ((await this.api(`actions/runs?${query}`)).workflow_runs ?? []).map(ghRun);
   }
 
@@ -58,34 +65,39 @@ export class GitHub {
   async jobs(id) {
     const [jobs, artifacts] = await Promise.all([
       this.api(`actions/runs/${id}/jobs?per_page=${GitHub.LIST_PAGE_SIZE}`),
-      this.api(`actions/runs/${id}/artifacts?per_page=${GitHub.LIST_PAGE_SIZE}`).catch(() => ({ artifacts: [] })),
+      this.api(`actions/runs/${id}/artifacts?per_page=${GitHub.LIST_PAGE_SIZE}`).catch((/** @type {unknown} */ error) => /** @type {{ artifacts: { name: string, size_in_bytes: number, expired?: boolean }[] }} */ ({ artifacts: [] })),
     ]);
-    /** @type {{ name: string, size: number }[]} */
-    this.artifacts = (artifacts.artifacts ?? [])
-      .filter((artifact) => !artifact.expired)
+    /** @type {{ name: string, size_in_bytes: number, expired?: boolean }[]} */
+    const artifactList = /** @type {{ name: string, size_in_bytes: number, expired?: boolean }[]} */ (artifacts.artifacts ?? []);
+    /** @type {GitHubArtifact[]} */
+    this.artifacts = artifactList.filter((artifact) => !artifact.expired)
       .map((artifact) => ({ name: artifact.name, size: artifact.size_in_bytes }));
-    return (jobs.jobs ?? []).map(ghJob);
+    return (/** @type {GitHubObject[]} */ (jobs.jobs ?? [])).map(ghJob);
   }
 
   /** @returns {Promise<any[]>} */
   async workflows() {
     const response = await this.api(`actions/workflows?per_page=${GitHub.LIST_PAGE_SIZE}`);
-    return (response.workflows ?? []).filter((workflow) => workflow.state === "active");
+    return (/** @type {GitHubObject[]} */ (response.workflows ?? [])).filter((workflow) => workflow.state === "active");
   }
 
+  /** @param {GitHubObject} run */
   retrySpec(run) {
     return { cmd: GitHub.CLI, args: this.postArgs(`actions/runs/${run.id}/rerun`), doing: "Re-running", done: `Re-ran run #${run.number}` };
   }
 
+  /** @param {GitHubObject} run */
   cancelSpec(run) {
     return { cmd: GitHub.CLI, args: this.postArgs(`actions/runs/${run.id}/cancel`), doing: "Cancelling", done: `Cancelled run #${run.number}` };
   }
 
+  /** @param {GitHubStart} options */
   startSpec({ ref, workflow, variables }) {
     const inputs = variables.filter((variable) => variable.key).flatMap((variable) => ["-f", `${variable.key}=${variable.value}`]);
     return { cmd: GitHub.CLI, args: ["workflow", "run", String(workflow), "--ref", ref, ...inputs, ...this.repoArg()], doing: "Dispatching", done: `Dispatched on ${ref}` };
   }
 
+  /** @param {GitHubObject} run @param {GitHubArtifact} artifact @param {string} dir */
   artifactSpec(run, artifact, dir) {
     return { cmd: GitHub.CLI, args: ["run", "download", String(run.id), "-n", artifact.name, "-D", dir, ...this.repoArg()], doing: "Downloading", done: `Saved to ${dir}`, timeout: GitHub.ARTIFACT_TIMEOUT_MS };
   }

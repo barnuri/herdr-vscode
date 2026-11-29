@@ -106,7 +106,7 @@ export default class HerdrVscodeSearch extends View {
       return;
     }
     watchLinks(cx);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
         if (command === "focus") {
@@ -128,7 +128,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} cx @returns {void} */
   schedule(cx) {
     const gen = ++this.gen;
-    cx.timer.after(HerdrVscodeSearch.DEBOUNCE_MS, (cx) => {
+    cx.timer.after(HerdrVscodeSearch.DEBOUNCE_MS, (/** @type {any} */ cx) => {
       if (gen === this.gen) {
         this.runSearch(cx);
       }
@@ -167,7 +167,7 @@ export default class HerdrVscodeSearch extends View {
       new RegExp(query);
       return true;
     } catch (error) {
-      this.badRegex = String(error.message ?? error);
+      this.badRegex = String(/** @type {{message?: unknown}} */ (error).message ?? error);
       return false;
     }
   }
@@ -192,7 +192,7 @@ export default class HerdrVscodeSearch extends View {
     const roots = this.roots();
     const include = this.include.value();
     const exclude = this.exclude.value();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const groups = await Promise.all(roots.map((root) => this.searchRoot(root, query, include, exclude)));
       if (gen !== this.gen) {
         return;
@@ -205,7 +205,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {SearchRoot} root @param {string} query @param {string} include @param {string} exclude @returns {Promise<SearchGroup>} */
   async searchRoot(root, query, include, exclude) {
     /** @param {string[]} args @returns {Promise<any>} */
-    const grep = (args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => null);
+    const grep = (/** @type {string[]} */ args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => null);
     let result = await grep(grepArgs(query, { ...this.opts, include, exclude }));
     // A git without PCRE gets the same search with POSIX extended regexes.
     if (result?.code === HerdrVscodeSearch.GIT_USAGE_ERROR && /perl|pcre/i.test(result.stderr ?? "")) {
@@ -354,10 +354,10 @@ export default class HerdrVscodeSearch extends View {
     const syntax = syntaxColors(t);
     const abs = `${row.g.root.path}/${row.f.rel}`;
     const links = linksIn(match.text, { fileDir: abs.slice(0, abs.lastIndexOf("/")), root: row.g.root.path });
-    const colored = (from, to) => linkedRunChildren(sliceRuns(runs, from, to),
-      links.map((link) => ({ ...link, start: link.start - from, end: link.end - from })), {
-        idPrefix: `${row.key}-${from}`, colorOf: (run) => (run.kind ? syntax[run.kind] : t.foreground), linkColor: t.accent,
-      });
+    const colored = (/** @type {number} */ from, /** @type {number} */ to) => linkedRunChildren(sliceRuns(runs, from, to),
+      links.map((link) => ({ ...link, start: link.start - from, end: link.end - from })), /** @type {any} */ ({
+        idPrefix: `${row.key}-${from}`, colorOf: (run) => (run.kind ? /** @type {`#${string}`} */ (syntax[/** @type {keyof typeof syntax} */ (run.kind)]) : /** @type {`#${string}`} */ (t.foreground)), linkColor: /** @type {`#${string}`} */ (t.accent),
+      }));
     return h_flex().id(row.key).h(HerdrVscodeSearch.ROW_HEIGHT).w_full().pl(pad + HerdrVscodeSearch.MATCH_EXTRA_PAD_PX).pr(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_size(TEXT.small)
         .when(snippet.ellipsis, (el) => el.child(part().text_color(t.dim).child("…")))
@@ -372,7 +372,7 @@ export default class HerdrVscodeSearch extends View {
   drawRow(t, row) {
     const pad = HerdrVscodeSearch.ROW_PAD_PX + (row.indent ?? 0) * HerdrVscodeSearch.INDENT_PX;
     const drawn = row.kind === "root" ? this.drawRootRow(t, row) : row.kind === "file" ? this.drawFileRow(t, row, pad) : this.drawMatchRow(t, row, pad);
-    return drawn.when(this.active === row.key, (el) => el.bg(t.selected ?? t.hover));
+    return drawn.when(this.active === row.key, (/** @type {any} */ el) => el.bg(t.selected ?? t.hover));
   }
 
   // ---- Replace -------------------------------------------------------------------------------
@@ -427,12 +427,12 @@ export default class HerdrVscodeSearch extends View {
     this.replacing = true;
     this.confirmAll = false;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const done = await job();
-        toast("herdr-vscode-search", { title: `Replaced ${done.count} ${HerdrVscodeSearch.plural(done.count, "occurrence")}${done.files ? ` in ${done.files} ${HerdrVscodeSearch.plural(done.files, "file")}` : ""}`, level: done.count ? "success" : "info", timeout: 2500 });
+        toast("herdr-vscode-search", /** @type {any} */ ({ title: `Replaced ${done.count} ${HerdrVscodeSearch.plural(done.count, "occurrence")}${done.files ? ` in ${done.files} ${HerdrVscodeSearch.plural(done.files, "file")}` : ""}`, level: done.count ? "success" : "info", timeout: 2500 }));
       } catch (error) {
-        toast("herdr-vscode-search", { title: "Replace failed", body: String(error?.message ?? error), level: "error", timeout: 6000 });
+        toast("herdr-vscode-search", /** @type {any} */ ({ title: "Replace failed", body: String(/** @type {{message?: unknown}} */ (error)?.message ?? error), level: "error", timeout: 6000 }));
       } finally {
         this.replacing = false;
       }
@@ -465,7 +465,7 @@ export default class HerdrVscodeSearch extends View {
       return;
     }
     if (result.truncated) {
-      toast("herdr-vscode-search", { title: "Too many results", body: "Narrow the search first, so Replace All covers every match.", level: "warning", timeout: 4000 });
+      toast("herdr-vscode-search", /** @type {any} */ ({ title: "Too many results", body: "Narrow the search first, so Replace All covers every match.", level: "warning", timeout: 4000 }));
       return;
     }
     if (!this.confirmAll) {
@@ -556,7 +556,7 @@ export default class HerdrVscodeSearch extends View {
   optionToggle(t, key, label, tip) {
     return div().id(`opt-${key}`).h(20).min_w(22).px(3).flex().items_center().justify_center().rounded(4).cursor_pointer()
       .text_size(TEXT.caption).font_medium().tooltip(tip)
-      .when(this.opts[key], (el) => el.bg(tint(t.accent, HerdrVscodeSearch.OPTION_ALPHA)).border_1().border_color(t.accent).text_color(t.foreground))
+      .when(this.opts[key], (el) => el.bg(tint(/** @type {`#${string}`} */ (t.accent), HerdrVscodeSearch.OPTION_ALPHA)).border_1().border_color(t.accent).text_color(t.foreground))
       .when(!this.opts[key], (el) => el.text_color(t.muted).hover((style) => style.bg(t.hover)))
       .on_click((_e, cx) => this.toggle(key, cx)).child(label);
   }
@@ -570,7 +570,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} t @returns {any} */
   searchBox(t) {
     const note = this.note();
-    const caption = (text) => div().text_size(TEXT.caption).text_color(t.dim).child(text);
+    const caption = (/** @type {string} */ text) => div().text_size(TEXT.caption).text_color(t.dim).child(text);
     return v_flex().flex_none().px(8).pt(4).pb(6).gap(4)
       .child(h_flex().gap(4).items_start()
         .child(div().id("s-replace-mode").w(16).h(26).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
@@ -616,7 +616,7 @@ export default class HerdrVscodeSearch extends View {
     const rowKey = (index) => rows[index]?.key ?? `r${index}`;
     /** @param {{start: number, end: number}} range @returns {any[]} */
     const drawRange = (range) => rows.slice(range.start, range.end).map((row) => this.drawRow(t, row));
-    return v_flex().id("herdr-vscode-search").size_full().bg(t.chrome).text_color(t.foreground).text_size(TEXT.small)
+    return v_flex().id("herdr-vscode-search").size_full().bg(/** @type {`#${string}`} */ (t.chrome)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.small)
       .child(this.searchBox(t))
       .child(div().id("s-results").flex_1().min_h(0).relative()
         .child(v_virtual_list(listId, rows.length, HerdrVscodeSearch.ROW_HEIGHT, rowKey, drawRange)

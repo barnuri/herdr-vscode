@@ -65,21 +65,21 @@ class HerdrVscodeActivity extends View {
     if (options.title) {
       this.title = true;
       if (!checking()) {
-        cx.timer.every(HerdrVscodeActivity.TITLE_REFRESH_MS, (cx) => cx.notify());
+        cx.timer.every(HerdrVscodeActivity.TITLE_REFRESH_MS, (/** @type {HostContext} */ cx) => cx.notify());
       }
       return;
     }
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeActivity.BADGE_REFRESH_MS, (cx) => cx.notify());
-    cx.spawn(async (cx) => {
+    cx.timer.every(HerdrVscodeActivity.BADGE_REFRESH_MS, (/** @type {HostContext} */ cx) => cx.notify());
+    cx.spawn(async (/** @type {HostContext} */ cx) => {
       await HerdrVscodeActivity.loadConfig();
       cx.notify();
     });
     this.watchExtensions(cx);
     watchSettings(cx);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {HostContext} */ cx) => {
       for (;;) {
         const command = await nextCommand();
         this.handleCommand(command, cx);
@@ -95,7 +95,7 @@ class HerdrVscodeActivity extends View {
 
   /** @param {HostContext} cx */
   rescanExtensions(cx) {
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {HostContext} */ cx) => {
       const found = await scanExtensions();
       for (const error of found.errors) {
         console.log(`herdr-vscode-activity: ${error}`);
@@ -109,8 +109,8 @@ class HerdrVscodeActivity extends View {
   /** @param {HostContext} cx */
   watchExtensions(cx) {
     this.rescanExtensions(cx);
-    cx.timer.every(HerdrVscodeActivity.EXTENSIONS_RESCAN_MS, (cx) => this.rescanExtensions(cx));
-    cx.spawn(async (cx) => {
+    cx.timer.every(HerdrVscodeActivity.EXTENSIONS_RESCAN_MS, (/** @type {HostContext} */ cx) => this.rescanExtensions(cx));
+    cx.spawn(async (/** @type {HostContext} */ cx) => {
       for (;;) {
         try {
           await watchFolder(modsDir());
@@ -206,7 +206,8 @@ class HerdrVscodeActivity extends View {
 
   /** @param {string} view @param {string} [then] @param {HostContext} [cx] */
   panelView(view, then, cx) {
-    setShared(HerdrVscodeActivity.PANEL_KEY, { ...(shared(HerdrVscodeActivity.PANEL_KEY) ?? {}), view });
+    const panelState = /** @type {PanelState} */ (shared(HerdrVscodeActivity.PANEL_KEY) ?? {});
+    setShared(HerdrVscodeActivity.PANEL_KEY, { ...panelState, view });
     run("layout.show", { id: HerdrVscodeActivity.BOTTOM });
     if (then) {
       cx.timer.after(HerdrVscodeActivity.PANEL_ACTION_DELAY_MS, () => run(then));
@@ -249,6 +250,7 @@ class HerdrVscodeActivity extends View {
     };
   }
 
+  /** @param {Array<string>} kinds @param {Theme} t */
   static ciDotColor(kinds, t) {
     if (kinds.includes("failure")) {
       return t.ansi1;
@@ -265,6 +267,7 @@ class HerdrVscodeActivity extends View {
     return { order: Array.isArray(order) ? order : [], hidden: Array.isArray(hidden) ? hidden : [] };
   }
 
+  /** @param {{ order?: Array<string>, hidden?: Array<string>, [key: string]: unknown }} patch */
   static savePrefs(patch) {
     setSettings("activity", patch);
   }
@@ -278,9 +281,9 @@ class HerdrVscodeActivity extends View {
       await setSettings("activity", { order, hidden, explorerSections: HerdrVscodeActivity.sectionsShown() });
       return;
     }
-    const shown = getSetting("activity", "explorerSections", {}) ?? {};
+    const shown = /** @type {{ [key: string]: unknown }} */ (getSetting("activity", "explorerSections", {}) ?? {});
     for (const section of HerdrVscodeActivity.EXPLORER_SECTIONS) {
-      const node = findNode(layout(), section.id);
+      const node = findNode(/** @type {any} */ (layout()), section.id);
       if (!node || typeof shown[section.id] !== "boolean" || shown[section.id] === !node.hidden) {
         continue;
       }
@@ -289,9 +292,9 @@ class HerdrVscodeActivity extends View {
   }
 
   static sectionsShown(override = {}) {
-    const shown = {};
+    const shown = /** @type {{ [key: string]: boolean }} */ ({});
     for (const section of HerdrVscodeActivity.EXPLORER_SECTIONS) {
-      const node = findNode(layout(), section.id);
+      const node = findNode(/** @type {any} */ (layout()), section.id);
       if (node) {
         shown[section.id] = override[section.id] ?? !node.hidden;
       }
@@ -299,6 +302,7 @@ class HerdrVscodeActivity extends View {
     return shown;
   }
 
+  /** @param {string} id */
   toggleHidden(id) {
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
     if (hidden.has(id)) {
@@ -310,12 +314,13 @@ class HerdrVscodeActivity extends View {
   }
 
   openVisibilityMenu() {
-    const sections = HerdrVscodeActivity.EXPLORER_SECTIONS.filter((section) => findNode(layout(), section.id));
+    const sections = HerdrVscodeActivity.EXPLORER_SECTIONS.filter((section) => findNode(/** @type {any} */ (layout()), section.id));
     const rows = HerdrVscodeActivity.views().length + sections.length;
     const height = rows * HerdrVscodeActivity.MENU_ROW_PX + HerdrVscodeActivity.MENU_PAD_PX * 2;
     openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { visibilityMenu: true } });
   }
 
+  /** @param {Theme} t @param {string} id @param {string} icon @param {string} name @param {boolean} checked @param {() => void} onClick */
   menuRow(t, id, icon, name, checked, onClick) {
     return div().id(`vis-${id}`).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).gap(8).flex().items_center()
       .rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
@@ -325,8 +330,9 @@ class HerdrVscodeActivity extends View {
       .child(div().flex_1().child(name));
   }
 
+  /** @param {string} id */
   static toggleSection(id) {
-    const hidden = Boolean(findNode(layout(), id)?.hidden);
+    const hidden = Boolean(findNode(/** @type {any} */ (layout()), id)?.hidden);
     run(hidden ? "layout.show" : "layout.hide", { id });
     setSetting("activity", "explorerSections", HerdrVscodeActivity.sectionsShown({ [id]: hidden }));
   }
@@ -335,13 +341,13 @@ class HerdrVscodeActivity extends View {
     const t = theme();
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
     const root = layout();
-    return v_flex().id("herdr-vscode-activity-menu").size_full().p(6).bg(t.popover ?? t.surface).text_size(12).text_color(t.foreground)
+    return v_flex().id("herdr-vscode-activity-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
       .children(this.orderedViews().map((view) => this.menuRow(t, view.id, view.icon, view.name, !hidden.has(view.id), () => this.toggleHidden(view.id))))
-      .child(div().h(1).my(5).bg(t.border))
-      .children(HerdrVscodeActivity.EXPLORER_SECTIONS.filter((section) => findNode(root, section.id))
-        .map((section) => this.menuRow(t, section.id, section.icon, section.name, !findNode(root, section.id).hidden, () => HerdrVscodeActivity.toggleSection(section.id))))
+      .child(div().h(1).my(5).bg(/** @type {`#${string}`} */ (t.border)))
+      .children(HerdrVscodeActivity.EXPLORER_SECTIONS.filter((section) => findNode(/** @type {any} */ (root), section.id))
+        .map((section) => this.menuRow(t, section.id, section.icon, section.name, !findNode(/** @type {any} */ (root), section.id).hidden, () => HerdrVscodeActivity.toggleSection(section.id))))
       .on_key_down((event) => {
-        if (event.key === "escape") {
+        if (/** @type {{ key?: string }} */ (event).key === "escape") {
           closeOverlay(props()?.overlay);
         }
       });
@@ -350,6 +356,7 @@ class HerdrVscodeActivity extends View {
   orderedViews() {
     const order = HerdrVscodeActivity.prefs().order;
     const views = HerdrVscodeActivity.views();
+    /** @param {string} id */
     const position = (id) => {
       const index = order.indexOf(id);
       return index === -1 ? order.length + views.findIndex((view) => view.id === id) : index;
@@ -357,6 +364,7 @@ class HerdrVscodeActivity extends View {
     return [...views].sort((left, right) => position(left.id) - position(right.id));
   }
 
+  /** @param {string} from @param {string} to */
   moveView(from, to) {
     const ids = this.orderedViews().map((view) => view.id).filter((id) => id !== from);
     const index = to === HerdrVscodeActivity.END_TARGET ? ids.length : ids.indexOf(to);
@@ -364,10 +372,11 @@ class HerdrVscodeActivity extends View {
     HerdrVscodeActivity.savePrefs({ order: ids });
   }
 
+  /** @param {any} el @param {Theme} t @param {string} id */
   draggable(el, t, id) {
     const target = this.drag && this.drag !== id && this.dropTarget === id;
     return el
-      .on_mouse_down("right", (_e, cx) => {
+      .on_mouse_down("right", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         cx.stop_propagation();
         this.openVisibilityMenu();
       })
@@ -378,13 +387,13 @@ class HerdrVscodeActivity extends View {
         this.drag = id;
         this.dropTarget = null;
       })
-      .on_hover((hovered, cx) => {
+      .on_hover((/** @type {boolean} */ hovered, /** @type {HostContext} */ cx) => {
         if (this.drag && hovered && this.dropTarget !== id) {
           this.dropTarget = id;
           cx.notify();
         }
       })
-      .on_mouse_up("left", (_e, cx) => {
+      .on_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         const from = this.drag;
         this.drag = null;
         this.dropTarget = null;
@@ -393,9 +402,10 @@ class HerdrVscodeActivity extends View {
         }
         cx.notify();
       })
-      .when(target, (item) => item.child(div().absolute().top(0).left(6).right(6).h(HerdrVscodeActivity.DROP_BAR_PX).bg(t.accent)));
+      .when(target, (/** @type {any} */ item) => item.child(div().absolute().top(0).left(6).right(6).h(HerdrVscodeActivity.DROP_BAR_PX).bg(/** @type {`#${string}`} */ (t.accent))));
   }
 
+  /** @param {Theme} t @param {string} id @param {string} icon @param {string} title @param {boolean} on @param {(cx: HostContext) => void} onClick @param {string | null} badge */
   item(t, id, icon, title, on, onClick, badge) {
     const foreground = t.accent_foreground ?? HerdrVscodeActivity.DEFAULT_ACCENT_FOREGROUND;
     const isText = typeof badge === "string" && !badge.startsWith(HerdrVscodeActivity.COLOR_PREFIX);
@@ -412,9 +422,9 @@ class HerdrVscodeActivity extends View {
 
   renderTitle() {
     const t = theme();
-    const view = HerdrVscodeActivity.views().find((candidate) => candidate.id === findNode(layout(), HerdrVscodeActivity.STACK)?.active);
-    return div().id("herdr-vscode-side-title").size_full().pl(20).pr(8).flex().items_center().bg(t.chrome)
-      .text_size(11).font_medium().text_color(t.foreground).child((view?.name ?? "").toUpperCase());
+    const view = HerdrVscodeActivity.views().find((candidate) => candidate.id === findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.STACK)?.active);
+    return div().id("herdr-vscode-side-title").size_full().pl(20).pr(8).flex().items_center().bg(/** @type {`#${string}`} */ (t.chrome))
+      .text_size(11).font_medium().text_color(/** @type {`#${string}`} */ (t.foreground)).child((view?.name ?? "").toUpperCase());
   }
 
   render() {
@@ -425,13 +435,13 @@ class HerdrVscodeActivity extends View {
       return this.renderTitle();
     }
     const t = theme();
-    const stack = findNode(layout(), HerdrVscodeActivity.STACK);
+    const stack = findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.STACK);
     const present = new Set((stack?.children ?? []).map((child) => child.id));
     const on = this.shown();
     const badges = this.badges(t);
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
-    return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(t.canvas ?? t.chrome)
-      .on_mouse_up("left", (_e, cx) => {
+    return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
+      .on_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         if (this.drag) {
           this.drag = null;
           this.dropTarget = null;

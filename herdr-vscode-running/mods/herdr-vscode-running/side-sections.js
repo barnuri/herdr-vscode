@@ -19,7 +19,7 @@ const openSizeKey = (block) => `open:${block}`;
 
 /** @param {string} block */
 export function sectionOpen(block) {
-  const node = /** @type {any} */ (findNode(layout(), block));
+  const node = /** @type {any} */ (findNode(/** @type {any} */ (layout()), block));
   return Boolean(node) && (node.size?.px ?? OPEN_PX) > SECTION_HEAD + OPEN_SLACK_PX;
 }
 
@@ -29,7 +29,6 @@ export function sectionOpen(block) {
  */
 function rememberOpenSize(block, px) {
   try {
-    // @ts-expect-error localStorage is a Herdr webview global, not in the ES2022 lib
     localStorage.setItem(openSizeKey(block), String(px));
   } catch {
     // Storage is optional: the section reopens at the default size.
@@ -39,7 +38,6 @@ function rememberOpenSize(block, px) {
 /** @param {string} block */
 function rememberedOpenSize(block) {
   try {
-    // @ts-expect-error localStorage is a Herdr webview global, not in the ES2022 lib
     return Number(localStorage.getItem(openSizeKey(block))) || OPEN_PX;
   } catch {
     return OPEN_PX;
@@ -48,7 +46,7 @@ function rememberedOpenSize(block) {
 
 /** @param {string} block */
 export function toggleSection(block) {
-  const node = /** @type {any} */ (findNode(layout(), block));
+  const node = /** @type {any} */ (findNode(/** @type {any} */ (layout()), block));
   if (!node) {
     return;
   }

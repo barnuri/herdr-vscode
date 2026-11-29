@@ -117,16 +117,16 @@ export function describeTab(tab, spaceId) {
 export function tabIcon(description, icons, size = DEFAULT_ICON_SIZE) {
   const t = theme();
   if (description.kind === "preview" || description.kind === "diff") {
-    return description.file ? FileIcon(icons, description.file, { size }) : Icon("file", size).text_color(t.muted);
+    return description.file ? FileIcon(icons, description.file, { size }) : Icon("file", size).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.muted)));
   }
   if (description.kind === "graph") {
-    return Icon("git-commit", size).text_color(t.accent);
+    return Icon("git-commit", size).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.accent)));
   }
   const program = description.lead?.program;
   if (!program?.icon) {
-    return Icon("terminal", size).text_color(t.muted);
+    return Icon("terminal", size).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.muted)));
   }
-  return program.tint ? svg(program.icon).size(size).flex_none().text_color(t.muted) : image(program.icon).size(size).flex_none();
+  return program.tint ? svg(program.icon).size(size).flex_none().text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.muted))) : image(program.icon).size(size).flex_none();
 }
 
 /** @param {string | null} repo @param {Record<string, any>} [t] */

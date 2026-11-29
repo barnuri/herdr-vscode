@@ -51,6 +51,12 @@ const RULER_WIDTH = 8;
 const RULER_RIGHT = 12;
 const RULER_MIN_MARK = 3;
 const RULER_ALPHA = "cc";
+
+/** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
+/** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
+/** @typedef {{hunks: any[][], head: any[]}} HunkData */
+
+/** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
 function diffArgs(target, context = null) {
   const args = baseDiffArgs(target);
   if (!context) {
@@ -63,6 +69,7 @@ function diffArgs(target, context = null) {
 // Applies a patch to the index from a temp file; the patch travels as an argument, never as script.
 const APPLY = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f"; shift; git "$@" "$f"; c=$?; rm -f "$f"; exit $c';
 
+/** @param {DiffTarget} target @returns {string[]} */
 function baseDiffArgs(target) {
   if (target.scope === "commit") {
     return ["--literal-pathspecs", "show", "--format=", "-m", "--first-parent", ...PLAIN_DIFF, target.sha, "--", target.path];
@@ -76,6 +83,7 @@ function baseDiffArgs(target) {
   return ["--literal-pathspecs", "diff", ...(target.scope === "staged" ? ["--cached"] : []), ...PLAIN_DIFF, "--", target.path];
 }
 
+/** @param {DiffTarget} target @returns {string} */
 function scopeLabel(target) {
   if (target.untracked) {
     return "new";
@@ -92,6 +100,7 @@ function scopeLabel(target) {
   return target.scope;
 }
 
+/** @param {any} colors @param {string} scope @returns {`#${string}`} */
 function scopeColor(colors, scope) {
   if (scope === "staged") {
     return colors.ansi2;
@@ -99,6 +108,7 @@ function scopeColor(colors, scope) {
   return scope === "commit" || scope === "compare" ? colors.accent : colors.ansi3;
 }
 
+/** @param {any} colors @param {string} kind @returns {`#${string}`} */
 function kindColor(colors, kind) {
   if (kind === ADDED) {
     return colors.ansi2;
@@ -106,6 +116,7 @@ function kindColor(colors, kind) {
   return kind === REMOVED ? colors.ansi1 : colors.dim;
 }
 
+/** @param {DiffRow} row @returns {string|null} */
 function changeKind(row) {
   if (row.kind === ADDED) {
     return "added";
@@ -125,6 +136,7 @@ function changeKind(row) {
 }
 
 // Runs of changed rows as { kind, start, end } over the row indexes.
+/** @param {DiffRow[]} items @returns {{kind: string, start: number, end: number}[]} */
 function changeRuns(items) {
   const runs = [];
   items.forEach((row, index) => {

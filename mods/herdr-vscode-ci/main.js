@@ -13,6 +13,15 @@ import { loadIcons } from "./icons.js";
 import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 
+/** @typedef {{ id: string|number, kind: string, label: string, title?: string, sha?: string, ref?: string, number: number, url: string, created: string, started?: string, finished?: string, actor?: string, event?: string }} CiRun */
+/** @typedef {{ id: string|number, kind: string, name: string, seconds?: number, url: string, artifacts?: boolean, stage?: string }} CiJob */
+/** @typedef {{ name: string, size: number }} CiArtifact */
+/** @typedef {{ provider: "github"|"gitlab", name: string, path: string, web: string, defaultBranch?: string, error?: string, artifacts?: CiArtifact[], runs: (options?: any) => Promise<CiRun[]>, run: (id: string|number) => Promise<CiRun>, jobs: (id: string|number) => Promise<CiJob[]>, workflows: () => Promise<any[]>, retrySpec: (run: CiRun) => any, cancelSpec: (run: CiRun) => any, jobSpec: (job: CiJob, verb: string) => any, artifactSpec: (run: CiRun, artifact: CiArtifact, dir: string) => any, startSpec: (options: any) => any }} CiProject */
+/** @typedef {{ ref: any, vars: any[], workflows: any[]|null, workflow: string|number|null, extra?: any }} CiForm */
+/** @typedef {{ run: CiRun, jobs: CiJob[]|null, artifacts?: CiArtifact[], error?: string }} CiDetail */
+/** @typedef {{ [path: string]: { branch?: string } }} GitSummary */
+/** @typedef {{ [path: string]: { kind: string, label: string, url: string, number: number, at: number }|null }} CiSummary */
+
 export default class HerdrVscodeCi extends View {
   static MOD = "herdr-vscode-ci";
   static FOLLOW_MS = 400;
@@ -37,6 +46,7 @@ export default class HerdrVscodeCi extends View {
     Object.assign(HerdrVscodeCi.prototype, confirmMethods);
   }
 
+  /** @param {CiRun} ciRun @param {string} filter */
   static matchesFilter(ciRun, filter) {
     if (filter === HerdrVscodeCi.ALL) {
       return true;
@@ -47,6 +57,7 @@ export default class HerdrVscodeCi extends View {
     return ciRun.kind === filter;
   }
 
+  /** @param {CiRun} ciRun */
   static elapsedSeconds(ciRun) {
     if (!ciRun.started) {
       return null;
@@ -55,21 +66,24 @@ export default class HerdrVscodeCi extends View {
     return (end - Date.parse(ciRun.started)) / 1000;
   }
 
+  /** @param {string} text */
   static parseExtraVariables(text) {
     return text.split(",").map((pair) => pair.trim()).filter(Boolean)
       .map((pair) => ({ key: pair.split("=")[0].trim(), value: pair.slice(pair.indexOf("=") + 1).trim() }))
       .filter((variable) => variable.key);
   }
 
+  /** @param {string} url */
   static openUrl(url) {
     exec("open", [url]).catch(() => {});
   }
 
+  /** @param {any} given @param {any} cx */
   init(given, cx) {
     const initProps = props() ?? given ?? {};
     if (initProps.repoMenu) {
       this.repoMenu = initProps.repoMenu;
-      loadIcons(this, cx);
+      loadIcons(/** @type {any} */ (this), cx);
       return;
     }
     if (initProps.confirm) {
@@ -86,14 +100,15 @@ export default class HerdrVscodeCi extends View {
       this.toggleOnly = true;
       return;
     }
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     this.tops = new Map();
     this.projects = new Map();
     this.subjects = new Map();
     // Before settings.json the filter and "mine" lived in localStorage: still the defaults.
     this.filter = getSetting("ci", "filter", localStorage.getItem("filter") ?? HerdrVscodeCi.ALL);
+    /** @type {boolean} */
     this.mine = getSetting("ci", "mine", localStorage.getItem("mine") !== "0") !== false;
-    whenSettings(cx, (cx) => {
+    whenSettings(cx, (/** @type {any} */ cx) => {
       this.filter = getSetting("ci", "filter", this.filter);
       const mine = getSetting("ci", "mine", this.mine) !== false;
       if (mine !== this.mine) {
@@ -106,13 +121,14 @@ export default class HerdrVscodeCi extends View {
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeCi.FOLLOW_MS, (cx) => this.follow(cx));
-    cx.timer.every(HerdrVscodeCi.LIST_MS, (cx) => this.loadRuns(cx));
-    cx.timer.every(HerdrVscodeCi.LIVE_MS, (cx) => this.live(cx));
-    cx.timer.every(HerdrVscodeCi.SUMMARY_MS, (cx) => this.summarize(cx));
-    cx.timer.after(HerdrVscodeCi.FIRST_SUMMARY_MS, (cx) => this.summarize(cx));
+    cx.timer.every(HerdrVscodeCi.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
+    cx.timer.every(HerdrVscodeCi.LIST_MS, (/** @type {any} */ cx) => this.loadRuns(cx));
+    cx.timer.every(HerdrVscodeCi.LIVE_MS, (/** @type {any} */ cx) => this.live(cx));
+    cx.timer.every(HerdrVscodeCi.SUMMARY_MS, (/** @type {any} */ cx) => this.summarize(cx));
+    cx.timer.after(HerdrVscodeCi.FIRST_SUMMARY_MS, (/** @type {any} */ cx) => this.summarize(cx));
   }
 
+  /** @param {any} overlay */
   toggle(overlay) {
     try {
       this.togglePanel();
@@ -122,9 +138,9 @@ export default class HerdrVscodeCi extends View {
   }
 
   togglePanel() {
-    const root = layout();
-    const panel = findNode(root, "panel");
-    const body = findNode(root, "panel-body");
+    const root = /** @type {any} */ (layout());
+    const panel = /** @type {any} */ (findNode(root, "panel"));
+    const body = /** @type {any} */ (findNode(root, "panel-body"));
     if (!panel || !body || !findNode(body, "ci")) {
       toast("herdr-vscode-ci", { title: "No CI panel in this layout", level: "warning" });
       return;
@@ -137,18 +153,21 @@ export default class HerdrVscodeCi extends View {
     run("layout.show", { id: "panel" });
   }
 
+  /** @param {any} cx */
   follow(cx) {
     const context = ctx();
     const key = contextKey(context);
     if (key === this.key) {
       return;
     }
+    /** @type {string} */
     this.key = key;
     this.source = context.source;
+    /** @type {CiDetail|null} */
     this.detail = null;
     this.runs = null;
     this.error = null;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const top = context.cwd ? await repoTop(this.tops, context.cwd, context.on) : null;
       if (this.key !== key) {
         return;
@@ -161,7 +180,7 @@ export default class HerdrVscodeCi extends View {
         cx.notify();
         return;
       }
-      const branch = await git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: top, on: context.on }).catch(() => null);
+      const branch = /** @type {any} */ (await git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: top, on: context.on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
       this.branch = branch?.code === 0 ? branch.stdout.trim() : null;
       this.project = await this.projectFor(top, context.on);
       if (this.key !== key) {
@@ -175,6 +194,7 @@ export default class HerdrVscodeCi extends View {
     });
   }
 
+  /** @param {string} top @param {string|null} on */
   async projectFor(top, on) {
     if (!this.projects.has(top)) {
       this.projects.set(top, await resolveProject(top, on));
@@ -183,8 +203,9 @@ export default class HerdrVscodeCi extends View {
   }
 
   // GitLab's pipeline list has no titles, so commit subjects come from the local repo.
+  /** @param {string} top @param {string|null} on */
   async learnSubjects(top, on) {
-    const log = await git(["log", "-n", HerdrVscodeCi.SUBJECT_LOG_DEPTH, "--all", LOG_FORMAT], { cwd: top, on }).catch(() => null);
+    const log = /** @type {any} */ (await git(["log", "-n", HerdrVscodeCi.SUBJECT_LOG_DEPTH, "--all", LOG_FORMAT], { cwd: top, on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
     if (log?.code !== 0) {
       return;
     }
@@ -193,6 +214,7 @@ export default class HerdrVscodeCi extends View {
     }
   }
 
+  /** @param {any} cx */
   loadRuns(cx) {
     const project = this.project;
     if (!project || project.error || this.loadingRuns) {
@@ -200,7 +222,7 @@ export default class HerdrVscodeCi extends View {
     }
     this.loadingRuns = true;
     const key = this.key;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const [runs] = await Promise.all([project.runs({ ref: this.mine ? this.branch : null }), this.learnSubjects(this.top, this.on)]);
         if (this.key !== key) {
@@ -209,9 +231,10 @@ export default class HerdrVscodeCi extends View {
         this.runs = runs;
         this.error = null;
       } catch (error) {
-        logError("herdr-vscode-ci", "runs load failed", String(error?.message ?? error));
+        const message = error instanceof Error ? error.message : String(error);
+        logError("herdr-vscode-ci", "runs load failed", message);
         if (this.key === key) {
-          this.error = error.message;
+          this.error = message;
         }
       } finally {
         this.loadingRuns = false;
@@ -220,30 +243,34 @@ export default class HerdrVscodeCi extends View {
     });
   }
 
+  /** @param {CiRun} ciRun @param {any} cx */
   openRun(ciRun, cx) {
     this.detail = { run: ciRun, jobs: null };
     this.loadDetail(cx);
     cx.notify();
   }
 
+  /** @param {any} cx */
   loadDetail(cx) {
+    /** @type {CiDetail|null} */
     const detail = this.detail;
     const project = this.project;
     if (!detail || !project || this.loadingDetail) {
       return;
     }
     this.loadingDetail = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const [ciRun, jobs] = await Promise.all([project.run(detail.run.id), project.jobs(detail.run.id)]);
+        const [ciRun, jobs] = /** @type {[CiRun, CiJob[]]} */ (await Promise.all([project.run(detail.run.id), project.jobs(detail.run.id)]));
         if (this.detail?.run.id !== detail.run.id) {
           return;
         }
         this.detail = { run: ciRun, jobs, artifacts: project.artifacts ?? [] };
       } catch (error) {
-        logError("herdr-vscode-ci", "run detail failed", String(error?.message ?? error));
+        const message = error instanceof Error ? error.message : String(error);
+        logError("herdr-vscode-ci", "run detail failed", message);
         if (this.detail) {
-          this.detail.error = error.message;
+          this.detail.error = message;
         }
       } finally {
         this.loadingDetail = false;
@@ -252,6 +279,7 @@ export default class HerdrVscodeCi extends View {
     });
   }
 
+  /** @param {any} cx */
   live(cx) {
     if (changedAt() !== this.seenChange) {
       this.seenChange = changedAt();
@@ -259,20 +287,21 @@ export default class HerdrVscodeCi extends View {
     }
     if (this.detail && !isDone(this.detail.run.kind)) {
       this.loadDetail(cx);
-    } else if ((this.runs ?? []).some((ciRun) => !isDone(ciRun.kind))) {
+    } else if (/** @type {CiRun[]} */ (this.runs ?? []).some((/** @type {CiRun} */ ciRun) => !isDone(ciRun.kind))) {
       this.loadRuns(cx);
     }
   }
 
+  /** @param {any} cx */
   summarize(cx) {
-    const roots = workspace()?.roots ?? [];
-    const gitSummary = shared(HerdrVscodeCi.GIT_KEY) ?? {};
+    const roots = /** @type {{ roots?: { path: string }[] }} */ (workspace() ?? {}).roots ?? [];
+    const gitSummary = /** @type {GitSummary} */ (shared(HerdrVscodeCi.GIT_KEY) ?? {});
     if (!roots.length || this.summarizing) {
       return;
     }
     this.summarizing = true;
     cx.spawn(async () => {
-      const summary = { ...(shared(HerdrVscodeCi.SUMMARY_KEY) ?? {}) };
+      const summary = /** @type {CiSummary} */ ({ ...(/** @type {CiSummary} */ (shared(HerdrVscodeCi.SUMMARY_KEY) ?? {})) });
       try {
         for (const root of roots) {
           await this.summarizeRoot(root, gitSummary[root.path]?.branch, summary);
@@ -284,6 +313,7 @@ export default class HerdrVscodeCi extends View {
     });
   }
 
+  /** @param {{ path: string }} root @param {string|undefined} branch @param {CiSummary} summary */
   async summarizeRoot(root, branch, summary) {
     if (!branch) {
       return;
@@ -302,42 +332,48 @@ export default class HerdrVscodeCi extends View {
     return this.project.provider === HerdrVscodeCi.GITLAB;
   }
 
+  /** @param {string} title @param {string|null} detail @param {string} label @param {any} action @param {boolean} [danger] */
   confirm(title, detail, label, action, danger = false) {
-    askConfirm(HerdrVscodeCi.MOD, { title, detail, label, danger, action: { ...action, root: this.top } });
+    askConfirm(HerdrVscodeCi.MOD, /** @type {any} */ ({ title, detail, label, danger, action: { ...action, root: this.top } }));
   }
 
+  /** @param {CiRun} ciRun */
   retry(ciRun) {
     const noun = this.isGitLab() ? "pipeline" : "run";
     this.confirm(`Retry ${noun} #${ciRun.number}?`, `${ciRun.title ?? ""} on ${ciRun.ref}. Failed and cancelled jobs run again.`, "Retry", this.project.retrySpec(ciRun));
   }
 
+  /** @param {CiRun} ciRun */
   cancel(ciRun) {
     this.confirm(`Cancel #${ciRun.number}?`, `Stops every running job of ${ciRun.ref}.`, "Cancel run", this.project.cancelSpec(ciRun), true);
   }
 
+  /** @param {CiJob} job @param {string} verb */
   jobAction(job, verb) {
     const verbLabel = verb === "play" ? "Start" : "Retry";
     this.confirm(`${verbLabel} job ${job.name}?`, null, verbLabel, this.project.jobSpec(job, verb));
   }
 
+  /** @param {CiRun} ciRun @param {CiArtifact} artifact */
   download(ciRun, artifact) {
     const dir = `${home()}/Downloads/herdr-vscode-ci/${baseName(this.project.path)}/${ciRun.number}`;
     this.confirm(`Download ${artifact.name} artifacts?`, `Into ${dir.replace(home(), "~")}`, "Download", this.project.artifactSpec(ciRun, artifact, dir));
   }
 
   // The form's text boxes are created here, on a click, never during a render.
+  /** @param {any} cx */
   openStart(cx) {
     this.tab = "start";
     const ref = InputState.new({ value: this.branch ?? this.project.defaultBranch ?? "" });
-    this.form = { ref, vars: [], workflows: null, workflow: null };
-    cx.spawn(async (cx) => {
+    this.form = /** @type {CiForm} */ ({ ref, vars: [], workflows: null, workflow: null });
+    cx.spawn(async (/** @type {any} */ cx) => {
       if (this.isGitLab()) {
-        const yaml = await readTextFile(`${this.top}/.gitlab-ci.yml`, { on: this.on }).catch(() => null);
+        const yaml = /** @type {any} */ (await readTextFile(`${this.top}/.gitlab-ci.yml`, { on: this.on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
         this.form.vars = gitlabVariables(yaml)
           .filter((variable) => variable.description)
           .map((variable) => ({ ...variable, state: InputState.new({ value: variable.value ?? "" }) }));
       } else {
-        this.form.workflows = await this.project.workflows().catch(() => []);
+        this.form.workflows = /** @type {any[]} */ (await this.project.workflows().catch((/** @type {unknown} */ error) => /** @type {any[]} */ ([])));
         this.form.workflow = this.form.workflows[0]?.id ?? null;
       }
       this.form.extra = InputState.new({ placeholder: "KEY=value, KEY2=value (optional)" });
@@ -369,15 +405,18 @@ export default class HerdrVscodeCi extends View {
     );
   }
 
+  /** @param {CiRun} ciRun */
   subjectOf(ciRun) {
     return this.subjects.get(ciRun.sha) ?? ciRun.title ?? `#${ciRun.number}`;
   }
 
+  /** @param {any} t @param {string} kind @param {number} [size] */
   statusGlyph(t, kind, size = 12) {
     const look = stateLook(kind, t);
     return div().w(size + 4).flex_none().text_center().text_size(size).text_color(look.color).child(look.glyph);
   }
 
+  /** @param {any} t @param {CiRun} ciRun */
   runRow(t, ciRun) {
     const seconds = HerdrVscodeCi.elapsedSeconds(ciRun);
     return h_flex().id(`run-${ciRun.id}`).flex_none().mx(4).px(8).py(5).gap(8).items_start().rounded(6).cursor_pointer().hover((style) => style.bg(t.hover))
@@ -393,8 +432,9 @@ export default class HerdrVscodeCi extends View {
           .child(div().flex_none().child(ciRun.kind === "running" ? duration(seconds) : since(ciRun.created)))));
   }
 
+  /** @param {any} t @param {[string, string]} filter */
   filterChip(t, [id, label]) {
-    const count = (this.runs ?? []).filter((ciRun) => HerdrVscodeCi.matchesFilter(ciRun, id)).length;
+    const count = /** @type {CiRun[]} */ (this.runs ?? []).filter((/** @type {CiRun} */ ciRun) => HerdrVscodeCi.matchesFilter(ciRun, id)).length;
     const selected = this.filter === id;
     return h_flex().id(`flt-${id}`).h(22).px(8).gap(4).items_center().rounded(11).text_size(TEXT.caption).cursor_pointer()
       .bg(selected ? t.selected : HerdrVscodeCi.TRANSPARENT).text_color(selected ? t.foreground : t.dim).border_1().border_color(selected ? t.border : HerdrVscodeCi.TRANSPARENT)
@@ -407,6 +447,7 @@ export default class HerdrVscodeCi extends View {
       .child(label).child(div().text_color(t.dim).child(String(count)));
   }
 
+  /** @param {any} cx */
   toggleMine(cx) {
     this.mine = !this.mine;
     setSetting("ci", "mine", this.mine);
@@ -415,10 +456,11 @@ export default class HerdrVscodeCi extends View {
     cx.notify();
   }
 
+  /** @param {any} t @param {any} body */
   renderRuns(t, body) {
-    const runs = (this.runs ?? []).filter((ciRun) => HerdrVscodeCi.matchesFilter(ciRun, this.filter));
+    const runs = /** @type {CiRun[]} */ (this.runs ?? []).filter((/** @type {CiRun} */ ciRun) => HerdrVscodeCi.matchesFilter(ciRun, this.filter));
     body.child(h_flex().flex_none().px(10).py(6).gap(4).items_center()
-      .children(HerdrVscodeCi.FILTERS.map((filter) => this.filterChip(t, filter)))
+      .children(/** @type {[string, string][]} */ (HerdrVscodeCi.FILTERS).map((filter) => this.filterChip(t, filter)))
       .child(div().flex_1())
       .child(h_flex().id("mine").h(22).px(8).items_center().rounded(11).text_size(TEXT.caption).cursor_pointer()
         .text_color(this.mine ? t.accent : t.dim).hover((style) => style.bg(t.hover))
@@ -436,6 +478,7 @@ export default class HerdrVscodeCi extends View {
     body.child(list);
   }
 
+  /** @param {any} t @param {CiRun} ciRun */
   detailHeader(t, ciRun) {
     const look = stateLook(ciRun.kind, t);
     const seconds = HerdrVscodeCi.elapsedSeconds(ciRun);
@@ -461,10 +504,12 @@ export default class HerdrVscodeCi extends View {
         .when(!isDone(ciRun.kind), (el) => el.child(Button({ id: "cancel", icon: "stop", label: "Cancel…", onClick: () => this.cancel(ciRun) }))));
   }
 
+  /** @param {any} t @param {string} text */
   sectionTitle(t, text) {
     return h_flex().h(26).flex_none().px(12).pt(6).items_center().text_size(TEXT.caption).font_medium().text_color(t.muted).child(text);
   }
 
+  /** @param {any} t @param {CiRun} ciRun @param {CiJob} job */
   jobRow(t, ciRun, job) {
     const isGitLab = this.isGitLab();
     return h_flex().id(`job-${job.id}`).h(28).flex_none().mx(4).px(8).gap(8).items_center().rounded(6).hover((style) => style.bg(t.hover))
@@ -473,10 +518,11 @@ export default class HerdrVscodeCi extends View {
       .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(duration(job.seconds)))
       .when(isGitLab && job.kind === "manual", (el) => el.child(IconButton({ id: `play-${job.id}`, icon: "play", label: "Start job…", size: 20, onClick: () => this.jobAction(job, "play") })))
       .when(isGitLab && HerdrVscodeCi.RETRYABLE_JOB_KINDS.includes(job.kind), (el) => el.child(IconButton({ id: `rj-${job.id}`, icon: "retry", label: "Retry job…", size: 20, onClick: () => this.jobAction(job, "retry") })))
-      .when(job.artifacts, (el) => el.child(IconButton({ id: `art-${job.id}`, icon: "download", label: "Download artifacts…", size: 20, onClick: () => this.download(ciRun, job) })))
+      .when(job.artifacts, (el) => el.child(IconButton({ id: `art-${job.id}`, icon: "download", label: "Download artifacts…", size: 20, onClick: () => this.download(ciRun, /** @type {CiArtifact} */ (/** @type {unknown} */ (job))) })))
       .child(IconButton({ id: `log-${job.id}`, icon: "external", label: "Open log in browser", size: 20, onClick: () => HerdrVscodeCi.openUrl(job.url) }));
   }
 
+  /** @param {any} t @param {CiRun} ciRun @param {CiArtifact} artifact */
   artifactRow(t, ciRun, artifact) {
     const kilobytes = Math.max(1, Math.round(artifact.size / HerdrVscodeCi.BYTES_PER_KB));
     return h_flex().id(`ga-${artifact.name}`).h(28).flex_none().mx(4).px(8).gap(8).items_center().rounded(6).hover((style) => style.bg(t.hover))
@@ -485,8 +531,10 @@ export default class HerdrVscodeCi extends View {
       .child(IconButton({ id: `gad-${artifact.name}`, icon: "download", label: "Download…", size: 20, onClick: () => this.download(ciRun, artifact) }));
   }
 
+  /** @param {any} t @param {any} list @param {CiDetail} detail */
   fillJobs(t, list, detail) {
-    for (const { stage, jobs } of byStage(detail.jobs)) {
+    const stages = /** @type {{ stage: string, jobs: CiJob[] }[]} */ (/** @type {unknown} */ (byStage(/** @type {any} */ (detail.jobs))));
+    for (const { stage, jobs } of stages) {
       list.child(this.sectionTitle(t, stage.toUpperCase()));
       list.children(jobs.map((job) => this.jobRow(t, detail.run, job)));
     }
@@ -497,6 +545,7 @@ export default class HerdrVscodeCi extends View {
     list.children(detail.artifacts.map((artifact) => this.artifactRow(t, detail.run, artifact)));
   }
 
+  /** @param {any} t @param {any} body */
   renderDetail(t, body) {
     const detail = this.detail;
     body.child(this.detailHeader(t, detail.run));
@@ -511,6 +560,7 @@ export default class HerdrVscodeCi extends View {
     body.child(list);
   }
 
+  /** @param {any} t @param {CiForm} form */
   workflowPicker(t, form) {
     return v_flex().gap(2).children(form.workflows.map((workflow) =>
       h_flex().id(`wf-${workflow.id}`).h(26).px(8).gap(6).items_center().rounded(6).cursor_pointer().text_size(TEXT.small)
@@ -523,17 +573,19 @@ export default class HerdrVscodeCi extends View {
         .child(div().text_size(TEXT.caption).text_color(t.dim).child(workflow.path.split("/").pop()))));
   }
 
+  /** @param {{ key: string, description?: string, options?: string[] }} variable */
   static variableLabel(variable) {
     const description = variable.description ? ` · ${variable.description}` : "";
     const options = variable.options ? ` (${variable.options.join(" / ")})` : "";
     return `${variable.key}${description}${options}`;
   }
 
+  /** @param {any} t @param {any} body */
   renderStart(t, body) {
     const form = this.form;
     const isGitLab = this.isGitLab();
-    const field = (label, el) => v_flex().gap(4).child(div().text_size(TEXT.caption).text_color(t.muted).child(label)).child(el);
-    const box = (state) => h_flex().h(28).px(8).items_center().rounded(6).border_1().border_color(t.border).bg(t.input ?? t.background)
+    const field = (/** @type {any} */ label, /** @type {any} */ el) => v_flex().gap(4).child(div().text_size(TEXT.caption).text_color(t.muted).child(label)).child(el);
+    const box = (/** @type {any} */ state) => h_flex().h(28).px(8).items_center().rounded(6).border_1().border_color(t.border).bg(t.input ?? t.background)
       .child(Input.new(state).flex_1().h(26).text_size(TEXT.small));
     const intro = isGitLab ? "Starts a new pipeline. You'll be asked to confirm." : "Dispatches a workflow that allows workflow_dispatch. You'll be asked to confirm.";
     const formEl = v_flex().id("start").flex_1().min_h(0).overflow_y_scrollbar().p(12).gap(12)
@@ -557,6 +609,7 @@ export default class HerdrVscodeCi extends View {
     body.child(formEl);
   }
 
+  /** @param {any} cx */
   refresh(cx) {
     if (this.detail) {
       this.loadDetail(cx);
@@ -565,6 +618,7 @@ export default class HerdrVscodeCi extends View {
     }
   }
 
+  /** @param {any} t @param {CiProject|null} project */
   header(t, project) {
     const hasProject = Boolean(project);
     const isGitLab = project?.provider === HerdrVscodeCi.GITLAB;
@@ -577,6 +631,7 @@ export default class HerdrVscodeCi extends View {
       .child(IconButton({ id: "refresh", icon: "refresh", label: "Refresh", spinning: Boolean(this.loadingRuns || this.loadingDetail), size: 22, onClick: (cx) => this.refresh(cx) }));
   }
 
+  /** @param {any} t @param {any} body @param {CiProject|null} project */
   fillBody(t, body, project) {
     if (this.error) {
       body.child(Message(this.error, !this.error.startsWith("Not a git")));
@@ -605,7 +660,7 @@ export default class HerdrVscodeCi extends View {
     const project = this.project && !this.project.error ? this.project : null;
     const body = v_flex().id("ci-body").flex_1().min_h(0);
     this.fillBody(t, body, project);
-    return v_flex().id(HerdrVscodeCi.MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(TEXT.body)
+    return v_flex().id(HerdrVscodeCi.MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.body)
       .child(this.header(t, project)).child(body);
   }
 }

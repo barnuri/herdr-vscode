@@ -20,19 +20,30 @@ const HISTORY_FILE = "file";
 const HISTORY_LINE = "line";
 const COPY_SCRIPT = 'printf %s "$1" | pbcopy';
 
+/** @typedef {{ editing?: boolean, selected?: boolean, lines?: any, links?: any[], git?: boolean, target?: string }} FileMenu */
+/** @typedef {{ target: string, id: string, cmd: string, link?: string, lines?: any, text?: string }} MenuCommand */
+/** @typedef {{ id: string, icon?: string, label?: string, cmd?: string, link?: string, sep?: boolean, off?: boolean }} MenuItem */
+
 const newId = () => `${Date.now()}-${Math.random().toString(ID_RADIX).slice(2, ID_SUFFIX_END)}`;
 
 // 1-based lines of the UTF-16 range [start, end) in text.
+/** @param {string} text @param {{ start: number, end: number }} range */
+/** @param {string} text @param {{ start: number, end: number }} range */
 export function linesOfRange(text, range) {
+  /** @param {number} offset */
   const lineAt = (offset) => text.slice(0, offset).split("\n").length;
   const start = lineAt(range.start);
   const end = range.end > range.start ? lineAt(Math.max(range.start, range.end - 1)) : start;
   return { start, end };
 }
 
+/** @param {string} text */
 export const copyText = (text) => exec("sh", ["-c", COPY_SCRIPT, "herdr-vscode-copy", text]);
 
+/** @param {FileMenu} menu */
 function menuItems(menu) {
+/** @type {MenuItem[]} */
+  /** @type {MenuItem[]} */
   const items = [];
   if (menu.editing) {
     items.push(
@@ -59,8 +70,10 @@ function menuItems(menu) {
   return items.filter((item) => !item.off);
 }
 
+/** @type {Object<string, any>} */
 export const fileMenuMethods = {
   // Right-click in the content: the menu knows the remote link and the clicked line / selection.
+  /** @param {{ x: number, y: number } | undefined} position */
   openFileMenu(position) {
     const file = this.file;
     if (!file || file.untitled) {
@@ -70,9 +83,9 @@ export const fileMenuMethods = {
     const lines = range && this.editor ? linesOfRange(this.editor.value(), range) : (this.selLine ? { start: this.selLine } : null);
     const selected = Boolean(range && range.end > range.start);
     this.menuTarget = newId();
-    fileWebLinks(`${file.root}/${file.rel}`, { lines, on: file.on ?? null }).catch(() => []).then((links) => {
+    fileWebLinks(`${file.root}/${file.rel}`, { lines, on: file.on ?? null }).catch(/** @returns {any[]} */ () => []).then((/** @type {any[]} */ links) => {
       const menu = { target: this.menuTarget, editing: Boolean(this.editor), selected, lines, links, git: true };
-      const items = menuItems(menu);
+      const items = /** @type {MenuItem[]} */ (menuItems(menu));
       const separators = items.filter((item) => item.sep).length;
       const height = (items.length - separators) * ITEM + separators * SEPARATOR_HEIGHT + PADDING;
       const at = position ? { x: Math.round(position.x), y: Math.round(position.y) } : undefined;
@@ -81,8 +94,9 @@ export const fileMenuMethods = {
   },
 
   // Runs what this viewer's popup posted (called from the viewer's timer).
+  /** @param {any} cx */
   takeFileMenuCommand(cx) {
-    const posted = shared(COMMAND_KEY);
+    const posted = /** @type {MenuCommand | null} */ (shared(COMMAND_KEY));
     if (!posted || posted.target !== this.menuTarget || posted.id === this.menuDone) {
       return;
     }
@@ -90,6 +104,7 @@ export const fileMenuMethods = {
     this.runFileMenuCommand(posted, cx);
   },
 
+  /** @param {MenuCommand} posted @param {any} cx */
   runFileMenuCommand(posted, cx) {
     const editor = this.editor;
     const range = editor?.selected_range();
@@ -124,9 +139,11 @@ export const fileMenuMethods = {
     cx.notify();
   },
 
+  /** @returns {any} */
   renderFileMenu() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const menu = this.fileMenu;
+    /** @param {MenuItem} item @param {any} cx */
     const post = (item, cx) => {
       const text = item.cmd === "paste" ? cx.read_from_clipboard() : undefined;
       setShared(COMMAND_KEY, { target: menu.target, id: newId(), cmd: item.cmd, link: item.link, lines: menu.lines, text });

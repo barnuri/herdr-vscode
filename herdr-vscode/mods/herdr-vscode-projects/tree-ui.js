@@ -28,10 +28,10 @@ export function withTreeIndent(row, t, { depth, height, firstLevel = 0, hovered 
   if (!show || indent === 0) {
     return out;
   }
-  const color = t.foreground ?? t.dim;
+  const color = /** @type {`#${string}`} */ (/** @type {unknown} */ (t.foreground ?? t.dim));
   return out.children(guideLevels(depth, firstLevel).map((level) => div().absolute().top(0).h(height).w(1)
     .left(guideX(level, indent))
-    .bg(tint(color, level === activeLevel ? BRIGHT_GUIDE_ALPHA : FAINT_GUIDE_ALPHA))));
+    .bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (tint(color, level === activeLevel ? BRIGHT_GUIDE_ALPHA : FAINT_GUIDE_ALPHA))))));
 }
 
 // The twistie slot: a chevron for a folder, the same empty width for a file.

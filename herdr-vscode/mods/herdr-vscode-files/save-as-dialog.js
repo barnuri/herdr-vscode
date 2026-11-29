@@ -9,6 +9,7 @@ import { resolveSaveAs, SAVE_AS_KEY } from "./untitled-core.js";
 class SaveAsDialog {
   static FOCUS_RETRY_MS = 300;
 
+  /** @param {{ suggested?: string, folder: string, token: string }} spec @param {any} cx */
   constructor(spec, cx) {
     this.spec = spec;
     this.error = null;
@@ -22,6 +23,7 @@ class SaveAsDialog {
     cx.timer.after(SaveAsDialog.FOCUS_RETRY_MS, () => this.input.focus());
   }
 
+  /** @param {any} cx */
   submit(cx) {
     const target = resolveSaveAs(this.input.value(), this.spec.folder, home());
     if (target.error) {
@@ -33,8 +35,9 @@ class SaveAsDialog {
     closeOverlay(props()?.overlay);
   }
 
+  /** @returns {any} */
   render() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     const target = resolveSaveAs(this.input.value(), this.spec.folder, home());
     return v_flex().id("herdr-vscode-save-as").size_full().p(18).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
       .on_key_down((event, cx) => {

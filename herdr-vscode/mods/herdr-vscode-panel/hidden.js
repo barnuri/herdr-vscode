@@ -9,7 +9,7 @@ const TTL_MS = 15000;
 /** @param {string[]} addresses */
 export function markHidden(addresses) {
   const now = Date.now();
-  const map = /** @type {Record<string, number>} */ ({ ...(shared(KEY) ?? {}) });
+  const map = /** @type {Record<string, number>} */ ({ .../** @type {Record<string, number>} */ (shared(KEY) ?? {}) });
   for (const address of addresses) {
     if (address) {
       map[address] = now;

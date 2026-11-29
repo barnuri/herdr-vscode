@@ -31,6 +31,7 @@ const LIST = `cd -- "$1" || exit 2; n=0; for p in * .[!.]* ..?*; do [ -e "$p" ] 
 /** @typedef {{root: WorkspaceRoot, rel: string, score: number}} FilterHit */
 /** @typedef {{files?: Array<{path: string, mark: string}>, branch?: string, upstream?: string, changed?: number, conflicts?: number, ahead?: number, behind?: number, error?: string}} GitStatus */
 /** @typedef {{kind?: string, label?: string, number?: number|string}} CiSummary */
+/** @typedef {{path: string, name: string}} ExplorerRoot */
 
 /** @param {string} left @param {string} right @returns {number} */
 const natural = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
@@ -118,11 +119,12 @@ function entryColor(t, mark, below, ignored) {
 
 /** @param {Record<string, string>} t @param {string} text @returns {any} */
 function note(t, text) {
-  return div().px(12).py(4).text_size(TEXT.caption).text_color(t.dim).child(text);
+  return div().px(12).py(4).text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (t.dim)).child(text);
 }
 
 export const explorerMethods = {
   /** @param {any} cx */
+  /** @param {any} cx @this {any} */
   initExplorer(cx) {
     this.entries = new Map();
     this.open = new Set();
@@ -140,12 +142,14 @@ export const explorerMethods = {
   },
 
   /** @param {string} root @returns {Promise<void>} */
-  async loadIgnored(root) {
-    const result = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root }).catch(() => null);
+  /** @this {any} */
+  async loadIgnored(/** @type {string} */ root) {
+    const result = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root }).catch(() => /** @type {null} */ (null));
     const paths = result?.code === 0 ? result.stdout.split("\0") : [];
     this.ignored.set(root, new Set(paths.filter(Boolean).slice(0, MAX_IGNORED).map((/** @type {string} */ path) => path.replace(/\/$/, ""))));
   },
 
+  /** @param {string} root @param {string} rel @returns {boolean} @this {any} */
   isIgnored(root, rel) {
     const set = this.ignored.get(root);
     if (!set?.size) {
@@ -162,23 +166,25 @@ export const explorerMethods = {
     return false;
   },
 
+  /** @param {any} cx @this {any} */
   toggleDots(cx) {
     this.showDots = !this.showDots;
     setSetting("explorer", "showHidden", this.showDots);
     cx.notify();
   },
 
+  /** @param {any} cx @this {any} */
   buildIndex(cx) {
     const roots = this.ws?.roots ?? [];
-    const missing = roots.filter((root) => !this.index.has(root.path));
+    const missing = roots.filter((/** @type {ExplorerRoot} */ root) => !this.index.has(root.path));
     if (!missing.length || this.indexing) {
       return;
     }
     this.indexing = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        for (const root of missing) {
-          const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(() => null);
+        for (const /** @type {ExplorerRoot} */ root of missing) {
+          const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(() => /** @type {null} */ (null));
           this.index.set(root.path, result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : []);
         }
       } finally {
@@ -188,6 +194,7 @@ export const explorerMethods = {
     });
   },
 
+  /** @param {string} query @returns {FilterHit[]} @this {any} */
   filterHits(query) {
     const lowerQuery = query.toLowerCase();
     const hits = [];
@@ -202,6 +209,7 @@ export const explorerMethods = {
     return hits.sort((a, b) => b.score - a.score || a.rel.length - b.rel.length);
   },
 
+  /** @param {Record<string, any>} t @param {FilterHit} hit @this {any} */
   filterHitRow(t, hit) {
     const slash = hit.rel.lastIndexOf("/");
     const name = hit.rel.slice(slash + 1);
@@ -216,6 +224,7 @@ export const explorerMethods = {
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(dir));
   },
 
+  /** @param {Record<string, any>} t @param {string} query @returns {any[]} @this {any} */
   filterRows(t, query) {
     const hits = this.filterHits(query);
     const rows = [];
@@ -235,10 +244,12 @@ export const explorerMethods = {
     return rows;
   },
 
+  /** @returns {string} @this {any} */
   openStateKey() {
     return `open:${this.ws?.file ?? this.ws?.dir}`;
   },
 
+  /** @this {any} */
   restoreOpen() {
     const saved = localStorage.getItem(this.openStateKey());
     try {
@@ -252,10 +263,12 @@ export const explorerMethods = {
     }
   },
 
+  /** @this {any} */
   saveOpen() {
     localStorage.setItem(this.openStateKey(), JSON.stringify([...this.open]));
   },
 
+  /** @param {string} root @param {string} rel @returns {Promise<void>} @this {any} */
   async loadDir(root, rel) {
     const dir = rel ? `${root}/${rel}` : root;
     const result = await exec("sh", ["-c", LIST, "herdr-vscode-ws", dir]);
@@ -268,9 +281,11 @@ export const explorerMethods = {
     }
   },
 
+  /** @param {any} cx @this {any} */
+  /** @param {any} cx @this {any} */
   reloadOpen(cx) {
     const keys = [...this.open];
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (const key of keys) {
         const [root, rel] = key.split("\0");
         await this.loadDir(root, rel).catch(() => this.open.delete(key));
@@ -279,6 +294,7 @@ export const explorerMethods = {
     });
   },
 
+  /** @param {string} root @param {string} rel @param {any} cx @this {any} */
   toggle(root, rel, cx) {
     const key = entryKey(root, rel);
     if (this.open.has(key)) {
@@ -291,16 +307,18 @@ export const explorerMethods = {
     cx.notify();
   },
 
+  /** @param {string} root @param {string} rel @param {any} cx @this {any} */
   loadMissingDir(root, rel, cx) {
     if (this.entries.has(entryKey(root, rel))) {
       return;
     }
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       await this.loadDir(root, rel).catch(() => {});
       cx.notify();
     });
   },
 
+  /** @param {any} cx @this {any} */
   collapseAll(cx) {
     this.open = new Set();
     this.saveOpen();
@@ -308,11 +326,14 @@ export const explorerMethods = {
   },
 
   // git marks of a root's files (from the status the panel already reads), by relative path.
+  /** @param {ExplorerRoot} root @returns {Record<string, string>|null} @this {any} */
   marksOf(root) {
+    /** @type {GitStatus|null|undefined} */
     const status = this.status.get(root.path);
     if (!status?.files) {
       return null;
     }
+    /** @type {Record<string, string>} */
     const marks = {};
     for (const file of status.files) {
       marks[file.path.replace(/\/$/, "")] = file.mark;
@@ -320,6 +341,7 @@ export const explorerMethods = {
     return marks;
   },
 
+  /** @param {any} event @param {any} cx @param {ExplorerRoot} root @param {number} index @this {any} */
   rootMouseDown(event, cx, root, index) {
     cx.stop_propagation();
     this.drag = { from: index, at: Date.now() };
@@ -329,6 +351,7 @@ export const explorerMethods = {
     }
   },
 
+  /** @param {any} cx @param {ExplorerRoot} root @param {number} index @this {any} */
   rootMouseUp(cx, root, index) {
     const drag = this.drag;
     this.drag = null;
@@ -339,16 +362,21 @@ export const explorerMethods = {
     this.toggle(root.path, "", cx);
   },
 
+  /** @param {Record<string, any>} t @param {ExplorerRoot} root @param {number} index @this {any} */
   rootRow(t, root, index) {
     const status = this.status.get(root.path);
-    const ci = (shared("herdr-vscode.ci.summary") ?? {})[root.path];
-    const isActive = active()?.root === root.path;
+    /** @type {Record<string, CiSummary>} */
+  const ciSummaries = /** @type {Record<string, CiSummary>} */ (shared("herdr-vscode.ci.summary") ?? {});
+  const ci = ciSummaries[root.path];
+    /** @type {{root?: string}|null|undefined} */
+    const activeState = /** @type {{root?: string}|null|undefined} */ (active());
+    const isActive = activeState?.root === root.path;
     const open = this.open.has(entryKey(root.path, ""));
     const dot = rootDotColor(t, status, ci);
     const dragging = this.drag && this.drag.from !== index;
     return h_flex()
       .id(`root-${root.path}`).h(ROW + 2).flex_none().pl(treePadding(0)).pr(8).gap(4).items_center()
-      .bg(isActive ? t.selected : TRANSPARENT).when(!isActive, (el) => el.hover((style) => style.bg(t.hover)))
+      .bg(isActive ? /** @type {`#${string}`} */ (t.selected) : /** @type {`#${string}`} */ (TRANSPARENT)).when(!isActive, (el) => el.hover((style) => style.bg(t.hover)))
       .when(Boolean(dragging), (el) => el.border_t(1).border_color(t.accent))
       .cursor_pointer().text_size(TEXT.body)
       .tooltip(rootTooltip(root, status, ci))
@@ -362,10 +390,11 @@ export const explorerMethods = {
       .child(RootIcon(open, 16))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(isActive ? t.foreground : t.muted).child(root.name))
       .when(Boolean(status?.branch), (el) => el.child(div().flex_none().max_w(110).truncate().text_size(TEXT.caption).text_color(t.dim).child(status.branch)))
-      .child(div().w(7).flex_none().h(7).rounded(4).when(Boolean(dot), (el) => el.bg(dot)));
+      .child(div().w(7).flex_none().h(7).rounded(4).when(Boolean(dot), (el) => el.bg(/** @type {`#${string}`} */ (dot))));
   },
 
   // cmd-click toggles a row and shift-click selects a range, without opening anything.
+  /** @param {any} event @param {any} cx @param {ExplorerRoot} root @param {string} path @param {ListingEntry} entry @param {string} key @this {any} */
   clickEntry(event, cx, root, path, entry, key) {
     const cmd = Boolean(event?.modifiers?.platform);
     const shift = Boolean(event?.modifiers?.shift);
@@ -387,6 +416,7 @@ export const explorerMethods = {
   },
 
   // Right click on a row of a 2+ selection acts on all of it; on any other row, selects only that row.
+  /** @param {any} cx @param {ExplorerRoot} root @param {string} path @param {ListingEntry} entry @param {string} key @this {any} */
   rightClickEntry(cx, root, path, entry, key) {
     if (!this.selection.has(key)) {
       this.selection = new Set([key]);
@@ -402,6 +432,7 @@ export const explorerMethods = {
     cx.notify();
   },
 
+  /** @param {Record<string, any>} t @param {ExplorerRoot} root @param {string} rel @param {ListingEntry} entry @param {number} depth @param {Record<string, string>|null} marks @this {any} */
   entryRow(t, root, rel, entry, depth, marks) {
     const path = childPath(rel, entry.name);
     const key = entryKey(root.path, path);
@@ -422,13 +453,14 @@ export const explorerMethods = {
       })
       .child(twistieSlot(entry.dir ? Icon(open ? "chevron-down" : "chevron-right", 14).text_color(t.dim) : null))
       .child(FileIcon(this.icons, `${root.path}/${path}`, { dir: entry.dir, open, size: 16 }))
-      .child(div().flex_1().min_w(0).truncate().text_color(color).child(entry.name))
-      .when(Boolean(mark), (el) => el.child(div().w(10).flex_none().text_size(TEXT.caption).text_color(color).child(mark)))
+      .child(div().flex_1().min_w(0).truncate().text_color(/** @type {`#${string}`} */ (color)).child(entry.name))
+      .when(Boolean(mark), (el) => el.child(div().w(10).flex_none().text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (color)).child(mark)))
       .when(Boolean(below), (el) => el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)));
     return withTreeIndent(row, t, { depth, height: ROW, hovered: this.treeHovered, activeLevel: this.activeGuide(root, path) });
   },
 
   // The guide under the selected folder is brighter for the rows inside it.
+  /** @param {ExplorerRoot} root @param {string} path @returns {number|null} @this {any} */
   activeGuide(root, path) {
     const prefix = `${root.path}\0`;
     if (!this.selected?.startsWith(prefix)) {
@@ -443,8 +475,10 @@ export const explorerMethods = {
     return level === null ? null : level - shift;
   },
 
+  /** @param {Record<string, any>} t @param {any[]} rows @param {ExplorerRoot} root @param {number} firstDepth @this {any} */
   pushRootTree(t, rows, root, firstDepth = 1) {
     const marks = this.marksOf(root);
+    /** @param {string} rel @param {number} depth */
     const walk = (rel, depth) => {
       const list = this.entries.get(entryKey(root.path, rel));
       if (!list) {
@@ -470,7 +504,9 @@ export const explorerMethods = {
     walk("", firstDepth);
   },
 
+  /** @param {Record<string, any>} t @returns {any[]} @this {any} */
   explorerRows(t) {
+    /** @type {any[]} */
     const rows = [];
     this.rowOrder = [];
     const roots = this.ws?.roots ?? [];
@@ -479,7 +515,7 @@ export const explorerMethods = {
       this.pushRootTree(t, rows, roots[0], 0);
       return rows;
     }
-    roots.forEach((root, index) => {
+    roots.forEach((/** @type {ExplorerRoot} */ root, /** @type {number} */ index) => {
       rows.push(this.rootRow(t, root, index));
       if (this.open.has(entryKey(root.path, ""))) {
         this.pushRootTree(t, rows, root);

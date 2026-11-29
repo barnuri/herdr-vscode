@@ -1,6 +1,10 @@
 import { cliJson } from "./ci-cli.js";
 import { glRun, glJob } from "./ci-core.js";
 
+/** @typedef {{ id: string|number, name?: string, number?: number, ref?: string }} GitLabObject */
+/** @typedef {{ key: string, value: string }} GitLabVariable */
+/** @typedef {{ ref: string, variables: GitLabVariable[] }} GitLabStart */
+
 export class GitLab {
   static CLI = "glab";
   static PUBLIC_HOST = "gitlab.com";
@@ -46,8 +50,9 @@ export class GitLab {
   }
 
   /** @param {{ ref?: string, per?: number }} [options] @returns {Promise<any[]>} */
+  /** @param {{ ref?: string, per?: number }} [options] */
   async runs({ ref, per = GitLab.DEFAULT_PAGE_SIZE } = {}) {
-    const query = new URLSearchParams({ per_page: String(per), ...(ref ? { ref } : {}) });
+    const query = new /** @type {any} */ (globalThis).URLSearchParams({ per_page: String(per), ...(ref ? { ref } : {}) });
     return (await this.api(`pipelines?${query}`)).map(glRun);
   }
 
@@ -62,24 +67,29 @@ export class GitLab {
     return list.map(glJob).reverse();
   }
 
+  /** @param {GitLabObject} run */
   retrySpec(run) {
     return { cmd: GitLab.CLI, args: this.postArgs(`pipelines/${run.id}/retry`), doing: "Retrying", done: `Retried pipeline #${run.number}` };
   }
 
+  /** @param {GitLabObject} run */
   cancelSpec(run) {
     return { cmd: GitLab.CLI, args: this.postArgs(`pipelines/${run.id}/cancel`), doing: "Cancelling", done: `Cancelled pipeline #${run.number}` };
   }
 
+  /** @param {GitLabObject} job @param {string} verb */
   jobSpec(job, verb) {
     const isPlay = verb === GitLab.PLAY;
     return { cmd: GitLab.CLI, args: this.postArgs(`jobs/${job.id}/${verb}`), doing: isPlay ? "Starting" : "Retrying", done: `${isPlay ? "Started" : "Retried"} ${job.name}` };
   }
 
+  /** @param {GitLabStart} options */
   startSpec({ ref, variables }) {
     const vars = variables.filter((variable) => variable.key).flatMap((variable) => ["--variables", `${variable.key}:${variable.value}`]);
     return { cmd: GitLab.CLI, args: ["ci", "run", "-b", ref, ...vars, ...this.repoArg()], doing: "Starting pipeline", done: `Pipeline started on ${ref}` };
   }
 
+  /** @param {GitLabObject} run @param {GitLabObject} job @param {string} dir */
   artifactSpec(run, job, dir) {
     return { cmd: GitLab.CLI, args: ["job", "artifact", run.ref, job.name, "-p", dir, ...this.repoArg()], doing: "Downloading", done: `Saved to ${dir}`, timeout: GitLab.ARTIFACT_TIMEOUT_MS };
   }

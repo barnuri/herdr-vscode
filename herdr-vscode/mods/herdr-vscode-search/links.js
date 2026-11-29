@@ -110,7 +110,7 @@ export async function openPath(abs, line = null) {
 export function openMarkdownLink(url, where) {
   const target = parseLinkTarget(url);
   if (!target) {
-    exec("open", [url]).catch(() => {});
+    exec("open", [/** @type {string} */ (url)]).catch(() => {});
     return;
   }
   const candidates = pathCandidates(target.path, { ...where, home: home() });
@@ -136,6 +136,6 @@ export const lastReveal = () => shared(REVEAL_KEY) ?? null;
 export function linkedRunChildren(runs, links, { colorOf, linkColor }) {
   return /** @type {({text: string, kind: string, link?: {start: number, end: number}})[]} */ (splitRunsAtLinks(runs, links)).map((run) => {
     const color = run.link ? linkColor : colorOf(run);
-    return div().flex_none().whitespace_nowrap().text_color(color).child(run.text || " ");
+    return div().flex_none().whitespace_nowrap().text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (color))).child(run.text || " ");
   });
 }

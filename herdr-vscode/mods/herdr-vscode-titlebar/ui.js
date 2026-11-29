@@ -66,18 +66,18 @@ export const RootIcon = (open = false, size = ICON_SIZE) => image(`mods/herdr-vs
 export function FileIcon(table, path, { dir = false, open = false, size = ICON_SIZE, color } = {}) {
   const t = theme();
   const picture = iconFor(table, path, { dir, open, light: isLight(t.background) });
-  return picture ? image(picture).size(size).flex_none() : Icon(dir ? "folder" : "file", size).text_color(color ?? t.muted);
+  return picture ? image(picture).size(size).flex_none() : Icon(dir ? "folder" : "file", size).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (color ?? t.muted)));
 }
 
 /** @param {string} id */
 export function Panel(id) {
   const t = theme();
-  return v_flex().id(id).size_full().min_w(0).min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(TEXT.body);
+  return v_flex().id(id).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.background))).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.foreground))).text_size(TEXT.body);
 }
 
 export function Header() {
   const t = theme();
-  return h_flex().h(HEADER_HEIGHT).flex_none().px(12).gap(6).items_center().border_b(1).border_color(t.border);
+  return h_flex().h(HEADER_HEIGHT).flex_none().px(12).gap(6).items_center().border_b(1).border_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.border)));
 }
 
 /**
@@ -86,7 +86,7 @@ export function Header() {
  */
 export function Badge(text, color) {
   const t = theme();
-  return div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(TEXT.tiny).text_color(color ?? t.muted).child(String(text));
+  return div().flex_none().px(5).py(1).rounded(4).border_1().border_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.border))).text_size(TEXT.tiny).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (color ?? t.muted))).child(String(text));
 }
 
 /**
@@ -96,11 +96,11 @@ export function IconButton({ id, icon, label, onClick, spinning = false, active 
   const t = theme();
   return div()
     .id(id).size(size).flex_none().flex().items_center().justify_center().rounded(6)
-    .text_color(active ? t.foreground : t.dim)
-    .when(active, (/** @type {any} */ el) => el.bg(t.selected))
+    .text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (active ? t.foreground : t.dim)))
+    .when(active, (/** @type {any} */ el) => el.bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.selected))))
     .accessibility_label(label).tooltip(label)
     .when(!disabled, (/** @type {any} */ el) =>
-      el.cursor_pointer().hover((/** @type {any} */ style) => style.bg(t.hover).text_color(t.foreground))
+      el.cursor_pointer().hover((/** @type {any} */ style) => style.bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.hover))).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.foreground))))
         .on_mouse_down("left", (/** @type {any} */ _event, /** @type {any} */ cx) => cx.stop_propagation())
         .on_click((/** @type {any} */ event, /** @type {any} */ cx) => {
           cx.stop_propagation();
@@ -130,9 +130,9 @@ export function Button({ id, label, onClick, primary = false, danger = false, di
   const fill = danger ? t.ansi1 : t.solid;
   return h_flex()
     .id(id).h(BUTTON_HEIGHT).flex_none().px(14).gap(6).items_center().justify_center().rounded(8).text_size(TEXT.small)
-    .bg(solid ? fill : t.raised).text_color(buttonTextColor(t, solid, disabled))
-    .border_1().border_color(solid ? fill : t.border)
-    .when(!disabled, (/** @type {any} */ el) => el.cursor_pointer().hover((/** @type {any} */ style) => (solid ? style.opacity(HOVER_OPACITY) : style.bg(t.hover))).on_click((/** @type {any} */ _event, /** @type {any} */ cx) => onClick(cx)))
+    .bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (solid ? fill : t.raised))).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (buttonTextColor(t, solid, disabled))) )
+    .border_1().border_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (solid ? fill : t.border)))
+    .when(!disabled, (/** @type {any} */ el) => el.cursor_pointer().hover((/** @type {any} */ style) => (solid ? style.opacity(HOVER_OPACITY) : style.bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.hover))))).on_click((/** @type {any} */ _event, /** @type {any} */ cx) => onClick(cx)))
     .when(Boolean(icon), (/** @type {any} */ el) => el.child(Icon(icon, BUTTON_ICON_SIZE)))
     .child(label);
 }
@@ -143,7 +143,7 @@ export function Button({ id, label, onClick, primary = false, danger = false, di
  */
 export function Message(text, error = false) {
   const t = theme();
-  return div().flex_none().px(12).py(8).text_size(TEXT.small).whitespace_normal().text_color(error ? t.ansi1 : t.dim).child(text);
+  return div().flex_none().px(12).py(8).text_size(TEXT.small).whitespace_normal().text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (error ? t.ansi1 : t.dim))).child(text);
 }
 
 /**
@@ -153,7 +153,7 @@ export function Message(text, error = false) {
  */
 export function SectionHead(label, count, right) {
   const t = theme();
-  return h_flex().h(SECTION_HEAD_HEIGHT).flex_none().px(12).gap(6).items_center().text_size(TEXT.caption).font_medium().text_color(t.muted)
+  return h_flex().h(SECTION_HEAD_HEIGHT).flex_none().px(12).gap(6).items_center().text_size(TEXT.caption).font_medium().text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.muted)))
     .child(div().child(label.toUpperCase()))
     .when(count !== undefined && count !== null, (/** @type {any} */ el) => el.child(Badge(count)))
     .child(div().flex_1())
@@ -164,7 +164,7 @@ export function SectionHead(label, count, right) {
  * @param {string} color
  * @param {number} [size]
  */
-export const Dot = (color, size = DOT_SIZE) => div().size(size).flex_none().rounded(size / 2).bg(color);
+export const Dot = (color, size = DOT_SIZE) => div().size(size).flex_none().rounded(size / 2).bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (color)));
 
 // A git letter's colour: green new, red gone or conflict, yellow edited.
 /**
@@ -211,7 +211,7 @@ const isShownConfirmArg = (arg) => !String(arg).startsWith("--no-optional") && a
  * @param {{ cmd?: string, command?: string, args?: any[] }} step
  */
 function ConfirmStep(t, step) {
-  return div().px(8).py(5).rounded(6).bg(t.raised).text_size(TEXT.caption).font_family(codeFont()).text_color(t.dim).truncate()
+  return div().px(8).py(5).rounded(6).bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.raised))).text_size(TEXT.caption).font_family(codeFont()).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.dim))).truncate()
     .child(step.command ? step.command : [step.cmd, ...step.args.filter(isShownConfirmArg)].join(" "));
 }
 
@@ -238,11 +238,11 @@ export function ConfirmView(view) {
   const spec = view.confirmSpec;
   const yesLabel = view.confirmBusy ? `${spec.action.doing ?? "Working"}…` : spec.label ?? "OK";
   return v_flex()
-    .id("herdr-vscode-confirm").size_full().p(18).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
+    .id("herdr-vscode-confirm").size_full().p(18).gap(10).bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.popover ?? t.surface))).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.foreground)))
     .track_focus(view.confirmFocus)
     .on_key_down((/** @type {any} */ event, /** @type {any} */ cx) => confirmKeyDown(view, event, cx))
     .child(div().text_size(TEXT.title).font_semibold().child(spec.title))
-    .when(Boolean(spec.detail), (/** @type {any} */ el) => el.child(div().text_size(TEXT.small).text_color(t.muted).whitespace_normal().child(spec.detail)))
+    .when(Boolean(spec.detail), (/** @type {any} */ el) => el.child(div().text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.muted))).whitespace_normal().child(spec.detail)))
     .children((spec.action.steps ?? [spec.action]).map((/** @type {any} */ step) => ConfirmStep(t, step)))
     .child(div().flex_1())
     .child(h_flex().gap(8).justify_end()

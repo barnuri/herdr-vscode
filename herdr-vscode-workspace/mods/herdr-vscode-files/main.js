@@ -19,6 +19,7 @@ class HerdrVscodeFiles extends View {
   static MODE_VIEW = "view";
   static MODE_TIMELINE = "timeline";
 
+  /** @param {any} given @param {any} cx */
   init(given, cx) {
     const initProps = props() ?? given ?? {};
     whenSettings(cx);
@@ -34,7 +35,7 @@ class HerdrVscodeFiles extends View {
       this.saveAs = new SaveAsDialog(initProps.saveAs, cx);
       return;
     }
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     if (initProps.section === HerdrVscodeFiles.MODE_TIMELINE) {
       this.initTimelineMode(initProps, cx);
       return;
@@ -46,20 +47,22 @@ class HerdrVscodeFiles extends View {
     this.initTreeMode(cx);
   }
 
+  /** @param {any} initProps @param {any} cx */
   initTimelineMode(initProps, cx) {
     this.mode = HerdrVscodeFiles.MODE_TIMELINE;
     if (!checking()) {
-      this.initTimeline(initProps, cx);
+      /** @type {any} */ (this).initTimeline(initProps, cx);
     }
   }
 
+  /** @param {any} initProps @param {any} cx */
   initViewMode(initProps, cx) {
     this.mode = HerdrVscodeFiles.MODE_VIEW;
     if (checking()) {
       return;
     }
-    this.initPreview(initProps, cx);
-    cx.spawn(async (cx) => {
+    /** @type {any} */ (this).initPreview(initProps, cx);
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         this.handleCommand(await nextCommand(), cx);
         cx.notify();
@@ -67,35 +70,38 @@ class HerdrVscodeFiles extends View {
     });
   }
 
+  /** @param {string} command @param {any} cx */
   handleCommand(command, cx) {
     if (command === "save") {
-      this.save(cx);
+      /** @type {any} */ (this).save(cx);
     }
     if (command === "edit") {
-      this.toggleEdit(cx);
+      /** @type {any} */ (this).toggleEdit(cx);
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "find" || command === "replace")) {
-      this.openFind(cx, { replace: command === "replace" });
+      /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });
     }
   }
 
+  /** @param {any} cx */
   initTreeMode(cx) {
     this.filterState = InputState.new({ placeholder: "Filter files" });
-    this.initTree(cx);
+    /** @type {any} */ (this).initTree(cx);
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeFiles.FOLLOW_MS, (cx) => this.followTree(cx));
+    cx.timer.every(HerdrVscodeFiles.FOLLOW_MS, (/** @type {any} */ cx) => /** @type {any} */ (this).followTree(cx));
     this.reloadPacer = new PollPacer({ baseMs: HerdrVscodeFiles.REFRESH_MS, maxMs: HerdrVscodeFiles.REFRESH_MAX_MS });
     this.scheduleReload(cx);
   }
 
   // One timer chain: the next reload waits for the last one and backs off while the tree and its git
   // marks are unchanged or git is slow. A hidden window reloads nothing.
+  /** @param {any} cx */
   scheduleReload(cx) {
-    cx.timer.after(this.reloadPacer.nextMs(), (cx) => {
+    cx.timer.after(this.reloadPacer.nextMs(), (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
-        this.reload(cx, true);
+        /** @type {any} */ (this).reload(cx, true);
       }
       this.scheduleReload(cx);
     });
@@ -106,18 +112,18 @@ class HerdrVscodeFiles extends View {
       return this.saveAs.render();
     }
     if (this.fileMenu) {
-      return this.renderFileMenu();
+      return /** @type {any} */ (this).renderFileMenu();
     }
     if (this.menu) {
-      return this.renderMenu();
+      return /** @type {any} */ (this).renderMenu();
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
-      return this.renderPreview();
+      return /** @type {any} */ (this).renderPreview();
     }
     if (this.mode === HerdrVscodeFiles.MODE_TIMELINE) {
-      return this.renderTimeline();
+      return /** @type {any} */ (this).renderTimeline();
     }
-    return this.renderTree();
+    return /** @type {any} */ (this).renderTree();
   }
 }
 

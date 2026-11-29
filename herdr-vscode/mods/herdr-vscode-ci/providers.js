@@ -8,7 +8,7 @@ import { logError } from "./log.js";
 // Resolves an SSH alias (a Host entry in ~/.ssh/config) to the host it connects to.
 /** @param {string} alias @returns {Promise<string | null>} */
 async function realHost(alias) {
-  const result = await exec("ssh", ["-G", alias]).catch(() => null);
+  const result = /** @type {any} */ (await exec("ssh", ["-G", alias]).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
   return /^hostname\s+(\S+)/m.exec(result?.stdout ?? "")?.[1] ?? null;
 }
 
@@ -25,9 +25,9 @@ async function resolveProvider(host) {
   return { host: real, provider: providerOf(real) };
 }
 
-/** @param {string} top @param {unknown} on @returns {Promise<any>} */
+/** @param {string} top @param {string | null} on @returns {Promise<any>} */
 export async function resolveProject(top, on) {
-  const result = await git(["remote", "get-url", "origin"], { cwd: top, on }).catch(() => null);
+  const result = /** @type {any} */ (await git(["remote", "get-url", "origin"], { cwd: top, on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
   if (result?.code !== 0) {
     return { error: "This repo has no origin remote." };
   }
@@ -43,7 +43,8 @@ export async function resolveProject(top, on) {
   try {
     return isGitLab ? await GitLab.open(host, remote.path) : await GitHub.open(host, remote.path);
   } catch (error) {
-    logError("herdr-vscode-ci", "provider discovery failed", String(error?.message ?? error));
-    return { error: `${isGitLab ? GitLab.CLI : GitHub.CLI}: ${error.message}`, provider };
+    const message = error instanceof Error ? error.message : String(error);
+    logError("herdr-vscode-ci", "provider discovery failed", message);
+    return { error: `${isGitLab ? GitLab.CLI : GitHub.CLI}: ${message}`, provider };
   }
 }

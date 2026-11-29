@@ -38,6 +38,7 @@ const LIST = `cd -- "$1" || exit 2; n=0; for p in * .[!.]* ..?*; do [ -e "$p" ] 
 const FIND = `cd -- "$1" && if command -v rg >/dev/null 2>&1; then rg --files --hidden -g '!.git' --max-depth 8 2>/dev/null | sed 's|^|./|' | head -n 40000; exit 0; fi; find . -maxdepth 8 \\( -name .git -o -name node_modules -o -name .next -o -name dist -o -name build -o -name target -o -name .venv \\) -prune -o -type f -print 2>/dev/null | head -n 40000`;
 
 // a1 < a2 < a10, case-insensitively.
+/** @param {string} left @param {string} right */
 function natural(left, right) {
   const chunk = /(\d+)|(\D+)/g;
   const leftParts = left.toLowerCase().match(chunk) ?? [];
@@ -55,6 +56,7 @@ function natural(left, right) {
 }
 
 // Subsequence match with a score: consecutive letters and name hits weigh more.
+/** @param {string} path @param {string} query */
 function score(path, query) {
   const lower = path.toLowerCase();
   const name = lower.slice(lower.lastIndexOf("/") + 1);
@@ -77,12 +79,16 @@ function score(path, query) {
   return total;
 }
 
+/** @param {string} text */
 const shellQuote = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
 
-const errorText = (error) => String(error?.message ?? error);
+/** @param {any} error */
+const errorText = (error) => String(/** @type {any} */ (error)?.message ?? error);
 
+/** @param {string} root */
 const openKey = (root) => `open:${root}`;
 
+/** @param {string} root @returns {Set<string>} */
 function loadOpenDirs(root) {
   try {
     return new Set(JSON.parse(localStorage.getItem(openKey(root)) ?? "[]"));
@@ -91,6 +97,7 @@ function loadOpenDirs(root) {
   }
 }
 
+/** @param {string} stdout @returns {TreeEntry[]} */
 function parseListing(stdout) {
   const fields = stdout.split("\0");
   const list = [];
@@ -100,10 +107,12 @@ function parseListing(stdout) {
   return list.sort((a, b) => Number(b.dir) - Number(a.dir) || natural(a.name, b.name));
 }
 
+/** @param {string} path */
 function parentFolder(path) {
   return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
 }
 
+/** @param {string} body */
 function reportAgentError(body) {
   toast("herdr-vscode-files", { title: "Couldn't reach the agent", body, level: ERROR_LEVEL });
 }
@@ -136,9 +145,11 @@ function reportAgentError(body) {
 
 /** @type {Object<string, any>} */
 export const treeMethods = {
+  /** @param {any} cx */
   initTree(cx) {
+  /** @param {any} cx */
     this.treeScroller = VirtualListScrollHandle.new();
-    this.revealSeen = shared(REVEAL_KEY)?.at ?? 0;
+    this.revealSeen = /** @type {{at: number, abs: string} | null} */ (shared(REVEAL_KEY))?.at ?? 0;
     this.tops = new Map();
     this.entries = new Map();
     this.openDirs = new Set();
@@ -150,7 +161,7 @@ export const treeMethods = {
     whenSettings(cx, () => {
       this.showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
     });
-    this.filterState.on("change", (_event, cx) => {
+    this.filterState.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       this.filter = this.filterState.value().trim().toLowerCase();
       if (this.filter && !this.index && !this.indexing) {
         this.buildIndex(cx);
@@ -160,8 +171,10 @@ export const treeMethods = {
   },
 
   // A path link was opened (links.js): expand its folders, select it and scroll it into view.
+  /** @param {any} cx */
   followReveal(cx) {
-    const reveal = shared(REVEAL_KEY);
+  /** @param {any} cx */
+    const reveal = /** @type {{at: number, abs: string} | null} */ (shared(REVEAL_KEY));
     const root = this.root?.replace(/\/$/, "");
     if (!reveal || reveal.at === this.revealSeen || !root || this.on || !reveal.abs.startsWith(`${root}/`)) {
       return;
@@ -173,17 +186,19 @@ export const treeMethods = {
     this.saveOpenDirs();
     this.selected = rel;
     this.revealRel = rel;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (const dir of ["", ...dirs]) {
         if (!this.entries.has(dir)) {
-          await this.loadDir(dir).catch(() => {});
+          await this.loadDir(dir).catch(/** @returns {void} */ () => {});
         }
       }
       cx.notify();
     });
   },
 
+  /** @param {any} cx */
   followTree(cx) {
+  /** @param {any} cx */
     this.followReveal(cx);
     const context = ctx();
     const key = contextKey(context);
@@ -198,9 +213,12 @@ export const treeMethods = {
     }
   },
 
+  /** @param {any} context @param {any} cx */
   switchTo(context, cx) {
+  /** @param {any} context */
+  /** @param {any} cx */
     const key = this.key;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const top = context.cwd ? await repoTop(this.tops, context.cwd, context.on) : null;
       if (this.key !== key) {
         return;
@@ -228,7 +246,10 @@ export const treeMethods = {
   },
 
   // `polled` is the timer's: any other caller (a click, a watched change, a context switch) resets the poll to its base rate.
+  /** @param {any} cx @param {boolean} polled */
   reload(cx, polled = false) {
+  /** @param {any} cx */
+  /** @param {any} polled */
     if (!polled) {
       this.reloadPacer?.reset();
     }
@@ -238,7 +259,7 @@ export const treeMethods = {
     this.reloading = true;
     const root = this.root;
     const startedAt = Date.now();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await this.loadOpenFolders(root);
         if (this.root !== root) {
@@ -249,7 +270,7 @@ export const treeMethods = {
         }
         this.error = null;
       } catch (error) {
-        logError("herdr-vscode-files", "tree load failed", String(error?.message ?? error));
+        logError("herdr-vscode-files", "tree load failed", String(/** @type {any} */ (error)?.message ?? error));
         if (this.root === root) {
           this.error = errorText(error);
         }
@@ -263,12 +284,13 @@ export const treeMethods = {
     });
   },
 
+  /** @param {string} root */
   async loadOpenFolders(root) {
     for (const rel of ["", ...this.openDirs]) {
       if (this.root !== root) {
         return;
       }
-      await this.loadDir(rel).catch((error) => {
+      await this.loadDir(rel).catch((/** @type {any} */ error) => {
         if (!rel) {
           throw error;
         }
@@ -277,6 +299,7 @@ export const treeMethods = {
     }
   },
 
+  /** @param {string} rel */
   async loadDir(rel) {
     const dir = rel ? `${this.root}/${rel}` : this.root;
     const result = await exec("sh", ["-c", LIST, MOD, dir], { on: this.on });
@@ -290,11 +313,12 @@ export const treeMethods = {
     const root = this.root;
     const [status, ignoredResult] = await Promise.all([
       git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on: this.on }),
-      git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root, on: this.on }).catch(() => null),
+      git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null),
     ]);
     if (this.root !== root) {
       return;
     }
+    /** @type {Object<string, string>} */
     const marks = {};
     if (status.code === 0) {
       for (const file of parseStatus(status.stdout).files) {
@@ -303,17 +327,19 @@ export const treeMethods = {
     }
     this.marks = marks;
     const ignoredPaths = ignoredResult?.code === 0 ? ignoredResult.stdout.split("\0") : [];
-    this.ignored = new Set(ignoredPaths.filter(Boolean).slice(0, MAX_IGNORED).map((path) => path.replace(/\/$/, "")));
+    this.ignored = new Set(ignoredPaths.filter(Boolean).slice(0, MAX_IGNORED).map((/** @type {string} */ path) => path.replace(/\/$/, "")));
   },
 
   // Local folders tell us when they change; another machine's are read on the timer.
+  /** @param {any} cx */
   watchRoot(cx) {
+  /** @param {any} cx */
     this.watcher?.cancel?.();
     const root = this.root;
     if (this.on || !root) {
       return;
     }
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       while (this.root === root) {
         let paths;
         try {
@@ -325,7 +351,7 @@ export const treeMethods = {
         if (this.root !== root) {
           return;
         }
-        if (paths.length && paths.every((path) => NOISY_PATH.test(path))) {
+        if (paths.length && paths.every((/** @type {string} */ path) => NOISY_PATH.test(path))) {
           continue;
         }
         this.index = null;
@@ -334,7 +360,10 @@ export const treeMethods = {
     });
   },
 
+  /** @param {string} rel @param {any} cx */
   toggleDir(rel, cx) {
+  /** @param {any} rel */
+  /** @param {any} cx */
     if (this.openDirs.has(rel)) {
       this.openDirs.delete(rel);
     } else {
@@ -345,29 +374,36 @@ export const treeMethods = {
     cx.notify();
   },
 
+  /** @param {string} rel @param {any} cx */
   loadDirIfMissing(rel, cx) {
+  /** @param {any} rel */
+  /** @param {any} cx */
     if (this.entries.has(rel)) {
       return;
     }
-    cx.spawn(async (cx) => {
-      await this.loadDir(rel).catch((error) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
+      await this.loadDir(rel).catch((/** @type {any} */ error) => {
         this.error = errorText(error);
       });
       cx.notify();
     });
   },
 
+  /** @param {any} cx */
   collapseAll(cx) {
+  /** @param {any} cx */
     this.openDirs = new Set();
     localStorage.setItem(openKey(this.root), "[]");
     cx.notify();
   },
 
   // Every file in the repo (tracked and new, not ignored), for the filter.
+  /** @param {any} cx */
   buildIndex(cx) {
+  /** @param {any} cx */
     const root = this.root;
     this.indexing = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const paths = await this.listAllFiles(root);
         if (this.root !== root) {
@@ -383,22 +419,27 @@ export const treeMethods = {
     });
   },
 
+  /** @param {string} root */
   async listAllFiles(root) {
     if (this.isRepo) {
       const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root, on: this.on });
       return result.stdout.split("\0");
     }
     const result = await exec("sh", ["-c", FIND, MOD, root], { on: this.on });
-    return result.stdout.split("\n").map((path) => path.replace(/^\.\//, ""));
+    return result.stdout.split("\n").map((/** @type {string} */ path) => path.replace(/^\.\//, ""));
   },
 
+  /** @param {string} rel */
   hasChangeBelow(rel) {
+  /** @param {any} rel */
     const prefix = `${rel}/`;
     return Object.keys(this.marks).some((path) => path.startsWith(prefix));
   },
 
   treeRows() {
+    /** @type {TreeRow[]} */
     const out = [];
+    /** @param {string} rel @param {number} depth */
     const walk = (rel, depth) => {
       for (const entry of this.entries.get(rel) ?? []) {
         if (out.length >= MAX_ROWS) {
@@ -425,18 +466,25 @@ export const treeMethods = {
     }
     const query = this.filter;
     return this.index
-      .map((path) => ({ path, score: score(path, query) }))
-      .filter((hit) => hit.score >= 0)
-      .sort((a, b) => b.score - a.score || a.path.length - b.path.length)
+      .map((/** @type {string} */ path) => ({ path, score: score(path, query) }))
+      .filter((/** @type {{score: number, path: string}} */ hit) => hit.score >= 0)
+      .sort((/** @type {{score: number, path: string}} */ a, /** @type {{score: number, path: string}} */ b) => b.score - a.score || a.path.length - b.path.length)
       .slice(0, MATCHES)
-      .map(({ path }) => ({ key: `f:${path}`, rel: path, name: baseName(path), dir: false, depth: 0, folder: parentFolder(path) }));
+      .map((/** @type {{path: string}} */ { path }) => ({ key: `f:${path}`, rel: path, name: baseName(path), dir: false, depth: 0, folder: parentFolder(path) }));
   },
 
+  /** @param {string} rel */
   isIgnoredPath(rel) {
+  /** @param {any} rel */
     return this.ignored.has(rel) || [...this.ignored].some((ignoredPath) => rel.startsWith(`${ignoredPath}/`));
   },
 
+  /** @param {any} t @param {string|null} mark @param {boolean} below @param {boolean} ignored */
   rowColor(t, mark, below, ignored) {
+  /** @param {any} t */
+  /** @param {any} mark */
+  /** @param {any} below */
+  /** @param {any} ignored */
     if (mark) {
       return markColor(mark, t);
     }
@@ -446,7 +494,10 @@ export const treeMethods = {
     return ignored ? t.dim : t.foreground;
   },
 
+  /** @param {any} t @param {TreeRow} row */
   row(t, row) {
+  /** @param {any} t */
+  /** @param {any} row */
     const mark = row.dir ? null : this.marks[row.rel];
     const below = row.dir && this.hasChangeBelow(row.rel);
     const ignored = this.isIgnoredPath(row.rel);
@@ -467,11 +518,16 @@ export const treeMethods = {
     return withTreeIndent(el, t, { depth: row.depth, height: ROW, hovered: this.treeHovered, activeLevel });
   },
 
+  /** @param {string} key */
   findRow(key) {
-    return (this.lastRows ?? []).find((row) => row.key === key);
+  /** @param {any} key */
+    return (this.lastRows ?? []).find((/** @type {TreeRow} */ row) => row.key === key);
   },
 
+  /** @param {string} key @param {any} cx */
   press(key, cx) {
+  /** @param {any} key */
+  /** @param {any} cx */
     const row = this.findRow(key);
     if (!row) {
       return;
@@ -485,7 +541,9 @@ export const treeMethods = {
     cx.notify();
   },
 
+  /** @param {string} rel */
   preview(rel) {
+  /** @param {any} rel */
     showInViewer(MOD, { root: this.root, on: this.on ?? null, rel }, baseName(rel));
   },
 
@@ -495,13 +553,15 @@ export const treeMethods = {
     return panes().filter((pane) => pane.tab === tab && pane.terminal && (pane.app || pane.status));
   },
 
+  /** @param {string} key */
   openMenu(key) {
+  /** @param {any} key */
     const row = this.findRow(key);
     if (!row) {
       return;
     }
     this.selected = row.rel;
-    const agents = this.tabAgents().map((pane) => ({ terminal: pane.terminal, name: pane.title || pane.app || pane.terminal }));
+    const agents = this.tabAgents().map((/** @type {any} */ pane) => ({ terminal: pane.terminal, name: pane.title || pane.app || pane.terminal }));
     const itemCount = MENU_FIXED_ITEMS + agents.length;
     openOverlay({
       mod: MOD, kind: "popup", width: MENU_WIDTH, height: itemCount * MENU_ITEM_HEIGHT + MENU_PADDING,
@@ -509,18 +569,20 @@ export const treeMethods = {
     });
   },
 
+  /** @param {TreeMenu} menu */
   menuItems(menu) {
+  /** @param {any} menu */
     const abs = `${menu.root}/${menu.rel}`;
     const items = [];
     if (!menu.dir) {
       items.push({ id: "preview", icon: "eye", label: "Preview", run: () => showInViewer(MOD, { root: menu.root, on: menu.on, rel: menu.rel }, baseName(menu.rel)) });
     }
     if (!menu.on) {
-      items.push({ id: "open", icon: "external", label: menu.dir ? "Open in Finder" : "Open in default app", run: () => exec("open", ["--", abs]).catch(() => {}) });
-      items.push({ id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", abs]).catch(() => {}) });
+      items.push({ id: "open", icon: "external", label: menu.dir ? "Open in Finder" : "Open in default app", run: () => exec("open", ["--", abs]).catch(/** @returns {void} */ () => {}) });
+      items.push({ id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", abs]).catch(/** @returns {void} */ () => {}) });
     }
-    items.push({ id: "rel", icon: "copy", label: "Copy relative path", run: (cx) => cx.write_to_clipboard(menu.rel) });
-    items.push({ id: "abs", icon: "copy", label: "Copy full path", run: (cx) => cx.write_to_clipboard(abs) });
+    items.push({ id: "rel", icon: "copy", label: "Copy relative path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(menu.rel) });
+    items.push({ id: "abs", icon: "copy", label: "Copy full path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(abs) });
     for (const agent of menu.agents ?? []) {
       items.push({ id: `agent-${agent.terminal}`, icon: "terminal", label: `Insert @${baseName(menu.rel)} into ${agent.name}`, run: () => this.sendToAgent(agent.terminal, abs) });
     }
@@ -528,7 +590,10 @@ export const treeMethods = {
   },
 
   // Types "@path " into the agent's prompt (no Enter): the agent decides what to do with it.
+  /** @param {string} terminal @param {string} abs */
   sendToAgent(terminal, abs) {
+  /** @param {any} terminal */
+  /** @param {any} abs */
     hc(["send", terminal, `@${shellQuote(abs)} `])
       .then((result) => {
         if (result.code !== 0) {
@@ -537,28 +602,32 @@ export const treeMethods = {
           run("pane.focus", { terminal });
         }
       })
-      .catch((error) => reportAgentError(errorText(error)));
+      .catch((/** @type {any} */ error) => reportAgentError(errorText(error)));
   },
 
   renderMenu() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     return v_flex().id("herdr-vscode-files-menu").size_full().p(6).gap(1).bg(t.popover ?? t.surface).text_color(t.foreground).text_size(TEXT.small)
-      .children(this.menuItems(this.menu).map((item) =>
+      .children(this.menuItems(this.menu)  .map((/** @type {any} */ item) =>
         h_flex().id(`m-${item.id}`).h(MENU_ITEM_HEIGHT).px(8).gap(8).items_center().rounded(6).cursor_pointer().hover((style) => style.bg(t.hover))
-          .on_click((_event, cx) => {
+          .on_click((/** @type {any} */ _event, /** @type {any} */ cx) => {
             item.run(cx);
             closeOverlay(props()?.overlay);
           })
           .child(Icon(item.icon, 13).text_color(t.dim)).child(div().truncate().child(item.label))));
   },
 
+  /** @param {any} cx */
   toggleDots(cx) {
+  /** @param {any} cx */
     this.showDots = !this.showDots;
     setSetting("explorer", "showHidden", this.showDots);
     cx.notify();
   },
 
+  /** @param {any} t */
   treeHeader(t) {
+  /** @param {any} t */
     const name = this.root ? baseName(this.root) : "Files";
     const changed = Object.keys(this.marks).length;
     return h_flex().h(36).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
@@ -570,14 +639,16 @@ export const treeMethods = {
       .child(IconButton({ id: "f-collapse", icon: "collapse", label: "Collapse all", onClick: (cx) => this.collapseAll(cx), size: 22 }))
       .child(IconButton({
         id: "f-refresh", icon: "refresh", label: "Refresh", spinning: Boolean(this.reloading), size: 22,
-        onClick: (cx) => {
+        onClick: (/** @type {any} */ cx) => {
           this.index = null;
           this.reload(cx);
         },
       }));
   },
 
+  /** @param {any} t */
   treeSearch(t) {
+  /** @param {any} t */
     return h_flex().h(34).flex_none().px(8).items_center()
       .child(h_flex().flex_1().h(26).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.border).bg(t.input ?? t.background)
         .child(Icon("search", 12).text_color(t.dim))
@@ -591,7 +662,9 @@ export const treeMethods = {
     return this.reloading ? "Loading…" : "Empty folder.";
   },
 
+  /** @param {any} t */
   treeBody(t) {
+  /** @param {any} t */
     const body = v_flex().id("f-body").flex_1().min_h(0).relative();
     if (!this.root) {
       return body.child(Message("Pick a repo in Workspace, or focus a terminal in a folder."));
@@ -601,7 +674,7 @@ export const treeMethods = {
     }
     const rows = this.filter ? this.filterRows() : this.treeRows();
     this.lastRows = rows;
-    this.selectedDir = rows.find((row) => row.dir && row.rel === this.selected)?.rel ?? null;
+    this.selectedDir = rows  .find((/** @type {TreeRow} */ row) => row.dir && row.rel === this.selected)?.rel ?? null;
     if (this.filter && !this.index) {
       return body.child(Message("Indexing…"));
     }
@@ -609,13 +682,13 @@ export const treeMethods = {
       return body.child(Message(this.emptyMessage()));
     }
     const listId = `f-list-${this.root}-${this.filter ? "q" : "t"}`;
-    const revealAt = this.revealRel ? rows.findIndex((row) => row.rel === this.revealRel) : -1;
+    const revealAt = this.revealRel ? rows  .findIndex((/** @type {TreeRow} */ row) => row.rel === this.revealRel) : -1;
     if (revealAt >= 0) {
       this.revealRel = null;
       this.treeScroller.scroll_to_item(revealAt, "center");
     }
     return body
-      .child(v_virtual_list(listId, rows.length, ROW, (i) => rows[i].key, (range) => rows.slice(range.start, range.end).map((row) => this.row(t, row)))
+      .child(v_virtual_list(listId, rows.length, ROW, (i) => rows[i].key, (range) => rows.slice(range.start, range.end).map((/** @type {TreeRow} */ row) => this.row(t, row)))
         .track_scroll(this.treeScroller)
         .on_item_click((key, cx) => this.press(key, cx))
         .on_item_secondary_click((key, _event, cx) => {
@@ -641,7 +714,7 @@ export const treeMethods = {
   },
 
   renderTree() {
-    const t = theme();
+    const t = /** @type {any} */ (theme());
     return v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground)
       .child(this.treeHeader(t)).child(this.treeSearch(t)).child(this.treeBody(t))
       .child(h_flex().h(22).flex_none().px(10).items_center().border_t(1).border_color(t.border).text_size(TEXT.caption).text_color(t.dim)

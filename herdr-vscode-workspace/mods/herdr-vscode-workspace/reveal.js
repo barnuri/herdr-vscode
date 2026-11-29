@@ -4,6 +4,10 @@ import { REVEAL_KEY } from "./links.js";
 import { parentDirs } from "./links-core.js";
 import { describeTab } from "./kinds.js";
 
+/** @typedef {{at: number, abs: string}} RevealState */
+/** @typedef {{path: string, name: string}} RevealRoot */
+/** @typedef {{roots?: RevealRoot[]}} RevealWorkspace */
+
 /** @param {string} root @param {string} rel @returns {string} */
 const entryKey = (root, rel) => `${root}\0${rel}`;
 
@@ -22,14 +26,19 @@ function activeFilePath() {
 // A path link was opened (links.js, tools/hv), or the active tab shows another file: expand its
 // folders in the Explorer, select the file and scroll it into view, like VS Code's "Reveal in Explorer".
 export const revealMethods = {
+  /** @this {any} */
   initReveal() {
     this.bodyScroll = ScrollHandle.new();
-    this.revealSeen = shared(REVEAL_KEY)?.at ?? 0;
+    /** @type {RevealState|null|undefined} */
+    const revealSeenState = /** @type {RevealState|null|undefined} */ (shared(REVEAL_KEY));
+    this.revealSeen = revealSeenState?.at ?? 0;
     this.activeFileSeen = null;
   },
 
+  /** @param {any} cx @this {any} */
   followReveal(cx) {
-    const reveal = shared(REVEAL_KEY);
+    /** @type {RevealState|null|undefined} */
+    const reveal = /** @type {RevealState|null|undefined} */ (shared(REVEAL_KEY));
     if (reveal && reveal.at !== this.revealSeen && this.revealPath(reveal.abs, cx)) {
       this.revealSeen = reveal.at;
     }
@@ -37,6 +46,7 @@ export const revealMethods = {
   },
 
   // `force` (the Refresh button): reveal the active file even when it did not change.
+  /** @param {any} cx @param {boolean} force @this {any} */
   followActiveFile(cx, force = false) {
     const abs = activeFilePath();
     if (!abs || (abs === this.activeFileSeen && !force)) {
@@ -48,9 +58,10 @@ export const revealMethods = {
   },
 
   // False when no workspace folder holds `abs`.
+  /** @param {string} abs @param {any} cx @returns {boolean} @this {any} */
   revealPath(abs, cx) {
-    const root = (this.ws?.roots ?? []).filter((candidate) => abs.startsWith(`${candidate.path.replace(/\/$/, "")}/`))
-      .sort((a, b) => b.path.length - a.path.length)[0];
+    const root = (this.ws?.roots ?? []).filter((/** @type {RevealRoot} */ candidate) => abs.startsWith(`${candidate.path.replace(/\/$/, "")}/`))
+      .sort((/** @type {RevealRoot} */ a, /** @type {RevealRoot} */ b) => b.path.length - a.path.length)[0];
     if (!root) {
       return false;
     }
@@ -61,7 +72,7 @@ export const revealMethods = {
     this.selection = new Set([this.selected]);
     this.anchor = this.selected;
     this.revealKey = this.selected;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (const dir of dirs) {
         if (!this.entries.has(entryKey(root.path, dir))) {
           await this.loadDir(root.path, dir).catch(() => {});
@@ -73,6 +84,7 @@ export const revealMethods = {
   },
 
   // From pushRootTree: the row about to be pushed at `index` shows `key`.
+  /** @param {string} key @param {number} index @this {any} */
   noteRevealRow(key, index) {
     if (key === this.revealKey) {
       this.revealIndex = index;
@@ -80,6 +92,7 @@ export const revealMethods = {
   },
 
   // After the body's rows are in: scroll the revealed one into view (`before`: children above them).
+  /** @param {number} before @this {any} */
   scrollToReveal(before) {
     if (this.revealIndex === undefined || this.revealIndex === null) {
       return;

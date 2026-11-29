@@ -31,6 +31,12 @@ const SNIPPET = { before: 20, width: 90 };
 const KEY_SECTIONS = ["layout:herdr-vscode", "global"];
 const MIN_THUMB_HEIGHT = 18;
 
+/** @typedef {{ name: string, path: string }} QuickRoot */
+/** @typedef {{ root: QuickRoot, rel: string, on?: any }} QuickFile */
+/** @typedef {{ text: string, hit: boolean }} TextRun */
+/** @typedef {{ text: string, file?: QuickFile, line?: number|null, col?: number|null, kind?: string, key?: string, group?: string|null, label?: TextRun[], desc?: TextRun[], icon?: any, right?: string, tip?: string, keys?: string, prefix?: string, action?: string, recent?: boolean }} QuickRow */
+/** @typedef {{ quick?: boolean, files?: QuickFile[]|null, cursor?: number, hovered?: string|null, focusHandle?: any, top?: number, wheel?: number, textGen?: number, rankGen?: number, pathGen?: number, pathHit?: {text: string, file: QuickFile|null}|null, prepared?: any|null, fileHits?: {text: string, list: any[]}|null, textHits?: any[]|null, rowsCache?: QuickRow[], query?: any, current?: QuickFile|null, currentText?: string|null, icons?: any }} QuickState */
+
 // herdr-vscode's own commands: mods' commands aren't in commands().
 const VX_COMMANDS = [
   ["herdr-vscode-titlebar.goto", "Go to File…"],
@@ -76,6 +82,7 @@ const note = (text, desc = []) => [{ kind: "note", key: "n", label: plain(text),
 const isFileMode = (kind) => kind === "preview" || kind === "diff";
 const withoutFile = (list, file) => list.filter((entry) => !(entry?.root?.path === file.root.path && entry.rel === file.rel));
 
+/** @type {any} */
 export const quickMethods = {
   initQuick(options, cx) {
     this.quick = true;

@@ -38,8 +38,10 @@ export function focusInfo() {
   return { cwd: pane.cwd ?? null, branch: pane.branch ?? null, on: machine, terminal: pane.terminal, pane, space };
 }
 
-export const workspace = () => shared(WORKSPACE_KEY) ?? null;
-export const active = () => shared(ACTIVE_KEY) ?? null;
+/** @typedef {{ file?: string, name?: string, roots: { name: string, path: string, on?: string|null }[] }} Workspace */
+/** @typedef {{ root: string, on?: string|null, name: string, by: string, at: number }} Active */
+export const workspace = () => /** @type {Workspace|null} */ (shared(WORKSPACE_KEY) ?? null);
+export const active = () => /** @type {Active|null} */ (shared(ACTIVE_KEY) ?? null);
 
 // The folder this mod shows, why ("root" | "repo" | "active" | "focus" | "space"), and the focus.
 export function ctx() {
@@ -59,7 +61,7 @@ export function spaceCtx() {
 // by "pick": you chose it (wins over the focused terminal until focus moves); "focus": followed.
 /** @param {any} root @param {string} [by] */
 export function setActive(root, by = "pick") {
-  const current = active();
+  const current = /** @type {Active|null} */ (active());
   if (current?.root === root.path && current?.by === by) {
     return;
   }
@@ -69,7 +71,7 @@ export function setActive(root, by = "pick") {
 // Tell every herdr-vscode mod that a repo changed (after stage, commit, pull...).
 /** @param {string | null} [root] */
 export const bump = (root) => setShared(CHANGED_KEY, { root: root ?? null, at: Date.now() });
-export const changedAt = () => shared(CHANGED_KEY)?.at ?? 0;
+export const changedAt = () => /** @type {{ root: string|null, at: number }|null} */ (shared(CHANGED_KEY))?.at ?? 0;
 
 /** @param {string[]} args @param {{ cwd?: string, on?: string | null, timeout?: number }} [options] */
 export const git = (args, { cwd, on = null, timeout } = {}) =>

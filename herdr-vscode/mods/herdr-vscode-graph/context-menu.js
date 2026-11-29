@@ -89,21 +89,21 @@ class ContextMenu {
   row(t, item, index) {
     const color = item.danger ? t.ansi1 : t.foreground;
     return h_flex().id(`menu-${index}`).h(ContextMenu.ROW_PX).px(8).gap(8).items_center().rounded(6).cursor_pointer()
-      .when(index === this.selected, (/** @type {any} */ el) => el.bg(t.selected))
-      .hover((/** @type {any} */ style) => style.bg(t.hover))
+      .when(index === this.selected, (/** @type {any} */ el) => el.bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.selected))))
+      .hover((/** @type {any} */ style) => style.bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.hover))))
       .on_click((/** @type {any} */ _event, /** @type {any} */ cx) => this.choose(index, cx))
       .child(Icon(item.icon, ContextMenu.ICON_PX).text_color(item.danger ? t.ansi1 : t.muted))
-      .child(div().flex_1().truncate().text_size(TEXT.body).text_color(color).child(item.label));
+      .child(div().flex_1().truncate().text_size(TEXT.body).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (color))).child(item.label));
   }
 
   render() {
     const t = theme();
-    return v_flex().id("herdr-vscode-context-menu").size_full().p(4).bg(t.popover ?? t.surface).text_color(t.foreground)
+    return v_flex().id("herdr-vscode-context-menu").size_full().p(4).bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.popover ?? t.surface))).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.foreground)))
       .track_focus(this.focus)
       .on_key_down((/** @type {any} */ event, /** @type {any} */ cx) => this.onKey(event, cx))
       .child(v_flex().px(8).pt(4).pb(6)
         .child(div().truncate().text_size(TEXT.small).font_semibold().child(this.menu.title ?? ""))
-        .when(Boolean(this.menu.subtitle), (/** @type {any} */ el) => el.child(div().truncate().text_size(TEXT.caption).text_color(t.dim).child(this.menu.subtitle))))
+        .when(Boolean(this.menu.subtitle), (/** @type {any} */ el) => el.child(div().truncate().text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.dim))).child(this.menu.subtitle))))
       .children(this.menu.items.map((/** @type {any} */ item, /** @type {number} */ index) => this.row(t, item, index)));
   }
 }

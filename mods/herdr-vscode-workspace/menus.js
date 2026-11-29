@@ -28,16 +28,29 @@ const KIND_MULTI = "multi";
 export const KIND_NEW_FILE = "newFile";
 const NEW_FILE_DIALOG_HEIGHT = 190;
 
+/** @typedef {{kind: string, root: {path: string, name: string}, rel?: string, dir?: boolean, links?: any[], index?: number, count?: number, paths?: string[]}} MenuState */
+/** @typedef {{file?: string, dir?: string, name?: string, roots?: Array<{path: string, name: string}>}} WorkspaceState */
+/** @typedef {{kind: string, name?: string, path?: string, dir?: string, paths?: string[]}} DialogState */
+/** @typedef {{id: string, icon?: string, label?: string, sub?: string, sep?: boolean, off?: boolean, copy?: string, cmd?: any, dialog?: DialogState}} MenuItem */
+/** @typedef {{id: string, dir?: string, folder?: string, dialog?: any}} MenuReply */
+
+/** @param {any} command */
 export const post = (command) => setShared(COMMAND_KEY, { ...command, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(2, ID_SUFFIX_END)}` });
 
+/** @param {MenuItem[]} items @returns {MenuItem[]} */
 const visible = (items) => items.filter((item) => !item.off);
 
+/** @param {string} path @returns {string} */
 const tildePath = (path) => path.replace(home(), "~");
 
 const closeThisOverlay = () => closeOverlay(props()?.overlay);
 
+/** @param {WorkspaceState|null|undefined} ws @returns {MenuItem[]} */
 function headerItems(ws) {
-  const recent = (shared("herdr-vscode.ws.recent") ?? []).filter((entry) => entry.file !== ws?.file).slice(0, MAX_RECENT);
+  /** @type {Array<{file?: string, dir?: string, name: string}>} */
+  const recent = /** @type {Array<{file?: string, dir?: string, name: string}>} */ (shared("herdr-vscode.ws.recent") ?? []);
+  const recentItems = recent.filter((entry) => entry.file !== ws?.file).slice(0, MAX_RECENT);
+  /** @type {MenuItem[]} */
   const items = [
     { id: "add", icon: "plus", label: "Add Folder to Workspace…", cmd: { cmd: "addFolder" }, off: !ws },
     { id: "new", icon: "layers", label: "New Workspace…", dialog: { kind: "new" } },
@@ -52,9 +65,9 @@ function headerItems(ws) {
   if (ws) {
     items.push({ id: "close", icon: "x", label: "Close Workspace", cmd: { cmd: "close" } });
   }
-  if (recent.length) {
+  if (recentItems.length) {
     items.push({ sep: true, id: "s1" });
-    for (const entry of recent) {
+    for (const entry of recentItems) {
       const location = entry.file ?? entry.dir;
       items.push({ id: `recent-${location}`, icon: "history", label: entry.name, sub: tildePath(location), cmd: { cmd: "open", file: entry.file, dir: entry.dir } });
     }
@@ -62,6 +75,7 @@ function headerItems(ws) {
   return visible(items);
 }
 
+/** @param {MenuState} menu @param {WorkspaceState|null|undefined} ws @returns {MenuItem[]} */
 function rootItems(menu, ws) {
   const root = menu.root;
   const notFile = !ws?.file;
@@ -82,10 +96,12 @@ function rootItems(menu, ws) {
 }
 
 // VS Code's Explorer menu. Paste goes into the folder clicked, or the folder of the file clicked.
+/** @param {MenuState} menu @returns {MenuItem[]} */
 function entryItems(menu) {
   const abs = `${menu.root.path}/${menu.rel}`;
   const folder = menu.dir ? abs : parentOf(abs);
-  const clip = shared(CLIPBOARD_KEY);
+  /** @type {{path?: string}|null|undefined} */
+  const clip = /** @type {{path?: string}|null|undefined} */ (shared(CLIPBOARD_KEY));
   const file = { root: menu.root.path, rel: menu.rel };
   const hasLink = (menu.links ?? []).length > 0;
   return visible([
@@ -114,24 +130,28 @@ function entryItems(menu) {
 }
 
 export const menuMethods = {
+  /** @param {any} command */
   command(command) {
     post(command);
   },
 
   // An entry's menu first looks up its remote links (none: no Git items).
+  /** @param {MenuState} menu @this {any} */
   openMenu(menu) {
     if (menu.kind === KIND_ENTRY && menu.links === undefined) {
-      fileWebLinks(`${menu.root.path}/${menu.rel}`, { dir: menu.dir }).catch(() => []).then((links) => this.openMenu({ ...menu, links }));
+      fileWebLinks(`${menu.root.path}/${menu.rel}`, { dir: menu.dir }).catch(() => /** @type {any[]} */ ([])).then((/** @type {any[]} */ links) => this.openMenu({ ...menu, links }));
       return;
     }
     const items = this.menuItems(menu);
-    const separators = items.filter((item) => item.sep).length;
+    const separators = items.filter((/** @type {MenuItem} */ item) => item.sep).length;
     const height = (items.length - separators) * ITEM + separators * SEPARATOR_HEIGHT + MENU_PADDING;
     openOverlay({ mod: MOD, kind: "popup", width: MENU_WIDTH, height, props: { menu } });
   },
 
+  /** @param {MenuState} menu @returns {MenuItem[]} @this {any} */
   menuItems(menu) {
-    const ws = shared("herdr-vscode.workspace");
+    /** @type {WorkspaceState|null|undefined} */
+    const ws = /** @type {WorkspaceState|null|undefined} */ (shared("herdr-vscode.workspace"));
     if (menu.kind === KIND_HEADER) {
       return headerItems(ws);
     }
@@ -144,6 +164,7 @@ export const menuMethods = {
     return entryItems(menu);
   },
 
+  /** @param {MenuItem} item @param {any} cx @this {any} */
   runMenuItem(item, cx) {
     if (item.copy) {
       cx.write_to_clipboard(item.copy);
@@ -157,6 +178,7 @@ export const menuMethods = {
     closeThisOverlay();
   },
 
+  /** @param {Record<string, any>} t @param {MenuItem} item @this {any} */
   menuRow(t, item) {
     if (item.sep) {
       return div().id(item.id).h(1).my(4).flex_none().bg(t.border);
@@ -169,12 +191,14 @@ export const menuMethods = {
       .when(Boolean(item.sub), (el) => el.child(div().max_w(100).truncate().text_size(TEXT.caption).text_color(t.dim).child(baseName(parentOf(item.sub)))));
   },
 
+  /** @this {any} */
   renderMenu() {
     const t = theme();
-    return v_flex().id("herdr-vscode-ws-menu").size_full().p(6).gap(0).bg(t.popover ?? t.surface).text_color(t.foreground).text_size(TEXT.small)
-      .children(this.menuItems(this.menu).map((item) => this.menuRow(t, item)));
+    return v_flex().id("herdr-vscode-ws-menu").size_full().p(6).gap(0).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.small)
+      .children(this.menuItems(this.menu).map((/** @type {MenuItem} */ item) => this.menuRow(t, item)));
   },
 
+  /** @param {DialogState} dialog @this {any} */
   openDialog(dialog) {
     const height = dialog.kind === KIND_RENAME || dialog.kind === KIND_RENAME_FILE ? RENAME_DIALOG_HEIGHT
       : dialog.kind === KIND_NEW_FILE ? NEW_FILE_DIALOG_HEIGHT : NEW_DIALOG_HEIGHT;
@@ -182,6 +206,7 @@ export const menuMethods = {
   },
 
   // Text boxes are made in init (never in render).
+  /** @param {DialogState} dialog @this {any} */
   initDialog(dialog) {
     this.dlg = dialog;
     if (dialog.kind === KIND_RENAME || dialog.kind === KIND_RENAME_FILE) {
@@ -196,11 +221,13 @@ export const menuMethods = {
     this.nameInput.focus();
   },
 
+  /** @param {Record<string, any>} t @param {any} state @this {any} */
   inputBox(t, state) {
     return h_flex().h(30).px(8).items_center().rounded(6).border_1().border_color(t.border).bg(t.input ?? t.background)
       .child(Input.new(state).flex_1().h(28).text_size(TEXT.small));
   },
 
+  /** @param {Record<string, any>} t @param {any} shell @param {DialogState} dialog @this {any} */
   renameDialog(t, shell, dialog) {
     return shell
       .child(div().text_size(TEXT.title).font_semibold().child("Rename folder in workspace"))
@@ -218,6 +245,7 @@ export const menuMethods = {
         })));
   },
 
+  /** @param {Record<string, any>} t @param {any} shell @param {DialogState} dialog @this {any} */
   renameFileDialog(t, shell, dialog) {
     const submit = () => {
       post({ cmd: "renameFile", path: dialog.path, name: this.nameInput.value().trim() });
@@ -233,6 +261,7 @@ export const menuMethods = {
         .child(Button({ id: "ok", label: "Rename", primary: true, onClick: submit })));
   },
 
+  /** @param {Record<string, any>} t @param {any} shell @param {DialogState} dialog @this {any} */
   newFileDialog(t, shell, dialog) {
     const submit = () => {
       post({ cmd: "newFile", dir: dialog.dir, name: this.nameInput.value().trim() });
@@ -248,18 +277,20 @@ export const menuMethods = {
         .child(Button({ id: "create", label: "Create", primary: true, disabled: !this.nameInput.value().trim(), onClick: submit })));
   },
 
+  /** @param {Record<string, any>} t @param {string} path @this {any} */
   newFolderRow(t, path) {
     return h_flex().id(`nf-${path}`).h(24).px(6).gap(6).items_center().rounded(5).hover((style) => style.bg(t.hover)).text_size(TEXT.small)
       .child(FileIcon(this.icons, baseName(path), { dir: true, size: 14 }))
       .child(div().flex_1().min_w(0).truncate().child(tildePath(path)))
       .child(div().id(`nfx-${path}`).cursor_pointer().text_color(t.dim).hover((style) => style.text_color(t.foreground))
         .on_click((_event, cx) => {
-          this.newPaths = this.newPaths.filter((candidate) => candidate !== path);
+          this.newPaths = this.newPaths.filter((/** @type {string} */ candidate) => candidate !== path);
           cx.notify();
         }).child(Icon("x", 12)));
   },
 
   // New workspace / Save As: a name, where to save it, and its folders.
+  /** @param {Record<string, any>} t @param {any} shell @param {DialogState} dialog @this {any} */
   newWorkspaceDialog(t, shell, dialog) {
     const name = this.nameInput.value().trim();
     const file = this.newDir && name ? `${this.newDir}/${name}.code-workspace` : null;
@@ -276,7 +307,7 @@ export const menuMethods = {
         .child(Button({ id: "addf", icon: "plus", label: "Add Folder…", onClick: () => post({ cmd: "pickNewFolder", dialog: props()?.overlay }) })))
       .child(v_flex().id("nf-list").flex_1().min_h(0).overflow_y_scrollbar().gap(1).rounded(6).border_1().border_color(t.border).p(4)
         .when(!this.newPaths.length, (el) => el.child(div().p(6).text_size(TEXT.caption).text_color(t.dim).child("No folders yet.")))
-        .children(this.newPaths.map((path) => this.newFolderRow(t, path))))
+        .children(this.newPaths.map((/** @type {string} */ path) => this.newFolderRow(t, path))))
       .child(div().text_size(TEXT.caption).text_color(t.dim).truncate().child(file ? tildePath(file) : " "))
       .child(h_flex().gap(8).justify_end()
         .child(Button({ id: "cancel", label: "Cancel", onClick: closeThisOverlay }))
@@ -289,10 +320,11 @@ export const menuMethods = {
         })));
   },
 
+  /** @this {any} */
   renderDialog() {
     const t = theme();
     const dialog = this.dlg;
-    const shell = v_flex().id("herdr-vscode-ws-dialog").size_full().p(18).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground);
+    const shell = v_flex().id("herdr-vscode-ws-dialog").size_full().p(18).gap(10).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_color(/** @type {`#${string}`} */ (t.foreground));
     if (dialog.kind === KIND_RENAME) {
       return this.renameDialog(t, shell, dialog);
     }
@@ -306,8 +338,10 @@ export const menuMethods = {
   },
 
   // The panel answers a dialog's folder pick here.
+  /** @param {any} cx @this {any} */
   takeReply(cx) {
-    const reply = shared(REPLY_KEY);
+    /** @type {MenuReply|null|undefined} */
+    const reply = /** @type {MenuReply|null|undefined} */ (shared(REPLY_KEY));
     if (!reply || reply.id === this.replySeen || reply.dialog !== props()?.overlay) {
       return;
     }
