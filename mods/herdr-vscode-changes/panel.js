@@ -141,6 +141,9 @@ function foldSingleChildren(name, node) {
   return { label, node: current };
 }
 
+/** @typedef {{path: string, conflict?: boolean, conflictKind?: string, x?: string, y?: string, untracked?: boolean}} FileEntry */
+/** @typedef {{background: `#${string}`, foreground: `#${string}`, border: `#${string}`, selected: `#${string}`, hover: `#${string}`, dim: `#${string}`, muted: `#${string}`, input?: `#${string}`, accent: `#${string}`, accent_foreground?: `#${string}`, ansi1: `#${string}`, ansi2: `#${string}`, ansi3: `#${string}`}} PanelColors */
+
 export const panelMethods = {
   initPanel(cx) {
     this.uid = `scm-${Date.now().toString(ID_RADIX)}-${Math.random().toString(ID_RADIX).slice(ID_SUFFIX_START, ID_SUFFIX_END)}`;
@@ -753,14 +756,17 @@ export const panelMethods = {
       .bg(badge.bg).text_size(TEXT.caption).text_color(badge.fg).child(String(count));
   },
 
+  /** @param {FileEntry} file @param {any} stat */
   fileTooltip(file, stat) {
     const conflict = file.conflict ? ` · ${file.conflictKind}` : "";
     const counts = stat && !stat.binary ? ` · +${stat.add} −${stat.del}` : "";
     return `${file.path}${conflict}${counts}\nClick: changes · double-click: file · right-click: more`;
   },
 
+  /** @param {FileEntry} file @param {string} scope @param {string} key @param {boolean} deleted */
   fileRowActions(file, scope, key, deleted) {
     const isStaged = scope === STAGED;
+    /** @param {string} id @param {string} icon @param {string} label @param {function(any=): any} onClick */
     const button = (id, icon, label, onClick) => IconButton({ id: `${id}-${key}`, icon, label, size: 20, disabled: this.busy, onClick });
     const actions = [];
     if (!deleted) {
@@ -770,11 +776,12 @@ export const panelMethods = {
       actions.push(button("dc", "discard", "Discard Changes…", () => this.askDiscard([file])));
     }
     if (!file.conflict) {
-      actions.push(button("st", isStaged ? "minus" : "plus", isStaged ? "Unstage" : "Stage", (cx) => this.index(isStaged ? UNSTAGE : STAGE, [file], cx)));
+      actions.push(button("st", isStaged ? "minus" : "plus", isStaged ? "Unstage" : "Stage", (/** @type {any} */ cx) => this.index(isStaged ? UNSTAGE : STAGE, [file], cx)));
     }
     return actions;
   },
 
+  /** @param {any} event @param {FileEntry} file @param {string} scope @param {string} key @param {boolean} deleted @param {any} cx */
   clickFile(event, file, scope, key, deleted, cx) {
     this.selected = key;
     if (event.click_count >= 2 && !deleted) {
@@ -785,6 +792,7 @@ export const panelMethods = {
     cx.notify();
   },
 
+  /** @param {PanelColors} colors @param {FileEntry} file @param {string} scope @param {number} depth */
   fileRow(colors, file, scope, depth = 0) {
     const stat = scope === STAGED ? this.stats[0][file.path] : this.stats[1][file.path];
     const letter = file.conflict ? "C" : scope === STAGED ? stagedLetter(file) : unstagedLetter(file);
@@ -799,8 +807,8 @@ export const panelMethods = {
     const row = h_flex().id(`c-${key}`).h(ROW_HEIGHT).flex_none().pr(12).gap(6).items_center()
       .bg(selected ? colors.selected : hot ? colors.hover : TRANSPARENT).cursor_pointer().text_size(TEXT.body)
       .tooltip(this.fileTooltip(file, stat))
-      .on_click((event, cx) => this.clickFile(event, file, scope, key, deleted, cx))
-      .on_mouse_down("right", (_e, cx) => {
+      .on_click((/** @type {any} */ event, /** @type {any} */ cx) => this.clickFile(event, file, scope, key, deleted, cx))
+      .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
         cx.stop_propagation();
         this.selected = key;
         this.fileMenu(file, scope);
@@ -818,23 +826,26 @@ export const panelMethods = {
   },
 
   // Like VS Code, a folder's hover actions act on every changed file under it.
+  /** @param {FileEntry[]} files @param {string} scope @param {string} id */
   folderRowActions(files, scope, id) {
     const isStaged = scope === STAGED;
-    const ready = files.filter((file) => !file.conflict);
+    const ready = files.filter((/** @type {FileEntry} */ file) => !file.conflict);
+    /** @param {string} key @param {string} icon @param {string} label @param {function(any=): any} onClick */
     const button = (key, icon, label, onClick) => IconButton({ id: `${key}-${id}`, icon, label, size: 20, disabled: this.busy || !ready.length, onClick });
     const actions = [];
     if (!isStaged) {
       actions.push(button("dd", "discard", "Discard Changes…", () => this.askDiscard(ready)));
     }
-    actions.push(button("ds", isStaged ? "minus" : "plus", isStaged ? "Unstage" : "Stage", (cx) => this.index(isStaged ? UNSTAGE : STAGE, ready, cx)));
+    actions.push(button("ds", isStaged ? "minus" : "plus", isStaged ? "Unstage" : "Stage", (/** @type {any} */ cx) => this.index(isStaged ? UNSTAGE : STAGE, ready, cx)));
     return actions;
   },
 
+  /** @param {PanelColors} colors @param {string} id @param {string} label @param {number} depth @param {boolean} open @param {FileEntry[]} files @param {string} scope */
   folderRow(colors, id, label, depth, open, files, scope) {
     const key = `dir:${id}`;
     const row = h_flex().id(`d-${id}`).h(ROW_HEIGHT).flex_none().pr(12).gap(2).items_center().cursor_pointer()
       .bg(this.hot === key ? colors.hover : TRANSPARENT)
-      .text_size(TEXT.body).text_color(colors.foreground).on_click((_e, cx) => this.toggleGroup(id, cx))
+      .text_size(TEXT.body).text_color(colors.foreground).on_click((/** @type {any} */ _e, /** @type {any} */ cx) => this.toggleGroup(id, cx))
       .child(twistieSlot(Icon(open ? "chevron-down" : "chevron-right", 14).text_color(colors.dim)))
       .child(FileIcon(this.icons, label.split("/").pop(), { dir: true, open, size: 16 }))
       .child(div().flex_1().min_w(0).truncate().child(label));
@@ -844,8 +855,9 @@ export const panelMethods = {
     return this.hoverable(withTreeIndent(row, colors, { depth: depth + 1, height: ROW_HEIGHT, firstLevel: 1, hovered: this.treeHovered }), key);
   },
 
+  /** @param {PanelColors} colors @param {any} node @param {string} scope @param {number} depth @param {string} prefix @param {any[]} out */
   walkTree(colors, node, scope, depth, prefix, out) {
-    for (const [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [name, child] of /** @type {any[]} */ ([...node.dirs]).sort((/** @type {any[]} */ [a], /** @type {any[]} */ [b]) => a.localeCompare(b))) {
       const folded = foldSingleChildren(name, child);
       const id = `${scope}:${prefix}${folded.label}`;
       const open = !this.closed.has(id);
