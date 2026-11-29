@@ -55,6 +55,17 @@ export function filterRunningPanes(panes, hideOrchTerminals) {
   return hideOrchTerminals ? panes.filter((pane) => !isOrchPane(pane)) : panes;
 }
 
+// The bare terminal address: "host/t1" and "t1" name the same terminal.
+export function terminalAddress(value) {
+  return String(value ?? "").split("/").pop();
+}
+
+// The pane that already shows this terminal, or null.
+export function findShownPane(panes, address) {
+  const wanted = terminalAddress(address);
+  return (panes ?? []).find((pane) => pane.terminal && terminalAddress(pane.terminal) === wanted) ?? null;
+}
+
 export function mergeRunningPanes(panes, hcTerminals) {
   const merged = [];
   const addresses = new Set();

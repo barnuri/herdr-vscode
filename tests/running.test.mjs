@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes } from "../mods/herdr-vscode-running/running-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane } from "../mods/herdr-vscode-running/running-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../mods/herdr-vscode-running/running-core.js";
 
 const spaces = [{ id: "s1", name: "work", tabs: [{ id: "t1", name: "fix" }, { id: "t2", name: "" }] }];
@@ -24,6 +24,14 @@ test("mergeRunningPanes adds live hc terminals without duplicating pane addresse
   assert.equal(merged[1].attachOnly, true);
   assert.equal(merged[1].status, "idle");
   assert.equal(merged[1].title, "agent task");
+});
+
+test("findShownPane finds the pane that shows a terminal, with or without its host prefix", () => {
+  const panes = [pane({ pane: "p1", terminal: "host/t1", tab: "t1" }), pane({ pane: "p2", terminal: "t2", tab: "t2" })];
+  assert.equal(findShownPane(panes, "t1").pane, "p1");
+  assert.equal(findShownPane(panes, "host/t2").pane, "p2");
+  assert.equal(findShownPane(panes, "t3"), null);
+  assert.equal(findShownPane(undefined, "t1"), null);
 });
 
 test("groupRunning groups panes by repo root, else cwd", () => {

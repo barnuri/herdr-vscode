@@ -3,14 +3,19 @@
 // into the popup copy: { label, icon, danger?, act: { type, ... } }.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, run, props, closeOverlay, openOverlay, setShared } from "herdr";
+import { theme, run, props, closeOverlay, openOverlay, setShared, panes, spaces } from "herdr";
 import { setActive } from "./ws.js";
 import { askConfirm } from "./actions.js";
 import { terminalsInPanel } from "./settings.js";
 import { TEXT, Icon } from "./ui.js";
+import { findShownPane, terminalAddress } from "./running-core.js";
+
+const spaceOfTab = (tab) => spaces()?.find((space) => space.tabs?.some((candidate) => candidate.id === tab))?.id ?? null;
 
 class RunningMenu {
   static MOD = "herdr-vscode-running";
+  static attaching = new Map();
+  static ATTACH_GUARD_MS = 5000;
   static STACK = "sidebar-views";
   static SCM_VIEW = "scm";
   static SIDEBAR = "sidebar";
@@ -51,6 +56,19 @@ class RunningMenu {
 
   static focusRow(row) {
     if (row.attachOnly) {
+      // A terminal that already has a pane is focused, not attached again. The guard stops a repeat
+      // click from opening a second pane before the new one shows in panes().
+      const shown = findShownPane(panes(), row.terminal);
+      if (shown) {
+        RunningMenu.focusRow({ ...row, attachOnly: false, pane: shown.pane, tab: shown.tab, space: row.space ?? spaceOfTab(shown.tab) });
+        return;
+      }
+      const address = terminalAddress(row.terminal);
+      const last = RunningMenu.attaching.get(address);
+      if (last !== undefined && Date.now() - last < RunningMenu.ATTACH_GUARD_MS) {
+        return;
+      }
+      RunningMenu.attaching.set(address, Date.now());
       run("terminal.open", { argv: ["hc", "attach", row.terminal], folder: row.cwd });
       return;
     }

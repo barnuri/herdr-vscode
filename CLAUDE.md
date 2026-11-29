@@ -5,10 +5,18 @@ VS Code-style mods for the Herdr desktop app, in plain JavaScript (gpui-kit). Th
 
 ## Build
 
-- Edit shared code in `shared/*.js`, then run `node tools/build.mjs`. It copies `shared/` into every
-  mod. Never edit a copy in `mods/*/`.
-- Check with `npm test`, `herdr-app check mods/<mod>/` for every mod, `./sync.sh`, then
-  `herdr-app status` (errors must be `[]`).
+- Shared code: edit `shared/*.js`. Mod-only code: edit `mods/<mod>/*.js` (for example
+  `mods/herdr-vscode-running/running-core.js`). Never edit `shared/` copies inside `mods/*/`.
+- Never edit the gallery card copies `herdr-vscode-running/mods/` and `herdr-vscode/mods/`. The build
+  overwrites them from `mods/`, so an edit there is lost on the next build.
+- After any edit, run `node tools/build.mjs`. It copies `shared/`, then refreshes the card copies
+  from `mods/`. Run it before `npm test`: a stale card fails `tests/build.test.mjs`.
+- Verify in order: `npm test` (all pass), `herdr-app check mods/<mod>/` for each changed mod,
+  `./sync.sh`, `herdr-app status` (errors must be `[]`).
+- Add a unit test for pure logic in `running-core.js`-style modules under `tests/`. Keep DOM and
+  `herdr` imports out of tested modules.
+- Commit only the files you changed, with a pathspec (`git commit -- <paths>`). Other sessions may
+  have uncommitted changes in this repo.
 
 ## User settings
 
