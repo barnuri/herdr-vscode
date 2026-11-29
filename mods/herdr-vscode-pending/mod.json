@@ -5,5 +5,8 @@
   "settings": {
     "auditScript": "",
     "root": "~/code"
-  }
+  },
+  "palette": [
+    { "title": "Pending Repos: Refresh", "command": "herdr-vscode-pending.refresh", "args": {}, "words": "repos git pending dirty audit refresh" }
+  ]
 }

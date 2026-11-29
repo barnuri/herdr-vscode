@@ -1,1 +1,10 @@
-{ "place": "none", "title": "Changes", "focusable": true }
+{
+  "place": "none",
+  "title": "Changes",
+  "focusable": true,
+  "palette": [
+    { "title": "Source Control: Toggle View as Tree", "command": "herdr-vscode-changes.viewAsTree", "args": {}, "words": "scm source control changes tree" },
+    { "title": "Source Control: Toggle View as List", "command": "herdr-vscode-changes.viewAsList", "args": {}, "words": "scm source control changes list" },
+    { "title": "Git History", "command": "herdr-vscode-activity.history", "args": {}, "words": "git graph commits history" }
+  ]
+}

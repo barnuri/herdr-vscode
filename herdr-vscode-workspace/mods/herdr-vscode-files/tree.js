@@ -108,6 +108,33 @@ function reportAgentError(body) {
   toast("herdr-vscode-files", { title: "Couldn't reach the agent", body, level: ERROR_LEVEL });
 }
 
+/**
+ * @typedef {Object} TreeEntry
+ * @property {string} name
+ * @property {boolean} dir
+ */
+
+/**
+ * @typedef {Object} TreeRow
+ * @property {string} key
+ * @property {string} rel
+ * @property {string} name
+ * @property {boolean} dir
+ * @property {number} depth
+ * @property {boolean} [open]
+ * @property {string} [folder]
+ */
+
+/**
+ * @typedef {Object} TreeMenu
+ * @property {string} root
+ * @property {string | null} on
+ * @property {string} rel
+ * @property {boolean} dir
+ * @property {{ terminal: string, name: string }[]} agents
+ */
+
+/** @type {Object<string, any>} */
 export const treeMethods = {
   initTree(cx) {
     this.treeScroller = VirtualListScrollHandle.new();

@@ -4,6 +4,7 @@ import { REVEAL_KEY } from "./links.js";
 import { parentDirs } from "./links-core.js";
 import { describeTab } from "./kinds.js";
 
+/** @param {string} root @param {string} rel @returns {string} */
 const entryKey = (root, rel) => `${root}\0${rel}`;
 
 // The file the active tab shows (a preview or a kept file tab), as an absolute path, or null.

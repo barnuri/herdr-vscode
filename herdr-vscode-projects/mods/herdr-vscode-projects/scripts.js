@@ -22,8 +22,11 @@ const INSTALLED_SCRIPT = 'for p in npm pnpm bun yarn; do command -v "$p" >/dev/n
 const EXPAND_SCRIPT = 'cd -- "$1" && shift && for pat in "$@"; do for d in $pat; do [ -f "$d/package.json" ] && printf "%s\\n" "$d"; done; done; exit 0';
 const PNPM_PACKAGE_LINE = /^\s*-\s*['"]?([^'"\n#]+?)['"]?\s*$/gm;
 
-export const store = () => shared(STORE_KEY) ?? { chosen: {}, recent: {}, pm: {} };
+/** @typedef {{chosen?: Record<string, string>, recent?: Record<string, string[]>, pm?: Record<string, string>}} ScriptsStore */
+/** @returns {ScriptsStore} */
+export const store = () => /** @type {ScriptsStore} */ (shared(STORE_KEY) ?? { chosen: {}, recent: {}, pm: {} });
 /** @param {Record<string, unknown>} patch */
+/** @param {Partial<ScriptsStore>} patch */
 export const save = (patch) => setShared(STORE_KEY, { ...store(), ...patch });
 
 /** @param {string} dir @param {string | null | undefined} on @returns {Promise<any>} */

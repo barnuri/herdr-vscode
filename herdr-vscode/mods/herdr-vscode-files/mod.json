@@ -1,1 +1,6 @@
-{ "place": "none", "title": "Files", "focusable": true }
+{
+  "place": "none",
+  "title": "Files",
+  "focusable": true,
+
+}

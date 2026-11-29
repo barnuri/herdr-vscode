@@ -10,6 +10,7 @@ const STATE_FILE = ".local/state/herdr-folders/state.json";
 const SAVE_ATTEMPTS = 3;
 const statePath = () => `${home()}/${STATE_FILE}`;
 
+/** @returns {Promise<{sort: string, grouping: string, spacing: string, confirmKill: boolean, collapsible: boolean, collapsed: Record<string, boolean>, cardBackgrounds: boolean, hideOrchTerminals: boolean}>} */
 export async function loadPrefs() {
   try {
     const text = await readTextFile(statePath());
@@ -20,15 +21,16 @@ export async function loadPrefs() {
 }
 
 // The write is refused when the file changed since it was read; the next attempt reads again.
+/** @param {Partial<{sort: string, grouping: string, spacing: string, confirmKill: boolean, collapsible: boolean, collapsed: Record<string, boolean>, cardBackgrounds: boolean, hideOrchTerminals: boolean}>} patch @returns {Promise<boolean>} */
 export async function savePrefs(patch) {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     try {
       const text = await readTextFile(statePath());
-      const next = { ...(text ? JSON.parse(text) : {}), ...patch };
+      const next = /** @type {Record<string, unknown>} */ ({ ...(text ? JSON.parse(text) : {}), ...patch });
       await writeTextFile(statePath(), `${JSON.stringify(next, null, 2)}\n`, text);
       return true;
     } catch (error) {
-      logError("herdr-vscode-running", "saving state.json failed", String(error?.message ?? error));
+      logError("herdr-vscode-running", "saving state.json failed", String(error instanceof Error ? error.message : error));
     }
   }
   return false;

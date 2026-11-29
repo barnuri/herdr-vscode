@@ -1,1 +1,9 @@
-{ "place": "none", "title": "CI", "focusable": true, "overlay": { "kind": "popup", "width": 1, "height": 1, "frame": "none" } }
+{
+  "place": "none",
+  "title": "CI",
+  "focusable": true,
+  "overlay": { "kind": "popup", "width": 1, "height": 1, "frame": "none" },
+  "palette": [
+    { "title": "CI / CD: Show", "command": "herdr-vscode-activity.ci", "args": {}, "words": "ci github gitlab actions pipeline runs" }
+  ]
+}

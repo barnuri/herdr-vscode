@@ -18,18 +18,34 @@ const PINNED_KEY = "herdr-vscode.tabs.pinned";
 const TRANSPARENT = "#00000000";
 const NEEDS_YOU = ["blocked", "done"];
 
+/** @typedef {{ id: string, name?: string, active?: boolean, index?: number, status?: string, settled?: boolean, [key: string]: unknown }} Tab */
+/** @typedef {{ id: string, active?: boolean, tabs?: Tab[], [key: string]: unknown }} Space */
+/** @typedef {{ kind?: string, label: string, context?: string, preview?: boolean, repo?: string, [key: string]: unknown }} TabDescription */
+/** @typedef {{ [key: string]: unknown }} Theme */
+/** @typedef {any} HostContext */
+/** @typedef {{ id: string, icon?: string, label?: string, sep?: boolean, twice?: boolean, run?: () => unknown, [key: string]: unknown }} MenuItem */
+
 // Popups close as soon as you choose, so follow-up work is posted to the bar.
+/** @param {{ cmd: string, tab?: string, [key: string]: unknown }} cmd */
 export const postTabs = (cmd) => setShared(CMD_KEY, { ...cmd, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(...ID_SUFFIX)}` });
 
 // With terminal.inPanel, terminal tabs live in the bottom panel, not among the editor tabs.
+/** @param {Space | null | undefined} space */
 export const visibleTabs = (space) => {
   const hideTerminals = terminalsInPanel();
   const allPanes = hideTerminals ? panes() : [];
   return (space?.tabs ?? []).filter((tab) => !tab.settled && !(hideTerminals && isTerminalTab(tab.id, allPanes)));
 };
+/** @param {TabDescription} described */
 const isItalic = (described) => (described.kind === "preview" || described.kind === "diff" ? described.preview : false);
 
+/**
+ * @typedef {{ list?: { mode: "switch" | "list" }, filter?: any, cursor?: number, listFocus?: any, icons?: unknown, armed?: string, menu?: { tab: string, preview?: boolean }, constructor: { closeTab: (tab: Tab, reason?: string) => void }, [key: string]: unknown }} PopupHost
+ */
+
+/** @type {PopupHost & Record<string, any>} */
 export const popupMethods = {
+  /** @param {{ list: { mode: "switch" | "list" } }} options @param {HostContext} cx */
   initList(options, cx) {
     this.list = options.list;
     const switching = options.list.mode === "switch";
@@ -60,6 +76,7 @@ export const popupMethods = {
       .filter(({ d }) => !query || `${d.label} ${d.context}`.toLowerCase().includes(query));
   },
 
+  /** @param {number} index @param {HostContext} _cx */
   chooseAt(index, _cx) {
     const item = this.listedTabs()[index];
     if (item) {
@@ -68,6 +85,7 @@ export const popupMethods = {
     closeOverlay(props()?.overlay);
   },
 
+  /** @param {any} event @param {number} cur @param {number} count @param {HostContext} cx */
   onListKey(event, cur, count, cx) {
     const shift = Boolean(event.modifiers?.shift);
     if (event.key === "down" || (event.key === "tab" && !shift)) {
@@ -87,6 +105,7 @@ export const popupMethods = {
     }
   },
 
+  /** @param {Theme} t @param {{ t: Tab, d: TabDescription }} item @param {number} index @param {number} cur */
   listRow(t, { t: tab, d: described }, index, cur) {
     return h_flex().id(`lt-${tab.id}`).h(ROW).flex_none().px(8).gap(8).items_center().rounded(6).cursor_pointer()
       .bg(index === cur ? t.selected : TRANSPARENT).hover((s) => s.bg(t.hover))
@@ -115,6 +134,7 @@ export const popupMethods = {
       .when(!items.length, (el) => el.child(div().p(8).text_size(TEXT.small).text_color(t.dim).child("No matching tabs.")));
   },
 
+  /** @param {{ tab: string, preview?: boolean }} menu */
   menuItems(menu) {
     const space = spaces().find((s) => s.active);
     const tabs = visibleTabs(space);
@@ -138,6 +158,7 @@ export const popupMethods = {
   },
 
   // Closing several tabs ends their terminals: the first click arms it, the second does it.
+  /** @param {MenuItem} item @param {HostContext} cx */
   clickMenuItem(item, cx) {
     if (item.twice && this.armed !== item.id) {
       this.armed = item.id;
@@ -147,6 +168,7 @@ export const popupMethods = {
     closeOverlay(props()?.overlay);
   },
 
+  /** @param {Theme} t @param {MenuItem} item */
   menuRow(t, item) {
     if (item.sep) {
       return div().id(item.id).h(1).my(4).flex_none().bg(t.border);

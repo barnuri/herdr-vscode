@@ -5,6 +5,9 @@ import { TEXT, Icon, Button, tint } from "./ui.js";
 import { badBranchName } from "./scm-core.js";
 
 const MOD = "herdr-vscode-changes";
+/** @typedef {{sep?: boolean, header?: string, id: string, icon?: string, color?: string, label?: string, sub?: string, subColor?: string, checked?: boolean, tip?: string, disabled?: boolean, copy?: string, url?: string, cmd?: Record<string, unknown>}} ScmMenuItem */
+/** @typedef {{owner: string, items: ScmMenuItem[]}} ScmMenu */
+/** @typedef {{owner: string, kind: string, staged?: boolean, from?: string}} ScmAsk */
 const COMMAND_KEY = "herdr-vscode.changes.cmd";
 const ITEM_HEIGHT = 28;
 const HEADER_HEIGHT = 22;
@@ -21,8 +24,10 @@ const ID_SUFFIX_END = 7;
 const ASK_BRANCH = "branch";
 const ASK_STASH = "stash";
 
+/** @param {string} owner @param {Record<string, unknown>} cmd @returns {unknown} */
 export const postScm = (owner, cmd) => setShared(COMMAND_KEY, { ...cmd, owner, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(ID_SUFFIX_START, ID_SUFFIX_END)}` });
 
+/** @param {ScmMenuItem} item @returns {number} */
 function itemHeight(item) {
   if (item.sep) {
     return SEPARATOR_HEIGHT;
@@ -31,16 +36,20 @@ function itemHeight(item) {
 }
 
 // A popup sizes to its content, so the list reports its own height.
+/** @param {ScmMenuItem[]} items @returns {number} */
 const listHeight = (items) => Math.min(MAX_LIST_HEIGHT, items.reduce((height, item) => height + itemHeight(item), 0));
 
+/** @param {string} owner @param {ScmMenuItem[]} items @param {number} [width] @returns {void} */
 export function openScmMenu(owner, items, width = MENU_WIDTH) {
   openOverlay({ mod: MOD, kind: "popup", width, height: listHeight(items) + MENU_PADDING, props: { scmMenu: { owner, items } } });
 }
 
+/** @param {string} owner @param {ScmAsk} ask @returns {void} */
 export function openScmAsk(owner, ask) {
   openOverlay({ mod: MOD, kind: "dialog", width: ASK_WIDTH, height: ask.kind === ASK_STASH ? ASK_HEIGHT_STASH : ASK_HEIGHT_BRANCH, props: { scmAsk: { owner, ...ask } } });
 }
 
+/** @param {ScmAsk} ask @returns {string} */
 function askTitle(ask) {
   if (ask.kind === ASK_BRANCH) {
     return "New branch";

@@ -13,7 +13,23 @@ import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
 import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
 
+/** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
+/** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
+/** @typedef {{root: string, on?: string|null}} RepoRef */
+/** @typedef {{root: {path: string, name?: string}, cwd?: string|null, source?: string, on?: string|null}} Ctx */
+/** @typedef {{foreground?: string, accent?: string, ansi1?: string, ansi2?: string, ansi3?: string, ansi4?: string, ansi5?: string, ansi6?: string, selected?: string, muted?: string, dim?: string, background?: string, border?: string, chrome?: string, hover?: string, raised?: string, popover?: string, surface?: string, input?: string, solid?: string, solid_foreground?: string, accent_foreground?: string}} Theme */
+/** @typedef {{port: number, pid: number, cmd: string, hosts: string[]}} PortInfo */
+
 export default class HerdrVscodePanel extends View {
+  /** @type {string|undefined} */ showDone;
+
+  /** @type {Record<string, unknown>|undefined} */ icons;
+  /** @type {Record<string, any>|undefined} */ tops;
+  /** @type {Map<number, string|null>|undefined} */ cwds;
+  /** @type {number|undefined} */ listWidth;
+
+  /** @type {PortInfo[]|undefined|null} */ ports;
+
   static MOD = "herdr-vscode-panel";
   static STATE_KEY = "herdr-vscode.panel";
   static CHECKS_KEY = "herdr-vscode.checks";
@@ -63,10 +79,12 @@ export default class HerdrVscodePanel extends View {
   }
 
   // Shared panel state: { view, shown: terminal address | null, list: [terminal address] }.
+  /** @returns {PanelState} */
   static state() {
-    return { view: getSetting("panel", "view", HerdrVscodePanel.TERMINAL), shown: null, list: [], ...(shared(HerdrVscodePanel.STATE_KEY) ?? {}) };
+    return /** @type {PanelState} */ ({ view: getSetting("panel", "view", HerdrVscodePanel.TERMINAL), shown: null, list: [], ...(/** @type {Record<string, unknown>} */ (shared(HerdrVscodePanel.STATE_KEY) ?? {})) });
   }
 
+  /** @returns {Map<string, any>} */
   static liveTerminals() {
     const own = (terminals() ?? []).filter((terminal) => terminal.labels?.[HerdrVscodePanel.TERMINAL_LABEL_KEY] === "1" && terminal.state === "live");
     return new Map(own.map((terminal) => [terminal.address, terminal]));
@@ -83,6 +101,7 @@ export default class HerdrVscodePanel extends View {
   // The terminals the list shows: with terminal.inPanel, every terminal tab's terminals of the
   // space (terminal.scope "all": of every space) and the panel's own shells; without it, the
   // panel's own shells in the context repo (every one when none is there).
+  /** @param {PanelState} state @returns {TermEntry[]} */
   static entries(state = HerdrVscodePanel.state()) {
     const live = HerdrVscodePanel.liveTerminals();
     const inPanel = HerdrVscodePanel.inPanel();
@@ -105,13 +124,15 @@ export default class HerdrVscodePanel extends View {
   }
 
   static problems() {
-    return workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {});
+    return workspaceProblems(/** @type {{name:string,path:string}[]} */ (/** @type {any} */ (workspace())?.roots ?? []), shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {});
   }
 
+  /** @returns {Record<string, any>} */
   static checks() {
     return shared(HerdrVscodePanel.CHECKS_KEY) ?? {};
   }
 
+  /** @param {string} top @param {Record<string, any>|any} entry */
   static setChecks(top, entry) {
     setShared(HerdrVscodePanel.CHECKS_KEY, { ...HerdrVscodePanel.checks(), [top]: entry });
   }
@@ -120,6 +141,7 @@ export default class HerdrVscodePanel extends View {
   // A terminal moved into the panel keeps the size of the pane it left until a resize, so
   // its program draws at the old width. Shrinking the panel by 1 px now and growing it back
   // on the next tick (settleSize) makes Herdr resize it to the panel.
+  /** @returns {void} */
   nudgeSize() {
     const px = this.bottom()?.size?.px;
     if (!px || this.nudgedFrom) {
@@ -129,6 +151,7 @@ export default class HerdrVscodePanel extends View {
     run("layout.resize", { id: "bottom", px: px - 1 });
   }
 
+  /** @returns {void} */
   settleSize() {
     if (!this.nudgedFrom) {
       return;
@@ -137,14 +160,17 @@ export default class HerdrVscodePanel extends View {
     this.nudgedFrom = null;
   }
 
+  /** @param {any} bottom @returns {boolean} */
   static isMaximized(bottom) {
     return (bottom?.size?.weight ?? 0) >= HerdrVscodePanel.MAXIMIZED_WEIGHT;
   }
 
+  /** @param {number} count @param {string} word @returns {string} */
   static plural(count, word) {
     return `${count} ${word}${count === 1 ? "" : "s"}`;
   }
 
+  /** @template T @param {T[]} items @param {(item:T)=>string} keyOf @returns {Map<string,T[]>} */
   static groupBy(items, keyOf) {
     const groups = new Map();
     for (const item of items) {
@@ -154,11 +180,13 @@ export default class HerdrVscodePanel extends View {
     return groups;
   }
 
+  /** @returns {Promise<any|null>} */
   static listListeningPorts() {
-    return exec("lsof", HerdrVscodePanel.LSOF_LISTEN_ARGS).catch(() => null);
+    return exec("lsof", HerdrVscodePanel.LSOF_LISTEN_ARGS).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null));
   }
 
-  init(given, cx) {
+  /** @param {Record<string, unknown>|null|undefined} given @param {any} cx */
+  init(given, /** @type {any} */ cx) {
     const initProps = props() ?? given ?? {};
     loadIcons(this, cx);
     if (initProps.confirm) {
@@ -176,7 +204,7 @@ export default class HerdrVscodePanel extends View {
     if (initProps.list) {
       this.listView = true;
       if (!checking()) {
-        cx.timer.every(HerdrVscodePanel.LIST_REDRAW_MS, (cx) => cx.notify());
+        cx.timer.every(HerdrVscodePanel.LIST_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
       }
       return;
     }
@@ -189,15 +217,15 @@ export default class HerdrVscodePanel extends View {
     }
     this.tops = new Map();
     loadSettings();
-    cx.timer.every(HerdrVscodePanel.TIDY_MS, (cx) => this.tidy(cx));
-    cx.timer.every(HerdrVscodePanel.REDIRECT_MS, () => {
+    cx.timer.every(HerdrVscodePanel.TIDY_MS, (/** @type {any} */ cx) => this.tidy(cx));
+    cx.timer.every(HerdrVscodePanel.REDIRECT_MS, (/** @type {any} */ cx) => {
       this.settleSize();
       this.redirect();
       this.restoreForEditor();
     });
-    cx.timer.every(HerdrVscodePanel.PORT_COUNT_MS, (cx) => this.countPorts(cx));
+    cx.timer.every(HerdrVscodePanel.PORT_COUNT_MS, (/** @type {any} */ cx) => this.countPorts(cx));
     this.countPorts(cx);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         await this.handleCommand(await nextCommand(), cx);
         cx.notify();
@@ -205,6 +233,7 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
+  /** @param {string} view @param {any} cx */
   initView(view, cx) {
     this.view = view;
     if (checking()) {
@@ -213,13 +242,14 @@ export default class HerdrVscodePanel extends View {
     if (view === HerdrVscodePanel.PORTS) {
       this.cwds = new Map();
       this.loadPorts(cx);
-      cx.timer.every(HerdrVscodePanel.PORTS_POLL_MS, (cx) => this.loadPorts(cx));
+      cx.timer.every(HerdrVscodePanel.PORTS_POLL_MS, (/** @type {any} */ cx) => this.loadPorts(cx));
     }
     if (view === HerdrVscodePanel.PROBLEMS) {
-      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (cx) => cx.notify());
+      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
     }
   }
 
+  /** @param {string} command @param {any} cx */
   async handleCommand(command, cx) {
     if (command === "new") {
       await this.add(cx);
@@ -235,10 +265,12 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
+  /** @returns {any} */
   bottom() {
-    return findNode(layout(), "bottom");
+    return /** @type {any} */ (findNode(/** @type {any} */ (layout()), "bottom"));
   }
 
+  /** @param {PanelState} state @returns {Record<string, unknown>} */
   want(state) {
     if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS) {
       return { mod: HerdrVscodePanel.MOD, props: { view: state.view } };
@@ -246,8 +278,9 @@ export default class HerdrVscodePanel extends View {
     return state.shown ? { terminal: state.shown } : { mod: HerdrVscodePanel.MOD, props: { empty: true } };
   }
 
+  /** @param {PanelState} state */
   apply(state = HerdrVscodePanel.state()) {
-    const tree = layout();
+    const tree = /** @type {any} */ (layout());
     let next = tree;
     const content = this.want(state);
     // Herdr drops a terminal block whose terminal ended, so the main block may be gone: rebuild it.
@@ -278,11 +311,13 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
+  /** @param {PanelState} state */
   commit(state) {
     setShared(HerdrVscodePanel.STATE_KEY, state);
     this.apply(state);
   }
 
+  /** @param {string} view */
   pick(view) {
     const state = { ...HerdrVscodePanel.state(), view };
     this.commit(state);
@@ -297,11 +332,12 @@ export default class HerdrVscodePanel extends View {
   }
 
   // Forgets shells that ended, and starts one when TERMINAL shows with none.
+  /** @param {any} cx */
   tidy(cx) {
     if (!settingsLoaded()) {
       return;
     }
-    const bottom = this.bottom();
+    const bottom = /** @type {any} */ (this.bottom());
     const visible = Boolean(bottom && !bottom.hidden);
     const appeared = visible && !this.wasVisible;
     this.wasVisible = visible;
@@ -314,7 +350,7 @@ export default class HerdrVscodePanel extends View {
       }
     }
     const entries = HerdrVscodePanel.entries({ ...state, list });
-    const listed = (address) => entries.some((entry) => entry.address === address);
+    const listed = (/** @type {string|null|undefined} */ address) => entries.some((/** @type {TermEntry} */ entry) => entry.address === address);
     const shown = pickShown(state.shown, entries);
     const split = listed(state.split) ? state.split : null;
     const next = { ...state, shown, list, split };
@@ -346,9 +382,10 @@ export default class HerdrVscodePanel extends View {
   // Shows `address` in the bottom panel and keeps the editor on an editor tab. pane.focus
   // {terminal} shows the terminal's own tab unless a visible panel block already shows that terminal,
   // so the editor tab is selected now and the focus waits for the block (focusPending).
-  moveToPanel(space, address) {
+  /** @param {any} space @param {string} address */
+  moveToPanel(/** @type {any} */ space, /** @type {string} */ address) {
     const allPanes = panes() ?? [];
-    const back = fallbackTab(space, allPanes, (shared(HerdrVscodePanel.MRU_KEY) ?? {})[space.id] ?? []);
+    const back = fallbackTab(space, allPanes, /** @type {Record<string,string[]>} */ (shared(HerdrVscodePanel.MRU_KEY) ?? {})[space.id] ?? []);
     this.commit({ ...HerdrVscodePanel.state(), view: HerdrVscodePanel.TERMINAL, shown: address, split: null });
     run("layout.show", { id: "bottom" });
     if (back) {
@@ -367,7 +404,8 @@ export default class HerdrVscodePanel extends View {
       return;
     }
     pending.ticks += 1;
-    const shown = findNode(layout(), "term")?.content?.terminal === pending.address;
+    const termNode = /** @type {{content?: {terminal?: string}}|undefined} */ (findNode(/** @type {any} */ (layout()), "term"));
+    const shown = termNode?.content?.terminal === pending.address;
     if (shown || pending.ticks >= HerdrVscodePanel.FOCUS_WAIT_TICKS) {
       this.focusPending = null;
       run("pane.focus", { terminal: pending.address });
@@ -377,7 +415,7 @@ export default class HerdrVscodePanel extends View {
   // A click in Running (or any mod) asks for a terminal with shared(SHOW_KEY) = { id, terminal, space }:
   // the terminal's tab is never selected, so nothing flashes in the editor.
   takeShowRequest() {
-    const request = shared(HerdrVscodePanel.SHOW_KEY);
+    const request = /** @type {{id?:string,terminal?:string,space?:string}|null} */ (shared(HerdrVscodePanel.SHOW_KEY));
     if (!request || request.id === this.showDone) {
       return false;
     }
@@ -389,6 +427,7 @@ export default class HerdrVscodePanel extends View {
     return true;
   }
 
+  /** @returns {void} */
   redirect() {
     if (!settingsLoaded() || !HerdrVscodePanel.inPanel() || !this.bottom()) {
       return;
@@ -421,7 +460,7 @@ export default class HerdrVscodePanel extends View {
     const signature = HerdrVscodePanel.editorSignature();
     const changed = this.editorSeen !== undefined && this.editorSeen !== null && signature !== this.editorSeen;
     this.editorSeen = signature;
-    const bottom = this.bottom();
+    const bottom = /** @type {any} */ (this.bottom());
     if (changed && bottom && !bottom.hidden && HerdrVscodePanel.isMaximized(bottom)) {
       this.restoreSize();
     }
@@ -432,6 +471,7 @@ export default class HerdrVscodePanel extends View {
   }
 
   // settings.json panel.visible and panel.height: restored once at start, then kept up to date.
+  /** @param {any} bottom @param {boolean} visible */
   rememberPanel(bottom, visible) {
     if (!bottom) {
       return;
@@ -451,7 +491,7 @@ export default class HerdrVscodePanel extends View {
     if (visible !== getSetting("panel", "visible", true)) {
       setSetting("panel", "visible", visible);
     }
-    const height = bottom.size?.px;
+    const height = /** @type {any} */ (bottom.size)?.px;
     if (visible && height && !this.nudgedFrom && !HerdrVscodePanel.isMaximized(bottom) && height !== getSetting("panel", "height", HerdrVscodePanel.SIZE)) {
       setSetting("panel", "height", height);
     }
@@ -459,8 +499,9 @@ export default class HerdrVscodePanel extends View {
 
   // VS Code's terminal tabs list: shown with more than one shell, on the side settings.json
   // terminal."tabs.location" names ("left" or "right"), its width kept in "tabs.width".
+  /** @param {PanelState} state */
   arrangeList(state) {
-    const tree = layout();
+    const tree = /** @type {any} */ (layout());
     const node = findNode(tree, HerdrVscodePanel.LIST_BLOCK);
     if (!node) {
       return;
@@ -474,7 +515,7 @@ export default class HerdrVscodePanel extends View {
     if (Boolean(node.hidden) === many) {
       run(many ? "layout.show" : "layout.hide", { id: HerdrVscodePanel.LIST_BLOCK });
     }
-    const width = node.size?.px;
+    const width = /** @type {any} */ (node.size)?.px;
     if (!this.listRestored) {
       this.listRestored = true;
       const saved = Number(getSetting("terminal", "tabs.width", 0));
@@ -486,9 +527,10 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
+  /** @param {any} cx */
   autoAdd(cx) {
     this.starting = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await this.add(cx);
       } finally {
@@ -511,7 +553,7 @@ export default class HerdrVscodePanel extends View {
     }
     const result = await hc(args);
     if (result.code !== 0) {
-      toast("herdr-vscode-panel", { title: "Couldn't start a panel terminal", body: (result.stderr || result.stdout).trim(), level: "error" });
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't start a panel terminal", body: (result.stderr || result.stdout).trim(), level: "error" }));
       return null;
     }
     try {
@@ -521,7 +563,7 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
-  async add(_cx) {
+  async add(/** @type {any} */ _cx) {
     const address = await this.start();
     if (!address) {
       return;
@@ -532,6 +574,7 @@ export default class HerdrVscodePanel extends View {
     run("pane.focus", { terminal: address });
   }
 
+  /** @param {any} cx */
   async split(cx) {
     const before = HerdrVscodePanel.state().shown;
     await this.add(cx);
@@ -541,18 +584,20 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
+  /** @param {string} address */
   show(address) {
     this.commit({ ...HerdrVscodePanel.state(), view: HerdrVscodePanel.TERMINAL, shown: address });
     run("layout.show", { id: "bottom" });
     run("pane.focus", { terminal: address });
   }
 
+  /** @param {string|null|undefined} address */
   kill(address = HerdrVscodePanel.state().shown) {
     const state = HerdrVscodePanel.state();
     if (!address) {
       return;
     }
-    HerdrVscodePanel.keepSpaceOf(address);
+    HerdrVscodePanel.keepSpaceOf(/** @type {string} */ address);
     run("terminal.kill", { terminal: address });
     const list = state.list.filter((other) => other !== address);
     const split = state.split === address ? null : state.split ?? null;
@@ -566,7 +611,7 @@ export default class HerdrVscodePanel extends View {
   }
 
   // Killing the last terminal tab of a space would close the space: the empty editor stays.
-  static keepSpaceOf(address) {
+  static keepSpaceOf(/** @type {string} */ address) {
     const allPanes = panes() ?? [];
     const tabId = allPanes.find((pane) => pane.terminal === address)?.tab;
     const space = (spaces() ?? []).find((candidate) => (candidate.tabs ?? []).some((tab) => tab.id === tabId));
@@ -585,20 +630,21 @@ export default class HerdrVscodePanel extends View {
     run("layout.resize", { id: "bottom", weight: HerdrVscodePanel.MAXIMIZED_WEIGHT });
   }
 
+  /** @param {any} cx */
   runChecks(cx) {
     if (this.checking) {
       return;
     }
     const context = ctx();
     if (!context.cwd) {
-      toast("herdr-vscode-panel", { title: "No repo to check", body: "Pick a repo in the Explorer, or focus a terminal inside one." });
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "No repo to check", body: "Pick a repo in the Explorer, or focus a terminal inside one." }));
       return;
     }
     this.checking = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       let top = null;
       try {
-        top = (await repoTop(this.tops, context.cwd, context.on)) ?? context.cwd;
+        top = (await repoTop(/** @type {any} */ (this.tops), context.cwd, context.on)) ?? context.cwd;
         await this.checkRepo(context, top);
       } finally {
         this.checking = false;
@@ -610,6 +656,7 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
+  /** @param {Ctx} context @param {string} top */
   async checkRepo(context, top) {
     const project = await findProject(context.root?.path ?? top, context.on);
     const scripts = project ? pickChecks(project.groups[0]?.scripts ?? []) : [];
@@ -631,14 +678,15 @@ export default class HerdrVscodePanel extends View {
     HerdrVscodePanel.setChecks(top, { at: Date.now(), scripts, items, pm, note: failed.join("\n") || null });
     const errors = items.filter((item) => item.level === "error").length;
     const warnings = items.length - errors;
-    toast("herdr-vscode-panel", {
+    toast("herdr-vscode-panel", /** @type {any} */ ({
       title: `Checks done in ${baseName(top)}`,
       body: `${scripts.join(" + ")}: ${HerdrVscodePanel.plural(errors, "error")}, ${HerdrVscodePanel.plural(warnings, "warning")}`,
       level: errors ? "error" : "success",
       timeout: HerdrVscodePanel.CHECK_NOTIFY_MS,
-    });
+    }));
   }
 
+  /** @param {{pm: string, name: string, project: any, top: string, on?: string|null}} args @returns {Promise<{found: any[], failure: string|null}>} */
   async runCheckScript({ pm, name, project, top, on }) {
     const result = await exec("sh", ["-lc", `${pm} run ${name} 2>&1`], { cwd: project.root, on, timeout: HerdrVscodePanel.CHECK_TIMEOUT_MS })
       .catch((error) => ({ code: -1, stdout: String(error?.message ?? error), stderr: "" }));
@@ -650,6 +698,7 @@ export default class HerdrVscodePanel extends View {
     return { found, failure: `${name} exited ${result.code} with nothing parsed: ${tail}` };
   }
 
+  /** @param {any} cx */
   countPorts(cx) {
     cx.spawn(async () => {
       const result = await HerdrVscodePanel.listListeningPorts();
@@ -660,12 +709,13 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
+  /** @param {any} cx */
   loadPorts(cx) {
     if (this.loadingPorts) {
       return;
     }
     this.loadingPorts = true;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const result = await HerdrVscodePanel.listListeningPorts();
         const ports = parsePorts(result?.stdout);
@@ -680,15 +730,17 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
+  /** @param {number} pid */
   async learnCwd(pid) {
     if (this.cwds.has(pid)) {
       return;
     }
-    const result = await exec("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]).catch(() => null);
-    const nameLine = (result?.stdout ?? "").split("\n").find((line) => line.startsWith("n"));
+    const result = await exec("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null));
+    const nameLine = (result?.stdout ?? "").split("\n").find((/** @type {string} */ line) => line.startsWith("n"));
     this.cwds.set(pid, nameLine?.slice(1) ?? null);
   }
 
+  /** @param {string|null|undefined} cwd @param {{name:string,path:string}|null} root @returns {string} */
   static folderLabel(cwd, root) {
     if (root) {
       return `${root.name}${cwd.slice(root.path.length)}`;
@@ -696,53 +748,57 @@ export default class HerdrVscodePanel extends View {
     return cwd ? cwd.replace(home(), "~") : "";
   }
 
+  /** @param {PortInfo} port @param {string} folder */
   confirmStop(port, folder) {
-    askConfirm(HerdrVscodePanel.MOD, {
+    askConfirm(HerdrVscodePanel.MOD, /** @type {any} */ ({
       title: `Stop ${port.cmd} on port ${port.port}?`,
       detail: `Sends SIGTERM to pid ${port.pid}${folder ? ` (running in ${folder})` : ""}.`,
       label: "Stop",
       danger: true,
       action: { cmd: "kill", args: [String(port.pid)], doing: "Stopping", done: `Stopped ${port.cmd}` },
-    });
+    }));
   }
 
+  /** @param {Theme} t @param {PortInfo} port @param {{name:string,path:string}[]} roots @returns {any} */
   portRow(t, port, roots) {
     const cwd = this.cwds.get(port.pid);
     const root = cwd ? rootFor(cwd, roots) : null;
     const folder = HerdrVscodePanel.folderLabel(cwd, root);
     const url = `http://localhost:${port.port}`;
     const local = [...port.hosts].every((host) => HerdrVscodePanel.LOCAL_HOSTS.includes(host));
-    const action = (id) => div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(4).text_color(t.dim);
-    return h_flex().id(`port-${port.port}`).h(26).flex_none().px(12).gap(8).items_center().hover((style) => style.bg(t.hover))
-      .child(h_flex().w(70).gap(5).items_center().child(Icon("plug", 12).text_color(root ? t.accent : t.dim)).child(String(port.port)))
-      .child(div().w(150).truncate().text_color(t.muted).tooltip(local ? "Only this machine can reach it" : "Reachable from the network").child([...port.hosts].join(", ")))
-      .child(div().w(180).truncate().text_color(t.muted).child(`${port.cmd} (${port.pid})`))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).tooltip(cwd ?? "").child(folder))
+    const action = (/** @type {string} */ id) => div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(4).text_color(/** @type {any} */ (t.dim));
+    return h_flex().id(`port-${port.port}`).h(26).flex_none().px(12).gap(8).items_center().hover((style) => style.bg(/** @type {any} */ (t.hover)))
+      .child(h_flex().w(70).gap(5).items_center().child(Icon("plug", 12).text_color(root ? /** @type {any} */ (t.accent) : /** @type {any} */ (t.dim))).child(String(port.port)))
+      .child(div().w(150).truncate().text_color(/** @type {any} */ (t.muted)).tooltip(local ? "Only this machine can reach it" : "Reachable from the network").child([...port.hosts].join(", ")))
+      .child(div().w(180).truncate().text_color(/** @type {any} */ (t.muted)).child(`${port.cmd} (${port.pid})`))
+      .child(div().flex_1().min_w(0).truncate().text_color(/** @type {any} */ (t.dim)).tooltip(cwd ?? "").child(folder))
       .child(action(`port-open-${port.port}`)
-        .hover((style) => style.bg(t.raised).text_color(t.foreground)).tooltip(`Open ${url}`)
+        .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Open ${url}`)
         .on_click(() => exec("open", [url]).catch(() => {})).child(Icon("globe", 13)))
       .child(action(`port-stop-${port.port}`)
-        .hover((style) => style.bg(t.raised).text_color(t.ansi1)).tooltip(`Stop ${port.cmd} (pid ${port.pid})…`)
+        .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.ansi1))).tooltip(`Stop ${port.cmd} (pid ${port.pid})…`)
         .on_click(() => this.confirmStop(port, folder))
         .child(Icon("stop", 13)));
   }
 
+  /** @param {Theme} t @returns {any} */
   renderPorts(t) {
-    const roots = workspace()?.roots ?? [];
+    const roots = /** @type {{name:string,path:string}[]} */ (/** @type {any} */ (workspace())?.roots ?? []);
     const list = this.ports;
-    const body = v_flex().id("vp-ports").size_full().bg(t.background).text_size(TEXT.small).text_color(t.foreground)
-      .child(h_flex().h(24).flex_none().px(12).gap(8).items_center().text_size(TEXT.caption).text_color(t.dim).border_b(1).border_color(t.border)
+    const body = v_flex().id("vp-ports").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
+      .child(h_flex().h(24).flex_none().px(12).gap(8).items_center().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).border_b(1).border_color(/** @type {any} */ (t.border))
         .child(div().w(70).child("PORT")).child(div().w(150).child("ADDRESS")).child(div().w(180).child("PROCESS")).child(div().flex_1().child("FOLDER")));
     if (!list) {
-      return body.child(div().p(12).text_color(t.dim).child("Looking for listening ports…"));
+      return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child("Looking for listening ports…"));
     }
     if (!list.length) {
-      return body.child(div().p(12).text_color(t.dim).child("Nothing is listening on a TCP port here."));
+      return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child("Nothing is listening on a TCP port here."));
     }
     return body.child(v_flex().id("vp-port-rows").flex_1().min_h(0).overflow_y_scrollbar()
       .children(list.map((port) => this.portRow(t, port, roots))));
   }
 
+  /** @param {Record<string, any>} checks @returns {string} */
   static checksSummary(checks) {
     return Object.entries(checks)
       .filter(([, entry]) => entry.at && !entry.running && entry.scripts?.length)
@@ -750,61 +806,68 @@ export default class HerdrVscodePanel extends View {
       .join(" · ");
   }
 
+  /** @param {Theme} t @param {Record<string, any>} checks @returns {any} */
   problemsToolbar(t, checks) {
     const context = ctx();
     const running = Object.entries(checks).find(([, entry]) => entry.running);
     const target = context.root?.name ?? (context.cwd ? baseName(context.cwd) : null);
     const label = running ? `Running ${running[1].running.join(" + ")} in ${baseName(running[0])}…` : `Run checks${target ? ` · ${target}` : ""}`;
-    return h_flex().h(28).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border)
+    return h_flex().h(28).flex_none().px(10).gap(8).items_center().border_b(1).border_color(/** @type {any} */ (t.border))
       .child(div().id("vp-run-checks").h(22).px(8).gap(5).flex().items_center().rounded(5).cursor_pointer()
-        .bg(running ? t.raised : t.solid ?? t.accent).text_color(running ? t.muted : t.solid_foreground ?? t.accent_foreground)
+        .bg(running ? /** @type {any} */ (t.raised) : /** @type {any} */ (t.solid) ?? /** @type {any} */ (t.accent)).text_color(running ? /** @type {any} */ (t.muted) : /** @type {any} */ (t.solid_foreground) ?? /** @type {any} */ (t.accent_foreground))
         .tooltip(target ? `Run the typecheck and lint scripts of ${target}` : "Pick a repo first")
         .on_click(() => run("herdr-vscode-panel.checks"))
         .child(Icon(running ? "spinner" : "play", 11)).child(label))
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(HerdrVscodePanel.checksSummary(checks)));
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(HerdrVscodePanel.checksSummary(checks)));
   }
 
+  /** @param {Theme} t @param {string} key @param {string} name @param {number} count @returns {any} */
   rootRow(t, key, name, count) {
-    return h_flex().id(`pr-h-${key}`).h(22).flex_none().px(10).gap(6).items_center().text_color(t.muted)
-      .child(RootIcon(true, 13)).child(name).child(div().text_size(TEXT.caption).text_color(t.dim).child(String(count)));
+    return h_flex().id(`pr-h-${key}`).h(22).flex_none().px(10).gap(6).items_center().text_color(/** @type {any} */ (t.muted))
+      .child(RootIcon(true, 13)).child(name).child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(String(count)));
   }
 
+  /** @param {Theme} t @param {string} level @returns {any} */
   levelGlyph(t, level) {
     const isError = level === "error";
-    return div().w(14).flex_none().text_color(isError ? t.ansi1 : t.ansi3).child(isError ? "✕" : "!");
+    return div().w(14).flex_none().text_color(isError ? /** @type {any} */ (t.ansi1) : /** @type {any} */ (t.ansi3)).child(isError ? "✕" : "!");
   }
 
+  /** @param {any} problem */
   static revealProblem(problem) {
     setActive(problem.root, "pick");
     run("layout.select", { stack: "sidebar-views", child: problem.view });
     run("layout.show", { id: "sidebar" });
   }
 
+  /** @param {Theme} t @returns {any[]} */
   workspaceProblemRows(t) {
     const rows = [];
     for (const items of HerdrVscodePanel.groupBy(HerdrVscodePanel.problems(), (problem) => problem.root.path).values()) {
       rows.push(this.rootRow(t, items[0].root.path, items[0].root.name, items.length));
-      rows.push(...items.map((problem) => h_flex().id(`pr-${problem.id}`).h(22).flex_none().pl(28).pr(10).gap(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
+      rows.push(...items.map((problem) => h_flex().id(`pr-${problem.id}`).h(22).flex_none().pl(28).pr(10).gap(6).items_center().cursor_pointer().hover((style) => style.bg(/** @type {any} */ (t.hover)))
         .on_click(() => HerdrVscodePanel.revealProblem(problem))
         .child(this.levelGlyph(t, problem.level)).child(div().flex_1().min_w(0).truncate().child(problem.text))));
     }
     return rows;
   }
 
+  /** @param {Theme} t @param {string} rootPath @param {string} rel @param {any[]} items @returns {any[]} */
   checkFileRows(t, rootPath, rel, items) {
     const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
-    const fileRow = h_flex().id(`ck-f-${rootPath}-${rel}`).h(22).flex_none().pl(24).pr(10).gap(6).items_center().text_color(t.foreground)
+    const fileRow = h_flex().id(`ck-f-${rootPath}-${rel}`).h(22).flex_none().pl(24).pr(10).gap(6).items_center().text_color(/** @type {any} */ (t.foreground))
       .child(FileIcon(this.icons, rel, { size: 13 })).child(div().flex_none().max_w(260).truncate().child(baseName(rel)))
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(dir))
-      .child(div().text_size(TEXT.caption).text_color(t.dim).child(String(items.length)));
-    const itemRows = items.map((item, index) => h_flex().id(`ck-${rootPath}-${rel}-${index}`).h(22).flex_none().pl(44).pr(10).gap(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(dir))
+      .child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(String(items.length)));
+    const itemRows = items.map((item, index) => h_flex().id(`ck-${rootPath}-${rel}-${index}`).h(22).flex_none().pl(44).pr(10).gap(6).items_center().cursor_pointer().hover((style) => style.bg(/** @type {any} */ (t.hover)))
       .tooltip(`${rel}:${item.line}:${item.col}${item.rule ? ` · ${item.rule}` : ""}`)
       .on_click(() => showInViewer("herdr-vscode-files", { root: rootPath, on: null, rel, line: item.line }, baseName(rel)))
       .child(this.levelGlyph(t, item.level)).child(div().flex_1().min_w(0).truncate().child(item.message))
-      .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(`${item.rule ? `${item.rule}  ` : ""}[Ln ${item.line}, Col ${item.col}]`)));
+      .child(div().flex_none().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(`${item.rule ? `${item.rule}  ` : ""}[Ln ${item.line}, Col ${item.col}]`)));
     return [fileRow, ...itemRows];
   }
 
+  /** @param {Theme} t @param {Record<string, any>} checks @param {{name:string,path:string}[]} roots @returns {any[]} */
   checkRows(t, checks, roots) {
     const rows = [];
     for (const [rootPath, entry] of Object.entries(checks)) {
@@ -814,7 +877,7 @@ export default class HerdrVscodePanel extends View {
       const root = rootFor(rootPath, roots) ?? { name: baseName(rootPath), path: rootPath };
       rows.push(this.rootRow(t, `ck-${rootPath}`, `${root.name} · ${(entry.scripts ?? []).join(" + ") || "checks"}`, entry.items?.length ?? 0));
       if (entry.note) {
-        rows.push(div().id(`ck-note-${rootPath}`).pl(28).pr(10).py(2).text_size(TEXT.caption).text_color(t.dim).child(entry.note));
+        rows.push(div().id(`ck-note-${rootPath}`).pl(28).pr(10).py(2).text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(entry.note));
       }
       for (const [rel, items] of HerdrVscodePanel.groupBy(entry.items ?? [], (item) => item.rel)) {
         rows.push(...this.checkFileRows(t, rootPath, rel, items));
@@ -823,22 +886,24 @@ export default class HerdrVscodePanel extends View {
     return rows;
   }
 
+  /** @param {Theme} t @returns {any} */
   renderProblems(t) {
-    const roots = workspace()?.roots ?? [];
+    const roots = /** @type {{name:string,path:string}[]} */ (/** @type {any} */ (workspace())?.roots ?? []);
     const checks = HerdrVscodePanel.checks();
-    const body = v_flex().id("vp-problems").size_full().bg(t.background).text_size(TEXT.small).text_color(t.foreground)
+    const body = v_flex().id("vp-problems").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
       .child(this.problemsToolbar(t, checks));
     const rows = [...this.workspaceProblemRows(t), ...this.checkRows(t, checks, roots)];
     if (!rows.length) {
-      return body.child(div().p(12).text_color(t.dim).child(HerdrVscodePanel.NO_PROBLEMS));
+      return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(HerdrVscodePanel.NO_PROBLEMS));
     }
     return body.child(v_flex().id("vp-problem-rows").flex_1().min_h(0).overflow_y_scrollbar().py(4).children(rows));
   }
 
   // A terminal's name in the list and header: the one given with Rename, else its session title
   // (the program icon names the harness, as in the Running view), else the program and folder.
+  /** @param {TermEntry|null|undefined} entry @returns {string} */
   static entryName(entry) {
-    const custom = (shared(HerdrVscodePanel.NAMES_KEY) ?? {})[entry?.address];
+    const custom = /** @type {Record<string, string|undefined>} */ (shared(HerdrVscodePanel.NAMES_KEY) ?? {})[entry?.address ?? ""];
     if (custom || entry?.title) {
       return custom ?? entry.title;
     }
@@ -846,6 +911,7 @@ export default class HerdrVscodePanel extends View {
     return `${entry?.label ?? "zsh"}${where ? ` · ${where}` : ""}`;
   }
 
+  /** @param {{icon?:string,tint?:boolean}|null|undefined} program @param {number} size @returns {any} */
   static programIcon(program, size) {
     if (!program?.icon) {
       return Icon("terminal", size);
@@ -854,6 +920,7 @@ export default class HerdrVscodePanel extends View {
   }
 
   // VS Code's terminal tabs list, beside the terminal, with kill on hover.
+  /** @param {Theme} t @param {TermEntry} entry @param {PanelState} state @returns {any} */
   listRow(t, entry, state) {
     const { address } = entry;
     const selected = address === state.shown || address === state.split;
@@ -861,7 +928,7 @@ export default class HerdrVscodePanel extends View {
     const name = HerdrVscodePanel.entryName(entry);
     const iconOnly = (this.listWidth ?? HerdrVscodePanel.LIST_WIDTH) < HerdrVscodePanel.LIST_ICON_ONLY_PX;
     return h_flex().id(`vp-l-${address}`).h(HerdrVscodePanel.LIST_ROW_PX).flex_none().pl(8).pr(4).gap(6).items_center().cursor_pointer()
-      .bg(selected ? t.selected : hot ? t.hover : HerdrVscodePanel.TRANSPARENT).text_color(selected ? t.foreground : t.muted)
+      .bg(selected ? /** @type {any} */ (t.selected) : hot ? /** @type {any} */ (t.hover) : HerdrVscodePanel.TRANSPARENT).text_color(selected ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.muted))
       .tooltip(entry.cwd ?? address)
       .on_hover((on, cx) => {
         this.hotShell = on ? address : this.hotShell === address ? null : this.hotShell;
@@ -882,11 +949,12 @@ export default class HerdrVscodePanel extends View {
       .when(hot && !iconOnly, (el) => el.child(this.headerButton(t, `kill-${address}`, "trash", "Kill Terminal", () => this.kill(address))));
   }
 
+  /** @param {Theme} t @returns {any} */
   renderList(t) {
     const state = HerdrVscodePanel.state();
     const left = getSetting("terminal", "tabs.location", "left") !== "right";
     return v_flex().id("herdr-vscode-panel-list").size_full().py(2).when(left, (el) => el.border_r(1)).when(!left, (el) => el.border_l(1))
-      .border_color(t.border).bg(t.background).text_size(TEXT.small).overflow_y_scrollbar()
+      .border_color(/** @type {any} */ (t.border)).bg(/** @type {any} */ (t.background)).text_size(TEXT.small).overflow_y_scrollbar()
       .on_size_change((size, cx) => {
         if (size.width !== this.listWidth) {
           this.listWidth = size.width;
@@ -897,15 +965,16 @@ export default class HerdrVscodePanel extends View {
   }
 
   // Right-click on a terminal in the list: Rename, Split, Kill. Names are runtime (shells are).
+  /** @param {Theme} t @returns {any} */
   renderShellMenu(t) {
     const { address, name } = this.shellMenu;
     const done = () => closeOverlay(this.menuOverlay);
     if (this.renaming) {
-      return v_flex().size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(t.popover ?? t.surface).text_size(TEXT.small)
+      return v_flex().size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(/** @type {any} */ (t.popover) ?? /** @type {any} */ (t.surface)).text_size(TEXT.small)
         .on_key_down((event, cx) => {
           if (event.key === "enter") {
             const value = this.renaming.value().trim();
-            setShared(HerdrVscodePanel.NAMES_KEY, { ...(shared(HerdrVscodePanel.NAMES_KEY) ?? {}), [address]: value || undefined });
+            setShared(HerdrVscodePanel.NAMES_KEY, { .../** @type {Record<string, unknown>} */ (shared(HerdrVscodePanel.NAMES_KEY) ?? {}), [address]: value || undefined });
             done();
           } else if (event.key === "escape") {
             done();
@@ -914,20 +983,20 @@ export default class HerdrVscodePanel extends View {
         })
         .child(Input.new(this.renaming).id("vp-rename"));
     }
-    const item = (id, icon, label, action) => h_flex().id(`vp-m-${id}`).h(HerdrVscodePanel.MENU_ROW_PX).px(8).gap(8).items_center().rounded(4).cursor_pointer()
-      .hover((style) => style.bg(t.hover)).on_click((_e, cx) => {
+    const item = (/** @type {string} */ id, /** @type {string} */ icon, /** @type {string} */ label, /** @type {(cx:any)=>void} */ action) => h_flex().id(`vp-m-${id}`).h(HerdrVscodePanel.MENU_ROW_PX).px(8).gap(8).items_center().rounded(4).cursor_pointer()
+      .hover((style) => style.bg(/** @type {any} */ (t.hover))).on_click((_e, cx) => {
         action(cx);
         cx.notify();
       })
       .child(Icon(icon, 14)).child(label);
-    return v_flex().size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(t.popover ?? t.surface).text_size(TEXT.small).text_color(t.foreground)
+    return v_flex().size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(/** @type {any} */ (t.popover) ?? /** @type {any} */ (t.surface)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
       .child(item("rename", "pencil", "Rename…", () => {
         this.renaming = InputState.new({ placeholder: name, value: name });
         this.renaming.focus();
       }))
       .child(item("split", "split", "Split Terminal", (cx) => {
         this.show(address);
-        cx.spawn(async (cx) => {
+        cx.spawn(async (/** @type {any} */ cx) => {
           await this.split(cx);
           done();
         });
@@ -938,18 +1007,21 @@ export default class HerdrVscodePanel extends View {
       }));
   }
 
+  /** @param {Theme} t @returns {any} */
   renderEmpty(t) {
-    return v_flex().size_full().items_center().justify_center().gap(6).bg(t.background).text_color(t.dim).text_size(TEXT.small)
+    return v_flex().size_full().items_center().justify_center().gap(6).bg(/** @type {any} */ (t.background)).text_color(/** @type {any} */ (t.dim)).text_size(TEXT.small)
       .child(Icon("terminal", 22)).child("No terminal yet. Press ⌘J, or + above.");
   }
 
+  /** @param {any} _e @param {any} cx */
   static stopPropagation(_e, cx) {
     cx.stop_propagation();
   }
 
+  /** @param {Theme} t @param {string} id @param {string} icon @param {string} tip @param {(cx:any)=>void} action @returns {any} */
   headerButton(t, id, icon, tip, action) {
     return div().id(`vp-${id}`).size(22).flex_none().flex().items_center().justify_center().rounded(4)
-      .text_color(t.dim).hover((style) => style.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+      .text_color(/** @type {any} */ (t.dim)).hover((style) => style.bg(/** @type {any} */ (t.hover)).text_color(/** @type {any} */ (t.foreground))).tooltip(tip)
       .on_mouse_down("left", HerdrVscodePanel.stopPropagation)
       .on_click((_e, cx) => {
         action(cx);
@@ -958,36 +1030,39 @@ export default class HerdrVscodePanel extends View {
       .child(Icon(icon, 14));
   }
 
+  /** @param {Theme} t @param {[string,string]} tab @param {PanelState} state @param {Record<string, number|null|undefined>} counts @returns {any} */
   viewTab(t, [id, label], state, counts) {
     const selected = state.view === id;
     return h_flex().id(`vp-tab-${id}`).h_full().px(8).gap(5).flex_none().items_center().cursor_pointer()
-      .text_color(selected ? t.foreground : t.muted).hover((style) => style.text_color(t.foreground))
+      .text_color(selected ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.muted)).hover((style) => style.text_color(/** @type {any} */ (t.foreground)))
       .on_mouse_down("left", HerdrVscodePanel.stopPropagation)
       .on_click((_e, cx) => {
         this.pick(id);
         cx.notify();
       })
-      .child(div().h_full().flex().items_center().border_b(1).border_color(selected ? t.foreground : HerdrVscodePanel.TRANSPARENT).child(label))
+      .child(div().h_full().flex().items_center().border_b(1).border_color(selected ? /** @type {any} */ (t.foreground) : HerdrVscodePanel.TRANSPARENT).child(label))
       .when(Boolean(counts[id]), (el) => el.child(div().h(15).min_w(15).px(4).rounded(8).flex().items_center().justify_center()
-        .bg(t.raised).text_size(TEXT.tiny).text_color(t.foreground).child(String(counts[id]))));
+        .bg(/** @type {any} */ (t.raised)).text_size(TEXT.tiny).text_color(/** @type {any} */ (t.foreground)).child(String(counts[id]))));
   }
 
+  /** @param {Theme} t @param {any} el @param {PanelState} state @returns {any} */
   terminalControls(t, el, state) {
     const current = HerdrVscodePanel.entries(state).find((entry) => entry.address === state.shown);
     return el
-      .when(Boolean(current), (row) => row.child(h_flex().h(20).px(6).gap(5).flex_none().items_center().text_color(t.muted).tooltip(current?.cwd ?? "")
+      .when(Boolean(current), (/** @type {any} */ row) => row.child(h_flex().h(20).px(6).gap(5).flex_none().items_center().text_color(/** @type {any} */ (t.muted)).tooltip(current?.cwd ?? "")
         .child(HerdrVscodePanel.programIcon(current?.program, 12)).child(div().max_w(220).truncate().child(HerdrVscodePanel.entryName(current)))))
-      .child(this.headerButton(t, "new", "plus", "New Terminal in the context repo", (cx) => cx.spawn(async (cx) => {
+      .child(this.headerButton(t, "new", "plus", "New Terminal in the context repo", (cx) => cx.spawn(async (/** @type {any} */ cx) => {
         await this.add(cx);
         cx.notify();
       })))
-      .child(this.headerButton(t, "split", "split", "Split Terminal", (cx) => cx.spawn(async (cx) => {
+      .child(this.headerButton(t, "split", "split", "Split Terminal", (cx) => cx.spawn(async (/** @type {any} */ cx) => {
         await this.split(cx);
         cx.notify();
       })))
       .child(this.headerButton(t, "kill", "trash", "Kill Terminal", () => this.kill()));
   }
 
+  /** @returns {any} */
   render() {
     if (this.confirmSpec) {
       return ConfirmView(this);
@@ -1011,9 +1086,9 @@ export default class HerdrVscodePanel extends View {
     const state = HerdrVscodePanel.state();
     const big = HerdrVscodePanel.isMaximized(this.bottom());
     const problemCounts = countProblems(HerdrVscodePanel.problems(), HerdrVscodePanel.checks());
-    const counts = { problems: problemCounts.errors + problemCounts.warnings, ports: shared(HerdrVscodePanel.PORTS_KEY) || null };
-    return h_flex().id("herdr-vscode-panel").size_full().pl(4).pr(8).gap(2).items_center().bg(t.background).text_size(TEXT.small)
-      .children(HerdrVscodePanel.VIEWS.map((view) => this.viewTab(t, view, state, counts)))
+    const counts = /** @type {Record<string, number>} */ ({ problems: problemCounts.errors + problemCounts.warnings, ports: /** @type {number} */ (shared(HerdrVscodePanel.PORTS_KEY) || 0) });
+    return h_flex().id("herdr-vscode-panel").size_full().pl(4).pr(8).gap(2).items_center().bg(/** @type {any} */ (t.background)).text_size(TEXT.small)
+      .children(HerdrVscodePanel.VIEWS.map((/** @type {string[]} */ view) => this.viewTab(t, /** @type {[string,string]} */ ([view[0], view[1]]), state, counts)))
       .child(div().flex_1())
       .when(state.view === HerdrVscodePanel.TERMINAL, (el) => this.terminalControls(t, el, state))
       .child(this.headerButton(t, "max", big ? "chevron-down" : "maximize", big ? "Restore Panel Size" : "Maximize Panel Size", () => this.maximize()))

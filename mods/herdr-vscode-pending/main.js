@@ -31,23 +31,27 @@ class HerdrVscodePending extends View {
   static ICON_PX = 14;
   static URL_ITEM_AT = 3;
 
+  /** @param {string} kind @param {Record<string, string>} t @returns {string} */
   static markerColor(kind, t) {
-    const colors = { ahead: t.accent, added: t.ansi2, untracked: t.dim, modified: t.ansi3, deleted: t.ansi1, conflict: t.ansi1, noUpstream: t.ansi1 };
+    const colors = /** @type {Record<string, string>} */ ({ ahead: t.accent, added: t.ansi2, untracked: t.dim, modified: t.ansi3, deleted: t.ansi1, conflict: t.ansi1, noUpstream: t.ansi1 });
     return colors[kind] ?? t.dim;
   }
 
+  /** @param {string} path @returns {string} */
   static expandHome(path) {
     return path.replace(/^~(?=\/|$)/, home());
   }
 
   // settings.json "pending" wins; the installed mod.json "settings" (kept by sync.sh) is the fallback.
+  /** @returns {Promise<{script: string, root: string}>} */
   static async scanSettings() {
     await loadSettings();
     const dir = `${appHome()}/mods/${HerdrVscodePending.MOD}`;
-    const text = await readTextFile(`${dir}/mod.json`).catch(() => null);
+    const text = await readTextFile(`${dir}/mod.json`).catch(/** @returns {null} */ () => null);
+    /** @type {{auditScript?: string, root?: string}} */
     let settings = {};
     try {
-      settings = JSON.parse(text ?? "{}").settings ?? {};
+      settings = /** @type {{settings?: {auditScript?: string, root?: string}}} */ (JSON.parse(text ?? "{}")).settings ?? {};
     } catch (error) {
       logError(HerdrVscodePending.MOD, "mod.json is not valid JSON", String(error));
     }
@@ -56,10 +60,12 @@ class HerdrVscodePending extends View {
     return { script, root: getSetting("pending", "root", "") || settings.root || HerdrVscodePending.DEFAULT_ROOT };
   }
 
+  /** @param {string} path @returns {any|null} */
   static spaceAt(path) {
     return spaces().find((space) => !space.machine && space.folder.replace(/\/+$/, "") === path) ?? null;
   }
 
+  /** @param {any} repo @returns {any[]} */
   static menuItems(repo) {
     return [
       { label: "Open as space", icon: "folder", act: { type: "space", repo } },
@@ -69,19 +75,22 @@ class HerdrVscodePending extends View {
     ];
   }
 
+  /** @param {{path: string}} menu @returns {Promise<any|null>} */
   static async urlItem(menu) {
     const url = await repoWebPage(menu.path);
     return url ? { label: "Open repository", icon: "external", act: { type: "url", url } } : null;
   }
 
+  /** @param {{path: string}} repo @returns {void} */
   static showChanges(repo) {
     setActive({ path: repo.path, name: baseName(repo.path) });
     run("layout.select", { stack: HerdrVscodePending.STACK, child: "scm" });
     run("layout.show", { id: HerdrVscodePending.SIDEBAR });
   }
 
+  /** @param {{type: string, repo?: any, url?: string}} act @param {any} cx @returns {void} */
   static fire(act, cx) {
-    const actions = {
+    const actions = /** @type {Record<string, () => unknown>} */ ({
       space: () => {
         const space = HerdrVscodePending.spaceAt(act.repo.path);
         run(space ? "space.select" : "space.new", space ? { id: space.id } : { folder: act.repo.path, name: baseName(act.repo.path) });
@@ -90,20 +99,21 @@ class HerdrVscodePending extends View {
       changes: () => HerdrVscodePending.showChanges(act.repo),
       copy: () => {
         cx.write_to_clipboard(act.repo.path);
-        toast("herdr-vscode-pending", { title: "Path copied", body: act.repo.path, timeout: HerdrVscodePending.COPIED_TOAST_MS });
+        toast("herdr-vscode-pending", /** @type {any} */ ({ title: "Path copied", body: act.repo.path, timeout: HerdrVscodePending.COPIED_TOAST_MS }));
       },
-      url: () => exec("open", [act.url]).catch((error) => toast("herdr-vscode-pending", { title: "Couldn't open the repository", body: String(error), level: "error" })),
-    };
+      url: () => exec("open", [/** @type {string} */ (act.url)]).catch((error) => toast("herdr-vscode-pending", /** @type {any} */ ({ title: "Couldn't open the repository", body: String(error), level: "error" }))),
+    });
     actions[act.type]?.();
   }
 
+  /** @param {any} given @param {any} cx @returns {void} */
   init(given, cx) {
     const options = props() ?? given ?? {};
     if (options.menu) {
       this.menu = new ContextMenu(options.menu, HerdrVscodePending.fire, cx, { later: HerdrVscodePending.urlItem, laterAt: HerdrVscodePending.URL_ITEM_AT });
       return;
     }
-    loadIcons(this, cx);
+    loadIcons(/** @type {any} */ (this), cx);
     this.result = null;
     this.error = null;
     this.scanning = false;
@@ -113,10 +123,10 @@ class HerdrVscodePending extends View {
       return;
     }
     this.scan(cx);
-    cx.timer.every(HerdrVscodePending.REFRESH_MS, (cx) => this.scan(cx));
-    cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (cx) => this.rescanWhenShown(cx));
-    cx.timer.every(HerdrVscodePending.AGO_TICK_MS, (cx) => cx.notify());
-    cx.spawn(async (cx) => {
+    cx.timer.every(HerdrVscodePending.REFRESH_MS, (/** @type {any} */ cx) => this.scan(cx));
+    cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (/** @type {any} */ cx) => this.rescanWhenShown(cx));
+    cx.timer.every(HerdrVscodePending.AGO_TICK_MS, (/** @type {any} */ cx) => cx.notify());
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         if ((await nextCommand()) === "refresh") {
           this.scan(cx);
@@ -126,21 +136,23 @@ class HerdrVscodePending extends View {
   }
 
   // Each time the view comes into sight it scans again.
+  /** @param {any} cx @returns {void} */
   rescanWhenShown(cx) {
-    const shown = findNode(layout(), HerdrVscodePending.STACK)?.active === HerdrVscodePending.VIEW_ID;
+    const shown = /** @type {any} */ (findNode(/** @type {any} */ (layout()), HerdrVscodePending.STACK))?.active === HerdrVscodePending.VIEW_ID;
     if (shown && !this.wasShown) {
       this.scan(cx);
     }
     this.wasShown = shown;
   }
 
+  /** @param {any} cx @returns {void} */
   scan(cx) {
     if (this.scanning) {
       return;
     }
     this.scanning = true;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       const { script, root } = await HerdrVscodePending.scanSettings();
       this.root = root;
       const result = await exec("python3", ["-I", script, "--json", "--root", root], { timeout: HerdrVscodePending.SCAN_TIMEOUT_MS })
@@ -151,7 +163,7 @@ class HerdrVscodePending extends View {
         this.result = parsed;
         this.scannedAt = Date.now();
       }
-      const badge = this.result?.repos.length || null;
+      const badge = this.result && "repos" in this.result ? this.result.repos.length || null : null;
       if (shared(HerdrVscodePending.BADGE_KEY) !== badge) {
         setShared(HerdrVscodePending.BADGE_KEY, badge);
       }
@@ -160,6 +172,7 @@ class HerdrVscodePending extends View {
     });
   }
 
+  /** @param {Record<string, any>} t @param {any} repo @returns {any} */
   row(t, repo) {
     return h_flex().id(`repo-${repo.path}`).h(HerdrVscodePending.ROW_PX).flex_none().px(10).gap(6).items_center().cursor_pointer()
       .tooltip(repo.path)
@@ -167,17 +180,18 @@ class HerdrVscodePending extends View {
       .on_click(() => HerdrVscodePending.showChanges(repo))
       .on_mouse_down("right", (_event, cx) => {
         cx.stop_propagation();
-        ContextMenu.open(HerdrVscodePending.MOD, { title: repo.rel, subtitle: repo.path, path: repo.path, items: HerdrVscodePending.menuItems(repo) }, 1);
+        ContextMenu.open(HerdrVscodePending.MOD, /** @type {any} */ ({ title: repo.rel, subtitle: repo.path, path: repo.path, items: HerdrVscodePending.menuItems(repo) }), 1);
       })
-      .child(FileIcon(this.icons, repo.path, { dir: true, size: HerdrVscodePending.ICON_PX }))
+      .child(FileIcon(/** @type {any} */ (this).icons, repo.path, { dir: true, size: HerdrVscodePending.ICON_PX }))
       .child(div().flex_none().max_w(160).truncate().child(repo.rel))
       .child(div().flex_none().text_size(TEXT.caption).text_color(t.ansi6 ?? t.muted).child(repo.branch))
       .child(h_flex().flex_1().min_w(0).gap(5).overflow_hidden().text_size(TEXT.caption)
-        .children(repo.markers.map((marker) => div().flex_none().text_color(HerdrVscodePending.markerColor(marker.kind, t)).child(marker.text))))
+        .children(repo.markers.map((/** @type {{kind: string, text: string}} */ marker) => div().flex_none().text_color(/** @type {`#${string}`} */ (HerdrVscodePending.markerColor(marker.kind, t))).child(marker.text))))
       .children(repo.sync ? [this.syncButton(repo)] : []);
   }
 
   // Pull then push, or push alone, with no confirm; the view scans again when it ends.
+  /** @param {any} repo @returns {any} */
   syncButton(repo) {
     const pull = repo.sync === "pull";
     return IconButton({
@@ -192,8 +206,9 @@ class HerdrVscodePending extends View {
     });
   }
 
+  /** @param {Record<string, any>} t @returns {any} */
   header(t) {
-    const summary = this.result ? summaryText(this.result) : `Scanning ${this.root ?? HerdrVscodePending.DEFAULT_ROOT}…`;
+    const summary = this.result && "repos" in this.result ? summaryText(/** @type {{repos: any[], scanned: number}} */ (this.result)) : `Scanning ${this.root ?? HerdrVscodePending.DEFAULT_ROOT}…`;
     const ago = this.scannedAt ? `scanned ${timeAgo(this.scannedAt)} ago` : "";
     return h_flex().h(30).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
       .child(div().flex_none().font_medium().child(summary))
@@ -201,18 +216,19 @@ class HerdrVscodePending extends View {
       .child(IconButton({ id: "pending-refresh", icon: "refresh", label: "Scan again", spinning: this.scanning, onClick: (cx) => this.scan(cx) }));
   }
 
+  /** @returns {any} */
   render() {
     if (this.menu) {
       return this.menu.render();
     }
     const t = theme();
-    const repos = this.result?.repos ?? [];
-    return v_flex().id(HerdrVscodePending.MOD).size_full().bg(t.chrome).text_size(TEXT.small).text_color(t.foreground)
+    const repos = this.result && "repos" in this.result ? this.result.repos : [];
+    return v_flex().id(HerdrVscodePending.MOD).size_full().bg(/** @type {`#${string}`} */ (t.chrome)).text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (t.foreground))
       .child(this.header(t))
       .when(Boolean(this.error), (el) => el.child(Message(this.error, true)))
       .child(v_flex().id("pending-body").flex_1().min_h(0).overflow_y_scrollbar()
         .when(Boolean(this.result) && repos.length === 0, (el) => el.child(Message("Every repo is committed and pushed.")))
-        .children(repos.map((repo) => this.row(t, repo))));
+        .children(repos.map((/** @type {any} */ repo) => this.row(t, repo))));
   }
 }
 

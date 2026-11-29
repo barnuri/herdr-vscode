@@ -15,7 +15,19 @@ import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, 
 import { whenSettings, terminalsInPanel } from "./settings.js";
 import { editorTabs } from "./terminal-core.js";
 
+/** @typedef {any} HostContext */
+/** @typedef {any} HostElement */
+/** @typedef {any} HostEvent */
+/** @typedef {{ id: string, name?: string, active?: boolean, index?: number, status?: string, zoomed?: boolean, settled?: boolean, [key: string]: unknown }} Tab */
+/** @typedef {{ id: string, active?: boolean, machine?: string, folder?: string, tabs?: Tab[], [key: string]: unknown }} Space */
+/** @typedef {{ kind?: string, label: string, context?: string, preview?: boolean, repo?: string, file?: string, lead?: { cwd?: string } | null, value?: any, [key: string]: unknown }} TabDescription */
+/** @typedef {{ [key: string]: any }} Theme */
+/** @typedef {{ [key: string]: unknown, roots?: Array<{ name: string, path: string, on?: string | null }> }} Workspace */
+
 class HerdrVscodeTabs extends View {
+  /** @type {number | undefined} */
+  static emptyOpenedAt;
+
   static MOD = "herdr-vscode-tabs";
   static PANELS = [["files", "Files", "file"], ["changes", "Changes", "branch"], ["ci", "CI", "ci"]];
   static VIEWER_MODS = ["herdr-vscode-files", "herdr-vscode-changes"];
@@ -41,6 +53,7 @@ class HerdrVscodeTabs extends View {
   static KEY_DIRTY = "herdr-vscode.dirty";
   static TRANSIENT_VIEWER_FIELDS = ["at", "opening", "line"];
 
+  /** @param {string} kind */
   static isFileKind(kind) {
     return kind === "preview" || kind === "diff";
   }
@@ -48,14 +61,18 @@ class HerdrVscodeTabs extends View {
   static FILES_MOD = "herdr-vscode-files";
   static HERDR_APP = "herdr-app";
 
+  /** @param {Tab} tab */
   static untitledDirty(tab) {
-    return isUntitledName(tab.name) && Boolean(shared(HerdrVscodeTabs.KEY_DIRTY)?.[untitledDirtyKey(tab.name)]);
+    const dirty = /** @type {{ [key: string]: unknown } | null} */ (shared(HerdrVscodeTabs.KEY_DIRTY));
+    return isUntitledName(tab.name) && Boolean(dirty?.[untitledDirtyKey(tab.name ?? "")]);
   }
 
   // Double-click on the empty tab bar: a new empty buffer in Edit mode, like VS Code.
+  /** @param {Space | null | undefined} space */
   static openUntitled(space) {
     const allNames = spaces().flatMap((candidate) => candidate.tabs.map((tab) => tab.name));
-    const number = nextUntitledNumber(allNames, shared(UNTITLED_COUNTER_KEY) ?? 0);
+    const counter = /** @type {unknown} */ (shared(UNTITLED_COUNTER_KEY));
+    const number = nextUntitledNumber(allNames, typeof counter === "number" ? counter : 0);
     setShared(UNTITLED_COUNTER_KEY, number);
     const name = `${UNTITLED_PREFIX}${number}`;
     const context = ctx();
@@ -66,25 +83,30 @@ class HerdrVscodeTabs extends View {
   static EMPTY_MOD = "herdr-vscode-empty";
   static EMPTY_SETTLE_MS = 1500;
 
+  /** @param {Tab} tab */
   static isEmptyTab(tab) {
-    return isEmptyEditorTab(tab.id, panes(), HerdrVscodeTabs.EMPTY_MOD);
+    return isEmptyEditorTab(tab.id, /** @type {any} */ (panes()), HerdrVscodeTabs.EMPTY_MOD);
   }
 
+  /** @param {Tab} tab */
   static runsProgram(tab) {
     return panes().some((pane) => pane.tab === tab.id && pane.terminal && (pane.program?.agent || !pane.program?.shell));
   }
 
+  /** @param {Tab} tab */
   static spaceOf(tab) {
-    return spaces().find((space) => (space.tabs ?? []).some((candidate) => candidate.id === tab.id));
+    return /** @type {Space[]} */ (/** @type {unknown} */ (spaces())).find((space) => (space.tabs ?? []).some((candidate) => candidate.id === tab.id));
   }
 
   // Closing the last tab keeps the space: the empty editor takes its place (a running program still asks).
+  /** @param {Tab} tab */
   static keepSpace(tab) {
     const space = HerdrVscodeTabs.spaceOf(tab);
     const others = (space?.tabs ?? []).filter((candidate) => candidate.id !== tab.id);
     if (!space || others.length > 0 || HerdrVscodeTabs.runsProgram(tab)) {
       return;
     }
+    /** @type {number | undefined} */
     HerdrVscodeTabs.emptyOpenedAt = Date.now();
     run("tab.new", { space: space.id, name: "Welcome", mod: HerdrVscodeTabs.EMPTY_MOD });
   }
@@ -99,7 +121,7 @@ class HerdrVscodeTabs extends View {
       const empties = tabs.filter((tab) => HerdrVscodeTabs.isEmptyTab(tab));
       if (empties.length > 0 && empties.length < tabs.length) {
         empties.forEach((tab) => {
-          logInfo(HerdrVscodeTabs.MOD, "tab.close", closeDetail(tab, panes(), "stale empty editor"));
+          logInfo(HerdrVscodeTabs.MOD, "tab.close", closeDetail(tab, /** @type {any} */ (panes()), "stale empty editor"));
           run("tab.close", { id: tab.id, confirmed: true });
         });
       }
@@ -107,27 +129,29 @@ class HerdrVscodeTabs extends View {
   }
 
   // An Untitled tab with text asks before its buffer is thrown away.
+  /** @param {Tab} tab @param {string} [reason] */
   static closeTab(tab, reason = "close") {
     HerdrVscodeTabs.keepSpace(tab);
     if (!HerdrVscodeTabs.untitledDirty(tab)) {
-      logInfo(HerdrVscodeTabs.MOD, "tab.close", closeDetail(tab, panes(), reason));
+      logInfo(HerdrVscodeTabs.MOD, "tab.close", closeDetail(tab, /** @type {any} */ (panes()), reason));
       run("tab.close", { id: tab.id });
       return;
     }
-    logInfo(HerdrVscodeTabs.MOD, "tab.close asks to discard", closeDetail(tab, panes(), reason));
-    askConfirm(HerdrVscodeTabs.MOD, {
+    logInfo(HerdrVscodeTabs.MOD, "tab.close asks to discard", closeDetail(tab, /** @type {any} */ (panes()), reason));
+    askConfirm(HerdrVscodeTabs.MOD, /** @type {any} */ ({
       title: `Discard ${tab.name}?`,
       detail: "It was never saved. Its text is lost when the tab closes.",
       label: "Discard",
       danger: true,
       action: { doing: "Closing", done: "Closed", steps: [{ cmd: HerdrVscodeTabs.HERDR_APP, args: ["do", "tab.close", "--id", tab.id] }] },
-    });
+    }));
   }
 
   static activeSpace() {
     return spaces().find((s) => s.active);
   }
 
+  /** @param {any} given @param {HostContext} cx */
   init(given, cx) {
     const options = props() ?? given ?? {};
     whenSettings(cx);
@@ -158,6 +182,7 @@ class HerdrVscodeTabs extends View {
     this.initBar(options, cx);
   }
 
+  /** @param {any} options @param {HostContext} cx */
   initBar(options, cx) {
     this.style = options.style === "vscode" ? "vscode" : "pill";
     this.pressed = null;
@@ -210,12 +235,12 @@ class HerdrVscodeTabs extends View {
   }
 
   recordRecentTab() {
-    const space = HerdrVscodeTabs.activeSpace();
+    const space = /** @type {Space | null} */ (/** @type {unknown} */ (HerdrVscodeTabs.activeSpace()));
     const tab = space?.tabs?.find((t) => t.active)?.id;
     if (!space || !tab) {
       return;
     }
-    const mru = shared(HerdrVscodeTabs.KEY_MRU) ?? {};
+    const mru = /** @type {{ [spaceId: string]: string[] }} */ (shared(HerdrVscodeTabs.KEY_MRU) ?? {});
     if (mru[space.id]?.[0] === tab) {
       return;
     }
@@ -224,7 +249,7 @@ class HerdrVscodeTabs extends View {
   }
 
   applyPostedCommand() {
-    const posted = shared(HerdrVscodeTabs.KEY_CMD);
+    const posted = /** @type {{ id?: string, cmd?: "keep" | "pin" | "unpin", tab?: string } | null} */ (shared(HerdrVscodeTabs.KEY_CMD));
     if (!posted?.id || posted.id === this.cmdSeen) {
       return;
     }
@@ -256,6 +281,7 @@ class HerdrVscodeTabs extends View {
   }
 
   // The preview's copy (herdr-vscode-files / herdr-vscode-changes) follows herdr-vscode.tabs.kept from then on; the next file opened gets a fresh preview.
+  /** @param {string} tabId */
   keep(tabId) {
     const space = HerdrVscodeTabs.activeSpace();
     const pane = panes().find((p) => p.tab === tabId && HerdrVscodeTabs.VIEWER_MODS.includes(p.mod));
@@ -270,11 +296,13 @@ class HerdrVscodeTabs extends View {
     for (const field of HerdrVscodeTabs.TRANSIENT_VIEWER_FIELDS) {
       delete rest[field];
     }
-    setShared(HerdrVscodeTabs.KEY_KEPT, { ...keptTabs(), [tabId]: { mod: pane.mod, value: rest } });
+    const kept = /** @type {{ [tabId: string]: any }} */ (keptTabs());
+    setShared(HerdrVscodeTabs.KEY_KEPT, { ...kept, [tabId]: { mod: pane.mod, value: rest } });
   }
 
+  /** @param {string} tabId @param {boolean} on */
   pin(tabId, on) {
-    const pinned = { ...(shared(HerdrVscodeTabs.KEY_PINNED) ?? {}) };
+    const pinned = /** @type {{ [tabId: string]: boolean }} */ ({ ...(/** @type {any} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {})) });
     if (on) {
       const count = Object.keys(pinned).length;
       pinned[tabId] = true;

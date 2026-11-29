@@ -26,12 +26,22 @@ const HIDDEN = new Set([".git", ".DS_Store"]);
 // "d|f", name pairs, null-separated; the folder is $1, never part of the script text.
 const LIST = `cd -- "$1" || exit 2; n=0; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; if [ -d "$p" ]; then printf "d\\0%s\\0" "$p"; else printf "f\\0%s\\0" "$p"; fi; n=$((n+1)); [ $n -ge ${PER_FOLDER} ] && break; done; exit 0`;
 
+/** @typedef {{path: string, name: string}} WorkspaceRoot */
+/** @typedef {{name: string, dir: boolean}} ListingEntry */
+/** @typedef {{root: WorkspaceRoot, rel: string, score: number}} FilterHit */
+/** @typedef {{files?: Array<{path: string, mark: string}>, branch?: string, upstream?: string, changed?: number, conflicts?: number, ahead?: number, behind?: number, error?: string}} GitStatus */
+/** @typedef {{kind?: string, label?: string, number?: number|string}} CiSummary */
+
+/** @param {string} left @param {string} right @returns {number} */
 const natural = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
 
+/** @param {string} root @param {string} rel @returns {string} */
 const entryKey = (root, rel) => `${root}\0${rel}`;
 
+/** @param {string} rel @param {string} name @returns {string} */
 const childPath = (rel, name) => (rel ? `${rel}/${name}` : name);
 
+/** @param {string} stdout @returns {ListingEntry[]} */
 function parseListing(stdout) {
   const fields = stdout.split("\0");
   const list = [];
@@ -43,6 +53,7 @@ function parseListing(stdout) {
   return list.sort((a, b) => Number(b.dir) - Number(a.dir) || natural(a.name, b.name));
 }
 
+/** @param {string} rel @param {string} query @returns {number} */
 function matchScore(rel, query) {
   const lower = rel.toLowerCase();
   const name = lower.slice(lower.lastIndexOf("/") + 1);
@@ -56,6 +67,7 @@ function matchScore(rel, query) {
 }
 
 // One dot says the most important thing: failing CI, running CI, conflicts, changes.
+/** @param {Record<string, string>} t @param {GitStatus|null|undefined} status @param {CiSummary|null|undefined} ci @returns {string|null} */
 function rootDotColor(t, status, ci) {
   if (ci?.kind === "failure" || status?.conflicts) {
     return t.ansi1;
@@ -66,6 +78,7 @@ function rootDotColor(t, status, ci) {
   return status?.changed ? t.ansi3 : null;
 }
 
+/** @param {GitStatus|null|undefined} status @returns {string} */
 function branchLine(status) {
   if (status?.branch) {
     return `${status.branch}${status.upstream ? ` → ${status.upstream}` : ""}`;
@@ -73,6 +86,7 @@ function branchLine(status) {
   return status?.error ?? "";
 }
 
+/** @param {GitStatus|null|undefined} status @returns {string} */
 function changesLine(status) {
   if (status?.changed) {
     return `${status.changed} changed${status.conflicts ? `, ${status.conflicts} conflicts` : ""}`;
@@ -80,6 +94,7 @@ function changesLine(status) {
   return status?.branch ? "clean" : "";
 }
 
+/** @param {WorkspaceRoot} root @param {GitStatus|null|undefined} status @param {CiSummary|null|undefined} ci @returns {string} */
 function rootTooltip(root, status, ci) {
   const detail = [
     branchLine(status),
@@ -90,6 +105,7 @@ function rootTooltip(root, status, ci) {
   return `${root.path}\n${detail}`;
 }
 
+/** @param {Record<string, string>} t @param {string|null|undefined} mark @param {boolean} below @param {boolean} ignored @returns {string} */
 function entryColor(t, mark, below, ignored) {
   if (mark) {
     return markColor(mark, t);
@@ -100,11 +116,13 @@ function entryColor(t, mark, below, ignored) {
   return ignored ? t.dim : t.foreground;
 }
 
+/** @param {Record<string, string>} t @param {string} text @returns {any} */
 function note(t, text) {
   return div().px(12).py(4).text_size(TEXT.caption).text_color(t.dim).child(text);
 }
 
 export const explorerMethods = {
+  /** @param {any} cx */
   initExplorer(cx) {
     this.entries = new Map();
     this.open = new Set();
@@ -121,10 +139,11 @@ export const explorerMethods = {
     });
   },
 
+  /** @param {string} root @returns {Promise<void>} */
   async loadIgnored(root) {
     const result = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root }).catch(() => null);
     const paths = result?.code === 0 ? result.stdout.split("\0") : [];
-    this.ignored.set(root, new Set(paths.filter(Boolean).slice(0, MAX_IGNORED).map((path) => path.replace(/\/$/, ""))));
+    this.ignored.set(root, new Set(paths.filter(Boolean).slice(0, MAX_IGNORED).map((/** @type {string} */ path) => path.replace(/\/$/, ""))));
   },
 
   isIgnored(root, rel) {

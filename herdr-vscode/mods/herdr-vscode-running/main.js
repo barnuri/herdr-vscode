@@ -34,11 +34,13 @@ class HerdrVscodeRunning extends View {
     all: "Close everything",
   };
 
+  /** @param {string|null|undefined} status @param {Record<string, `#${string}`>} colors @returns {`#${string}`} */
   static statusColor(status, colors) {
-    const byStatus = { working: colors.working, orch: colors.ansi5, blocked: colors.blocked, done: colors.done, idle: colors.idle, running: colors.ansi4 };
+    const byStatus = /** @type {Record<string, `#${string}`>} */ ({ working: colors.working, orch: colors.ansi5, blocked: colors.blocked, done: colors.done, idle: colors.idle, running: colors.ansi4 });
     return byStatus[status] ?? colors.dim;
   }
 
+  /** @param {any} program @returns {any} */
   static programIcon(program) {
     if (!program?.icon) {
       return Icon("terminal", HerdrVscodeRunning.ICON_PX);
@@ -47,6 +49,7 @@ class HerdrVscodeRunning extends View {
     return picture.size(HerdrVscodeRunning.ICON_PX).flex_none();
   }
 
+  /** @param {string|null|undefined} status @param {Record<string, `#${string}`>} colors @returns {any} */
   static statusMark(status, colors) {
     const color = HerdrVscodeRunning.statusColor(status, colors);
     if (HerdrVscodeRunning.SPINNING.has(status)) {
@@ -55,10 +58,12 @@ class HerdrVscodeRunning extends View {
     return Dot(color);
   }
 
+  /** @param {number} count @param {string} word @returns {string} */
   static plural(count, word) {
     return `${count} ${word}${count === 1 ? "" : "s"}`;
   }
 
+  /** @param {any} folder @returns {string} */
   static counts(folder) {
     const parts = [];
     if (folder.agentCount > 0) {
@@ -70,14 +75,17 @@ class HerdrVscodeRunning extends View {
     return parts.join(" · ");
   }
 
+  /** @template T @param {T[]} list @param {T} value @returns {T} */
   static next(list, value) {
     return list[(list.indexOf(value) + 1) % list.length];
   }
 
+  /** @param {any[]} nodes @returns {string[]} */
   static dirKeys(nodes) {
     return nodes.flatMap((node) => [...(node.type === "dir" ? [`${HerdrVscodeRunning.DIR_KEY_PREFIX}${node.path}`] : []), ...HerdrVscodeRunning.dirKeys(node.children)]);
   }
 
+  /** @param {any} given @param {any} cx @returns {void} */
   init(given, cx) {
     const options = props() ?? given ?? {};
     if (options.menu) {
@@ -90,8 +98,12 @@ class HerdrVscodeRunning extends View {
       this.confirmFocus.focus();
       return;
     }
-    loadIcons(this, cx);
+    /** @type {Record<string, any>} */
+    this.icons = {};
+    loadIcons(/** @type {any} */ (this), cx);
+    /** @type {Map<string, string>} */
     this.tops = new Map();
+    /** @type {Record<string, string>} */
     this.roots = {};
     this.prefs = { ...DEFAULT_PREFS };
     this.closeMenu = false;
@@ -103,21 +115,23 @@ class HerdrVscodeRunning extends View {
     this.reloadPrefs(cx);
     this.watchPrefs(cx);
     this.refreshRoots(cx);
-    cx.timer.every(HerdrVscodeRunning.ROOTS_REFRESH_MS, (cx) => {
+    cx.timer.every(HerdrVscodeRunning.ROOTS_REFRESH_MS, (/** @type {any} */ cx) => {
       this.refreshRoots(cx);
       this.probe.kick(cx);
     });
   }
 
+  /** @param {any} cx @returns {void} */
   reloadPrefs(cx) {
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       this.prefs = await loadPrefs();
       cx.notify();
     });
   }
 
+  /** @param {any} cx @returns {void} */
   watchPrefs(cx) {
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         try {
           await watchFolder(`${home()}/${HerdrVscodeRunning.STATE_DIR}`);
@@ -130,18 +144,22 @@ class HerdrVscodeRunning extends View {
     });
   }
 
+  /** @param {Record<string, any>} patch @param {any} cx @returns {void} */
   setPref(patch, cx) {
     this.prefs = { ...this.prefs, ...patch };
     cx.notify();
-    cx.spawn(async () => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       await savePrefs(patch);
+      void cx;
     });
   }
 
+  /** @param {string} key @returns {boolean} */
   isCollapsed(key) {
     return this.prefs.collapsible && Boolean(this.prefs.collapsed[key]);
   }
 
+  /** @param {string} key @param {any} cx @returns {void} */
   toggle(key, cx) {
     const collapsed = { ...this.prefs.collapsed };
     if (collapsed[key]) {
@@ -152,21 +170,24 @@ class HerdrVscodeRunning extends View {
     this.setPref({ collapsed }, cx);
   }
 
+  /** @param {any[]} folders @param {any[]} tree @param {any} cx @returns {void} */
   collapseAll(folders, tree, cx) {
     const keys = [...folders.map((folder) => folder.path), ...HerdrVscodeRunning.dirKeys(tree)];
     const allCollapsed = keys.every((key) => this.prefs.collapsed[key]);
     this.setPref({ collapsed: allCollapsed ? {} : Object.fromEntries(keys.map((key) => [key, true])), collapsible: true }, cx);
   }
 
+  /** @param {string|null|undefined} tab @returns {string|null} */
   machineOf(tab) {
     return spaces().find((space) => space.tabs.some((candidate) => candidate.id === tab))?.machine ?? null;
   }
 
   // Every running terminal: the panes of every tab, then the bottom panel's own shells, which have no pane.
+  /** @returns {any[]} */
   runningPanes() {
     const shells = (terminals() ?? [])
       .filter((terminal) => terminal.labels?.[HerdrVscodeRunning.PANEL_LABEL] === "1" && terminal.state === "live")
-      .map((terminal) => ({
+      .map((/** @type {any} */ terminal) => /** @type {any} */ ({
         pane: terminal.address, terminal: terminal.address, tab: null, space: terminal.labels?.[HerdrVscodeRunning.SPACE_LABEL] ?? null,
         cwd: terminal.cwd ?? null, title: terminal.title ?? "", status: terminal.status ?? null, app: null,
         program: terminal.program ?? null, branch: null, focused: false,
@@ -184,43 +205,47 @@ class HerdrVscodeRunning extends View {
       return true;
     }).map((pane) => {
       const target = pane.terminal ? this.probe.attachTarget(pane.terminal) : null;
-      return target ? { ...pane, labels: { ...(pane.labels ?? {}), attach: target } } : pane;
+      return target ? /** @type {any} */ ({ ...pane, labels: { ...(pane.labels ?? {}), attach: target } }) : pane;
     });
     // Attached copies of a terminal stay out of the list: the original row is the only one. A click
     // focuses a copy (this.copies), else attaches once.
     const hidden = hiddenSet();
-    const listed = withOriginalTitles(mergeRunningPanes(visible, this.probe.terminals), knownTitles()).filter((row) => !hidden.has(row.terminal) && !hidden.has(row.pane));
-    this.copies = listed.filter((row) => row.labels?.attach);
-    return listed.filter((row) => !row.labels?.attach);
+    const listed = /** @type {any[]} */ (withOriginalTitles(/** @type {any} */ (mergeRunningPanes(visible, this.probe.terminals)), /** @type {Map<string, string>} */ (knownTitles()))).filter((/** @type {any} */ row) => !hidden.has(row.terminal) && !hidden.has(row.pane));
+    this.copies = listed.filter((/** @type {any} */ row) => row.labels?.attach);
+    return listed.filter((/** @type {any} */ row) => !row.labels?.attach);
   }
 
+  /** @param {any} cx @returns {void} */
   refreshRoots(cx) {
     const unknown = this.runningPanes().filter((pane) => pane.terminal && pane.cwd && !(pane.cwd in this.roots));
     if (unknown.length === 0) {
       return;
     }
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       for (const pane of unknown) {
-        const top = await repoTop(this.tops, pane.cwd, this.machineOf(pane.tab)).catch(() => null);
+        const top = await repoTop(this.tops, pane.cwd, this.machineOf(pane.tab)).catch(/** @returns {null} */ () => null);
         this.roots[pane.cwd] = top ?? pane.cwd;
       }
       cx.notify();
     });
   }
 
+  /** @param {string} title @param {any[]} rows @param {boolean} direct @returns {void} */
   closeRows(title, rows, direct = false) {
     RunningMenu.closeRows(title, rows, this.prefs.confirmKill, direct);
   }
 
+  /** @param {any[]} folders @param {string} mode @param {any} cx @returns {void} */
   closeMode(folders, mode, cx) {
     this.closeMenu = false;
     cx.notify();
     const rows = planClose(folders, mode);
-    this.closeRows(`${HerdrVscodeRunning.CLOSE_LABELS[mode]}: ${HerdrVscodeRunning.plural(rows.length, "pane")}?`, rows);
+    this.closeRows(`${/** @type {Record<string, string>} */ (HerdrVscodeRunning.CLOSE_LABELS)[mode]}: ${HerdrVscodeRunning.plural(rows.length, "pane")}?`, rows);
   }
 
+  /** @param {any} folder @returns {void} */
   newTerminal(folder) {
-    RunningMenu.newTab(folder.path, folder.rows.find((row) => row.space)?.space ?? null);
+    RunningMenu.newTab(folder.path, folder.rows.find((/** @type {any} */ row) => row.space)?.space ?? null);
   }
 
   twoRows() {
@@ -228,9 +253,10 @@ class HerdrVscodeRunning extends View {
   }
 
   rowHeight() {
-    return HerdrVscodeRunning.ROW_HEIGHT[this.prefs.spacing] ?? HerdrVscodeRunning.ROW_HEIGHT.comfortable;
+    return /** @type {Record<string, number>} */ (HerdrVscodeRunning.ROW_HEIGHT)[this.prefs.spacing] ?? HerdrVscodeRunning.ROW_HEIGHT.comfortable;
   }
 
+  /** @param {boolean} open @returns {any} */
   chevron(open) {
     if (!this.prefs.collapsible) {
       return div().w(HerdrVscodeRunning.CHEVRON_PX).flex_none();
@@ -238,15 +264,16 @@ class HerdrVscodeRunning extends View {
     return Icon(open ? "chevron-down" : "chevron-right", HerdrVscodeRunning.CHEVRON_PX);
   }
 
+  /** @param {Record<string, `#${string}`>} colors @param {any[]} folders @param {any[]} tree @returns {any} */
   toolbar(colors, folders, tree) {
-    const textButton = (id, label, tip, onClick) => h_flex().id(id).h(20).px(6).items_center().rounded(4).cursor_pointer()
+    const textButton = (/** @type {string} */ id, /** @type {string} */ label, /** @type {string} */ tip, /** @type {function(any, any): void} */ onClick) => h_flex().id(id).h(20).px(6).items_center().rounded(4).cursor_pointer()
       .text_size(TEXT.caption).text_color(colors.muted).hover((style) => style.bg(colors.hover).text_color(colors.foreground))
       .tooltip(tip).on_click(onClick).child(label);
     return h_flex().h(28).flex_none().px(6).gap(2).items_center().border_b(1).border_color(colors.border)
-      .child(textButton("sort", `Sort: ${HerdrVscodeRunning.SORT_LABELS[this.prefs.sort] ?? this.prefs.sort}`, "Change the sort order",
-        (_event, cx) => this.setPref({ sort: HerdrVscodeRunning.next(SORTS, this.prefs.sort) }, cx)))
+      .child(textButton("sort", `Sort: ${/** @type {Record<string, string>} */ (HerdrVscodeRunning.SORT_LABELS)[this.prefs.sort] ?? this.prefs.sort}`, "Change the sort order",
+        (/** @type {unknown} */ _event, /** @type {any} */ cx) => this.setPref({ sort: HerdrVscodeRunning.next(SORTS, this.prefs.sort) }, cx)))
       .child(textButton("grouping", this.prefs.grouping === "tree" ? "Tree" : "Folders", "Group by folder or as a tree",
-        (_event, cx) => this.setPref({ grouping: HerdrVscodeRunning.next(GROUPINGS, this.prefs.grouping) }, cx)))
+        (/** @type {unknown} */ _event, /** @type {any} */ cx) => this.setPref({ grouping: HerdrVscodeRunning.next(GROUPINGS, this.prefs.grouping) }, cx)))
       .child(div().flex_1())
       .child(IconButton({ id: "orch", icon: "eye", label: this.prefs.hideOrchTerminals ? "Show orch terminals" : "Hide orch terminals", active: this.prefs.hideOrchTerminals,
         onClick: (cx) => this.setPref({ hideOrchTerminals: !this.prefs.hideOrchTerminals }, cx) }))
@@ -262,10 +289,11 @@ class HerdrVscodeRunning extends View {
         } }));
   }
 
+  /** @param {Record<string, `#${string}`>} colors @param {any[]} folders @returns {any} */
   closeMenuRows(colors, folders) {
     const confirmRow = h_flex().id("confirm-kill").h(22).px(10).gap(6).items_center().cursor_pointer().text_size(TEXT.caption)
       .hover((style) => style.bg(colors.hover))
-      .on_click((_event, cx) => this.setPref({ confirmKill: !this.prefs.confirmKill }, cx))
+      .on_click((/** @type {unknown} */ _event, /** @type {any} */ cx) => this.setPref({ confirmKill: !this.prefs.confirmKill }, cx))
       .child(Icon(this.prefs.confirmKill ? "check" : "minus", 12))
       .child(div().text_color(colors.muted).child("Ask before closing one pane"));
     return v_flex().py(4).flex_none().border_b(1).border_color(colors.border).bg(colors.surface)
@@ -273,17 +301,18 @@ class HerdrVscodeRunning extends View {
         const count = planClose(folders, mode).length;
         return h_flex().id(`close-${mode}`).h(22).px(10).gap(6).items_center().cursor_pointer().text_size(TEXT.small)
           .hover((style) => style.bg(colors.hover))
-          .on_click((_event, cx) => this.closeMode(folders, mode, cx))
-          .child(div().flex_1().truncate().child(HerdrVscodeRunning.CLOSE_LABELS[mode]))
+          .on_click((/** @type {unknown} */ _event, /** @type {any} */ cx) => this.closeMode(folders, mode, cx))
+          .child(div().flex_1().truncate().child(/** @type {Record<string, string>} */ (HerdrVscodeRunning.CLOSE_LABELS)[mode]))
           .child(div().text_size(TEXT.caption).text_color(colors.dim).child(String(count)));
       }))
       .child(confirmRow);
   }
 
+  /** @param {any} folder @param {Record<string, `#${string}`>} colors @param {number} depth @returns {any} */
   folderRow(folder, colors, depth) {
     const open = !this.isCollapsed(folder.path);
     if (folder.isRepo) {
-      this.shownRepos.push({ path: folder.path, on: this.machineOf(folder.rows[0]?.tab) });
+      this.shownRepos.push({ path: folder.path, on: Boolean(this.machineOf(folder.rows[0]?.tab)) });
     }
     const gitLine = this.probe.lineOf(folder.path) ?? folder.branch;
     return h_flex().id(`f-${folder.path}`).h(this.rowHeight()).pl(6 + depth * HerdrVscodeRunning.INDENT_PX).pr(6).gap(6).items_center().cursor_pointer()
@@ -308,11 +337,12 @@ class HerdrVscodeRunning extends View {
       .when(Boolean(folder.status), (el) => el.child(HerdrVscodeRunning.statusMark(folder.status, colors)))
       .child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(HerdrVscodeRunning.counts(folder)))
       .child(IconButton({ id: `new-${folder.path}`, icon: "plus", label: "New terminal here", onClick: () => this.newTerminal(folder) }))
-      .when(folder.rows.some((row) => !row.attachOnly), (el) => el.child(IconButton({ id: `kill-${folder.path}`, icon: "x", label: "Close everything here", onClick: () => this.closeRows(`Close everything in ${folder.name}?`, folder.rows.filter((row) => !row.attachOnly), true) })));
+      .when(folder.rows.some((/** @type {any} */ row) => !row.attachOnly), (el) => el.child(IconButton({ id: `kill-${folder.path}`, icon: "x", label: "Close everything here", onClick: () => this.closeRows(`Close everything in ${folder.name}?`, folder.rows.filter((/** @type {any} */ row) => !row.attachOnly), true) })));
   }
 
 
 
+  /** @param {any} row @param {any} folder @param {Record<string, `#${string}`>} colors @param {number} depth @returns {any} */
   paneRow(row, folder, colors, depth) {
     // A second line only carries an orch summary; each terminal is one row.
     const twoRows = this.twoRows() && Boolean(row.orchSummary);
@@ -339,15 +369,17 @@ class HerdrVscodeRunning extends View {
         .text_size(TEXT.caption).text_color(detailColor).child(row.orchSummary)));
   }
 
+  /** @param {any} folder @param {Record<string, `#${string}`>} colors @param {number} depth @returns {any[]} */
   folderBlock(folder, colors, depth) {
     const header = this.folderRow(folder, colors, depth);
-    const rows = this.isCollapsed(folder.path) ? [header] : [header, ...folder.rows.map((row) => this.paneRow(row, folder, colors, depth))];
+    const rows = this.isCollapsed(folder.path) ? [header] : [header, ...folder.rows.map((/** @type {any} */ row) => this.paneRow(row, folder, colors, depth))];
     if (!this.prefs.cardBackgrounds) {
       return rows;
     }
     return [v_flex().id(`card-${folder.path}`).mx(4).my(2).rounded(6).overflow_hidden().bg(colors.surface).children(rows)];
   }
 
+  /** @param {any} node @param {Record<string, `#${string}`>} colors @param {number} depth @returns {any} */
   dirRow(node, colors, depth) {
     const key = `${HerdrVscodeRunning.DIR_KEY_PREFIX}${node.path}`;
     const open = !this.isCollapsed(key);
@@ -359,6 +391,7 @@ class HerdrVscodeRunning extends View {
       .child(div().min_w(0).truncate().text_color(colors.muted).child(node.name));
   }
 
+  /** @param {any[]} nodes @param {Record<string, `#${string}`>} colors @param {number} depth @returns {any[]} */
   treeRows(nodes, colors, depth) {
     return nodes.flatMap((node) => {
       if (node.type === "folder") {
@@ -370,6 +403,7 @@ class HerdrVscodeRunning extends View {
     });
   }
 
+  /** @returns {any} */
   render() {
     if (this.menu) {
       return this.menu.render();
@@ -377,9 +411,10 @@ class HerdrVscodeRunning extends View {
     if (this.confirmSpec) {
       return ConfirmView(this);
     }
-    const colors = theme();
+    const colors = /** @type {Record<string, `#${string}`>} */ (theme());
     const panes = filterRunningPanes(this.runningPanes(), this.prefs.hideOrchTerminals);
     const folders = sortFolders(groupRunning({ panes, spaces: spaces(), roots: this.roots, orchOf: this.probe.orchOf() }), this.prefs.sort);
+    /** @type {{path: string, on: boolean}[]} */
     this.shownRepos = [];
     const tree = this.prefs.grouping === "tree" ? buildTree(folders) : [];
     const rows = this.prefs.grouping === "tree"

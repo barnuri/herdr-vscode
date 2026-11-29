@@ -19,7 +19,22 @@ function tabNamed(name) {
   return spaces().flatMap((space) => space.tabs).find((tab) => tab.name === name && modTabs.has(tab.id))?.id ?? null;
 }
 
+/**
+ * @typedef {Object} UntitledSpec
+ * @property {string} name
+ * @property {string} folder
+ */
+
+/**
+ * @typedef {Object} SaveAsAnswer
+ * @property {string} token
+ * @property {number} at
+ * @property {string} path
+ */
+
+/** @type {Object<string, any>} */
 export const untitledMethods = {
+  /** @param {UntitledSpec} spec @param {any} cx */
   initUntitled(spec, cx) {
     this.untitled = spec;
     this.file = { root: spec.folder, rel: spec.name, untitled: true };
@@ -32,6 +47,7 @@ export const untitledMethods = {
     cx.timer.every(ANSWER_POLL_MS, (cx) => this.takeSaveAsAnswer(cx));
   },
 
+  /** @returns {string | null} */
   untitledDirtyKey() {
     return this.untitled ? untitledDirtyKey(this.untitled.name) : null;
   },
@@ -41,6 +57,7 @@ export const untitledMethods = {
     openOverlay({ mod: MOD, kind: "dialog", width: DIALOG_WIDTH, height: DIALOG_HEIGHT, props: { saveAs: spec } });
   },
 
+  /** @param {any} cx */
   takeSaveAsAnswer(cx) {
     const answer = shared(SAVE_AS_KEY);
     if (!this.untitled || answer?.token !== this.untitled.name || answer.at === this.saveAsAt) {
@@ -54,6 +71,7 @@ export const untitledMethods = {
   },
 
   // Never overwrites: an existing file is refused, so nothing on disk is lost.
+  /** @param {string} path @param {any} cx @returns {Promise<void>} */
   async writeUntitled(path, cx) {
     const text = this.editor?.value() ?? "";
     const cut = path.lastIndexOf("/");
@@ -73,6 +91,7 @@ export const untitledMethods = {
     toast("herdr-vscode-files", { title: `Saved ${rel}`, body: path, level: "success", timeout: SAVED_TOAST_MS });
   },
 
+  /** @param {string} dir @param {string} rel @param {string} text @param {any} cx */
   becomeFile(dir, rel, text, cx) {
     this.setDirty(false);
     const tab = tabNamed(this.untitled.name);

@@ -10,6 +10,13 @@ import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-
 import { toast } from "./log.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings } from "./settings.js";
 
+/** @typedef {any} HostContext */
+/** @typedef {any} HostElement */
+/** @typedef {{ id: string, title?: string, name?: string, icon?: string, extension?: boolean, [key: string]: unknown }} ActivityView */
+/** @typedef {{ [key: string]: unknown, roots?: Array<{ name?: string, path: string, on?: string | null }> }} Workspace */
+/** @typedef {{ [key: string]: unknown, shown?: string, view?: string }} PanelState */
+/** @typedef {{ [key: string]: any }} Theme */
+
 class HerdrVscodeActivity extends View {
   static STACK = "sidebar-views";
   static SIDEBAR = "sidebar";
@@ -47,6 +54,7 @@ class HerdrVscodeActivity extends View {
     { id: "agents", icon: "bot", title: "Agents", name: "Agents" },
   ];
 
+  /** @param {any} given @param {HostContext} cx */
   init(given, cx) {
     const options = props() ?? given ?? {};
     this.tops = new Map();
@@ -85,6 +93,7 @@ class HerdrVscodeActivity extends View {
     return mergeViews(HerdrVscodeActivity.VIEWS, extensions());
   }
 
+  /** @param {HostContext} cx */
   rescanExtensions(cx) {
     cx.spawn(async (cx) => {
       const found = await scanExtensions();
@@ -97,6 +106,7 @@ class HerdrVscodeActivity extends View {
     });
   }
 
+  /** @param {HostContext} cx */
   watchExtensions(cx) {
     this.rescanExtensions(cx);
     cx.timer.every(HerdrVscodeActivity.EXTENSIONS_RESCAN_MS, (cx) => this.rescanExtensions(cx));
@@ -112,6 +122,7 @@ class HerdrVscodeActivity extends View {
     });
   }
 
+  /** @param {string} command @param {HostContext} cx */
   handleCommand(command, cx) {
     if (HerdrVscodeActivity.views().some((view) => view.id === command)) {
       this.show(command, cx);
@@ -136,14 +147,15 @@ class HerdrVscodeActivity extends View {
 
   shown() {
     const root = layout();
-    const side = findNode(root, HerdrVscodeActivity.SIDEBAR);
+    const side = findNode(/** @type {any} */ (root), HerdrVscodeActivity.SIDEBAR);
     if (!side || side.hidden) {
       return null;
     }
-    return findNode(root, HerdrVscodeActivity.STACK)?.active ?? null;
+    return findNode(/** @type {any} */ (root), HerdrVscodeActivity.STACK)?.active ?? null;
   }
 
   // An extension's view joins the side-bar stack the first time it is shown.
+  /** @param {string} id @param {HostContext} cx */
   show(id, cx) {
     const view = HerdrVscodeActivity.views().find((candidate) => candidate.id === id);
     const next = view?.extension ? withStackChild(layout(), HerdrVscodeActivity.STACK, stackChild(view)) : null;
@@ -155,6 +167,7 @@ class HerdrVscodeActivity extends View {
     this.select(id);
   }
 
+  /** @param {string} id */
   select(id) {
     run("layout.select", { stack: HerdrVscodeActivity.STACK, child: id });
     run("layout.show", { id: HerdrVscodeActivity.SIDEBAR });
@@ -166,6 +179,7 @@ class HerdrVscodeActivity extends View {
     }
   }
 
+  /** @param {string} id @param {HostContext} cx */
   click(id, cx) {
     if (this.shown() === id) {
       run("layout.hide", { id: HerdrVscodeActivity.SIDEBAR });
@@ -176,7 +190,7 @@ class HerdrVscodeActivity extends View {
 
   // herdr-vscode-panel starts a shell when it appears with none.
   togglePanel() {
-    const bottom = findNode(layout(), HerdrVscodeActivity.BOTTOM);
+    const bottom = findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.BOTTOM);
     if (!bottom) {
       return toast("herdr-vscode-activity", { title: "No bottom panel in this layout" });
     }
@@ -184,12 +198,13 @@ class HerdrVscodeActivity extends View {
       return run("layout.hide", { id: HerdrVscodeActivity.BOTTOM });
     }
     run("layout.show", { id: HerdrVscodeActivity.BOTTOM });
-    const panelState = shared(HerdrVscodeActivity.PANEL_KEY);
+    const panelState = /** @type {PanelState | null} */ (shared(HerdrVscodeActivity.PANEL_KEY));
     if (panelState?.shown) {
       run("pane.focus", { terminal: panelState.shown });
     }
   }
 
+  /** @param {string} view @param {string} [then] @param {HostContext} [cx] */
   panelView(view, then, cx) {
     setShared(HerdrVscodeActivity.PANEL_KEY, { ...(shared(HerdrVscodeActivity.PANEL_KEY) ?? {}), view });
     run("layout.show", { id: HerdrVscodeActivity.BOTTOM });
@@ -198,6 +213,7 @@ class HerdrVscodeActivity extends View {
     }
   }
 
+  /** @param {HostContext} cx */
   openGraph(cx) {
     const context = ctx();
     if (!context.cwd) {
@@ -212,11 +228,12 @@ class HerdrVscodeActivity extends View {
     });
   }
 
+  /** @param {Theme} t */
   badges(t) {
-    const roots = workspace()?.roots ?? [];
-    const gitByRoot = shared("herdr-vscode.git") ?? {};
+    const roots = /** @type {Array<{path: string}>} */ (/** @type {any} */ (workspace())?.roots ?? []);
+    const gitByRoot = /** @type {{ [path: string]: { changed?: number } }} */ (shared("herdr-vscode.git") ?? {});
     const changed = roots.reduce((sum, root) => sum + (gitByRoot[root.path]?.changed ?? 0), 0);
-    const ciByRoot = shared("herdr-vscode.ci.summary") ?? {};
+    const ciByRoot = /** @type {{ [path: string]: { kind?: string } }} */ (shared("herdr-vscode.ci.summary") ?? {});
     const kinds = roots.map((root) => ciByRoot[root.path]?.kind).filter(Boolean);
     const ciDot = HerdrVscodeActivity.ciDotColor(kinds, t);
     const all = agents() ?? [];

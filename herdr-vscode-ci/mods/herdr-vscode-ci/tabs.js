@@ -14,7 +14,8 @@ const viewKey = (mod) => `${mod}.view`;
 
 // Tabs you kept (double-click a preview in herdr-vscode-tabs) hold their own file and are never reused.
 // shared("herdr-vscode.tabs.kept") = { [tabId]: { mod, value } }.
-export const keptTabs = () => shared(KEPT_TABS_KEY) ?? {};
+/** @returns {Record<string, {mod: string, value: any}>} */
+export const keptTabs = () => /** @type {Record<string, {mod: string, value: any}>} */ (shared(KEPT_TABS_KEY) ?? {});
 
 /**
  * @param {string} mod
@@ -36,9 +37,10 @@ export const isPreviewTab = (tabId, mod) => PREVIEW_MODS.includes(mod) && !keptT
 // Quick Open's "recently opened": every local file previewed, from anywhere.
 /** @param {{ root: string, rel: string }} value */
 function rememberRecentFile(value) {
-  const rest = (shared(RECENT_FILES_KEY) ?? []).filter((/** @type {any} */ recent) => !(recent?.root?.path === value.root && recent.rel === value.rel));
+  const rest = /** @type {Array<{root: {name?: string, path: string}, rel: string}>} */ (shared(RECENT_FILES_KEY) ?? []);
+  const filtered = rest.filter((recent) => !(recent?.root?.path === value.root && recent.rel === value.rel));
   const entry = { root: { name: value.root.split("/").pop(), path: value.root }, rel: value.rel };
-  setShared(RECENT_FILES_KEY, [entry, ...rest].slice(0, MAX_RECENT_FILES));
+  setShared(RECENT_FILES_KEY, [entry, ...filtered].slice(0, MAX_RECENT_FILES));
 }
 
 /**
@@ -55,7 +57,7 @@ export function showInViewer(mod, value, name) {
     rememberRecentFile(value);
   }
   const key = viewKey(mod);
-  const all = shared(key) ?? {};
+  const all = /** @type {Record<string, any>} */ (shared(key) ?? {});
   const previous = all[space.id];
   setShared(key, { ...all, [space.id]: { ...value, at: Date.now(), opening: previous?.opening ?? 0 } });
   const tab = viewerTab(mod, space.id);

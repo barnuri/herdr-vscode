@@ -1,1 +1,8 @@
-{ "place": "none", "title": "Updates", "focusable": true }
+{
+  "place": "none",
+  "title": "Updates",
+  "focusable": true,
+  "palette": [
+    { "title": "Updates: Check Now", "command": "herdr-vscode-updates.check", "args": {}, "words": "herdr core upgrade update check" }
+  ]
+}

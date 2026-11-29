@@ -11,6 +11,8 @@ import { loadIcons } from "./icons.js";
 import { RepoMenu } from "./repo-picker.js";
 import { ConfirmView } from "./ui.js";
 
+/** @typedef {{repoMenu?: any, confirm?: any, overlay?: any, scmMenu?: any, scmAsk?: any, mode?: string, part?: string}} ViewOptions */
+
 class HerdrVscodeChanges extends View {
   static FOLLOW_MS = 400;
   static REFRESH_MS = 10000;
@@ -31,6 +33,7 @@ class HerdrVscodeChanges extends View {
 
   static VIEW_COMMANDS = { viewAsTree: "tree", viewAsList: "flat" };
 
+  /** @param {ViewOptions} given @param {any} cx @returns {void} */
   init(given, cx) {
     const options = props() ?? given ?? {};
     loadIcons(this, cx);
@@ -57,6 +60,7 @@ class HerdrVscodeChanges extends View {
     this.initPanelView(cx);
   }
 
+  /** @param {ViewOptions} options @param {any} cx @returns {void} */
   initConfirm(options, cx) {
     this.confirmSpec = options.confirm;
     this.confirmOverlay = options.overlay;
@@ -66,6 +70,7 @@ class HerdrVscodeChanges extends View {
 
   // VS Code's placeholder names the branch. A placeholder is fixed, so a new branch makes a new
   // (still empty) message box.
+  /** @param {string|null} branch @returns {any} */
   static messageState(branch) {
     const where = branch ? ` on "${branch}"` : "";
     const state = TextareaState.new({ placeholder: `Message (⌘Enter to commit${where})`, rows: HerdrVscodeChanges.MESSAGE_ROWS });
@@ -73,6 +78,7 @@ class HerdrVscodeChanges extends View {
     return state;
   }
 
+  /** @returns {void} */
   syncPlaceholder() {
     if (this.placeholderBranch === this.branch || this.message.value()) {
       return;
@@ -84,6 +90,7 @@ class HerdrVscodeChanges extends View {
 
   // One timer chain: the next read waits for the last one and backs off while the repo is
   // unchanged or git is slow. A hidden window reads nothing.
+  /** @param {any} cx @returns {void} */
   scheduleRefresh(cx) {
     cx.timer.after(this.pollPacer.nextMs(), (cx) => {
       if (window()?.visible !== false) {
@@ -93,6 +100,7 @@ class HerdrVscodeChanges extends View {
     });
   }
 
+  /** @param {any} cx @returns {void} */
   initPanelView(cx) {
     this.message = HerdrVscodeChanges.messageState(null);
     this.search = InputState.new({ placeholder: "Search commits" });
@@ -116,6 +124,7 @@ class HerdrVscodeChanges extends View {
     });
   }
 
+  /** @returns {any} */
   render() {
     if (this.repoMenu) {
       return RepoMenu(this);

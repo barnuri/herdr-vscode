@@ -9,15 +9,18 @@ export class GitLab {
   static ARTIFACT_TIMEOUT_MS = 300000;
   static PLAY = "play";
 
+  /** @param {string} host @param {string} path @returns {Promise<GitLab>} */
   static async open(host, path) {
     const project = await cliJson(GitLab.CLI, ["api", ...GitLab.hostArgs(host), `projects/${encodeURIComponent(path)}`]);
     return new GitLab(host, project);
   }
 
+  /** @param {string} host @returns {string[]} */
   static hostArgs(host) {
     return host === GitLab.PUBLIC_HOST ? [] : ["--hostname", host];
   }
 
+  /** @param {string} host @param {{ id: number, path_with_namespace: string, web_url: string, default_branch: string }} project */
   constructor(host, project) {
     this.provider = "gitlab";
     this.name = "GitLab";
@@ -28,10 +31,12 @@ export class GitLab {
     this.defaultBranch = project.default_branch;
   }
 
+  /** @param {string} endpoint @returns {Promise<any>} */
   api(endpoint) {
     return cliJson(GitLab.CLI, ["api", ...GitLab.hostArgs(this.host), `projects/${this.id}/${endpoint}`]);
   }
 
+  /** @param {string} endpoint @returns {string[]} */
   postArgs(endpoint) {
     return ["api", ...GitLab.hostArgs(this.host), "-X", "POST", `projects/${this.id}/${endpoint}`];
   }
@@ -40,15 +45,18 @@ export class GitLab {
     return ["-R", this.host === GitLab.PUBLIC_HOST ? this.path : `${this.host}/${this.path}`];
   }
 
+  /** @param {{ ref?: string, per?: number }} [options] @returns {Promise<any[]>} */
   async runs({ ref, per = GitLab.DEFAULT_PAGE_SIZE } = {}) {
     const query = new URLSearchParams({ per_page: String(per), ...(ref ? { ref } : {}) });
     return (await this.api(`pipelines?${query}`)).map(glRun);
   }
 
+  /** @param {string | number} id @returns {Promise<any>} */
   async run(id) {
     return glRun(await this.api(`pipelines/${id}`));
   }
 
+  /** @param {string | number} id @returns {Promise<any[]>} */
   async jobs(id) {
     const list = await this.api(`pipelines/${id}/jobs?per_page=${GitLab.JOBS_PAGE_SIZE}`);
     return list.map(glJob).reverse();

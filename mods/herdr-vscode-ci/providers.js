@@ -6,11 +6,13 @@ import { GitHub } from "./github.js";
 import { logError } from "./log.js";
 
 // Resolves an SSH alias (a Host entry in ~/.ssh/config) to the host it connects to.
+/** @param {string} alias @returns {Promise<string | null>} */
 async function realHost(alias) {
   const result = await exec("ssh", ["-G", alias]).catch(() => null);
   return /^hostname\s+(\S+)/m.exec(result?.stdout ?? "")?.[1] ?? null;
 }
 
+/** @param {string} host @returns {Promise<{host: string, provider: "github" | "gitlab" | null}>} */
 async function resolveProvider(host) {
   const provider = providerOf(host);
   if (provider) {
@@ -23,6 +25,7 @@ async function resolveProvider(host) {
   return { host: real, provider: providerOf(real) };
 }
 
+/** @param {string} top @param {unknown} on @returns {Promise<any>} */
 export async function resolveProject(top, on) {
   const result = await git(["remote", "get-url", "origin"], { cwd: top, on }).catch(() => null);
   if (result?.code !== 0) {

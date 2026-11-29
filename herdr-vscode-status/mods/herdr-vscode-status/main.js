@@ -12,6 +12,11 @@ import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } fr
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { toast } from "./log.js";
 
+/** @typedef {any} HostContext */
+/** @typedef {any} HostElement */
+/** @typedef {{ top?: string | null, cwd?: string, on?: string | null, branch?: string, detached?: boolean, upstream?: string, ahead?: number, behind?: number, noCommits?: boolean, files?: any[], staged?: number, unstaged?: number, untracked?: number, conflicts?: number, stash?: number, changed?: number, [key: string]: unknown }} Repo */
+/** @typedef {{ [key: string]: any, errors?: number, warnings?: number }} Theme */
+
 class HerdrVscodeStatus extends View {
   static MOD = "herdr-vscode-status";
   static FOLLOW_MS = 400;
@@ -34,10 +39,12 @@ class HerdrVscodeStatus extends View {
   static STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"];
   static STASH_ARGS = ["rev-list", "--walk-reflogs", "--count", "refs/stash"];
 
+  /** @param {number} count @param {string} word @param {string} [suffix] */
   static plural(count, word, suffix = "s") {
     return `${count} ${word}${count === 1 ? "" : suffix}`;
   }
 
+  /** @param {any} given @param {HostContext} cx */
   init(given, cx) {
     const options = props() ?? given ?? {};
     whenSettings(cx);
@@ -60,14 +67,15 @@ class HerdrVscodeStatus extends View {
       return;
     }
     this.pacer = new PollPacer({ baseMs: HerdrVscodeStatus.GIT_MS, maxMs: HerdrVscodeStatus.GIT_MAX_MS });
-    cx.timer.every(HerdrVscodeStatus.FOLLOW_MS, (cx) => this.follow(cx));
+    cx.timer.every(HerdrVscodeStatus.FOLLOW_MS, (/** @type {HostContext} */ cx) => this.follow(cx));
     this.scheduleGit(cx);
   }
 
   // One timer chain: the next read backs off while the repo is unchanged or git is slow, and a
   // hidden window reads nothing.
+  /** @param {HostContext} cx */
   scheduleGit(cx) {
-    cx.timer.after(this.pacer.nextMs(), (cx) => {
+    cx.timer.after(this.pacer.nextMs(), (/** @type {HostContext} */ cx) => {
       if (window()?.visible !== false) {
         this.refresh(cx);
       }
@@ -75,8 +83,9 @@ class HerdrVscodeStatus extends View {
     });
   }
 
+  /** @param {HostContext} cx */
   follow(cx) {
-    const key = contextKey(ctx());
+    const key = /** @type {string} */ (contextKey(ctx()));
     if (key === this.key && changedAt() === this.seenChange) {
       return;
     }
@@ -87,10 +96,12 @@ class HerdrVscodeStatus extends View {
   }
 
   // What the status bar shows of a repo: when it is the same twice, the poll can back off.
+  /** @param {Repo | null} repo */
   static signatureOf(repo) {
     return repo ? JSON.stringify([repo.top, repo.branch, repo.upstream, repo.ahead, repo.behind, repo.staged, repo.unstaged, repo.untracked, repo.conflicts, repo.stash]) : "";
   }
 
+  /** @param {HostContext} cx */
   refresh(cx) {
     const context = ctx();
     if (!context.cwd) {
@@ -104,7 +115,7 @@ class HerdrVscodeStatus extends View {
     this.busy = true;
     const startedAt = Date.now();
     const before = HerdrVscodeStatus.signatureOf(this.repo);
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {HostContext} */ cx) => {
       try {
         await this.loadRepo(context);
       } catch {
@@ -121,6 +132,7 @@ class HerdrVscodeStatus extends View {
     });
   }
 
+  /** @param {{ cwd?: string, on?: string | null, [key: string]: unknown }} context */
   async loadRepo(context) {
     const key = contextKey(context);
     const top = await repoTop(this.tops, context.cwd, context.on);
@@ -132,13 +144,13 @@ class HerdrVscodeStatus extends View {
     }
     const [status, stash] = await Promise.all([
       git(HerdrVscodeStatus.STATUS_ARGS, { cwd: top, on: context.on }),
-      git(HerdrVscodeStatus.STASH_ARGS, { cwd: top, on: context.on }).catch(() => null),
+      git(HerdrVscodeStatus.STASH_ARGS, { cwd: top, on: context.on }).catch((/** @type {unknown} */ _error) => null),
     ]);
     if (contextKey(ctx()) !== key || status.code !== 0) {
       return;
     }
     const stashCount = stash?.code === 0 ? Number(stash.stdout.trim()) || 0 : 0;
-    this.repo = { ...parseStatus(status.stdout), stash: stashCount, top, cwd: context.cwd, on: context.on };
+    this.repo = /** @type {Repo} */ ({ .../** @type {any} */ (parseStatus(status.stdout)), stash: stashCount, top, cwd: context.cwd, on: context.on });
   }
 
   openGitMenu() {
@@ -150,6 +162,7 @@ class HerdrVscodeStatus extends View {
     });
   }
 
+  /** @param {Repo} repo @param {"fetch" | "pull" | "push"} verb */
   ask(repo, verb) {
     const upstream = repo.upstream ?? HerdrVscodeStatus.NO_UPSTREAM;
     const name = baseName(repo.top);
@@ -163,8 +176,9 @@ class HerdrVscodeStatus extends View {
   }
 
   // Prefers the sidebar view; falls back to the right panel stack.
+  /** @param {string} sidebarChild @param {string} panelChild @param {string} missingTitle */
   revealPanel(sidebarChild, panelChild, missingTitle) {
-    const root = layout();
+    const root = /** @type {any} */ (layout());
     if (findNode(root, "sidebar-views") && findNode(root, sidebarChild)) {
       run("layout.select", { stack: "sidebar-views", child: sidebarChild });
       return run("layout.show", { id: "sidebar" });
@@ -184,7 +198,9 @@ class HerdrVscodeStatus extends View {
     this.revealPanel("ci", "ci", "No CI panel in this layout");
   }
 
-  chip(t, id, { icon, color, tip, onClick }, ...kids) {
+  /** @param {Theme} t @param {string} id @param {{ icon?: string, color?: string, tip?: string, onClick?: (cx: HostContext) => void }} options @param {...unknown[]} kids */
+  chip(t, id, options, ...kids) {
+    const { icon, color, tip, onClick } = options;
     const vs = this.style === "vscode";
     return h_flex().id(id).h(20).px(6).gap(5).flex_none().items_center().rounded(5).text_size(vs ? 12 : 11.5).text_color(color ?? t.muted)
       .when(Boolean(tip), (el) => el.tooltip(tip))
@@ -195,8 +211,9 @@ class HerdrVscodeStatus extends View {
   }
 
   renderMenu() {
-    const t = theme();
+    const t = /** @type {Theme} */ (theme());
     const { g: repo } = this.menu;
+    /** @param {string} id @param {string} label @param {string} sub @param {"fetch" | "pull" | "push"} verb */
     const item = (id, label, sub, verb) =>
       v_flex().id(id).px(10).py(6).gap(1).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
         .on_click(() => { closeOverlay(props()?.overlay); this.ask(repo, verb); })
@@ -219,6 +236,7 @@ class HerdrVscodeStatus extends View {
     return context.cwd === home() ? "~" : baseName(context.cwd);
   }
 
+  /** @param {Theme} t @param {{ source?: string, root?: { name?: string } | null, on?: string | null, cwd?: string | null }} context @param {string | null} folder */
   locationChip(t, context, folder) {
     const viaWorkspace = context.source === "active" || context.source === "picked";
     if (viaWorkspace) {
@@ -231,6 +249,7 @@ class HerdrVscodeStatus extends View {
     return this.chip(t, "st-folder", { icon: "folder", color: t.muted, tip: this.repo?.top ?? context.cwd ?? "" }, div().max_w(200).truncate().child(folder));
   }
 
+  /** @param {Theme} t @param {boolean} wide */
   branchChip(t, wide) {
     const repo = this.repo;
     if (!repo?.branch && !repo?.detached) {
@@ -244,6 +263,7 @@ class HerdrVscodeStatus extends View {
       div().max_w(wide ? 260 : 150).truncate().child(repo.detached ? "detached" : repo.branch));
   }
 
+  /** @param {Theme} t */
   syncChip(t) {
     const repo = this.repo;
     if (!repo?.top) {
@@ -264,6 +284,7 @@ class HerdrVscodeStatus extends View {
     return this.chip(t, "st-sync", { icon, color, tip, onClick: () => this.openGitMenu() }, label);
   }
 
+  /** @param {Theme} t @param {{ source?: string, root?: { name?: string } | null, on?: string | null, cwd?: string | null }} context @param {boolean} vs @param {boolean} wide @param {boolean} mid */
   leftChips(t, context, vs, wide, mid) {
     const repo = this.repo;
     return [
@@ -280,8 +301,10 @@ class HerdrVscodeStatus extends View {
   }
 
   // The VS Code style adds problems and ports on the left, the repo's pipeline and the workspace on the right.
+  /** @param {Theme} t @param {boolean} mid @param {unknown[]} left @param {unknown[]} right */
   addVscodeChips(t, mid, left, right) {
     const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), shared("herdr-vscode.checks") ?? {});
+    /** @param {string} view */
     const openPanel = (view) => {
       setShared("herdr-vscode.panel", { ...(shared("herdr-vscode.panel") ?? {}), view });
       run("layout.show", { id: "bottom" });

@@ -26,10 +26,15 @@ class RunningProbe {
   static ACTIVITY_SCRIPT = 'find "$1" -maxdepth 1 -name "*.json" -mmin -3 -size -9k -print0 2>/dev/null | xargs -0 -n1 sh -c \'cat "$0"; echo\'';
 
   constructor() {
+    /** @type {Map<string, string|null>} */
     this.lines = new Map();
+    /** @type {{path: string, on: boolean}[]} */
     this.wanted = [];
+    /** @type {Map<string, string>} */
     this.activity = new Map();
+    /** @type {Map<string, number>} */
     this.jobs = new Map();
+    /** @type {any[]} */
     this.terminals = [];
     this.attachLabels = new Map();
     this.signature = "";
@@ -38,17 +43,20 @@ class RunningProbe {
     this.orchPacer = new PollPacer({ baseMs: RunningProbe.ORCH_REFRESH_MS, maxMs: RunningProbe.ORCH_MAX_MS });
   }
 
+  /** @param {any} cx @returns {void} */
   start(cx) {
     this.scheduleGit(cx, RunningProbe.GIT_REFRESH_MS);
     this.refreshOrch(cx, () => this.scheduleOrch(cx, this.orchPacer.nextMs()));
   }
 
   // The repo folders on screen: [{ path, on }], set while rendering.
+  /** @param {{path: string, on: boolean}[]} repos @returns {void} */
   want(repos) {
     this.wanted = repos;
   }
 
   // Reads the repos shown since the last tick without waiting for it.
+  /** @param {any} cx @returns {void} */
   kick(cx) {
     if (this.wanted.some((repo) => !this.lines.has(repo.path))) {
       this.pacer.reset();
@@ -56,20 +64,23 @@ class RunningProbe {
     }
   }
 
+  /** @param {string} path @returns {string|null} */
   lineOf(path) {
     return this.lines.get(path) ?? null;
   }
 
   // The terminal a copy attaches to (label attach=<address>), or null. Labels come from `hc get`,
   // which `hc ls --json` does not return; each zsh terminal is read once and cached by address.
+  /** @param {unknown} address @returns {string|null} */
   attachTarget(address) {
     return this.attachLabels.get(terminalAddress(address)) ?? null;
   }
 
+  /** @param {any[]} terminals @returns {Promise<void>} */
   async readAttachLabels(terminals) {
     const todo = terminals.filter((terminal) => terminal.state === "live" && !this.attachLabels.has(terminal.address));
     await Promise.all(todo.map(async (terminal) => {
-      const got = await hc(["get", terminal.address]).catch(() => null);
+      const got = await hc(["get", terminal.address]).catch(/** @returns {null} */ () => null);
       let target = null;
       try {
         const body = JSON.parse(got?.stdout ?? "{}");
@@ -87,14 +98,16 @@ class RunningProbe {
     }
   }
 
+  /** @returns {function(import("./running-core.js").RunningPane): (string|null)} */
   orchOf() {
     return orchLookup({ activity: this.activity, jobs: this.jobs });
   }
 
   // One timer chain, not a fixed interval: the next read waits for the last one to finish and
   // backs off while nothing changes or git is slow. A hidden window reads nothing.
+  /** @param {any} cx @param {number} delayMs @returns {void} */
   scheduleGit(cx, delayMs) {
-    cx.timer.after(delayMs, (cx) => {
+    cx.timer.after(delayMs, (/** @type {any} */ cx) => {
       if (window()?.visible === false) {
         this.scheduleGit(cx, RunningProbe.GIT_REFRESH_MS);
         return;
@@ -103,6 +116,7 @@ class RunningProbe {
     });
   }
 
+  /** @param {any} cx @param {function(): void} done @returns {void} */
   refreshGit(cx, done = () => {}) {
     if (this.busy || this.wanted.length === 0) {
       done();
@@ -112,12 +126,12 @@ class RunningProbe {
     const startedAt = Date.now();
     const shown = this.wanted;
     const due = stalest(shown.map((repo) => repo.path), this.fetchedAt, startedAt, RunningProbe.GIT_REPOS_PER_PASS, RunningProbe.GIT_MIN_AGE_MS);
-    const repos = shown.filter((repo) => due.includes(repo.path));
-    cx.spawn(async (cx) => {
+    const repos = shown.filter((/** @type {{path: string, on: boolean}} */ repo) => due.includes(repo.path));
+    cx.spawn(async (/** @type {any} */ cx) => {
       let changed = false;
       try {
         for (const repo of repos) {
-          const result = await git(RunningProbe.STATUS_ARGS, { cwd: repo.path, on: repo.on, timeout: RunningProbe.GIT_TIMEOUT_MS }).catch(() => null);
+          const result = await git(RunningProbe.STATUS_ARGS, { cwd: repo.path, timeout: RunningProbe.GIT_TIMEOUT_MS }).catch(/** @returns {null} */ () => null);
           const line = result?.code === 0 ? formatGitLine(gitCounts(parseStatus(result.stdout))) : null;
           changed ||= this.lines.get(repo.path) !== line;
           this.lines.set(repo.path, line);
@@ -134,8 +148,9 @@ class RunningProbe {
     });
   }
 
+  /** @param {any} cx @param {number} delayMs @returns {void} */
   scheduleOrch(cx, delayMs) {
-    cx.timer.after(delayMs, (cx) => {
+    cx.timer.after(delayMs, (/** @type {any} */ cx) => {
       if (window()?.visible === false) {
         this.scheduleOrch(cx, RunningProbe.ORCH_REFRESH_MS);
         return;
@@ -144,14 +159,15 @@ class RunningProbe {
     });
   }
 
+  /** @param {any} cx @param {function(): void} done @returns {void} */
   refreshOrch(cx, done = () => {}) {
     const startedAt = Date.now();
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       let changed = false;
       try {
         const [activity, jobs] = await Promise.all([
-          exec("sh", ["-c", RunningProbe.ACTIVITY_SCRIPT, "herdr-vscode-orch", `${home()}/${RunningProbe.ACTIVITY_DIR}`], { timeout: RunningProbe.ORCH_TIMEOUT_MS }).catch(() => null),
-          hc(RunningProbe.JOBS_ARGS).catch(() => null),
+          exec("sh", ["-c", RunningProbe.ACTIVITY_SCRIPT, "herdr-vscode-orch", `${home()}/${RunningProbe.ACTIVITY_DIR}`], { timeout: RunningProbe.ORCH_TIMEOUT_MS }).catch(/** @returns {null} */ () => null),
+          hc(RunningProbe.JOBS_ARGS).catch(/** @returns {null} */ () => null),
         ]);
         this.activity = parseActivity(activity?.stdout ?? "", Date.now());
         let listed = null;

@@ -12,6 +12,14 @@ import { toast } from "./log.js";
 import { loadIcons } from "./icons.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 
+/** @typedef {{caseSensitive: boolean, word: boolean, regex: boolean, ignoreFiles: boolean}} SearchOptions */
+/** @typedef {{path: string, name: string}} SearchRoot */
+/** @typedef {{line: number, col: number, text: string}} SearchMatch */
+/** @typedef {{rel: string, matches: SearchMatch[]}} SearchFile */
+/** @typedef {{root: SearchRoot, files: SearchFile[], total: number, truncated: boolean}} SearchGroup */
+/** @typedef {{groups: SearchGroup[], total: number, files: number, truncated: boolean, q: string, opts: SearchOptions}} SearchResult */
+/** @typedef {{kind: "root"|"file"|"match", key: string, g?: SearchGroup, f?: SearchFile, m?: SearchMatch, indent?: number}} SearchRow */
+
 export default class HerdrVscodeSearch extends View {
   static ROW_HEIGHT = 22;
   static MAX_MATCHES = 5000;
@@ -28,14 +36,17 @@ export default class HerdrVscodeSearch extends View {
   static OPTION_ALPHA = "33";
   static OLD_OPTS_KEY = "opts";
 
+  /** @param {string} text @returns {string} */
   static escapeRegex(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
+  /** @param {number} count @param {string} word @returns {string} */
   static plural(count, word) {
     return `${word}${count === 1 ? "" : "s"}`;
   }
 
+  /** @param {{total: number, truncated: boolean, files: number}} result @returns {string} */
   static summary(result) {
     if (!result.total) {
       return "No results found.";
@@ -45,19 +56,27 @@ export default class HerdrVscodeSearch extends View {
     return `${result.total}${more} ${HerdrVscodeSearch.plural(result.total, "result")} in ${result.files} ${HerdrVscodeSearch.plural(result.files, "file")}${cap}`;
   }
 
+  /** @param {string} rel @returns {string} */
   static dirOf(rel) {
     return rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
   }
 
+  /** @param {unknown} _props @param {any} cx @returns {void} */
+  /** @param {unknown} _props @param {any} cx @returns {void} */
+  /** @param {unknown} _props @param {any} cx @returns {void} */
+  /** @param {unknown} _props @param {any} cx @returns {void} */
   init(_props, cx) {
+    /** @type {any} */
+    this.icons = {};
     loadIcons(this, cx);
+    /** @type {SearchOptions} */
     this.opts = { caseSensitive: false, word: false, regex: false, ignoreFiles: true };
     try {
       // Before settings.json the options lived in localStorage: still the defaults.
       Object.assign(this.opts, JSON.parse(localStorage.getItem(HerdrVscodeSearch.OLD_OPTS_KEY) ?? "{}"));
     } catch {}
     const fromSettings = () => {
-      for (const key of Object.keys(this.opts)) {
+      for (const key of /** @type {Array<keyof SearchOptions>} */ (Object.keys(this.opts))) {
         this.opts[key] = getSetting("search", key, this.opts[key]) === true;
       }
     };
@@ -98,12 +117,15 @@ export default class HerdrVscodeSearch extends View {
     });
   }
 
+  /** @param {keyof SearchOptions} key @param {any} cx @returns {void} */
   toggle(key, cx) {
     this.opts[key] = !this.opts[key];
     setSetting("search", key, this.opts[key]);
     this.runSearch(cx);
   }
 
+  /** @param {any} cx @returns {void} */
+  /** @param {any} cx @returns {void} */
   schedule(cx) {
     const gen = ++this.gen;
     cx.timer.after(HerdrVscodeSearch.DEBOUNCE_MS, (cx) => {
@@ -113,8 +135,11 @@ export default class HerdrVscodeSearch extends View {
     });
   }
 
+  /** @returns {SearchRoot[]} */
   roots() {
-    const roots = workspace()?.roots ?? [];
+    /** @type {{ roots?: SearchRoot[] } | null} */
+    const workspaceState = workspace();
+    const roots = workspaceState?.roots ?? [];
     if (roots.length) {
       return roots;
     }
@@ -122,12 +147,17 @@ export default class HerdrVscodeSearch extends View {
     return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd }] : [];
   }
 
+  /** @returns {void} */
   clearResult() {
+    /** @type {SearchResult | null} */
     this.result = null;
+    /** @type {SearchRow[]} */
     this.rowsCache = [];
   }
 
   // Returns false (and records the error) when the query is an invalid regex.
+  /** @param {string} query @returns {boolean} */
+  /** @param {string} query @returns {boolean} */
   validateRegex(query) {
     this.badRegex = null;
     if (!this.opts.regex) {
@@ -142,6 +172,7 @@ export default class HerdrVscodeSearch extends View {
     }
   }
 
+  /** @param {any} cx @returns {void} */
   runSearch(cx) {
     const query = this.query.value();
     const gen = ++this.gen;
@@ -171,7 +202,9 @@ export default class HerdrVscodeSearch extends View {
     });
   }
 
+  /** @param {SearchRoot} root @param {string} query @param {string} include @param {string} exclude @returns {Promise<SearchGroup>} */
   async searchRoot(root, query, include, exclude) {
+    /** @param {string[]} args @returns {Promise<any>} */
     const grep = (args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => null);
     let result = await grep(grepArgs(query, { ...this.opts, include, exclude }));
     // A git without PCRE gets the same search with POSIX extended regexes.
@@ -181,6 +214,7 @@ export default class HerdrVscodeSearch extends View {
     return { root, ...parseGrep(result?.code === 0 ? result.stdout : "", { maxMatches: HerdrVscodeSearch.MAX_MATCHES_PER_REPO }) };
   }
 
+  /** @param {SearchGroup[]} groups @param {string} query @returns {void} */
   showGroups(groups, query) {
     let total = 0;
     let truncated = false;
@@ -205,17 +239,22 @@ export default class HerdrVscodeSearch extends View {
   }
 
   // The flat row list the virtual list draws: repo headers, files and matches.
+  /** @returns {SearchRow[]} */
   rows() {
+    /** @type {SearchResult | null} */
     const result = this.result;
     if (!result) {
       return [];
     }
-    const multi = result.groups.length > 1 || (workspace()?.roots ?? []).length > 1;
+    /** @type {{ roots?: SearchRoot[] } | null} */
+    const workspaceState = workspace();
+    const multi = result.groups.length > 1 || (workspaceState?.roots ?? []).length > 1;
+    /** @type {SearchRow[]} */
     const rows = [];
     for (const group of result.groups) {
       const groupKey = `g:${group.root.path}`;
       if (multi) {
-        rows.push({ kind: "root", key: groupKey, g: group });
+        rows.push(/** @type {SearchRow} */ ({ kind: "root", key: groupKey, g: group }));
       }
       if (multi && this.collapsed.has(groupKey)) {
         continue;
@@ -225,20 +264,24 @@ export default class HerdrVscodeSearch extends View {
     return rows;
   }
 
+  /** @param {SearchGroup} group @param {number} indent @returns {SearchRow[]} */
   fileRows(group, indent) {
+    /** @type {SearchRow[]} */
     const rows = [];
     for (const file of group.files) {
       const fileKey = `f:${group.root.path}:${file.rel}`;
-      rows.push({ kind: "file", key: fileKey, g: group, f: file, indent });
+      rows.push(/** @type {SearchRow} */ ({ kind: "file", key: fileKey, g: group, f: file, indent }));
       if (this.collapsed.has(fileKey)) {
         continue;
       }
-      rows.push(...file.matches.map((match) => ({ kind: "match", key: `${fileKey}:${match.line}:${match.col}`, g: group, f: file, m: match, indent: indent + 1 })));
+      rows.push(...file.matches.map((match) => (/** @type {SearchRow} */ ({ kind: "match", key: `${fileKey}:${match.line}:${match.col}`, g: group, f: file, m: match, indent: indent + 1 }))));
     }
     return rows;
   }
 
+  /** @param {string} text @param {number} col @returns {number} */
   matchLength(text, col) {
+    /** @type {SearchResult} */
     const result = this.result;
     try {
       const pattern = new RegExp(result.opts.regex ? result.q : HerdrVscodeSearch.escapeRegex(result.q), result.opts.caseSensitive ? "" : "i");
@@ -250,6 +293,7 @@ export default class HerdrVscodeSearch extends View {
   }
 
   // The virtual list reports the clicked row's key, because rows can't carry handlers.
+  /** @param {string} key @param {any} cx @returns {void} */
   clickRow(key, cx) {
     const row = this.rowsCache?.find((candidate) => candidate.key === key);
     if (!row) {
@@ -271,14 +315,17 @@ export default class HerdrVscodeSearch extends View {
     cx.notify();
   }
 
+  /** @param {any} t @param {number} count @returns {any} */
   countBadge(t, count) {
     return div().px(5).rounded(8).bg(t.raised).text_size(TEXT.caption).text_color(t.muted).child(String(count));
   }
 
+  /** @param {any} t @param {string} key @returns {any} */
   chevron(t, key) {
     return Icon(this.collapsed.has(key) ? "chevron-right" : "chevron-down", 13).text_color(t.muted);
   }
 
+  /** @param {any} t @param {SearchRow} row @returns {any} */
   drawRootRow(t, row) {
     const count = row.g.files.reduce((sum, file) => sum + file.matches.length, 0);
     return h_flex().id(row.key).h(HerdrVscodeSearch.ROW_HEIGHT).w_full().px(6).gap(5).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
@@ -288,6 +335,7 @@ export default class HerdrVscodeSearch extends View {
       .child(this.countBadge(t, count));
   }
 
+  /** @param {any} t @param {SearchRow} row @param {number} pad @returns {any} */
   drawFileRow(t, row, pad) {
     return h_flex().id(row.key).h(HerdrVscodeSearch.ROW_HEIGHT).w_full().pl(pad).pr(6).gap(5).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
       .child(this.chevron(t, row.key))
@@ -297,6 +345,7 @@ export default class HerdrVscodeSearch extends View {
       .child(this.countBadge(t, row.f.matches.length));
   }
 
+  /** @param {any} t @param {SearchRow} row @param {number} pad @returns {any} */
   drawMatchRow(t, row, pad) {
     const match = row.m;
     const snippet = matchSnippet(match.text, match.col, this.matchLength(match.text, match.col), { before: HerdrVscodeSearch.SNIPPET_CONTEXT });
@@ -319,6 +368,7 @@ export default class HerdrVscodeSearch extends View {
       .child(div().flex_none().pl(6).text_size(TEXT.caption).text_color(t.dim).child(String(match.line)));
   }
 
+  /** @param {any} t @param {SearchRow} row @returns {any} */
   drawRow(t, row) {
     const pad = HerdrVscodeSearch.ROW_PAD_PX + (row.indent ?? 0) * HerdrVscodeSearch.INDENT_PX;
     const drawn = row.kind === "root" ? this.drawRootRow(t, row) : row.kind === "file" ? this.drawFileRow(t, row, pad) : this.drawMatchRow(t, row, pad);
@@ -332,6 +382,7 @@ export default class HerdrVscodeSearch extends View {
     return result ? buildPattern(result.q, result.opts).pattern : null;
   }
 
+  /** @param {SearchGroup} group @param {SearchFile} file @returns {Promise<number>} */
   async replaceInFile(group, file) {
     const abs = `${group.root.path}/${file.rel}`;
     const text = await readTextFile(abs);
@@ -346,6 +397,7 @@ export default class HerdrVscodeSearch extends View {
     return done.count;
   }
 
+  /** @param {SearchGroup} group @param {SearchFile} file @param {SearchMatch} match @returns {Promise<number>} */
   async replaceInMatch(group, file, match) {
     const abs = `${group.root.path}/${file.rel}`;
     const text = await readTextFile(abs);
@@ -367,6 +419,7 @@ export default class HerdrVscodeSearch extends View {
   }
 
   // Runs the replacement, then searches again so the list shows what is left.
+  /** @param {any} cx @param {() => Promise<{count: number, files?: number}>} job @returns {void} */
   runReplace(cx, job) {
     if (this.replacing) {
       return;
@@ -391,6 +444,7 @@ export default class HerdrVscodeSearch extends View {
     return this.active ? this.rowsCache?.find((row) => row.key === this.active) ?? null : null;
   }
 
+  /** @param {any} cx @param {boolean} wholeFile @returns {void} */
   replaceActive(cx, wholeFile) {
     const row = this.activeRow();
     if (!row || row.kind === "root") {
@@ -404,6 +458,7 @@ export default class HerdrVscodeSearch extends View {
   }
 
   // The first click asks, the second replaces everything listed.
+  /** @param {any} cx @returns {void} */
   replaceAllAsk(cx) {
     const result = this.result;
     if (!result || !result.total) {
@@ -432,6 +487,7 @@ export default class HerdrVscodeSearch extends View {
     });
   }
 
+  /** @param {any} cx @returns {void} */
   collapseAll(cx) {
     const keys = (this.rowsCache ?? []).filter((row) => row.kind !== "match").map((row) => row.key);
     const everythingCollapsed = keys.length > 0 && keys.every((key) => this.collapsed.has(key));
@@ -446,6 +502,7 @@ export default class HerdrVscodeSearch extends View {
     cx.notify();
   }
 
+  /** @param {any} cx @returns {void} */
   clearAll(cx) {
     this.query.set_value("");
     this.replacement.set_value("");
@@ -457,6 +514,7 @@ export default class HerdrVscodeSearch extends View {
     cx.notify();
   }
 
+  /** @param {any} t @param {string} id @param {string} label @param {string} tip @param {(cx: any) => void} onClick @param {boolean} [primary] @returns {any} */
   textButton(t, id, label, tip, onClick, primary = false) {
     return div().id(id).px(7).h(22).flex_none().flex().items_center().rounded(4).cursor_pointer().text_size(TEXT.caption).tooltip(tip)
       .when(primary, (el) => el.bg(t.solid ?? t.accent).text_color(t.solid_foreground ?? t.accent_foreground))
@@ -464,6 +522,7 @@ export default class HerdrVscodeSearch extends View {
       .on_click((_e, cx) => onClick(cx)).child(label);
   }
 
+  /** @param {any} t @returns {any} */
   replaceBar(t) {
     const result = this.result;
     const row = this.activeRow();
@@ -474,6 +533,7 @@ export default class HerdrVscodeSearch extends View {
       .child(this.textButton(t, "s-rep-all", all, "Replace all matches in every listed file (Enter in the Replace box)", (cx) => this.replaceAllAsk(cx), this.confirmAll));
   }
 
+  /** @param {any} t @returns {any} */
   searchTools(t) {
     return h_flex().gap(0).items_center().flex_none()
       .child(IconButton({ id: "s-refresh", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.runSearch(cx) }))
@@ -481,6 +541,7 @@ export default class HerdrVscodeSearch extends View {
       .child(IconButton({ id: "s-clear", icon: "trash", label: "Clear Search Results", size: 20, onClick: (cx) => this.clearAll(cx) }));
   }
 
+  /** @returns {string} */
   note() {
     if (this.badRegex) {
       return `Invalid regular expression: ${this.badRegex}`;
@@ -491,6 +552,7 @@ export default class HerdrVscodeSearch extends View {
     return this.result ? HerdrVscodeSearch.summary(this.result) : "";
   }
 
+  /** @param {any} t @param {keyof SearchOptions} key @param {string} label @param {string} tip @returns {any} */
   optionToggle(t, key, label, tip) {
     return div().id(`opt-${key}`).h(20).min_w(22).px(3).flex().items_center().justify_center().rounded(4).cursor_pointer()
       .text_size(TEXT.caption).font_medium().tooltip(tip)
@@ -499,11 +561,13 @@ export default class HerdrVscodeSearch extends View {
       .on_click((_e, cx) => this.toggle(key, cx)).child(label);
   }
 
+  /** @param {any} t @param {any} state @param {number} [height] @returns {any} */
   field(t, state, height = 24) {
     return h_flex().flex_1().min_w(0).h(height).pl(6).pr(3).gap(2).items_center().rounded(5).border_1().border_color(t.border).bg(t.background)
       .child(Input.new(state).flex_1().h(height - 2).text_size(TEXT.small));
   }
 
+  /** @param {any} t @returns {any} */
   searchBox(t) {
     const note = this.note();
     const caption = (text) => div().text_size(TEXT.caption).text_color(t.dim).child(text);
@@ -543,11 +607,14 @@ export default class HerdrVscodeSearch extends View {
         .when(Boolean(this.result), (el) => el.child(this.searchTools(t))));
   }
 
+  /** @returns {any} */
   render() {
     const t = theme();
     const rows = this.rowsCache ?? [];
     const listId = `search-${this.resultGen ?? 0}`;
+    /** @param {number} index @returns {string} */
     const rowKey = (index) => rows[index]?.key ?? `r${index}`;
+    /** @param {{start: number, end: number}} range @returns {any[]} */
     const drawRange = (range) => rows.slice(range.start, range.end).map((row) => this.drawRow(t, row));
     return v_flex().id("herdr-vscode-search").size_full().bg(t.chrome).text_color(t.foreground).text_size(TEXT.small)
       .child(this.searchBox(t))

@@ -7,9 +7,10 @@ export default class HerdrVscodeIcons extends View {
   static TABLE_PATH = "mods/herdr-vscode-icons/icons.json";
   static SAMPLES = [["src", true], [".github/workflows", true], ["package.json", false], ["main.ts", false], ["main.spec.ts", false], ["Dockerfile", false]];
 
+  /** @param {any} _props @param {any} cx */
   init(_props, cx) {
     this.table = null;
-    cx.spawn(async (cx) => {
+    cx.spawn(async (/** @type {any} */ cx) => {
       try {
         this.table = JSON.parse((await readTextFile(`${appHome()}/${HerdrVscodeIcons.TABLE_PATH}`)) ?? "null");
       } catch {}
