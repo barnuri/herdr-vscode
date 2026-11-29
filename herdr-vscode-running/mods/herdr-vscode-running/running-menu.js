@@ -9,6 +9,7 @@ import { askConfirm } from "./actions.js";
 import { terminalsInPanel } from "./settings.js";
 import { TEXT, Icon } from "./ui.js";
 import { findShownPane, terminalAddress } from "./running-core.js";
+import { markHidden } from "./hidden.js";
 
 const spaceOfTab = (tab) => spaces()?.find((space) => space.tabs?.some((candidate) => candidate.id === tab))?.id ?? null;
 
@@ -32,8 +33,16 @@ class RunningMenu {
     return {
       doing: "Closing",
       done: "Closed",
-      steps: rows.map((row) => (row.terminal ? { command: "terminal.kill", args: { terminal: row.terminal } } : { command: "pane.close", args: { pane: row.pane } })),
+      steps: rows.map((row) => (row.terminal ? { command: "terminal.kill", args: { terminal: row.terminal }, hide: row.terminal } : { command: "pane.close", args: { pane: row.pane }, hide: row.pane })),
     };
+  }
+
+  // Kills the rows at once, with no dialog (the duplicate button).
+  static killNow(rows) {
+    RunningMenu.closeAction(rows).steps.forEach((step) => {
+      markHidden([step.hide]);
+      run(step.command, step.args);
+    });
   }
 
   // One pane (or a whole folder, `direct`) closes at once unless confirmKill; bulk closes ask.
@@ -42,7 +51,10 @@ class RunningMenu {
       return;
     }
     if ((rows.length === 1 || direct) && !confirmKill) {
-      RunningMenu.closeAction(rows).steps.forEach((step) => run(step.command, step.args));
+      RunningMenu.closeAction(rows).steps.forEach((step) => {
+        markHidden([step.hide]);
+        run(step.command, step.args);
+      });
       return;
     }
     askConfirm(RunningMenu.MOD, {

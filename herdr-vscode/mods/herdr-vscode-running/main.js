@@ -5,9 +5,10 @@ import { repoTop, baseName } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
+import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
+import { hiddenSet, knownTitles } from "./hidden.js";
 import RunningProbe from "./running-probe.js";
 
 class HerdrVscodeRunning extends View {
@@ -181,8 +182,16 @@ class HerdrVscodeRunning extends View {
       }
       seen.add(pane.terminal);
       return true;
+    }).map((pane) => {
+      const target = pane.terminal ? this.probe.attachTarget(pane.terminal) : null;
+      return target ? { ...pane, labels: { ...(pane.labels ?? {}), attach: target } } : pane;
     });
-    return mergeRunningPanes(visible, this.probe.terminals);
+    // Attached copies of a terminal stay out of the list: the original row is the only one. A click
+    // focuses a copy (this.copies), else attaches once.
+    const hidden = hiddenSet();
+    const listed = withOriginalTitles(mergeRunningPanes(visible, this.probe.terminals), knownTitles()).filter((row) => !hidden.has(row.terminal) && !hidden.has(row.pane));
+    this.copies = listed.filter((row) => row.labels?.attach);
+    return listed.filter((row) => !row.labels?.attach);
   }
 
   refreshRoots(cx) {
@@ -320,7 +329,7 @@ class HerdrVscodeRunning extends View {
       .when(twoRows, (el) => el.py(HerdrVscodeRunning.CARD_PAD_PX))
       .when(row.focused, (el) => el.bg(colors.selected))
       .hover((style) => style.bg(colors.hover))
-      .on_click(() => RunningMenu.focusRow(row))
+      .on_click(() => RunningMenu.focusRow(resolveAttachRow(row, this.copies ?? [])))
       .on_mouse_down("right", (_event, cx) => {
         cx.stop_propagation();
         RunningMenu.open(row.label, row.title || folder.name, row.attachOnly ? RunningMenu.attachItems(row, folder) : RunningMenu.paneItems(row, folder, this.prefs.confirmKill));

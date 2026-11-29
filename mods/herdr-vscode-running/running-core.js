@@ -55,9 +55,90 @@ export function filterRunningPanes(panes, hideOrchTerminals) {
   return hideOrchTerminals ? panes.filter((pane) => !isOrchPane(pane)) : panes;
 }
 
+// The terminal a command line attaches to: "hc attach [--observe] <address>", else null.
+export function attachTargetOf(argv) {
+  if (!Array.isArray(argv)) {
+    return null;
+  }
+  const at = argv.findIndex((arg, index) => arg === "attach" && argv[index - 1] === "hc");
+  const target = argv.slice(at + 1).find((arg) => !arg.startsWith("-"));
+  return at >= 0 && target ? terminalAddress(target) : null;
+}
+
 // The bare terminal address: "host/t1" and "t1" name the same terminal.
 export function terminalAddress(value) {
   return String(value ?? "").split("/").pop();
+}
+
+// A copy is a row with label attach=<address>. Its original is the real terminal row at that address
+// (no attach label). Copies count only when the original is in the list: then the copies are marked
+// and may be closed. Copies without an original, or an original alone, are left as they are.
+function attachGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const target = row.labels?.attach;
+    if (!target) {
+      continue;
+    }
+    if (!groups.has(target)) {
+      groups.set(target, { original: false, copies: [] });
+    }
+    groups.get(target).copies.push(row);
+  }
+  for (const row of rows) {
+    const group = !row.labels?.attach && groups.get(terminalAddress(row.terminal));
+    if (group) {
+      group.original = true;
+    }
+  }
+  return groups;
+}
+
+export function markAttachCopies(rows) {
+  const marked = new Map();
+  for (const [target, group] of attachGroups(rows)) {
+    if (group.original) {
+      for (const row of group.copies) {
+        marked.set(row, { ...row, title: `↳ ${target} · ${row.title || row.label || ""}`.trim() });
+      }
+    }
+  }
+  return rows.map((row) => marked.get(row) ?? row);
+}
+
+// The original row has no title of its own (hc ls gives none). Its copies mirror its screen and
+// title, so a copy's title is the original's title. `known` (target address -> title) keeps it
+// after the copies close, until the mod reloads.
+export function withOriginalTitles(rows, known) {
+  for (const row of rows) {
+    const target = row.labels?.attach;
+    if (target && row.title) {
+      known.set(target, row.title);
+    }
+  }
+  return rows.map((row) => {
+    const address = terminalAddress(row.terminal);
+    if (row.labels?.attach || row.title || !known.has(address)) {
+      return row;
+    }
+    return { ...row, title: known.get(address) };
+  });
+}
+
+// The row a click on an attach-only row should focus: a listed copy of that terminal when one
+// exists (no new attach), else the row itself.
+export function resolveAttachRow(row, rows) {
+  if (!row.attachOnly) {
+    return row;
+  }
+  const address = terminalAddress(row.terminal);
+  return rows.find((candidate) => candidate.pane && !candidate.attachOnly && candidate.labels?.attach === address) ?? row;
+}
+
+// The copies to close: only when their original terminal is in the list, so closing never removes
+// the last way into a terminal.
+export function duplicateCopies(rows) {
+  return [...attachGroups(rows).values()].filter((group) => group.original).flatMap((group) => group.copies);
 }
 
 // The pane that already shows this terminal, or null.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane } from "../mods/herdr-vscode-running/running-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf } from "../mods/herdr-vscode-running/running-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../mods/herdr-vscode-running/running-core.js";
 
 const spaces = [{ id: "s1", name: "work", tabs: [{ id: "t1", name: "fix" }, { id: "t2", name: "" }] }];
@@ -32,6 +32,56 @@ test("findShownPane finds the pane that shows a terminal, with or without its ho
   assert.equal(findShownPane(panes, "host/t2").pane, "p2");
   assert.equal(findShownPane(panes, "t3"), null);
   assert.equal(findShownPane(undefined, "t1"), null);
+});
+
+test("markAttachCopies prefixes copies only when the original terminal is listed too", () => {
+  const original = { terminal: "t1", title: "orig", labels: {} };
+  const copy1 = { terminal: "t2", title: "a", labels: { attach: "t1" } };
+  const copy2 = { terminal: "t3", title: "b", labels: { attach: "t1" } };
+  const marked = markAttachCopies([original, copy1, copy2]);
+  assert.equal(marked[0].title, "orig");
+  assert.equal(marked[1].title, "↳ t1 · a");
+  assert.equal(marked[2].title, "↳ t1 · b");
+  assert.equal(markAttachCopies([original, copy1])[1].title, "↳ t1 · a");
+  assert.equal(markAttachCopies([copy1, copy2])[0].title, "a");
+  assert.equal(markAttachCopies([copy1])[0].title, "a");
+  assert.equal(markAttachCopies([original])[0].title, "orig");
+});
+
+test("duplicateCopies lists copies only when their original is listed", () => {
+  const rows = [
+    { pane: "p0", terminal: "t1", labels: {} },
+    { pane: "p1", terminal: "t2", labels: { attach: "t1" } },
+    { pane: "p2", terminal: "t3", labels: { attach: "t1" } },
+    { pane: "p3", terminal: "t9", labels: { attach: "t8" } },
+    { pane: "p4", terminal: "t4", labels: {} },
+  ];
+  assert.deepEqual(duplicateCopies(rows).map((row) => row.pane), ["p1", "p2"]);
+  assert.deepEqual(duplicateCopies(rows.slice(2, 4)), []);
+});
+
+test("resolveAttachRow focuses a listed copy instead of attaching again", () => {
+  const original = { attachOnly: true, terminal: "t1", pane: "t1" };
+  const copy = { pane: "p2", terminal: "t2", labels: { attach: "t1" } };
+  assert.equal(resolveAttachRow(original, [original, copy]), copy);
+  assert.equal(resolveAttachRow(original, [original]), original);
+  assert.equal(resolveAttachRow(copy, [original, copy]), copy);
+});
+
+test("withOriginalTitles gives the original the copies' title, also after the copies close", () => {
+  const known = new Map();
+  const original = { terminal: "t1", title: "", labels: {} };
+  const copy = { terminal: "t2", title: "OC | Prod tenant", labels: { attach: "t1" } };
+  assert.equal(withOriginalTitles([original, copy], known)[0].title, "OC | Prod tenant");
+  assert.equal(withOriginalTitles([original], known)[0].title, "OC | Prod tenant");
+  assert.equal(withOriginalTitles([{ terminal: "t9", title: "", labels: {} }], known)[0].title, "");
+});
+
+test("attachTargetOf reads the terminal from an hc attach command line", () => {
+  assert.equal(attachTargetOf(["/bin/zsh", "-lic", "exec", "/bin/zsh", "hc", "attach", "t1bg"]), "t1bg");
+  assert.equal(attachTargetOf(["hc", "attach", "--observe", "host/t2"]), "t2");
+  assert.equal(attachTargetOf(["/bin/zsh", "-l"]), null);
+  assert.equal(attachTargetOf(null), null);
 });
 
 test("groupRunning groups panes by repo root, else cwd", () => {

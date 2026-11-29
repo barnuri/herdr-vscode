@@ -4,7 +4,7 @@ import { exec, hc, home, window } from "herdr";
 import { git } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer, stalest } from "./poll-core.js";
-import { gitCounts, formatGitLine, parseActivity, parseOrchJobs, orchLookup } from "./running-core.js";
+import { gitCounts, formatGitLine, parseActivity, parseOrchJobs, orchLookup, terminalAddress, attachTargetOf } from "./running-core.js";
 
 class RunningProbe {
   static GIT_REFRESH_MS = 4000;
@@ -31,6 +31,7 @@ class RunningProbe {
     this.activity = new Map();
     this.jobs = new Map();
     this.terminals = [];
+    this.attachLabels = new Map();
     this.signature = "";
     this.fetchedAt = new Map();
     this.pacer = new PollPacer({ baseMs: RunningProbe.GIT_REFRESH_MS, maxMs: RunningProbe.GIT_MAX_MS });
@@ -57,6 +58,33 @@ class RunningProbe {
 
   lineOf(path) {
     return this.lines.get(path) ?? null;
+  }
+
+  // The terminal a copy attaches to (label attach=<address>), or null. Labels come from `hc get`,
+  // which `hc ls --json` does not return; each zsh terminal is read once and cached by address.
+  attachTarget(address) {
+    return this.attachLabels.get(terminalAddress(address)) ?? null;
+  }
+
+  async readAttachLabels(terminals) {
+    const todo = terminals.filter((terminal) => terminal.state === "live" && !this.attachLabels.has(terminal.address));
+    await Promise.all(todo.map(async (terminal) => {
+      const got = await hc(["get", terminal.address]).catch(() => null);
+      let target = null;
+      try {
+        const body = JSON.parse(got?.stdout ?? "{}");
+        target = body.labels?.attach ?? attachTargetOf(body.argv);
+      } catch {
+        target = null;
+      }
+      this.attachLabels.set(terminal.address, target);
+    }));
+    for (const terminal of terminals) {
+      const target = this.attachLabels.get(terminal.address);
+      if (target) {
+        terminal.labels = { ...(terminal.labels ?? {}), attach: target };
+      }
+    }
   }
 
   orchOf() {
@@ -134,6 +162,7 @@ class RunningProbe {
         }
         if (Array.isArray(listed?.terminals)) {
           this.terminals = listed.terminals;
+          await this.readAttachLabels(this.terminals);
         }
         this.jobs = parseOrchJobs(this.terminals);
         const signature = JSON.stringify([[...this.activity], [...this.jobs], this.terminals]);

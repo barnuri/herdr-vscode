@@ -1,6 +1,7 @@
 // A change never runs on one click: the mod reopens itself as a dialog with props { confirm: spec }
 // and runs the action from there, since closing a copy first could drop the exec in flight.
 import { openOverlay, closeOverlay, exec, notify, props, run } from "herdr";
+import { markHidden } from "./hidden.js";
 import { bump } from "./ws.js";
 import { logInfo, logError } from "./log.js";
 
@@ -32,6 +33,9 @@ function runHerdrCommand(step) {
 }
 
 function runStep(action, step) {
+  if (step.hide) {
+    markHidden([step.hide]);
+  }
   if (step.command) {
     return Promise.resolve(runHerdrCommand(step));
   }
