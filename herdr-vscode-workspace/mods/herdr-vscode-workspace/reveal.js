@@ -5,7 +5,7 @@ import { parentDirs } from "./links-core.js";
 import { describeTab } from "./kinds.js";
 
 /** @typedef {{at: number, abs: string}} RevealState */
-/** @typedef {{path: string, name: string}} RevealRoot */
+/** @typedef {{path: string, name: string, on?: string|null}} RevealRoot */
 /** @typedef {{roots?: RevealRoot[]}} RevealWorkspace */
 
 /** @param {string} root @param {string} rel @returns {string} */
@@ -20,7 +20,7 @@ function activeFilePath() {
   }
   const description = describeTab(tab, space.id);
   const value = description.kind === "preview" ? description.value : null;
-  return value?.root && value.rel && !value.on ? `${value.root.replace(/\/$/, "")}/${value.rel}` : null;
+  return value?.root && value.rel ? { abs: `${value.root.replace(/\/$/, "")}/${value.rel}`, on: value.on ?? null } : null;
 }
 
 // A path link was opened (links.js, tools/hv), or the active tab shows another file: expand its
@@ -39,7 +39,7 @@ export const revealMethods = {
   followReveal(cx) {
     /** @type {RevealState|null|undefined} */
     const reveal = /** @type {RevealState|null|undefined} */ (shared(REVEAL_KEY));
-    if (reveal && reveal.at !== this.revealSeen && this.revealPath(reveal.abs, cx)) {
+    if (reveal && reveal.at !== this.revealSeen && this.revealPath(reveal.abs, cx, null)) {
       this.revealSeen = reveal.at;
     }
     this.followActiveFile(cx);
@@ -48,19 +48,19 @@ export const revealMethods = {
   // `force` (the Refresh button): reveal the active file even when it did not change.
   /** @param {any} cx @param {boolean} force @this {any} */
   followActiveFile(cx, force = false) {
-    const abs = activeFilePath();
-    if (!abs || (abs === this.activeFileSeen && !force)) {
+    const active = activeFilePath();
+    if (!active || (active.abs === this.activeFileSeen && !force)) {
       return;
     }
-    if (this.revealPath(abs, cx)) {
-      this.activeFileSeen = abs;
+    if (this.revealPath(active.abs, cx, active.on)) {
+      this.activeFileSeen = active.abs;
     }
   },
 
   // False when no workspace folder holds `abs`.
-  /** @param {string} abs @param {any} cx @returns {boolean} @this {any} */
-  revealPath(abs, cx) {
-    const root = (this.ws?.roots ?? []).filter((/** @type {RevealRoot} */ candidate) => abs.startsWith(`${candidate.path.replace(/\/$/, "")}/`))
+  /** @param {string} abs @param {any} cx @param {string|null} on @returns {boolean} @this {any} */
+  revealPath(abs, cx, on = null) {
+    const root = (this.ws?.roots ?? []).filter((/** @type {RevealRoot} */ candidate) => (candidate.on ?? null) === on && abs.startsWith(`${candidate.path.replace(/\/$/, "")}/`))
       .sort((/** @type {RevealRoot} */ a, /** @type {RevealRoot} */ b) => b.path.length - a.path.length)[0];
     if (!root) {
       return false;

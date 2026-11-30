@@ -9,7 +9,7 @@ import {
 import { newWorkspace, stringifyWorkspace, workspaceName, parentOf } from "./ws-core.js";
 import { parseStatus } from "./git-core.js";
 import { askConfirm, confirmMethods, runAction } from "./actions.js";
-import { CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlan, trashTargets, dropPlan, undoDropSteps } from "./fileops-core.js";
+import { CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlan, trashTargets, dropPlan, undoDropSteps, renameSteps } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
 import { getSetting, loadSettings } from "./settings.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
@@ -666,7 +666,16 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
     for (const [on, group] of byMachine) {
       const done = group.length === 1 ? `Moved ${baseName(group[0])} to the Trash` : `Moved ${group.length} items to the Trash`;
-      await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: group }] });
+      const result = await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: group }] });
+      if (result?.code === 0) {
+        this.pruneSelection(group);
+        for (const path of group) {
+          const root = rootFor(path, this.ws?.roots ?? []);
+          if (root) {
+            this.index.delete(root.path);
+          }
+        }
+      }
     }
   }
 
@@ -677,11 +686,19 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
     const target = `${parentOf(command.path)}/${name}`;
     const on = this.onFor(command.path);
-    if (await this.pathExists(target, on)) {
+    const caseOnly = baseName(command.path).toLowerCase() === name.toLowerCase();
+    if (!caseOnly && await this.pathExists(target, on)) {
       toast("herdr-vscode-workspace", { title: "Not renamed", body: `${name} already exists.`, level: "error" });
       return;
     }
-    await runAction({ doing: "Renaming", done: `Renamed to ${name}`, on, root: parentOf(command.path), steps: [{ cmd: "mv", args: ["-n", command.path, target] }] });
+    const result = await runAction({ doing: "Renaming", done: `Renamed to ${name}`, on, root: parentOf(command.path), steps: renameSteps(command.path, name) });
+    if (result?.code === 0) {
+      this.pruneSelection([command.path]);
+      const root = rootFor(command.path, this.ws?.roots ?? []);
+      if (root) {
+        this.index.delete(root.path);
+      }
+    }
   }
 
   // Creates an empty file; the name may hold folders, which are made. Never replaces an existing file.
@@ -719,6 +736,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   commandFinder(/** @type {any} */ command) {
+    if (this.onFor(command.path)) {
+      toast(HerdrVscodeWorkspace.MOD, { title: "Not revealed", body: "Reveal in Finder is available only for folders on this Mac.", level: "info" });
+      return;
+    }
     exec("open", command.reveal ? ["-R", command.path] : [command.path]).catch(() => {});
   }
 

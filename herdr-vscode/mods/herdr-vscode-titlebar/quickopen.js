@@ -4,7 +4,7 @@ import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFil
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords } from "./quickopen-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
 
@@ -31,7 +31,7 @@ const SNIPPET = { before: 20, width: 90 };
 const KEY_SECTIONS = ["layout:herdr-vscode", "global"];
 const MIN_THUMB_HEIGHT = 18;
 
-/** @typedef {{ name: string, path: string }} QuickRoot */
+/** @typedef {{ name: string, path: string, on?: string|null }} QuickRoot */
 /** @typedef {{ root: QuickRoot, rel: string, on?: any }} QuickFile */
 /** @typedef {{ text: string, hit: boolean }} TextRun */
 /** @typedef {{ text: string, file?: QuickFile, line?: number|null, col?: number|null, kind?: string, key?: string, group?: string|null, label?: TextRun[], desc?: TextRun[], icon?: any, right?: string, tip?: string, keys?: string, prefix?: string, action?: string, recent?: boolean }} QuickRow */
@@ -76,7 +76,7 @@ const SYMBOL_LOOK = {
 };
 const DEFAULT_SYMBOL_LOOK = ["•", "muted"];
 
-const sameFile = (/** @type {any} */ a, /** @type {any} */ b) => a.root.path === b.root.path && a.rel === b.rel;
+const sameFile = (/** @type {any} */ a, /** @type {any} */ b) => (a.root.on ?? a.on ?? null) === (b.root.on ?? b.on ?? null) && a.root.path === b.root.path && a.rel === b.rel;
 const plain = (/** @type {any} */ text) => [{ text, hit: false }];
 const note = (/** @type {any} */ text, /** @type {any} */ desc = []) => [{ kind: "note", key: "n", label: plain(text), desc }];
 const isFileMode = (/** @type {any} */ kind) => kind === "preview" || kind === "diff";
@@ -119,15 +119,20 @@ export const quickMethods = {
       return roots;
     }
     const context = ctx();
-    return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd }] : [];
+    return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd, on: context.on ?? null }] : [];
   },
 
   loadFiles(/** @type {any} */ cx) {
     const roots = this.roots();
     cx.spawn(async (/** @type {any} */ cx) => {
       const lists = await Promise.all(roots.map(async (/** @type {any} */ root) => {
-        const out = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(/** @returns {any} */ () => null);
-        return out?.code === 0 ? out.stdout.split("\0").filter(Boolean).map((/** @type {any} */ rel) => ({ root, rel })) : [];
+        const gitFiles = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path, on: root.on ?? null }).catch(/** @returns {any} */ () => null);
+        let paths = gitFiles?.code === 0 ? gitFiles.stdout.split("\0").filter(Boolean) : null;
+        if (!paths) {
+          const found = await exec("sh", ["-c", FIND_FILES_SCRIPT, "herdr-vscode-qo", root.path], { on: root.on ?? null }).catch(/** @returns {any} */ () => null);
+          paths = found?.code === 0 ? parseFindFiles(found.stdout) : [];
+        }
+        return paths.map((/** @type {any} */ rel) => ({ root, rel, on: root.on ?? null }));
       }));
       this.files = lists.flat();
       this.prepared = prepareFiles(this.files);
@@ -293,18 +298,18 @@ export const quickMethods = {
   async grepRoots(/** @type {any} */ text) {
     const args = grepArgs(text, {});
     const groups = await Promise.all(this.roots().map(async (/** @type {any} */ root) => {
-      const result = await git(args, { cwd: root.path, timeout: TEXT_SEARCH_TIMEOUT_MS }).catch(/** @returns {any} */ () => null);
+      const result = await git(args, { cwd: root.path, on: root.on ?? null, timeout: TEXT_SEARCH_TIMEOUT_MS }).catch(/** @returns {any} */ () => null);
       return { root, ...parseGrep(result?.code === 0 ? result.stdout : "", { maxMatches: MAX_TEXT_HITS }) };
     }));
     return groups
-      .flatMap((group) => group.files.flatMap((/** @type {any} */ file) => file.matches.map((/** @type {any} */ match) => ({ root: group.root, rel: file.rel, ...match }))))
+      .flatMap((group) => group.files.flatMap((/** @type {any} */ file) => file.matches.map((/** @type {any} */ match) => ({ root: group.root, rel: file.rel, on: group.root.on ?? null, ...match }))))
       .slice(0, MAX_TEXT_HITS);
   },
 
   recentFiles() {
-    const live = new Set(this.roots().map((/** @type {any} */ root) => root.path));
+    const live = new Map(this.roots().map((/** @type {any} */ root) => [root.path, root]));
     return /** @type {any[]} */ (shared(RECENT_KEY) ?? []).filter((/** @type {any} */ entry) => entry?.root?.path && entry.rel && (live.size === 0 || live.has(entry.root.path)))
-      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? entry.root, rel: entry.rel }));
+      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? live.get(entry.root.path) ?? entry.root, rel: entry.rel, on: live.get(entry.root.path)?.on ?? entry.on ?? null }));
   },
 
   // The rows for the current query: { kind, group?, label runs, description runs, icon, … }.
@@ -435,7 +440,7 @@ export const quickMethods = {
     return this.textHits.map((/** @type {any} */ hit, /** @type {any} */ index) => {
       const snippet = matchSnippet(hit.text, hit.col, query.text.length, SNIPPET);
       return {
-        kind: "file", key: `t:${hit.root.path}:${hit.rel}:${hit.line}:${hit.col}`, file: { root: hit.root, rel: hit.rel }, line: hit.line,
+        kind: "file", key: `t:${hit.root.path}:${hit.rel}:${hit.line}:${hit.col}`, file: { root: hit.root, rel: hit.rel, on: hit.on ?? null }, line: hit.line,
         group: index === 0 ? "text results" : null, icon: { file: hit.rel },
         label: [{ text: snippet.head, hit: false }, { text: snippet.hit, hit: true }, { text: snippet.tail, hit: false }],
         desc: plain(`${multi ? `${hit.root.name} • ` : ""}${hit.rel}:${hit.line}`),
@@ -476,7 +481,7 @@ export const quickMethods = {
 
   remember(/** @type {any} */ file) {
     const rest = withoutFile(shared(RECENT_KEY) ?? [], file);
-    setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel }, ...rest].slice(0, MAX_RECENT_FILES));
+    setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel, on: file.on ?? null }, ...rest].slice(0, MAX_RECENT_FILES));
   },
 
   forget(/** @type {any} */ file, /** @type {any} */ cx) {

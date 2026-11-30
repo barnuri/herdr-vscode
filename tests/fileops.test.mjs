@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, trashTargets, selectClick, dropPlan, undoDropSteps } from "../shared/fileops-core.js";
+import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, trashTargets, selectClick, dropPlan, undoDropSteps, renameSteps } from "../shared/fileops-core.js";
+
+test("renameSteps handles case-only renames through a temporary path", () => {
+  assert.deepEqual(renameSteps("/r/Foo.ts", "foo.ts"), [
+    { cmd: "mv", args: ["-n", "/r/Foo.ts", "/r/Foo.ts.__rename_tmp"] },
+    { cmd: "mv", args: ["-n", "/r/Foo.ts.__rename_tmp", "/r/foo.ts"] },
+  ]);
+  assert.deepEqual(renameSteps("/r/a.ts", "b.ts"), [{ cmd: "mv", args: ["-n", "/r/a.ts", "/r/b.ts"] }]);
+});
 
 test("trashTargets drops duplicates and paths inside another target", () => {
   assert.deepEqual(trashTargets(["/r/d/a", "/r/d", "/r/b", "/r/b", "/r/dx"]), ["/r/b", "/r/d", "/r/dx"]);
