@@ -555,9 +555,40 @@ export default class HerdrVscodeSearch extends View {
       .child(this.textButton(t, "s-rep-all", all, "Replace all matches in every listed file (Enter in the Replace box)", (cx) => this.replaceAllAsk(cx), this.confirmAll));
   }
 
+  /** @param {any} cx */
+  dismissActive(cx) {
+    const row = this.activeRow();
+    const result = this.result;
+    if (!row || !result || row.kind === "root") {
+      return;
+    }
+    for (const group of result.groups) {
+      if (group !== row.g) {
+        continue;
+      }
+      if (row.kind === "file") {
+        group.files = group.files.filter((file) => file !== row.f);
+      } else {
+        row.f.matches = row.f.matches.filter((match) => match !== row.m);
+        if (!row.f.matches.length) {
+          group.files = group.files.filter((file) => file !== row.f);
+        }
+      }
+      result.groups = result.groups.filter((candidate) => candidate.files.length);
+      break;
+    }
+    result.total = result.groups.reduce((sum, group) => sum + group.files.reduce((fileSum, file) => fileSum + file.matches.length, 0), 0);
+    result.files = result.groups.reduce((sum, group) => sum + group.files.length, 0);
+    this.active = null;
+    this.rowsCache = this.rows();
+    this.resultGen = (this.resultGen ?? 0) + 1;
+    cx.notify();
+  }
+
   /** @returns {any} */
   searchTools() {
     return h_flex().gap(0).items_center().flex_none()
+      .when(Boolean(this.activeRow() && this.activeRow()?.kind !== "root"), (el) => el.child(IconButton({ id: "s-dismiss", icon: "close", label: "Dismiss Selected Result", size: 20, onClick: (cx) => this.dismissActive(cx) })))
       .child(IconButton({ id: "s-refresh", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.runSearch(cx) }))
       .child(IconButton({ id: "s-collapse", icon: "collapse", label: "Collapse / Expand All", size: 20, onClick: (cx) => this.collapseAll(cx) }))
       .child(IconButton({ id: "s-clear", icon: "trash", label: "Clear Search Results", size: 20, onClick: (cx) => this.clearAll(cx) }));
