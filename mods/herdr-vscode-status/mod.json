@@ -1,1 +1,13 @@
-{ "place": "none", "title": "Status bar" }
+{
+  "place": "none",
+  "title": "Status bar",
+  "palette": [
+    { "title": "Change Language Mode", "command": "herdr-vscode-status.changeLanguageMode", "args": {}, "words": "editor language mode syntax" },
+    { "title": "Indent Using Spaces", "command": "herdr-vscode-status.indentUsingSpaces", "args": {}, "words": "editor indentation spaces tab size" },
+    { "title": "Indent Using Tabs", "command": "herdr-vscode-status.indentUsingTabs", "args": {}, "words": "editor indentation tabs tab size" },
+    { "title": "Change Tab Display Size", "command": "herdr-vscode-status.changeTabDisplaySize", "args": {}, "words": "editor indentation tab size" },
+    { "title": "Detect Indentation from Content", "command": "herdr-vscode-status.detectIndentation", "args": {}, "words": "editor indentation detect" },
+    { "title": "Convert Indentation to Spaces", "command": "herdr-vscode-status.indentationToSpaces", "args": {}, "words": "editor indentation convert spaces" },
+    { "title": "Convert Indentation to Tabs", "command": "herdr-vscode-status.indentationToTabs", "args": {}, "words": "editor indentation convert tabs" }
+  ]
+}
