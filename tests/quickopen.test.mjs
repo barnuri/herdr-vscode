@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun, parseFindFiles } from "../shared/quickopen-core.js";
+
+test("parseFindFiles normalizes paths from the non-git fallback", () => {
+  assert.deepEqual(parseFindFiles("./a.js\nfolder/b.js\n\n"), ["a.js", "folder/b.js"]);
+});
 
 test("matchPath: positions of the matched letters", () => {
   assert.deepEqual(matchPath("src/app/page.tsx", "page").at, [8, 9, 10, 11]);

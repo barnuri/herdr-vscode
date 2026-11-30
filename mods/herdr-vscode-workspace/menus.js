@@ -28,8 +28,8 @@ const KIND_MULTI = "multi";
 export const KIND_NEW_FILE = "newFile";
 const NEW_FILE_DIALOG_HEIGHT = 190;
 
-/** @typedef {{kind: string, root: {path: string, name: string}, rel?: string, dir?: boolean, links?: any[], index?: number, count?: number, paths?: string[]}} MenuState */
-/** @typedef {{file?: string, dir?: string, name?: string, roots?: Array<{path: string, name: string}>}} WorkspaceState */
+/** @typedef {{kind: string, root: {path: string, name: string, on?: string|null}, rel?: string, dir?: boolean, links?: any[], index?: number, count?: number, paths?: string[]}} MenuState */
+/** @typedef {{file?: string, dir?: string, name?: string, roots?: Array<{path: string, name: string, on?: string|null}>}} WorkspaceState */
 /** @typedef {{kind: string, name?: string, path?: string, dir?: string, paths?: string[]}} DialogState */
 /** @typedef {{id: string, icon?: string, label?: string, sub?: string, sep?: boolean, off?: boolean, copy?: string, cmd?: any, dialog?: DialogState}} MenuItem */
 /** @typedef {{id: string, dir?: string, folder?: string, dialog?: any}} MenuReply */
@@ -92,7 +92,7 @@ function rootItems(menu, ws) {
     { id: "newfile", icon: "plus", label: "New File…", dialog: { kind: KIND_NEW_FILE, dir: root.path } },
     { sep: true, id: "s0" },
     { id: "term", icon: "terminal", label: "Open in Terminal", cmd: { cmd: "terminal", path: root.path } },
-    { id: "finder", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "finder", path: root.path } },
+    { id: "finder", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "finder", path: root.path }, off: Boolean(root.on) },
     { id: "copy", icon: "copy", label: "Copy Path", copy: root.path },
     { sep: true, id: "s1" },
     { id: "rename", icon: "pencil", label: "Rename…", dialog: { kind: KIND_RENAME, path: root.path, name: root.name }, off: notFile },
@@ -119,7 +119,7 @@ function entryItems(menu) {
     { id: "preview", icon: "eye", label: "Open", cmd: { cmd: "preview", ...file }, off: menu.dir },
     { id: "side", icon: "split", label: "Open to the Side", cmd: { cmd: "openSide", ...file }, off: menu.dir },
     { id: "term", icon: "terminal", label: "Open in Integrated Terminal", cmd: { cmd: "terminal", path: menu.dir ? abs : folder } },
-    { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "finder", path: abs, reveal: true } },
+    { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "finder", path: abs, reveal: true }, off: Boolean(menu.root.on) },
     { sep: true, id: "s1" },
     { id: "cut", icon: "minus", label: "Cut", cmd: { cmd: "clip", path: abs, cut: true } },
     { id: "copyfile", icon: "copy", label: "Copy", cmd: { cmd: "clip", path: abs, cut: false } },

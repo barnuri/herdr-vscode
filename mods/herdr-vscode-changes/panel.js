@@ -365,7 +365,7 @@ export const panelMethods = /** @type {any} */ ({
       case "resolve":
       case "openDiff": return file && this.runFileCmd(command, file, cx);
       case "openFile": return this.openFile(command.path);
-      case "reveal": return exec("open", ["-R", `${this.root}/${command.path}`]).catch(() => {});
+      case "reveal": return this.on ? Promise.resolve() : exec("open", ["-R", `${this.root}/${command.path}`]).catch(() => {});
       case VIEW_COMMAND: return this.setView(command.value, cx);
       case "stashAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "stash", staged: Boolean(command.staged) }));
       case "stashPush": return this.stashPush(command, cx);
@@ -828,7 +828,7 @@ export const panelMethods = /** @type {any} */ ({
       { id: "discard", icon: "discard", label: "Discard Changes…", color: theme().ansi1, cmd: { cmd: "discard", path: file.path }, disabled: isStaged || file.conflict },
       { sep: true, id: "s2" },
       { id: "ignore", icon: "file", label: "Add to Git Ignore", cmd: { cmd: "ignore", path: file.path } },
-      { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "reveal", path: file.path }, disabled: deleted },
+      { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "reveal", path: file.path }, disabled: deleted || Boolean(this.on) },
       { id: "copy", icon: "copy", label: "Copy Path", copy: `${this.root}/${file.path}` },
       { id: "copyrel", icon: "copy", label: "Copy Relative Path", copy: file.path },
     ]);

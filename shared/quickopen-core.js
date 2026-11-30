@@ -1,3 +1,10 @@
+export const FIND_FILES_SCRIPT = `cd -- "$1" && if command -v rg >/dev/null 2>&1; then rg --files --hidden -g '!.git' --max-depth 8 2>/dev/null | sed 's|^|./|' | head -n 40000; exit 0; fi; find . -maxdepth 8 \\( -name .git -o -name node_modules -o -name .next -o -name dist -o -name build -o -name target -o -name .venv \\) -prune -o -type f -print 2>/dev/null | head -n 40000`;
+
+/** @param {string} stdout */
+export function parseFindFiles(stdout) {
+  return stdout.split("\n").map((path) => path.replace(/^\.\//, "")).filter(Boolean);
+}
+
 // Quick Open (⌘P): a word matches a path when its letters appear in order; a contiguous hit in the
 // file name ranks first, then in the path, then scattered ones. All words must match (or the repo name).
 

@@ -86,6 +86,20 @@ export function dropPlan(sources, targetDir, { copy = false, names = [] } = {}) 
   return { moves, rejected, conflicts: moves.filter((move) => move.conflict) };
 }
 
+/** @param {string} path @param {string} name */
+export function renameSteps(path, name) {
+  const parent = path.slice(0, path.lastIndexOf("/"));
+  const target = `${parent}/${name}`;
+  if (nameOf(path).toLowerCase() !== name.toLowerCase()) {
+    return [{ cmd: "mv", args: ["-n", path, target] }];
+  }
+  const temporary = `${path}.__rename_tmp`;
+  return [
+    { cmd: "mv", args: ["-n", path, temporary] },
+    { cmd: "mv", args: ["-n", temporary, target] },
+  ];
+}
+
 // The steps that reverse a drop: moves go back in reverse order, copies go to the Trash.
 /** @param {{ moves?: { from: string, to: string }[], copy?: boolean } | null | undefined} record */
 export function undoDropSteps(record) {

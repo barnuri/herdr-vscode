@@ -8,6 +8,7 @@ import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { activeGuideLevel } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY } from "./fileops-core.js";
+import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 
 const ROW = 22;
 const MAX_ROWS = 2500;
@@ -219,7 +220,12 @@ export const explorerMethods = {
       try {
         for (const root of /** @type {ExplorerRoot[]} */ (missing)) {
           const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path, on: root.on ?? null }).catch(() => /** @type {null} */ (null));
-          this.index.set(root.path, result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : []);
+          let paths = result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : null;
+          if (!paths) {
+            const found = await exec("sh", ["-c", FIND_FILES_SCRIPT, "herdr-vscode-explorer", root.path], { on: root.on ?? null }).catch(() => /** @type {null} */ (null));
+            paths = found?.code === 0 ? parseFindFiles(found.stdout) : [];
+          }
+          this.index.set(root.path, paths);
         }
       } finally {
         this.indexing = false;
@@ -241,6 +247,20 @@ export const explorerMethods = {
       }
     }
     return hits.sort((a, b) => b.score - a.score || a.rel.length - b.rel.length);
+  },
+
+  /** @param {Iterable<string>} paths @this {any} */
+  pruneSelection(paths) {
+    const removed = [...paths];
+    const remains = (/** @type {string} */ key) => {
+      const path = keyPath(key);
+      return !removed.some((candidate) => path === candidate || path.startsWith(`${candidate}/`));
+    };
+    this.selection = new Set([...this.selection].filter(remains));
+    if (this.selected && !remains(this.selected)) {
+      this.selected = null;
+      this.anchor = null;
+    }
   },
 
   /** @param {Record<string, any>} t @param {FilterHit} hit @this {any} */
@@ -754,7 +774,8 @@ export const explorerMethods = {
     if (!keys.length) {
       return;
     }
-    this.revealPath(paths[0], cx);
+    const firstRoot = rootFor(paths[0], this.ws?.roots ?? []);
+    this.revealPath(paths[0], cx, firstRoot?.on ?? null);
     this.selection = new Set(keys);
     this.anchor = keys[0];
     cx.notify();
