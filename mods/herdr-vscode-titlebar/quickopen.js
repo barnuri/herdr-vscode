@@ -47,6 +47,7 @@ const VX_COMMANDS = [
   ["herdr-vscode-activity.spaces", "View: Show Spaces"],
   ["herdr-vscode-activity.agents", "View: Show Agents"],
   ["herdr-vscode-activity.panel", "View: Toggle Panel"],
+  ["herdr-vscode-activity.zen", "View: Toggle Zen Mode"],
   ["herdr-vscode-activity.problems", "View: Show Problems"],
   ["herdr-vscode-activity.terminal", "View: Show Terminal"],
   ["herdr-vscode-activity.ports", "View: Show Ports"],

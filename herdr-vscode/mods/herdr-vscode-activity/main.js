@@ -4,7 +4,7 @@ import { theme, layout, run, shared, setShared, agents, nextCommand, checking, p
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { IconAt } from "./ui.js";
-import { findNode } from "./layout-core.js";
+import { findNode, zenToggle } from "./layout-core.js";
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
@@ -21,6 +21,8 @@ class HerdrVscodeActivity extends View {
   static STACK = "sidebar-views";
   static SIDEBAR = "sidebar";
   static BOTTOM = "bottom";
+  static ZEN_KEY = "herdr-vscode.zen";
+  static ZEN_BLOCKS = ["activity", "sidebar", "bottom", "status"];
   static PANEL_KEY = "herdr-vscode.panel";
   static TITLE_REFRESH_MS = 300;
   static BADGE_REFRESH_MS = 1500;
@@ -133,6 +135,9 @@ class HerdrVscodeActivity extends View {
     if (command === "panel") {
       this.togglePanel();
     }
+    if (command === "zen") {
+      HerdrVscodeActivity.toggleZen();
+    }
     // The bottom panel's tabs and actions, from anywhere (its header only hears keys while shown).
     if (HerdrVscodeActivity.PANEL_VIEWS.includes(command)) {
       this.panelView(command);
@@ -192,6 +197,14 @@ class HerdrVscodeActivity extends View {
   }
 
   // herdr-vscode-panel starts a shell when it appears with none.
+  // View: Toggle Zen Mode. Herdr has no full-screen window command, so Zen hides the blocks only.
+  static toggleZen() {
+    const plan = zenToggle(/** @type {any} */ (layout()), shared(HerdrVscodeActivity.ZEN_KEY), HerdrVscodeActivity.ZEN_BLOCKS);
+    plan.hide.forEach((id) => run("layout.hide", { id }));
+    plan.show.forEach((id) => run("layout.show", { id }));
+    setShared(HerdrVscodeActivity.ZEN_KEY, plan.saved);
+  }
+
   togglePanel() {
     const bottom = findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.BOTTOM);
     if (!bottom) {

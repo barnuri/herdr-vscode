@@ -60,3 +60,11 @@ test("withChildFirst puts a node first in its parent, once", async () => {
   assert.equal(withChildFirst(tree, "missing", { id: "term" }), null);
   assert.deepEqual(tree.children[0].children.map((child) => child.id), ["list"]);
 });
+
+test("zenToggle hides shown blocks, then shows only those", async () => {
+  const { zenToggle } = await import("../shared/layout-core.js");
+  const tree = { id: "root", children: [{ id: "activity" }, { id: "sidebar", hidden: true }, { id: "bottom" }, { id: "status" }] };
+  const on = zenToggle(tree, null, ["activity", "sidebar", "bottom", "status", "missing"]);
+  assert.deepEqual(on, { hide: ["activity", "bottom", "status"], show: [], saved: ["activity", "bottom", "status"] });
+  assert.deepEqual(zenToggle(tree, on.saved, []), { hide: [], show: ["activity", "bottom", "status"], saved: null });
+});
