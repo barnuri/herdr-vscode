@@ -7,6 +7,7 @@ import { parseLog, LOG_FORMAT, parseHunks } from "./git-core.js";
 import { LexCache, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint } from "./ui.js";
 import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
+import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
@@ -202,6 +203,7 @@ export const previewMethods = /** @type {any} */ ({
   syncPreview(/** @type {any} */ cx, poll = false) {
     this.followKept();
     this.sharePropsFile();
+    this.publishLine();
     const value = this.fixed ? this.propsFile : viewerValue(MOD, this.viewSpace) ?? this.propsFile;
     if (!value?.rel) {
       return;
@@ -312,6 +314,33 @@ export const previewMethods = /** @type {any} */ ({
     this.selLine = Math.min(this.jumpLine, this.lines.length);
     this.scroller.scroll_to_item(this.selLine - 1, "center");
     this.jumpLine = null;
+    this.cursorToLine();
+  },
+
+  // An open editor follows a jump too (Go to Line, Go Back, a reopened tab).
+  cursorToLine() {
+    if (!this.editor || !this.selLine) {
+      return;
+    }
+    const at = offsetOfLine(this.editor.value(), this.selLine);
+    this.editor.set_selected_range({ start: at, end: at });
+  },
+
+  // Go Back / Go Forward (herdr-vscode-tabs) returns to this line: shared "herdr-vscode.nav.line" = { [tabId]: { file, line } }.
+  // A pane opened to the side (props.fixed) does not know its tab, so it publishes nothing.
+  publishLine() {
+    const tab = this.fixed ? this.myTab : viewerTab(MOD, this.viewSpace);
+    if (!tab || !this.file?.rel) {
+      return;
+    }
+    const range = this.editor?.selected_range();
+    const line = range ? lineAtOffset(this.editor.value(), range.start) : this.selLine ?? null;
+    const file = navFileKey(this.file);
+    const all = /** @type {Record<string, { file: string, line: number | null }>} */ (shared(NAV_LINE_KEY) ?? {});
+    if (all[tab]?.file === file && all[tab]?.line === line) {
+      return;
+    }
+    setShared(NAV_LINE_KEY, { ...all, [tab]: { file, line } });
   },
 
   // Returns false when the file could not be read at all.
@@ -639,6 +668,7 @@ export const previewMethods = /** @type {any} */ ({
       cx.notify();
     });
     this.editor.on("blur", (/** @type {any} */ _event, /** @type {any} */ cx) => this.autoSaveTick(cx, true));
+    this.cursorToLine();
     if (!auto) {
       this.editor.focus();
     }
