@@ -260,6 +260,9 @@ export default class HerdrVscodePanel extends View {
     if (command === "checks") {
       this.runChecks(cx);
     }
+    if (command === "clear") {
+      await this.clear();
+    }
     if (HerdrVscodePanel.VIEWS.some(([id]) => id === command)) {
       this.pick(command);
     }
@@ -589,6 +592,19 @@ export default class HerdrVscodePanel extends View {
     this.commit({ ...HerdrVscodePanel.state(), view: HerdrVscodePanel.TERMINAL, shown: address });
     run("layout.show", { id: "bottom" });
     run("pane.focus", { terminal: address });
+  }
+
+  // Terminal: Clear (TM-19). Herdr has no scrollback-clear command: ctrl+l makes the shell clear
+  // its screen, so a full-screen program in the terminal gets ctrl+l too.
+  /** @param {string|null|undefined} address */
+  async clear(address = HerdrVscodePanel.state().shown) {
+    if (!address) {
+      return;
+    }
+    const result = await hc(["keys", address, "ctrl+l"]);
+    if (result.code !== 0) {
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't clear the terminal", body: (result.stderr || result.stdout).trim(), level: "error" }));
+    }
   }
 
   /** @param {string|null|undefined} address */
@@ -1000,6 +1016,10 @@ export default class HerdrVscodePanel extends View {
           await this.split(cx);
           done();
         });
+      }))
+      .child(item("clear", "discard", "Clear", () => {
+        this.clear(address);
+        done();
       }))
       .child(item("kill", "trash", "Kill Terminal", () => {
         this.kill(address);
