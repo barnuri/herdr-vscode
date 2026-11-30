@@ -25,6 +25,7 @@ const ASK_BRANCH = "branch";
 const ASK_STASH = "stash";
 const ASK_RENAME = "rename";
 const ASK_WORKTREE = "worktree";
+const ASK_CLONE = "clone";
 
 /** @param {string} owner @param {Record<string, unknown>} cmd @returns {unknown} */
 export const postScm = (owner, cmd) => setShared(COMMAND_KEY, { ...cmd, owner, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(ID_SUFFIX_START, ID_SUFFIX_END)}` });
@@ -62,6 +63,9 @@ function askTitle(ask) {
   if (ask.kind === ASK_WORKTREE) {
     return "Create worktree";
   }
+  if (ask.kind === ASK_CLONE) {
+    return "Clone repository";
+  }
   return ask.staged ? "Stash staged changes" : "Stash changes";
 }
 
@@ -75,7 +79,8 @@ export const scmPopupMethods = /** @type {any} */ ({
     this.scmAsk = options.scmAsk;
     const isBranch = this.scmAsk.kind === ASK_BRANCH || this.scmAsk.kind === ASK_RENAME || this.scmAsk.kind === ASK_WORKTREE;
     const isRename = this.scmAsk.kind === ASK_RENAME || this.scmAsk.kind === ASK_WORKTREE;
-    this.askInput = InputState.new({ placeholder: isBranch ? "Branch name, e.g. feat/new-thing" : "Message (optional)", ...(isRename ? { value: this.scmAsk.from } : {}) });
+    const placeholder = this.scmAsk.kind === ASK_CLONE ? "Repository URL, e.g. https://github.com/owner/repo.git" : isBranch ? "Branch name, e.g. feat/new-thing" : "Message (optional)";
+    this.askInput = InputState.new({ placeholder, ...(isRename ? { value: this.scmAsk.from } : {}) });
     this.askInput.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
     this.askInput.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.askSubmit(cx));
     this.askToggles = isRename ? {} : isBranch ? { switch: true } : { untracked: true, staged: Boolean(this.scmAsk.staged) };
@@ -134,6 +139,13 @@ export const scmPopupMethods = /** @type {any} */ ({
     if ((ask.kind === ASK_BRANCH || ask.kind === ASK_RENAME || ask.kind === ASK_WORKTREE) && badBranchName(value)) {
       return;
     }
+    if (ask.kind === ASK_CLONE) {
+      if (value) {
+        postScm(ask.owner, { cmd: "cloneRepo", value, from: ask.from });
+        this.closeScm();
+      }
+      return;
+    }
     if (ask.kind === ASK_WORKTREE) {
       postScm(ask.owner, { cmd: "worktreeAdd", value });
       this.closeScm();
@@ -167,9 +179,10 @@ export const scmPopupMethods = /** @type {any} */ ({
     const isRename = ask.kind === ASK_RENAME || ask.kind === ASK_WORKTREE;
     const isBranch = ask.kind === ASK_BRANCH || isRename;
     const isStash = ask.kind === ASK_STASH;
+    const isClone = ask.kind === ASK_CLONE;
     const value = this.askInput.value().trim();
     const problem = isBranch && value ? badBranchName(value) : null;
-    const ready = isBranch ? value && !problem : true;
+    const ready = isClone ? Boolean(value) : isBranch ? value && !problem : true;
     const kindColor = isBranch ? colors.ansi2 : colors.ansi5;
     return v_flex().id("scm-ask").size_full().p(18).gap(10).bg(colors.popover ?? colors.surface).text_color(colors.foreground)
       .on_key_down((event, cx) => {
@@ -194,6 +207,6 @@ export const scmPopupMethods = /** @type {any} */ ({
       .child(div().flex_1())
       .child(h_flex().gap(8).justify_end()
         .child(Button({ id: "ask-no", label: "Cancel", onClick: () => this.closeScm() }))
-        .child(Button({ id: "ask-yes", label: ask.kind === ASK_WORKTREE ? "Create Worktree" : isRename ? "Rename" : isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
+        .child(Button({ id: "ask-yes", label: isClone ? "Clone" : ask.kind === ASK_WORKTREE ? "Create Worktree" : isRename ? "Rename" : isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
   },
 });
