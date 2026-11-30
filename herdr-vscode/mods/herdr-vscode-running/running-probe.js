@@ -93,7 +93,7 @@ class RunningProbe {
     for (const terminal of terminals) {
       const target = this.attachLabels.get(terminal.address);
       if (target) {
-        terminal.labels = { ...(terminal.labels ?? {}), attach: target };
+        terminal.labels = { ...terminal.labels, attach: target };
       }
     }
   }

@@ -21,13 +21,37 @@ function assertCarriesMod(card, mod) {
   }
 }
 
-test("mods carry the current shared code", () => {
+const modNames = () => fs.readdirSync(`${repoRoot}mods`).filter((name) => name.startsWith("herdr-vscode-"));
+
+test("mods carry exactly the current shared code they import", async () => {
+  const { sharedClosure } = await import("../tools/shared-imports.mjs");
   const sharedFiles = fs.readdirSync(`${repoRoot}shared`).filter((file) => file.endsWith(".js"));
-  for (const mod of fs.readdirSync(`${repoRoot}mods`).filter((name) => name.startsWith("herdr-vscode-"))) {
-    for (const file of sharedFiles) {
+  for (const mod of modNames()) {
+    const { closure, missing } = sharedClosure(`${repoRoot}mods/${mod}`, `${repoRoot}shared`, new Set(sharedFiles));
+    assert.deepEqual(missing, [], `${mod} imports files that do not exist`);
+    assert.deepEqual(sharedFiles.filter((file) => fs.existsSync(`${repoRoot}mods/${mod}/${file}`)), closure, `${mod} carries the wrong shared files`);
+    for (const file of closure) {
       assert.equal(fs.readFileSync(`${repoRoot}mods/${mod}/${file}`, "utf8"), fs.readFileSync(`${repoRoot}shared/${file}`, "utf8"), `${mod}/${file} is stale`);
     }
   }
+});
+
+test("every local import in a mod resolves to a file in that mod", async () => {
+  const { localImports } = await import("../tools/shared-imports.mjs");
+  for (const mod of modNames()) {
+    const dir = `${repoRoot}mods/${mod}`;
+    for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".js"))) {
+      for (const imported of localImports(fs.readFileSync(`${dir}/${file}`, "utf8"))) {
+        assert.ok(fs.existsSync(`${dir}/${imported}`), `${mod}/${file} imports ./${imported}, which the mod does not carry`);
+      }
+    }
+  }
+});
+
+test("localImports: static, side-effect, dynamic and JSDoc imports of ./x.js", async () => {
+  const { localImports } = await import("../tools/shared-imports.mjs");
+  const source = 'import { a } from "./a.js";\nimport "./b.js";\nexport { c } from \'./c.js\';\nconst d = await import("./d.js");\n/** @type {import("./e.js").E} */\nimport x from "herdr";\nimport y from "../f.js";';
+  assert.deepEqual(localImports(source), ["a.js", "b.js", "c.js", "d.js", "e.js"]);
 });
 
 test("gallery cards carry the current mods", async () => {

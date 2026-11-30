@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, panes, terminals, spaces, run, props, checking, watchFolder, home } from "herdr";
-import { repoTop, baseName } from "./ws.js";
+import { theme, panes, terminals, spaces, props, checking, watchFolder, home } from "herdr";
+import { repoTop } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
@@ -205,7 +205,7 @@ class HerdrVscodeRunning extends View {
       return true;
     }).map((pane) => {
       const target = pane.terminal ? this.probe.attachTarget(pane.terminal) : null;
-      return target ? /** @type {any} */ ({ ...pane, labels: { ...(pane.labels ?? {}), attach: target } }) : pane;
+      return target ? /** @type {any} */ ({ ...pane, labels: { ...pane.labels, attach: target } }) : pane;
     });
     // Attached copies of a terminal stay out of the list: the original row is the only one. A click
     // focuses a copy (this.copies), else attaches once.

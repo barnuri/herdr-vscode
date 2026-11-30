@@ -1,1 +1,9 @@
-{ "place": "none", "title": "Workspace", "focusable": true, "overlay": { "kind": "popup", "width": 260, "height": 360 } }
+{
+  "place": "none",
+  "title": "Workspace",
+  "focusable": true,
+  "overlay": { "kind": "popup", "width": 260, "height": 360 },
+  "palette": [
+    { "title": "Explorer: Undo Move", "command": "herdr-vscode-workspace.undoDrop", "args": {}, "words": "undo drag drop move copy explorer" }
+  ]
+}

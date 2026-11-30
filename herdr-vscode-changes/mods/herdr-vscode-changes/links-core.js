@@ -4,16 +4,18 @@
 
 import { resolvePath, parentOf } from "./ws-core.js";
 
-const PATH_CHARS = "[^\\s#:\"'`()<>\\[\\]{},;|*?]";
-const PATH = new RegExp(
-  `(?:~|\\.{1,2})?\\/${PATH_CHARS}+` + // ~/a, ./a, ../a, /abs
-  `|${PATH_CHARS}+\\/${PATH_CHARS}+` + // a/b
-  `|[\\w.-]*\\w\\.[A-Za-z][\\w]{0,9}`, // name.ext
-  "g",
-);
+const PATH_CHAR = /[^\s#:"'`()<>[\]{},;|*?]/;
+const NAME_CHAR = /[\w.-]/;
+const WORD_CHAR = /\w/;
+const LETTER = /[A-Za-z]/;
+const MAX_EXTENSION = 10;
+const MAX_LINK_LINE = 2000;
+const LINK_CACHE_LIMIT = 4000;
 const POSITION = /^(?::(\d+)(?::(\d+))?|#L(\d+)(?:C(\d+))?|,? \(?line (\d+)(?:, col(?:umn)? (\d+))?\)?)/;
 const TRAILING = /[.,;:!?'")\]}>]+$/;
-const URL_BEFORE = /[A-Za-z][\w+.-]*:\/\/\S*$|\bwww\.\S*$|[\w-]@\S*$/;
+const URL_SCHEME_BEFORE = /[A-Za-z][\w+.-]*:\/\/\S*$/;
+const URL_HOST_BEFORE = /\bwww\.\S*$|[\w-]@\S*$/;
+const URL_LOOKBEHIND = 200;
 const URL_TARGET = /^(?:[A-Za-z][\w+.-]*:|\/\/|#|mailto:)/;
 const BEFORE_PATH = /[\w~./@$%-]/;
 const HAS_LETTER = /[A-Za-z]/;
@@ -30,21 +32,42 @@ const position = (text, end) => {
 };
 
 // Path candidates in `text`: [{ start, end, path, line, col }], end covering the position too.
+// Only the first MAX_LINK_LINE chars are scanned. Results are cached by text: do not mutate them.
 /** @param {unknown} text */
 export function findPathLinks(text) {
-  /** @type {{start: number, end: number, path: string, line: number|null, col: number|null}[]} */
-  const out = [];
   const source = String(text ?? "");
-  PATH.lastIndex = 0;
-  for (let match = PATH.exec(source); match; match = PATH.exec(source)) {
-    const start = match.index;
+  let links = linkCache.get(source);
+  if (!links) {
+    if (linkCache.size >= LINK_CACHE_LIMIT) {
+      linkCache.clear();
+    }
+    links = scanPathLinks(source);
+    linkCache.set(source, links);
+  }
+  return links;
+}
+
+/** @typedef {{start: number, end: number, path: string, line: number|null, col: number|null}} PathLink */
+/** @type {Map<string, PathLink[]>} */
+const linkCache = new Map();
+
+/** @param {string} source @returns {PathLink[]} */
+function scanPathLinks(source) {
+  /** @type {PathLink[]} */
+  const out = [];
+  const scanned = source.slice(0, MAX_LINK_LINE);
+  for (const [start, matchEnd] of pathMatches(scanned)) {
+    if (matchEnd === scanned.length && scanned.length < source.length) {
+      break;
+    }
+    const match = scanned.slice(start, matchEnd);
     if (start > 0 && BEFORE_PATH.test(source[start - 1])) {
       continue;
     }
-    if (URL_BEFORE.test(source.slice(Math.max(0, start - 200), start + match[0].length))) {
+    if (inUrl(source, start, matchEnd)) {
       continue;
     }
-    const path = match[0].replace(TRAILING, "");
+    const path = match.replace(TRAILING, "");
     if (!path || path === "/" || path === "~" || /^\.+\/?$/.test(path) || !HAS_LETTER.test(path)) {
       continue;
     }
@@ -54,10 +77,84 @@ export function findPathLinks(text) {
   return out;
 }
 
+// A match has no ":" or space, so a scheme's "://" starts before it: test the scheme only up
+// to start + 2, which keeps the test linear on long paths.
+/** @param {string} source @param {number} start @param {number} end */
+function inUrl(source, start, end) {
+  const from = Math.max(0, start - URL_LOOKBEHIND);
+  return URL_SCHEME_BEFORE.test(source.slice(from, Math.min(end, start + 2)))
+    || URL_HOST_BEFORE.test(source.slice(from, end));
+}
+
+// The [start, end) spans the global regex
+//   (?:~|\.{1,2})?\/P+ | P+\/P+ | [\w.-]*\w\.[A-Za-z]\w{0,9}   (P: a path char)
+// would match, found in linear time: a backtracking regex is quadratic on long runs.
+/** @param {string} text @returns {[number, number][]} */
+function pathMatches(text) {
+  const length = text.length;
+  const isPath = Array.from({ length }, (_unused, index) => PATH_CHAR.test(text[index]));
+  const isName = Array.from({ length }, (_unused, index) => NAME_CHAR.test(text[index]));
+  const pathRunEnd = new Int32Array(length + 1).fill(length);
+  const slashAhead = new Uint8Array(length + 1);
+  const lastExtension = new Int32Array(length + 1).fill(-1);
+  for (let index = length - 1; index >= 0; index--) {
+    if (!isPath[index]) {
+      pathRunEnd[index] = index;
+      continue;
+    }
+    const runEnd = isPath[index + 1] ? pathRunEnd[index + 1] : index + 1;
+    pathRunEnd[index] = runEnd;
+    const next = index + 1;
+    slashAhead[index] = next < runEnd && ((text[next] === "/" && next <= runEnd - 2) || slashAhead[next]) ? 1 : 0;
+    if (isName[index]) {
+      const extensionAt = WORD_CHAR.test(text[index]) && text[index + 1] === "." && LETTER.test(text[index + 2] ?? "");
+      lastExtension[index] = isName[next] && lastExtension[next] >= 0 ? lastExtension[next] : extensionAt ? index : -1;
+    }
+  }
+  /** @type {[number, number][]} */
+  const spans = [];
+  let index = 0;
+  while (index < length) {
+    const runEnd = pathRunEnd[index];
+    const end = isPath[index] && (startsRootedPath(text, index, runEnd) || slashAhead[index])
+      ? runEnd
+      : lastExtension[index] >= 0 ? extensionEnd(text, lastExtension[index]) : -1;
+    if (end < 0) {
+      index++;
+      continue;
+    }
+    spans.push([index, end]);
+    index = end;
+  }
+  return spans;
+}
+
+// ~/a, ./a, ../a or /a starting at `index`, with at least one path char after the slash.
+/** @param {string} text @param {number} index @param {number} runEnd */
+function startsRootedPath(text, index, runEnd) {
+  const slashAt = [index, index + 1, index + 2].find((at) => text[at] === "/");
+  if (slashAt === undefined || slashAt + 1 >= runEnd) {
+    return false;
+  }
+  const prefix = text.slice(index, slashAt);
+  return prefix === "" || prefix === "~" || prefix === "." || prefix === "..";
+}
+
+// End of `name.ext` whose last name char is at `wordAt`: the letter after the dot and up to
+// MAX_EXTENSION - 1 more word chars.
+/** @param {string} text @param {number} wordAt */
+function extensionEnd(text, wordAt) {
+  let end = wordAt + 3;
+  while (end < wordAt + 2 + MAX_EXTENSION && WORD_CHAR.test(text[end] ?? "")) {
+    end++;
+  }
+  return end;
+}
+
 // A markdown link target to a local file: { path, line, col }, or null for URLs and #anchors.
 /** @param {unknown} target */
 export function parseLinkTarget(target) {
-  const raw = decodeURI(String(target ?? "").trim().replace(/^<|>$/g, ""));
+  const raw = decodeOrKeep(String(target ?? "").trim().replace(/^<|>$/g, ""));
   if (!raw || URL_TARGET.test(raw) && !raw.startsWith("file://")) {
     return null;
   }
@@ -69,6 +166,16 @@ export function parseLinkTarget(target) {
   const line = Number(hash?.[1] ?? colon?.[1]) || null;
   const col = Number(hash?.[2] ?? colon?.[2]) || null;
   return path ? { path, line, col } : null;
+}
+
+// `text` URI-decoded, or as is when it has a stray "%".
+/** @param {string} text */
+function decodeOrKeep(text) {
+  try {
+    return decodeURI(text);
+  } catch {
+    return text;
+  }
 }
 
 // Where `path` may be, most likely first: ~ is home, ./ and ../ the file's folder, a bare

@@ -32,7 +32,14 @@ test("replace with capture groups", () => {
   assert.equal(replaceAll("x.y", pattern("."), "$1", false).text, "x$1y");
 });
 
-import { grepArgs, byteToIndex } from "../shared/search-core.js";
+test("replace all has no match cap", () => {
+  const text = "a\n".repeat(25_000);
+  assert.deepEqual(replaceAll(text, pattern("a"), "b", false), { text: "b\n".repeat(25_000), count: 25_000 });
+  assert.equal(replaceAll(text, pattern("(a)", { regex: true }), "[$1]", true).count, 25_000);
+  assert.equal(findMatches(text, pattern("a")).length, 20_000);
+});
+
+import { grepArgs, byteToIndex, parseGrep, matchSnippet } from "../shared/search-core.js";
 
 test("include and exclude patterns become pathspecs", () => {
   const args = grepArgs("x", { include: "*.ts, src/app", exclude: "node_modules, **/dist" });
@@ -47,4 +54,14 @@ test("include and exclude patterns become pathspecs", () => {
 test("git grep byte columns map to string indexes", () => {
   assert.equal(byteToIndex("aéb", 3), 2);
   assert.equal(byteToIndex("abc", 2), 2);
+});
+
+test("parseGrep turns byte columns into string columns on non-ASCII lines", () => {
+  const lines = ["héllo world", "😀 world", "日本語 world", "plain world"];
+  const stdout = lines.map((text, index) => `a.ts:${index + 1}:${Buffer.byteLength(text.slice(0, text.indexOf("world"))) + 1}:${text}`).join("\n");
+  const { files } = parseGrep(stdout);
+  for (const match of files[0].matches) {
+    assert.equal(match.col, match.text.indexOf("world") + 1);
+    assert.equal(matchSnippet(match.text, match.col, 5).hit, "world");
+  }
 });

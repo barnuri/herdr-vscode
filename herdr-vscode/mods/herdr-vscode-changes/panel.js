@@ -4,7 +4,7 @@ import { theme, shared, exec, readTextFile } from "herdr";
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
-import { primaryAction, discardPlan, addGitIgnore, subjectInfo } from "./scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, subjectInfo, hasConflictMarkers } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { isLight } from "./icons-core.js";
 import { workspace } from "./ws.js";
@@ -61,6 +61,26 @@ const PRESSED_TINT = "#ffffff";
 const STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=all"];
 const NUMSTAT_ARGS = ["--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv"];
 const REMOTE_COMMANDS = new Set(["fetch", "pull", "push", "sync", "publish"]);
+const CONFLICT_SCOPE = "conflict";
+const MERGE = "merge";
+// Prints the git operation in progress (merge, rebase, cherry-pick, revert), or nothing. `git am` counts as none.
+const OPERATION_SCRIPT = [
+  'g=$(git rev-parse --git-dir 2>/dev/null) || exit 0',
+  '[ -e "$g/MERGE_HEAD" ] && { printf merge; exit 0; }',
+  '[ -d "$g/rebase-merge" ] && { printf rebase; exit 0; }',
+  '[ -d "$g/rebase-apply" ] && [ ! -e "$g/rebase-apply/applying" ] && { printf rebase; exit 0; }',
+  '[ -e "$g/CHERRY_PICK_HEAD" ] && { printf cherry-pick; exit 0; }',
+  '[ -e "$g/REVERT_HEAD" ] && printf revert',
+  'exit 0',
+].join("\n");
+const NO_EDITOR = ["-c", "core.editor=true"];
+/** @type {Record<string, {label: string, abort: string[], resume?: string[]}>} */
+const OPERATIONS = {
+  merge: { label: "Merge", abort: ["merge", "--abort"] },
+  rebase: { label: "Rebase", abort: ["rebase", "--abort"], resume: [...NO_EDITOR, "rebase", "--continue"] },
+  "cherry-pick": { label: "Cherry-Pick", abort: ["cherry-pick", "--abort"], resume: [...NO_EDITOR, "cherry-pick", "--continue"] },
+  revert: { label: "Revert", abort: ["revert", "--abort"], resume: [...NO_EDITOR, "revert", "--continue"] },
+};
 
 const plural = (/** @type {any} */ count, /** @type {any} */ word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -218,7 +238,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   applyStatus(/** @type {any} */ top, /** @type {any} */ context, /** @type {any} */ results) {
-    const { status, staged, unstaged, head } = results;
+    const { status, staged, unstaged, head, operation } = results;
     const parsed = parseStatus(status.stdout);
     if (top !== this.root) {
       this.amend = false;
@@ -235,6 +255,7 @@ export const panelMethods = /** @type {any} */ ({
     this.files = parsed.files;
     this.stats = [parseNumstat(staged.stdout), parseNumstat(unstaged.stdout)];
     this.head = head.code === 0 ? head.stdout.trim() : null;
+    this.operation = Object.hasOwn(OPERATIONS, operation?.stdout?.trim() ?? "") ? operation.stdout.trim() : null;
     this.error = null;
     return `${top}|${this.head}|${parsed.upstream}|${parsed.ahead}|${parsed.behind}|${status.stdout}`;
   },
@@ -251,11 +272,12 @@ export const panelMethods = /** @type {any} */ ({
     }
     const runGit = (/** @type {any} */ args) => git(args, { cwd: top, on: context.on });
     const startedAt = Date.now();
-    const [status, staged, unstaged, head] = await Promise.all([
+    const [status, staged, unstaged, head, operation] = await Promise.all([
       runGit(STATUS_ARGS),
       runGit(["diff", "--cached", ...NUMSTAT_ARGS]),
       runGit(["diff", ...NUMSTAT_ARGS]),
       runGit(["rev-parse", "--verify", "-q", "HEAD"]),
+      exec("sh", ["-c", OPERATION_SCRIPT, "herdr-vscode-operation"], { cwd: top, on: context.on }).catch(/** @returns {null} */ () => null),
     ]);
     if (contextKey(this.scmContext()) !== key) {
       return;
@@ -264,7 +286,7 @@ export const panelMethods = /** @type {any} */ ({
       throw new Error(status.stderr.trim() || "git status failed");
     }
     // Sections reload only when HEAD, the tree or the upstream moved.
-    const signature = this.applyStatus(top, context, { status, staged, unstaged, head });
+    const signature = this.applyStatus(top, context, { status, staged, unstaged, head, operation });
     this.pollPacer?.note({ changed: signature !== this.sectionsSig, tookMs: Date.now() - startedAt });
     if (signature !== this.sectionsSig) {
       this.sectionsSig = signature;
@@ -318,6 +340,7 @@ export const panelMethods = /** @type {any} */ ({
       case "discard": return this.askDiscard([file]);
       case "ignore": return this.ignorePaths([file.path], cx);
       case "openDiff": return this.openDiff(file, command.scope);
+      case "resolve": return this.markResolved([file], cx);
       default: return undefined;
     }
   },
@@ -333,10 +356,13 @@ export const panelMethods = /** @type {any} */ ({
       case "stageAll": return this.index(STAGE, this.groups().unstaged, cx);
       case "unstageAll": return this.index(UNSTAGE, this.groups().staged, cx);
       case "discardAll": return this.askDiscard(this.groups().unstaged);
+      case "abortOperation": return this.askOperation("abort");
+      case "continueOperation": return this.askOperation("resume");
       case "ignoreFolder": return this.ignorePaths(command.paths, cx, true);
       case STAGE:
       case UNSTAGE:
       case "discard":
+      case "resolve":
       case "openDiff": return file && this.runFileCmd(command, file, cx);
       case "openFile": return this.openFile(command.path);
       case "reveal": return exec("open", ["-R", `${this.root}/${command.path}`]).catch(() => {});
@@ -474,8 +500,8 @@ export const panelMethods = /** @type {any} */ ({
     return ["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--", ...paths];
   },
 
-  async runIndex(/** @type {any} */ action, /** @type {any} */ files) {
-    const paths = files.filter((/** @type {any} */ file) => !file.conflict).map((/** @type {any} */ file) => file.path);
+  async runIndex(/** @type {any} */ action, /** @type {any} */ files, { conflicts = false } = {}) {
+    const paths = files.filter((/** @type {any} */ file) => conflicts || !file.conflict).map((/** @type {any} */ file) => file.path);
     for (let i = 0; i < paths.length; i += INDEX_BATCH) {
       const result = await git(this.indexArgs(action, paths.slice(i, i + INDEX_BATCH)), { cwd: this.root, on: this.on });
       if (result.code !== 0) {
@@ -506,6 +532,88 @@ export const panelMethods = /** @type {any} */ ({
         this.refresh(cx);
       }
     });
+  },
+
+  // VS Code's way: staging a conflicted file marks it resolved, after a warning when it still has markers.
+  markResolved(/** @type {FileEntry[]} */ files, /** @type {any} */ cx) {
+    if (!this.root || this.busy || !files?.length) {
+      return;
+    }
+    const root = this.root;
+    const on = this.on ?? null;
+    this.busy = true;
+    this.note = null;
+    cx.notify();
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        const texts = await Promise.all(files.map((file) => readTextFile(`${root}/${file.path}`, { on }).catch(/** @returns {null} */ () => null)));
+        const marked = files.filter((_file, index) => hasConflictMarkers(texts[index]));
+        if (marked.length) {
+          this.askStageMarked(files, marked);
+          return;
+        }
+        await this.runIndex(STAGE, files, { conflicts: true });
+        bump(root);
+      } catch (error) {
+        logError(MOD, "mark resolved failed", String(/** @type {any} */ (error)?.message ?? error));
+        this.note = `Mark Resolved failed: ${/** @type {any} */ (error).message}`;
+      } finally {
+        this.busy = false;
+        this.refresh(cx);
+      }
+    });
+  },
+
+  askStageMarked(/** @type {FileEntry[]} */ files, /** @type {FileEntry[]} */ marked) {
+    const which = marked.length === 1 ? baseName(marked[0].path) : plural(marked.length, "file");
+    const done = files.length === 1 ? `Resolved ${baseName(files[0].path)}` : `Resolved ${plural(files.length, "file")}`;
+    askConfirm(MOD, {
+      title: `${which} still ${marked.length === 1 ? "has" : "have"} conflict markers. Mark resolved anyway?`,
+      detail: "Git stages the file as it is, with the <<<<<<< and >>>>>>> lines in it.",
+      label: "Mark Resolved",
+      danger: true,
+      action: this.gitAction(["--literal-pathspecs", "add", "--", ...files.map((file) => file.path)], "Marking resolved", done),
+    });
+  },
+
+  // kind "abort" or "resume" (continue) for the merge, rebase, cherry-pick or revert in progress.
+  askOperation(/** @type {"abort" | "resume"} */ kind) {
+    const operation = OPERATIONS[this.operation ?? ""];
+    const args = operation?.[kind];
+    if (!this.root || !args) {
+      return;
+    }
+    const word = operation.label.toLowerCase();
+    if (kind === "abort") {
+      askConfirm(MOD, {
+        title: `Abort ${word}?`,
+        detail: `Git tries to put HEAD and the files back to how they were before the ${word} started. Conflict fixes made since then are lost.`,
+        label: `Abort ${operation.label}`,
+        danger: true,
+        action: this.gitAction(args, `Aborting ${word}`, `Aborted ${word}`),
+      });
+      return;
+    }
+    askConfirm(MOD, {
+      title: `Continue ${word}?`,
+      detail: "Git commits the staged resolution with the original message, then goes on with the next commit.",
+      label: "Continue",
+      action: this.gitAction(args, `Continuing ${word}`, `Continued ${word}`),
+    });
+  },
+
+  // The merge, rebase, cherry-pick or revert in progress: Continue (not for a merge: Commit concludes it) and Abort.
+  operationItems(/** @type {any} */ colors) {
+    const operation = OPERATIONS[this.operation ?? ""];
+    if (!operation) {
+      return [];
+    }
+    const conflicts = this.groups().conflicts.length;
+    return [
+      { header: `${operation.label} in Progress`, id: "h-op" },
+      ...(operation.resume ? [{ id: "op-continue", icon: "forward", color: colors.ansi2, label: `Continue ${operation.label}…`, sub: conflicts ? `${conflicts} unresolved` : "", cmd: { cmd: "continueOperation" }, disabled: conflicts > 0 }] : []),
+      { id: "op-abort", icon: "x", color: colors.ansi1, label: `Abort ${operation.label}…`, cmd: { cmd: "abortOperation" } },
+    ];
   },
 
   ignorePaths(/** @type {string[]} */ paths, /** @type {any} */ cx, directory = false) {
@@ -594,7 +702,7 @@ export const panelMethods = /** @type {any} */ ({
   primary() {
     const groups = this.groups();
     return primaryAction({
-      amend: this.amend, staged: groups.staged.length, unstaged: groups.unstaged.length, conflicts: groups.conflicts.length,
+      amend: this.amend, staged: groups.staged.length, unstaged: groups.unstaged.length, conflicts: groups.conflicts.length, merging: this.operation === MERGE,
       ahead: this.ahead, behind: this.behind, upstream: this.upstream, branch: this.branch, head: this.head,
       message: this.message.value(), busy: this.busy || !this.root,
     });
@@ -612,7 +720,7 @@ export const panelMethods = /** @type {any} */ ({
     if (!this.root || this.busy || !message || groups.conflicts.length) {
       return false;
     }
-    if (mode === COMMIT && !groups.staged.length) {
+    if (mode === COMMIT && !groups.staged.length && this.operation !== MERGE) {
       this.note = "Nothing staged. Use Commit All, or stage files first.";
       return false;
     }
@@ -709,7 +817,9 @@ export const panelMethods = /** @type {any} */ ({
     const deleted = isStaged ? file.x === "D" : file.y === "D";
     const indexItem = isStaged
       ? { id: UNSTAGE, icon: "minus", label: "Unstage Changes", cmd: { cmd: UNSTAGE, path: file.path } }
-      : { id: STAGE, icon: "plus", label: "Stage Changes", cmd: { cmd: STAGE, path: file.path }, disabled: file.conflict };
+      : file.conflict
+        ? { id: "resolve", icon: "check", label: "Mark Resolved", cmd: { cmd: "resolve", path: file.path } }
+        : { id: STAGE, icon: "plus", label: "Stage Changes", cmd: { cmd: STAGE, path: file.path } };
     openScmMenu(this.uid, [
       { id: "diff", icon: "split", label: "Open Changes", cmd: { cmd: "openDiff", path: file.path, scope } },
       { id: "file", icon: "file-code", label: "Open File", cmd: { cmd: "openFile", path: file.path }, disabled: deleted },
@@ -753,6 +863,7 @@ export const panelMethods = /** @type {any} */ ({
       { id: "checkout", icon: "branch", color: colors.ansi2, label: "Checkout to…", sub: this.branch ?? "", cmd: { cmd: "checkout" } },
       { id: "branch", icon: "branch-plus", color: colors.ansi2, label: "New Branch…", cmd: { cmd: "branchAsk" } },
       { id: "graph", icon: "pipeline", color: colors.accent, label: "Open Commit Graph", cmd: { cmd: "graph" } },
+      ...this.operationItems(colors),
       { sep: true, id: "s1" },
       { id: VIEW_FLAT, icon: "list", label: "View as List", checked: this.view === VIEW_FLAT, cmd: { cmd: VIEW_COMMAND, value: VIEW_FLAT } },
       { id: VIEW_TREE, icon: "list-tree", label: "View as Tree", checked: this.view === VIEW_TREE, cmd: { cmd: VIEW_COMMAND, value: VIEW_TREE } },
@@ -767,7 +878,9 @@ export const panelMethods = /** @type {any} */ ({
     const kind = all ? COMMIT_ALL : COMMIT;
     openScmMenu(this.uid, [
       { id: "c", icon: "commit-check", color: colors.accent, label: all ? "Commit All" : "Commit", sub: all ? `${groups.unstaged.length}` : `${groups.staged.length} staged`, cmd: { cmd: COMMIT, kind }, disabled: noMessage || this.amend },
+      // oxlint-disable-next-line unicorn/no-thenable -- `then` is the follow-up step name ("push"/"sync"), never awaited
       { id: "cp", icon: "arrow-up", color: colors.ansi6, label: all ? "Commit All & Push" : "Commit & Push", cmd: { cmd: COMMIT, kind, then: "push" }, disabled: noMessage || this.amend || !this.branch },
+      // oxlint-disable-next-line unicorn/no-thenable -- `then` is the follow-up step name ("push"/"sync"), never awaited
       { id: "cs", icon: "sync", color: colors.ansi4, label: all ? "Commit All & Sync" : "Commit & Sync", cmd: { cmd: COMMIT, kind, then: "sync" }, disabled: noMessage || this.amend || !this.upstream },
       { sep: true, id: "s1" },
       { id: AMEND, icon: "pencil", color: colors.ansi3, label: "Amend Last Commit", checked: this.amend, tip: "Rewrite the latest commit. Careful if it's already pushed.", cmd: { cmd: AMEND }, disabled: !this.head },
@@ -816,7 +929,9 @@ export const panelMethods = /** @type {any} */ ({
     if (!isStaged && !file.conflict) {
       actions.push(button("dc", "discard", "Discard Changes…", () => this.askDiscard([file])));
     }
-    if (!file.conflict) {
+    if (file.conflict) {
+      actions.push(button("mr", "check", "Mark Resolved", (/** @type {any} */ cx) => this.markResolved([file], cx)));
+    } else {
       actions.push(button("st", isStaged ? "minus" : "plus", isStaged ? "Unstage" : "Stage", (/** @type {any} */ cx) => this.index(isStaged ? UNSTAGE : STAGE, [file], cx)));
     }
     return actions;
@@ -869,6 +984,9 @@ export const panelMethods = /** @type {any} */ ({
   // Like VS Code, a folder's hover actions act on every changed file under it.
   /** @param {FileEntry[]} files @param {string} scope @param {string} id */
   folderRowActions(files, scope, id) {
+    if (scope === CONFLICT_SCOPE) {
+      return [IconButton({ id: `dr-${id}`, icon: "check", label: "Mark Resolved", size: 20, disabled: this.busy, onClick: (cx) => this.markResolved(files, cx) })];
+    }
     const isStaged = scope === STAGED;
     const ready = files.filter((/** @type {FileEntry} */ file) => !file.conflict);
     /** @param {string} key @param {string} icon @param {string} label @param {(...args: any[]) => any} onClick */
@@ -1055,8 +1173,11 @@ export const panelMethods = /** @type {any} */ ({
       return panel.child(body.children(this.renderSections(colors)));
     }
     body.child(this.commitBox(colors));
-    body.children(this.group(colors, "conflicts", "Merge Changes", groups.conflicts, "conflict", colors.ansi1, "merge", [
-      IconButton({ id: "ga-open-conflicts", icon: "files", label: "Open Changes", size: 20, onClick: () => this.openAll(groups.conflicts, "conflict") }),
+    const operation = OPERATIONS[this.operation ?? ""];
+    body.children(this.group(colors, "conflicts", "Merge Changes", groups.conflicts, CONFLICT_SCOPE, colors.ansi1, "merge", [
+      IconButton({ id: "ga-open-conflicts", icon: "files", label: "Open Changes", size: 20, onClick: () => this.openAll(groups.conflicts, CONFLICT_SCOPE) }),
+      ...(operation ? [IconButton({ id: "ga-abort", icon: "x", label: `Abort ${operation.label}…`, size: 20, disabled: this.busy, onClick: () => this.askOperation("abort") })] : []),
+      IconButton({ id: "ga-resolve", icon: "check", label: "Mark All Resolved", size: 20, disabled: this.busy, onClick: (cx) => this.markResolved(groups.conflicts, cx) }),
     ]));
     body.children(this.group(colors, STAGED, "Staged Changes", groups.staged, STAGED, colors.ansi2, "check", [
       IconButton({ id: "ga-open-staged", icon: "files", label: "Open Changes", size: 20, onClick: () => this.openAll(groups.staged, STAGED) }),

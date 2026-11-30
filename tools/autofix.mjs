@@ -10,8 +10,8 @@ const run = (label, cmd, args) => {
 
 const steps = [
   ["oxlint --fix", "npx", ["oxlint", "--fix", "shared", "tools", "tests"]],
-  ["lint", "npx", ["oxlint", "shared", "tools", "tests"]],
-  ["typecheck", "npx", ["tsc", "-p", "shared/jsconfig.json"]],
+  ["lint", "npm", ["run", "lint"]],
+  ["typecheck", "npm", ["run", "typecheck"]],
 ];
 let ok = true;
 for (const [label, cmd, args] of steps) ok = run(label, cmd, args) && ok;

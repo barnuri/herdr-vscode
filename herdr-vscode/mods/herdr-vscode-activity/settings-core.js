@@ -55,3 +55,16 @@ export const withSetting = (settings, section, key, value) => withSettings(setti
 
 /** @param {unknown} settings */
 export const formatSettings = (settings) => `${JSON.stringify(settings, null, 2)}\n`;
+
+// The file text with `values` merged into `section`, or { error } when the file is broken and must
+// not be overwritten. Run on a fresh read before each write attempt, so a concurrent write is kept.
+/**
+ * @param {string | null | undefined} text
+ * @param {string} section
+ * @param {Record<string, unknown>} values
+ * @returns {{ next: string | null, error: string | null }}
+ */
+export function mergeSettingsText(text, section, values) {
+  const { settings, error } = parseSettings(text);
+  return error ? { next: null, error } : { next: formatSettings(withSettings(settings, section, values)), error: null };
+}

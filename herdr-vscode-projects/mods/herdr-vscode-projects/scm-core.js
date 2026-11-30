@@ -7,6 +7,9 @@ const SUBJECT_HARD_LIMIT = 72;
 const PATCH_HEADER = /^(diff --git |index |--- |\+\+\+ |old mode |new mode )/;
 const INVALID_BRANCH = /\.\.|[~^:?*[\\]|@\{|\/\/|\/$|^\/|\.lock$|\.$|^-/;
 const NEED_MESSAGE = "Type a message first";
+const COMMIT_SHA = /^[0-9a-f]{4,40}$/i;
+const GLOB_SPECIAL = /[\\*?[\]]/g;
+const CONFLICT_MARKER = /^(<{7}|>{7})(?: |$)/m;
 
 /**
  * @param {number} count
@@ -16,14 +19,17 @@ const plural = (count, word) => `${word}${count === 1 ? "" : "s"}`;
 
 // The big button under the message box, VS Code's way: Commit, or Commit All when nothing is
 // staged, or, with nothing to commit, Sync Changes / Publish Branch.
-// state = { amend, staged, unstaged, conflicts, ahead, behind, upstream, branch, head, message, busy }
+// state = { amend, staged, unstaged, conflicts, merging, ahead, behind, upstream, branch, head, message, busy }
 /**
- * @param {{ amend?: boolean, staged?: number, unstaged?: number, conflicts?: number, ahead?: number, behind?: number, upstream?: string | null, branch?: string | null, head?: string | null, message?: string | null, busy?: boolean }} state
+ * @param {{ amend?: boolean, staged?: number, unstaged?: number, conflicts?: number, merging?: boolean, ahead?: number, behind?: number, upstream?: string | null, branch?: string | null, head?: string | null, message?: string | null, busy?: boolean }} state
  */
 export function primaryAction(state) {
   const hasMessage = Boolean(String(state.message ?? "").trim());
   if (state.conflicts) {
-    return { kind: "commit", label: "Commit", enabled: false, tip: "Resolve the merge conflicts first" };
+    return { kind: "commit", label: "Commit", enabled: false, tip: "Resolve the merge conflicts first, then Mark Resolved" };
+  }
+  if (state.merging && !state.amend && !state.staged && !state.unstaged) {
+    return { kind: "commit", label: "Commit", enabled: hasMessage && !state.busy, tip: hasMessage ? "Commit the merge" : NEED_MESSAGE };
   }
   if (state.amend) {
     return { kind: "amend", label: "Amend Commit", enabled: Boolean(state.head && hasMessage && !state.busy), tip: "Rewrite the latest commit with the staged changes and this message" };
@@ -220,4 +226,32 @@ export function badBranchName(name) {
     return "No spaces";
   }
   return INVALID_BRANCH.test(text) ? "Not a valid branch name" : null;
+}
+
+// The `git log` arguments that follow the format for a commit search, or null when a "sha"
+// query is not hex. Typed text never reaches git as an option or as pathspec glob syntax.
+/**
+ * @param {"message" | "author" | "file" | "sha"} mode
+ * @param {string} query
+ * @param {number} limit
+ * @returns {string[] | null}
+ */
+export function commitSearchArgs(mode, query, limit) {
+  if (mode === "sha") {
+    return COMMIT_SHA.test(query) ? ["-n", "1", query] : null;
+  }
+  const all = ["-n", String(limit), "--all"];
+  if (mode === "message") {
+    return [...all, "-i", `--grep=${query}`];
+  }
+  if (mode === "author") {
+    return [...all, "-i", `--author=${query}`];
+  }
+  return [...all, "--", `:(glob,icase)**/*${query.replace(GLOB_SPECIAL, "\\$&")}*`];
+}
+
+// A file still holding `<<<<<<<` or `>>>>>>>` lines from a merge.
+/** @param {unknown} text */
+export function hasConflictMarkers(text) {
+  return CONFLICT_MARKER.test(String(text ?? ""));
 }

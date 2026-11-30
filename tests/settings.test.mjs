@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSettings, readSetting, withSetting, withSettings, formatSettings } from "../shared/settings-core.js";
+import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText } from "../shared/settings-core.js";
 
 test("parseSettings: empty or missing text is no settings", () => {
   assert.deepEqual(parseSettings(null), { settings: {}, error: null });
@@ -41,4 +41,16 @@ test("withSettings: creates a missing section and replaces a non-object one", ()
 
 test("formatSettings: two-space JSON with a final newline", () => {
   assert.equal(formatSettings({ a: { b: 1 } }), '{\n  "a": {\n    "b": 1\n  }\n}\n');
+});
+
+test("mergeSettingsText: merges onto the latest file text and keeps other writers' changes", () => {
+  const readFirst = '{"files":{"autoSave":"afterDelay"}}';
+  const changedByOtherMod = '{"files":{"autoSave":"afterDelay"},"panel":{"height":300}}';
+  assert.equal(mergeSettingsText(readFirst, "files", { autoSave: "off" }).next, formatSettings({ files: { autoSave: "off" } }));
+  assert.deepEqual(JSON.parse(mergeSettingsText(changedByOtherMod, "files", { autoSave: "off" }).next),
+    { files: { autoSave: "off" }, panel: { height: 300 } });
+  assert.deepEqual(mergeSettingsText(null, "ci", { mine: false }), { next: formatSettings({ ci: { mine: false } }), error: null });
+  const broken = mergeSettingsText("{oops", "ci", { mine: false });
+  assert.equal(broken.next, null);
+  assert.ok(broken.error);
 });

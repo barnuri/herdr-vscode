@@ -5,7 +5,7 @@ import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED } from "./blame-core.js";
 import { parseLog, LOG_FORMAT, parseHunks } from "./git-core.js";
 import { LexCache, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint } from "./ui.js";
+import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint } from "./ui.js";
 import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
@@ -172,7 +172,7 @@ export const previewMethods = /** @type {any} */ ({
     if (this.fixed || !this.propsFile || viewerValue(MOD, this.viewSpace) || !this.viewSpace) {
       return;
     }
-    setShared(VIEW_KEY, { ...(/** @type {any} */ (shared(VIEW_KEY)) ?? {}), [this.viewSpace]: { ...this.propsFile, at: Date.now() } });
+    setShared(VIEW_KEY, { .../** @type {any} */ (shared(VIEW_KEY)), [this.viewSpace]: { ...this.propsFile, at: Date.now() } });
   },
 
   resetFile(/** @type {any} */ value, /** @type {any} */ key, /** @type {any} */ cx) {

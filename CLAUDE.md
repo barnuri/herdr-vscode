@@ -93,7 +93,7 @@ After a Herdr app or core update, use the `herdr-upstream-watch` skill (`skills/
 
 ## Lint and types
 
-- Before a commit run `node tools/autofix.mjs` (oxlint `--fix`, lint, `tsc` on `shared/`). Details and known conflicts: `docs/autofix.md`.
+- Before a commit run `node tools/autofix.mjs` (oxlint `--fix`, lint, `tsc` on `shared/` and each mod). Details and known conflicts: `docs/autofix.md`.
 - `npm run lint` and `npm run typecheck` run the same checks. Use `npx tsc`, not a global `tsc`.
 
 ## Rules

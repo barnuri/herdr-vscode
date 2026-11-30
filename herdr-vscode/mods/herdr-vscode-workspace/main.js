@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, shared, setShared, run, panes, spaces, exec, watchFolder, props, pickFolder, checking, window } from "herdr";
+import { theme, shared, setShared, run, panes, spaces, exec, watchFolder, props, pickFolder, checking, window, nextCommand, closeOverlay } from "herdr";
 import { PollPacer, stalest } from "./poll-core.js";
 import {
   ctx, workspace, active, setActive, changedAt, git, findWorkspaceFile, folderRoots, loadWorkspace, rootFor,
@@ -9,7 +9,7 @@ import {
 import { newWorkspace, stringifyWorkspace, workspaceName, parentOf } from "./ws-core.js";
 import { parseStatus } from "./git-core.js";
 import { askConfirm, confirmMethods, runAction } from "./actions.js";
-import { CLIPBOARD_KEY, pastePlan, trashTargets } from "./fileops-core.js";
+import { CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlan, trashTargets, dropPlan, undoDropSteps } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
 import { getSetting, loadSettings } from "./settings.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
@@ -36,6 +36,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   static INITIAL_WIDTH = 240;
   static NARROW_WIDTH = 160;
   static RESIZE_THRESHOLD = 4;
+  static DROP_SPACE_HEIGHT = 44;
   static TRANSPARENT = "#00000000";
   // True when git ignores every changed path (build output, caches): no rescan for those.
   static async allIgnored(/** @type {any} */ root, /** @type {any} */ paths) {
@@ -61,6 +62,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   static SHARED_COMMAND = "herdr-vscode.ws.cmd";
   static SHARED_REPLY = "herdr-vscode.ws.reply";
   static SHARED_GIT = "herdr-vscode.git";
+  // A confirm dialog runs its action in its own overlay, then adds its token here so the panel knows it ran.
+  static SHARED_CONFIRMED = "herdr-vscode.ws.confirmed";
+  static CONFIRMED_KEPT = 20;
+  static MAX_REASONS_SHOWN = 3;
   static COMMAND_HANDLERS = {
     addFolder: "commandAddFolder",
     remove: "commandRemove",
@@ -84,7 +89,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     renameFile: "commandRenameFile",
     newFile: "commandNewFile",
     newUntitled: "commandNewUntitled",
+    drop: "commandDrop",
+    undoDrop: "commandUndoDrop",
   };
+  static KEY_COMMANDS = { undoDrop: "commandUndoDrop" };
   // First Untitled-N name that is free in the folder given as $1.
   static UNTITLED_SCRIPT = 'n=1; while [ -e "$1/Untitled-$n" ]; do n=$((n+1)); done; printf "Untitled-%s" "$n"';
   static FILES_MOD = "herdr-vscode-files";
@@ -175,11 +183,28 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     cx.timer.every(HerdrVscodeWorkspace.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
     this.statusPacer = new PollPacer({ baseMs: HerdrVscodeWorkspace.STATUS_MS, maxMs: HerdrVscodeWorkspace.STATUS_MAX_MS });
     this.scheduleStatus(cx);
+    cx.spawn(async (/** @type {any} */ cx) => {
+      for (;;) {
+        this.keyCommand(await nextCommand(), cx);
+      }
+    });
     cx.timer.every(HerdrVscodeWorkspace.RECHECK_FILE_MS, (/** @type {any} */ cx) => {
       if (this.ws?.file) {
         this.openFile(this.ws.file, cx, { quiet: true });
       }
     });
+  }
+
+  // "focus" from pane.go puts the keyboard on the tree; palette entries send the others.
+  keyCommand(/** @type {string} */ command, /** @type {any} */ cx) {
+    if (command === "focus") {
+      this.treeFocus.focus();
+      return;
+    }
+    const handler = HerdrVscodeWorkspace.KEY_COMMANDS[/** @type {keyof typeof HerdrVscodeWorkspace.KEY_COMMANDS} */ (command)];
+    if (handler) {
+      cx.spawn(async (/** @type {any} */ cx) => this[handler]({}, cx));
+    }
   }
 
   async restoreWorkspace(/** @type {any} */ cx) {
@@ -334,6 +359,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       this.refreshAll(cx);
       this.reloadOpen(cx);
     }
+    this.takeConfirmed(cx);
     const command = /** @type {any} */ (shared(HerdrVscodeWorkspace.SHARED_COMMAND));
     if (command?.id && command.id !== this.cmdSeen) {
       this.cmdSeen = command.id;
@@ -343,6 +369,47 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (activeRoot !== this.watching) {
       this.watch(activeRoot, cx);
     }
+  }
+
+  // The machine of the workspace folder holding `path` (null: this Mac).
+  onFor(/** @type {string} */ path) {
+    return rootFor(path, this.ws?.roots ?? [])?.on ?? null;
+  }
+
+  async pathExists(/** @type {string} */ path, /** @type {string|null} */ on) {
+    const result = await exec("test", ["-e", path], { on }).catch(/** @returns {any} */ () => null);
+    return result?.code === 0;
+  }
+
+  // The names in `folder`, or null when it can't be read.
+  async listNames(/** @type {string} */ folder, /** @type {string|null} */ on) {
+    const listing = await exec("ls", ["-A", folder], { on }).catch(/** @returns {any} */ () => null);
+    return listing?.code === 0 ? listing.stdout.split("\n").filter(Boolean) : null;
+  }
+
+  // Asks first; `onDone(cx)` runs in this panel once the dialog ran its action (it checks the result itself).
+  confirmThen(/** @type {any} */ spec, /** @type {(cx: any) => Promise<void>} */ onDone) {
+    const token = `${Date.now()}-${Math.random()}`;
+    this.pendingConfirm = { token, onDone };
+    askConfirm(HerdrVscodeWorkspace.MOD, /** @type {any} */ ({ ...spec, token }));
+  }
+
+  static confirmedTokens() {
+    return /** @type {any} */ (shared(HerdrVscodeWorkspace.SHARED_CONFIRMED))?.tokens ?? [];
+  }
+
+  static markConfirmed(/** @type {string} */ token) {
+    const tokens = [...HerdrVscodeWorkspace.confirmedTokens(), token].slice(-HerdrVscodeWorkspace.CONFIRMED_KEPT);
+    setShared(HerdrVscodeWorkspace.SHARED_CONFIRMED, { tokens });
+  }
+
+  takeConfirmed(/** @type {any} */ cx) {
+    const pending = this.pendingConfirm;
+    if (!pending || !HerdrVscodeWorkspace.confirmedTokens().includes(pending.token)) {
+      return;
+    }
+    this.pendingConfirm = null;
+    cx.spawn(async (/** @type {any} */ cx) => pending.onDone(cx));
   }
 
   async edit(/** @type {any} */ op, /** @type {any} */ cx) {
@@ -449,7 +516,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   commandPreview(/** @type {any} */ command) {
-    showInViewer("herdr-vscode-files", { root: command.root, on: null, rel: command.rel }, baseName(command.rel));
+    showInViewer("herdr-vscode-files", { root: command.root, on: this.onFor(command.root), rel: command.rel }, baseName(command.rel));
   }
 
   static activeSpaceId() {
@@ -473,30 +540,115 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   // Copies (cp -R) or moves (mv) the clipboard entry into the folder; replacing asks first and trashes the old one.
+  // A cut entry leaves the clipboard only once it really moved, so a cancelled Replace keeps it.
   async commandPaste(/** @type {any} */ command) {
     const clip = /** @type {any} */ (shared(CLIPBOARD_KEY));
-    const listing = await exec("ls", ["-A", command.folder]).catch(/** @returns {any} */ () => null);
-    const plan = pastePlan(clip, command.folder, (listing?.stdout ?? "").split("\n").filter(Boolean));
+    const on = this.onFor(command.folder);
+    const plan = pastePlan(clip, command.folder, (await this.listNames(command.folder, on)) ?? []);
     if (plan.skip) {
       toast("herdr-vscode-workspace", { title: "Nothing pasted", body: plan.reason, level: "info" });
       return;
     }
     const move = plan.move ? { cmd: "mv", args: ["-n", plan.source, plan.target] } : { cmd: "cp", args: ["-R", "-n", plan.source, plan.target] };
-    const action = { doing: plan.move ? "Moving" : "Copying", done: `Pasted ${baseName(plan.target)}`, root: command.folder, steps: [move] };
-    if (plan.move) {
-      setShared(CLIPBOARD_KEY, null);
-    }
+    const action = { doing: plan.move ? "Moving" : "Copying", done: `Pasted ${baseName(plan.target)}`, on, root: command.folder, steps: [move] };
+    const clearCut = async () => {
+      if (plan.move && /** @type {any} */ (shared(CLIPBOARD_KEY))?.path === plan.source && !(await this.pathExists(plan.source, on))) {
+        setShared(CLIPBOARD_KEY, null);
+      }
+    };
     if (!plan.conflict) {
       await runAction(action);
+      await clearCut();
       return;
     }
-    askConfirm(HerdrVscodeWorkspace.MOD, /** @type {any} */ ({
+    this.confirmThen({
       title: `Replace ${baseName(plan.target)}?`,
       detail: `${command.folder} already has it. The old one goes to the Trash.`,
       label: "Replace",
       danger: true,
       action: { ...action, steps: [{ cmd: "trash", args: [plan.target] }, move] },
-    }));
+    }, clearCut);
+  }
+
+  // Moves (or with ⌥, copies) dragged paths into `folder`; Finder drops always copy. Never overwrites
+  // without asking once; the old items then go to the Trash.
+  async commandDrop(/** @type {any} */ command, /** @type {any} */ cx) {
+    const on = command.on ?? this.onFor(command.folder);
+    if (command.external && on) {
+      toast(HerdrVscodeWorkspace.MOD, { title: "Not copied", body: "Files from this Mac can't be dropped into a folder on another machine.", level: "warning" });
+      return;
+    }
+    const names = await this.listNames(command.folder, on);
+    if (!names) {
+      toast(HerdrVscodeWorkspace.MOD, { title: "Not moved", body: `Can't read ${command.folder}.`, level: "error" });
+      return;
+    }
+    const copy = Boolean(command.copy);
+    const plan = dropPlan(command.paths, command.folder, { copy, names });
+    if (plan.rejected.length) {
+      const reasons = plan.rejected.slice(0, HerdrVscodeWorkspace.MAX_REASONS_SHOWN).map((item) => `${baseName(item.from)}: ${item.reason}`);
+      toast(HerdrVscodeWorkspace.MOD, { title: copy ? "Not copied" : "Not moved", body: reasons.join("\n"), level: "info" });
+    }
+    if (!plan.moves.length) {
+      return;
+    }
+    const steps = plan.moves.map((move) => (copy ? { cmd: "cp", args: ["-R", "-n", move.from, move.to] } : { cmd: "mv", args: ["-n", move.from, move.to] }));
+    const what = plan.moves.length === 1 ? baseName(plan.moves[0].to) : `${plan.moves.length} items`;
+    const action = { doing: copy ? "Copying" : "Moving", done: `${copy ? "Copied" : "Moved"} ${what}`, on, root: command.folder, steps };
+    const record = { moves: plan.moves.map(({ from, to }) => ({ from, to })), copy, on };
+    if (!plan.conflicts.length) {
+      await runAction(action);
+      await this.finishDrop(record, cx);
+      return;
+    }
+    // A replaced copy can't be told from the old item it replaced, so Undo leaves it alone.
+    const undoable = { ...record, moves: plan.moves.filter((move) => !(copy && move.conflict)).map(({ from, to }) => ({ from, to })) };
+    const conflictNames = plan.conflicts.map((move) => baseName(move.to));
+    this.confirmThen({
+      title: conflictNames.length === 1 ? `Replace ${conflictNames[0]}?` : `Replace ${conflictNames.length} items?`,
+      detail: `${command.folder} already has ${conflictNames.join(", ")}. The old ${conflictNames.length === 1 ? "one goes" : "ones go"} to the Trash.`,
+      label: "Replace",
+      danger: true,
+      action: { ...action, steps: plan.moves.flatMap((move, index) => (move.conflict ? [{ cmd: "trash", args: [move.to] }, steps[index]] : [steps[index]])) },
+    }, (cx) => this.finishDrop(undoable, cx));
+  }
+
+  // Keeps for Undo only the items that really landed, and selects them.
+  async finishDrop(/** @type {any} */ record, /** @type {any} */ cx) {
+    const landed = [];
+    for (const move of record.moves) {
+      if (await this.pathExists(move.to, record.on) && (record.copy || !(await this.pathExists(move.from, record.on)))) {
+        landed.push(move);
+      }
+    }
+    if (!landed.length) {
+      return;
+    }
+    setShared(UNDO_DROP_KEY, { ...record, moves: landed, at: Date.now() });
+    this.selectPaths(landed.map((move) => move.to), cx);
+  }
+
+  // Undo Move / Undo Copy: moves the last drop back, or sends its copies to the Trash.
+  async commandUndoDrop(/** @type {any} */ _command, /** @type {any} */ cx) {
+    const record = /** @type {any} */ (shared(UNDO_DROP_KEY));
+    const steps = undoDropSteps(record);
+    if (!steps.length) {
+      toast(HerdrVscodeWorkspace.MOD, { title: "Nothing to undo", level: "info" });
+      return;
+    }
+    if (!record.copy) {
+      for (const move of record.moves) {
+        if (await this.pathExists(move.from, record.on)) {
+          toast(HerdrVscodeWorkspace.MOD, { title: "Not undone", body: `${move.from} exists again.`, level: "warning" });
+          return;
+        }
+      }
+    }
+    setShared(UNDO_DROP_KEY, null);
+    const result = await runAction({ doing: "Undoing", done: record.copy ? "Undid Copy" : "Undid Move", on: record.on, root: parentOf(record.moves[0].from), steps });
+    if (result?.code === 0 && !record.copy) {
+      this.selectPaths(record.moves.map((/** @type {any} */ move) => move.from), cx);
+    }
   }
 
   // Moves the paths to the Trash at once, with no confirm dialog (they can come back from the Trash).
@@ -505,8 +657,17 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (!paths.length) {
       return;
     }
-    const done = paths.length === 1 ? `Moved ${baseName(paths[0])} to the Trash` : `Moved ${paths.length} items to the Trash`;
-    await runAction({ doing: "Deleting", done, root: parentOf(paths[0]), steps: [{ cmd: "trash", args: paths }] });
+    // One trash per machine: a selection can span roots on different machines.
+    /** @type {Map<string|null, string[]>} */
+    const byMachine = new Map();
+    for (const path of paths) {
+      const on = this.onFor(path);
+      byMachine.set(on, [...(byMachine.get(on) ?? []), path]);
+    }
+    for (const [on, group] of byMachine) {
+      const done = group.length === 1 ? `Moved ${baseName(group[0])} to the Trash` : `Moved ${group.length} items to the Trash`;
+      await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: group }] });
+    }
   }
 
   async commandRenameFile(/** @type {any} */ command) {
@@ -515,12 +676,12 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       return;
     }
     const target = `${parentOf(command.path)}/${name}`;
-    const exists = await exec("test", ["-e", target]).catch(/** @returns {any} */ () => null);
-    if (exists?.code === 0) {
+    const on = this.onFor(command.path);
+    if (await this.pathExists(target, on)) {
       toast("herdr-vscode-workspace", { title: "Not renamed", body: `${name} already exists.`, level: "error" });
       return;
     }
-    await runAction({ doing: "Renaming", done: `Renamed to ${name}`, root: parentOf(command.path), steps: [{ cmd: "mv", args: ["-n", command.path, target] }] });
+    await runAction({ doing: "Renaming", done: `Renamed to ${name}`, on, root: parentOf(command.path), steps: [{ cmd: "mv", args: ["-n", command.path, target] }] });
   }
 
   // Creates an empty file; the name may hold folders, which are made. Never replaces an existing file.
@@ -532,13 +693,13 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       return;
     }
     const target = `${command.dir}/${rel}`;
-    const exists = await exec("test", ["-e", target]).catch(/** @returns {any} */ () => null);
-    if (exists?.code === 0) {
+    const on = this.onFor(command.dir);
+    if (await this.pathExists(target, on)) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: `${rel} already exists.`, level: "error" });
       return;
     }
     const result = await runAction({
-      doing: "Creating", done: `Created ${rel}`, root: command.dir,
+      doing: "Creating", done: `Created ${rel}`, on, root: command.dir,
       steps: [{ cmd: "mkdir", args: ["-p", parentOf(target)] }, { cmd: "touch", args: [target] }],
     });
     if (result.code === 0) {
@@ -548,7 +709,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   // Plus button: a new Untitled-N file in the folder, opened at once (rename it from the Explorer).
   async commandNewUntitled(/** @type {any} */ command) {
-    const found = await exec("sh", ["-c", HerdrVscodeWorkspace.UNTITLED_SCRIPT, "sh", command.dir]).catch(/** @returns {any} */ () => null);
+    const found = await exec("sh", ["-c", HerdrVscodeWorkspace.UNTITLED_SCRIPT, "sh", command.dir], { on: this.onFor(command.dir) }).catch(/** @returns {any} */ () => null);
     const name = found?.stdout?.trim();
     if (found?.code !== 0 || !name) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: found?.stderr?.trim() || "No free Untitled name.", level: "error" });
@@ -587,7 +748,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   watch(/** @type {any} */ root, /** @type {any} */ cx) {
     this.watcher?.cancel?.();
     this.watching = root;
-    if (!root) {
+    // watchFolder sees this Mac only; a folder on another machine refreshes on the timer.
+    if (!root || this.onFor(root)) {
       return;
     }
     cx.spawn(async (/** @type {any} */ cx) => {
@@ -651,7 +813,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   async readStatus(/** @type {any} */ path) {
     try {
-      const result = await git(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"], { cwd: path });
+      const result = await git(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"], { cwd: path, on: this.onFor(path) });
       return result.code === 0 ? parseStatus(result.stdout) : { error: HerdrVscodeWorkspace.gitError(result.stderr) };
     } catch (error) {
       logError("herdr-vscode-workspace", "file op failed", String(/** @type {any} */ (error)?.message ?? error));
@@ -778,7 +940,14 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (!ws.roots.length) {
       body.child(div().px(16).py(6).text_size(TEXT.small).text_color(t.dim).child("No folders. Use + to add one."));
     }
-    body.children(this.filter ? this.filterRows(t, this.filter) : this.explorerRows(t));
+    if (this.filter) {
+      body.children(this.filterRows(t, this.filter));
+      return;
+    }
+    body.children(this.explorerRows(t));
+    body.child(div().id("ws-drop-space").flex_1().min_h(HerdrVscodeWorkspace.DROP_SPACE_HEIGHT)
+      .on_mouse_move((event, cx) => this.dragOver(this.emptyAreaTarget(), event, cx))
+      .on_drop((event) => this.dropFromFinder(event.paths, this.emptyAreaTarget())));
   }
 
   renderPanel() {
@@ -788,14 +957,22 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       .on_size_change((size, cx) => this.resize(size, cx))
       .on_mouse_up("left", () => {
         this.drag = null;
-      });
+      })
+      .on_window_mouse_move((event, cx) => this.dragWindowMove(event, cx))
+      .on_window_mouse_up("left", (event, cx) => this.dragWindowUp(event, cx))
+      .on_mouse_down_out((_event, cx) => this.cancelDrag(cx));
     root.child(this.panelHeader(t, narrow));
     if (this.ws && !narrow) {
       root.child(this.filterBox(t));
     }
     const body = v_flex().id("ws-body").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.bodyScroll).pb(6)
+      .track_focus(this.treeFocus)
+      .on_key_down((event, cx) => this.treeKeyDown(event, cx))
       .on_hover((hovered, cx) => {
         this.treeHovered = hovered;
+        if (!hovered) {
+          this.clearDropTarget(cx);
+        }
         cx.notify();
       });
     if (this.error) {
@@ -820,5 +997,27 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 }
 
-Object.assign(HerdrVscodeWorkspace.prototype, confirmMethods, explorerMethods, menuMethods, revealMethods);
+// A confirm opened by confirmThen marks its token once its action ran, before the dialog closes.
+const markedConfirmMethods = {
+  /** @param {any} cx @this {any} */
+  async confirmYes(cx) {
+    const token = this.confirmSpec?.token;
+    if (!token) {
+      return confirmMethods.confirmYes.call(this, cx);
+    }
+    if (this.confirmBusy) {
+      return;
+    }
+    this.confirmBusy = true;
+    cx.notify();
+    try {
+      await runAction(this.confirmSpec.action);
+    } finally {
+      HerdrVscodeWorkspace.markConfirmed(token);
+      closeOverlay(props()?.overlay ?? this.confirmOverlay);
+    }
+  },
+};
+
+Object.assign(HerdrVscodeWorkspace.prototype, confirmMethods, markedConfirmMethods, explorerMethods, menuMethods, revealMethods);
 export default HerdrVscodeWorkspace;

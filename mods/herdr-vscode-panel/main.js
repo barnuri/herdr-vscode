@@ -81,7 +81,7 @@ export default class HerdrVscodePanel extends View {
   // Shared panel state: { view, shown: terminal address | null, list: [terminal address] }.
   /** @returns {PanelState} */
   static state() {
-    return /** @type {PanelState} */ ({ view: getSetting("panel", "view", HerdrVscodePanel.TERMINAL), shown: null, list: [], ...(/** @type {Record<string, unknown>} */ (shared(HerdrVscodePanel.STATE_KEY) ?? {})) });
+    return /** @type {PanelState} */ ({ view: getSetting("panel", "view", HerdrVscodePanel.TERMINAL), shown: null, list: [], ...(/** @type {Record<string, unknown>} */ (shared(HerdrVscodePanel.STATE_KEY))) });
   }
 
   /** @returns {Map<string, any>} */
@@ -218,7 +218,7 @@ export default class HerdrVscodePanel extends View {
     this.tops = new Map();
     loadSettings();
     cx.timer.every(HerdrVscodePanel.TIDY_MS, (/** @type {any} */ cx) => this.tidy(cx));
-    cx.timer.every(HerdrVscodePanel.REDIRECT_MS, (/** @type {any} */ cx) => {
+    cx.timer.every(HerdrVscodePanel.REDIRECT_MS, () => {
       this.settleSize();
       this.redirect();
       this.restoreForEditor();
@@ -665,7 +665,7 @@ export default class HerdrVscodePanel extends View {
       return;
     }
     const pm = pmOf(project);
-    HerdrVscodePanel.setChecks(top, { ...(HerdrVscodePanel.checks()[top] ?? {}), running: scripts, at: Date.now() });
+    HerdrVscodePanel.setChecks(top, { ...HerdrVscodePanel.checks()[top], running: scripts, at: Date.now() });
     const items = [];
     const failed = [];
     for (const name of scripts) {
@@ -974,7 +974,7 @@ export default class HerdrVscodePanel extends View {
         .on_key_down((event, cx) => {
           if (event.key === "enter") {
             const value = this.renaming.value().trim();
-            setShared(HerdrVscodePanel.NAMES_KEY, { .../** @type {Record<string, unknown>} */ (shared(HerdrVscodePanel.NAMES_KEY) ?? {}), [address]: value || undefined });
+            setShared(HerdrVscodePanel.NAMES_KEY, { .../** @type {Record<string, unknown>} */ (shared(HerdrVscodePanel.NAMES_KEY)), [address]: value || undefined });
             done();
           } else if (event.key === "escape") {
             done();

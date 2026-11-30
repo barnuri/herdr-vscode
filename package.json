@@ -2,9 +2,11 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "build": "node tools/build.mjs",
     "test": "node --test tests/*.test.mjs",
-    "lint": "oxlint shared tools tests",
-    "typecheck": "tsc -p shared/jsconfig.json"
+    "lint": "oxlint shared tools tests mods",
+    "typecheck": "node tools/typecheck.mjs",
+    "check": "npm run build && npm test && npm run lint && npm run typecheck"
   },
   "name": "herdr-vscode",
   "license": "MIT",

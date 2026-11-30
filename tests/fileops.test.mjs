@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, trashTargets, selectClick } from "../shared/fileops-core.js";
+import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, trashTargets, selectClick, dropPlan, undoDropSteps } from "../shared/fileops-core.js";
 
 test("trashTargets drops duplicates and paths inside another target", () => {
   assert.deepEqual(trashTargets(["/r/d/a", "/r/d", "/r/b", "/r/b", "/r/dx"]), ["/r/b", "/r/d", "/r/dx"]);
@@ -77,4 +77,55 @@ test("auto save waits for the pause, saves on blur, and respects off", () => {
   assert.equal(autoSaveDue({ ...base, writable: false, now: 9000 }), false);
   assert.equal(autoSaveDue({ ...base, dirty: false, now: 9000 }), false);
   assert.equal(autoSaveMode(undefined), "afterDelay");
+});
+
+test("dropPlan moves the outermost sources and flags conflicts", () => {
+  const plan = dropPlan(["/r/a.txt", "/r/d", "/r/d/x.txt"], "/r/e", { names: ["a.txt"] });
+  assert.deepEqual(plan.moves, [
+    { from: "/r/a.txt", to: "/r/e/a.txt", conflict: true },
+    { from: "/r/d", to: "/r/e/d", conflict: false },
+  ]);
+  assert.deepEqual(plan.conflicts, [plan.moves[0]]);
+  assert.deepEqual(plan.rejected, []);
+});
+
+test("dropPlan refuses a folder into itself, its child, and a move to the same folder", () => {
+  const plan = dropPlan(["/r/d", "/r/e/f.txt"], "/r/d/sub");
+  assert.deepEqual(plan.moves, [{ from: "/r/e/f.txt", to: "/r/d/sub/f.txt", conflict: false }]);
+  assert.equal(plan.rejected[0].from, "/r/d");
+  assert.equal(dropPlan(["/r/d"], "/r/d").moves.length, 0);
+  const same = dropPlan(["/r/e/f.txt"], "/r/e", { names: ["f.txt"] });
+  assert.deepEqual(same.moves, []);
+  assert.equal(same.rejected[0].reason, "already there");
+});
+
+test("dropPlan with copy makes a copy name in the same folder and refuses two items of one name", () => {
+  const copy = dropPlan(["/r/a.txt"], "/r", { copy: true, names: ["a.txt"] });
+  assert.deepEqual(copy.moves, [{ from: "/r/a.txt", to: "/r/a copy.txt", conflict: false }]);
+  const twins = dropPlan(["/x/a.txt", "/y/a.txt"], "/r");
+  assert.equal(twins.moves.length, 1);
+  assert.equal(twins.rejected.length, 1);
+  assert.deepEqual(dropPlan([], "/r"), { moves: [], rejected: [], conflicts: [] });
+});
+
+test("pastePlan and dropPlan refuse to replace a folder that holds the source", () => {
+  const reason = "an item can't replace a folder that holds it";
+  assert.deepEqual(pastePlan({ path: "/r/a/x/x", cut: true }, "/r/a", ["x"]), { skip: true, reason });
+  assert.deepEqual(pastePlan({ path: "/r/a/x/x" }, "/r/a", ["x"]), { skip: true, reason });
+  for (const copy of [false, true]) {
+    const plan = dropPlan(["/r/a/x/x"], "/r/a", { copy, names: ["x"] });
+    assert.deepEqual(plan.moves, []);
+    assert.deepEqual(plan.rejected, [{ from: "/r/a/x/x", reason }]);
+  }
+  assert.equal(dropPlan(["/r/a/x/x"], "/r/a", { names: [] }).moves.length, 1);
+});
+
+test("undoDropSteps reverses moves in reverse order and trashes copies", () => {
+  const moves = [{ from: "/r/a", to: "/r/d/a" }, { from: "/r/b", to: "/r/d/b" }];
+  assert.deepEqual(undoDropSteps({ moves }), [
+    { cmd: "mv", args: ["-n", "/r/d/b", "/r/b"] },
+    { cmd: "mv", args: ["-n", "/r/d/a", "/r/a"] },
+  ]);
+  assert.deepEqual(undoDropSteps({ moves, copy: true }), [{ cmd: "trash", args: ["/r/d/a", "/r/d/b"] }]);
+  assert.deepEqual(undoDropSteps(null), []);
 });

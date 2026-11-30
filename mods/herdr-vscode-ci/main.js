@@ -180,7 +180,7 @@ export default class HerdrVscodeCi extends View {
         cx.notify();
         return;
       }
-      const branch = /** @type {any} */ (await git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: top, on: context.on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
+      const branch = /** @type {any} */ (await git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: top, on: context.on }).catch(() => /** @type {null} */ (null)));
       this.branch = branch?.code === 0 ? branch.stdout.trim() : null;
       this.project = await this.projectFor(top, context.on);
       if (this.key !== key) {
@@ -205,7 +205,7 @@ export default class HerdrVscodeCi extends View {
   // GitLab's pipeline list has no titles, so commit subjects come from the local repo.
   /** @param {string} top @param {string|null} on */
   async learnSubjects(top, on) {
-    const log = /** @type {any} */ (await git(["log", "-n", HerdrVscodeCi.SUBJECT_LOG_DEPTH, "--all", LOG_FORMAT], { cwd: top, on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
+    const log = /** @type {any} */ (await git(["log", "-n", HerdrVscodeCi.SUBJECT_LOG_DEPTH, "--all", LOG_FORMAT], { cwd: top, on }).catch(() => /** @type {null} */ (null)));
     if (log?.code !== 0) {
       return;
     }
@@ -301,7 +301,7 @@ export default class HerdrVscodeCi extends View {
     }
     this.summarizing = true;
     cx.spawn(async () => {
-      const summary = /** @type {CiSummary} */ ({ ...(/** @type {CiSummary} */ (shared(HerdrVscodeCi.SUMMARY_KEY) ?? {})) });
+      const summary = /** @type {CiSummary} */ ({ ...(/** @type {CiSummary} */ (shared(HerdrVscodeCi.SUMMARY_KEY))) });
       try {
         for (const root of roots) {
           await this.summarizeRoot(root, gitSummary[root.path]?.branch, summary);
@@ -368,12 +368,12 @@ export default class HerdrVscodeCi extends View {
     this.form = /** @type {CiForm} */ ({ ref, vars: [], workflows: null, workflow: null });
     cx.spawn(async (/** @type {any} */ cx) => {
       if (this.isGitLab()) {
-        const yaml = /** @type {any} */ (await readTextFile(`${this.top}/.gitlab-ci.yml`, { on: this.on }).catch((/** @type {unknown} */ error) => /** @type {null} */ (null)));
+        const yaml = /** @type {any} */ (await readTextFile(`${this.top}/.gitlab-ci.yml`, { on: this.on }).catch(() => /** @type {null} */ (null)));
         this.form.vars = gitlabVariables(yaml)
           .filter((variable) => variable.description)
           .map((variable) => ({ ...variable, state: InputState.new({ value: variable.value ?? "" }) }));
       } else {
-        this.form.workflows = /** @type {any[]} */ (await this.project.workflows().catch((/** @type {unknown} */ error) => /** @type {any[]} */ ([])));
+        this.form.workflows = /** @type {any[]} */ (await this.project.workflows().catch(() => /** @type {any[]} */ ([])));
         this.form.workflow = this.form.workflows[0]?.id ?? null;
       }
       this.form.extra = InputState.new({ placeholder: "KEY=value, KEY2=value (optional)" });

@@ -1,5 +1,6 @@
 // Pure rules for Explorer file operations, remote links and auto save (no Herdr imports, so tests run them).
 export const CLIPBOARD_KEY = "herdr-vscode.files.clipboard";
+export const UNDO_DROP_KEY = "herdr-vscode.fileops.undo";
 export const AUTOSAVE_OFF = "off";
 export const AUTOSAVE_AFTER_DELAY = "afterDelay";
 export const AUTOSAVE_DEFAULT = AUTOSAVE_AFTER_DELAY;
@@ -44,6 +45,9 @@ export function pastePlan(clip, folder, names) {
   if (target === source) {
     return clip.cut ? { skip: true, reason: "already there" } : { source, target: `${folder}/${copyName(name, taken)}`, move: false, conflict: false };
   }
+  if (taken.has(name) && source.startsWith(`${target}/`)) {
+    return { skip: true, reason: "an item can't replace a folder that holds it" };
+  }
   return { source, target, move: Boolean(clip.cut), conflict: taken.has(name) };
 }
 
@@ -52,6 +56,47 @@ export function pastePlan(clip, folder, names) {
 export function trashTargets(paths) {
   const unique = [...new Set((paths ?? []).filter(Boolean))].sort();
   return unique.filter((path) => !unique.some((other) => other !== path && path.startsWith(`${other}/`)));
+}
+
+// What a drop of `sources` on `targetDir` does (names = what is in it now). Nested and duplicate
+// sources collapse to the outermost; each move is { from, to, conflict }, each refusal { from, reason }.
+/** @param {string[] | null | undefined} sources @param {string} targetDir @param {{ copy?: boolean, names?: Iterable<string> }} [options] */
+export function dropPlan(sources, targetDir, { copy = false, names = [] } = {}) {
+  /** @type {{ from: string, to: string, conflict: boolean }[]} */
+  const moves = [];
+  /** @type {{ from: string, reason: string }[]} */
+  const rejected = [];
+  const taken = new Set(names);
+  const planned = new Set();
+  for (const source of trashTargets(sources)) {
+    const plan = pastePlan({ path: source, cut: !copy }, targetDir, taken);
+    if (plan.skip) {
+      rejected.push({ from: source, reason: plan.reason });
+      continue;
+    }
+    const name = nameOf(plan.target);
+    if (planned.has(name)) {
+      rejected.push({ from: source, reason: `another dropped item is named ${name}` });
+      continue;
+    }
+    planned.add(name);
+    taken.add(name);
+    moves.push({ from: plan.source, to: plan.target, conflict: plan.conflict });
+  }
+  return { moves, rejected, conflicts: moves.filter((move) => move.conflict) };
+}
+
+// The steps that reverse a drop: moves go back in reverse order, copies go to the Trash.
+/** @param {{ moves?: { from: string, to: string }[], copy?: boolean } | null | undefined} record */
+export function undoDropSteps(record) {
+  const moves = record?.moves ?? [];
+  if (!moves.length) {
+    return [];
+  }
+  if (record.copy) {
+    return [{ cmd: "trash", args: moves.map((move) => move.to) }];
+  }
+  return [...moves].reverse().map((move) => ({ cmd: "mv", args: ["-n", move.to, move.from] }));
 }
 
 // Explorer selection after a click on `key`. `order` = the visible row keys, top to bottom.

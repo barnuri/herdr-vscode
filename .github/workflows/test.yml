@@ -10,7 +10,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gallery cards are up to date
+        run: npm run build && git diff --exit-code
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
         run: npm test
-      - name: Gallery cards are up to date
-        run: node tools/build.mjs && git diff --exit-code

@@ -68,6 +68,7 @@ export function grepArgs(query, { caseSensitive = false, word = false, regex = f
 }
 
 // "path:line:col:text" lines -> [{ rel, matches: [{ line, col, text }] }] in output order.
+// git counts `col` in UTF-8 bytes; the result's `col` is the 1-based UTF-16 index into `text`.
 /**
  * @param {unknown} stdout @param {{maxMatches?: number}} options
  * @returns {{files: {rel: string, matches: {line: number, col: number, text: string}[]}[], total: number, truncated: boolean}}
@@ -86,7 +87,7 @@ export function parseGrep(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
     }
     const [, rel, line, col, text] = match;
     const file = files.get(rel) ?? { rel, matches: [] };
-    file.matches.push({ line: Number(line), col: Number(col), text });
+    file.matches.push({ line: Number(line), col: byteToIndex(text, Number(col) - 1) + 1, text });
     files.set(rel, file);
     total++;
   }

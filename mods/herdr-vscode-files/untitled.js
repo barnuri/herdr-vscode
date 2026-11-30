@@ -99,7 +99,7 @@ export const untitledMethods = {
     /** @type {any} */
     const value = { root: dir, on: null, rel };
     if (tab) {
-      setShared(KEPT_KEY, { .../** @type {Object<string, any>} */ (shared(KEPT_KEY) ?? {}), [tab]: { mod: MOD, value } });
+      setShared(KEPT_KEY, { .../** @type {Object<string, any>} */ (shared(KEPT_KEY)), [tab]: { mod: MOD, value } });
       run("tab.rename", { id: tab, name: rel });
     }
     this.untitled = null;

@@ -1,57 +1,56 @@
 #!/usr/bin/env node
 // A Herdr mod can only import files from its own folder and installs by copying that folder,
-// so every mods/herdr-vscode-*/ carries a copy of shared/*.js. Edit shared/, then run this.
+// so every mods/herdr-vscode-*/ carries a copy of the shared/*.js files it imports. Edit shared/, then run this.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CARDS, LAYOUT_CARDS, layoutMods } from "./cards.mjs";
+import { sharedClosure } from "./shared-imports.mjs";
 
 const COPY_EXCLUDE = /(\/cache|\.DS_Store|jsconfig\.json|\.d\.ts)$/;
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const sharedFiles = fs.readdirSync(path.join(repoRoot, "shared")).filter((file) => file.endsWith(".js"));
+const sharedDir = path.join(repoRoot, "shared");
+const sharedFiles = fs.readdirSync(sharedDir).filter((file) => file.endsWith(".js"));
+const sharedSet = new Set(sharedFiles);
 const modNames = fs.readdirSync(path.join(repoRoot, "mods")).filter((mod) => mod.startsWith("herdr-vscode-"));
 
-const modFile = (mod, file) => path.join(repoRoot, "mods", mod, file);
+const modDir = (mod) => path.join(repoRoot, "mods", mod);
 const readText = (file) => fs.readFileSync(file, "utf8");
 
-function mostCommon(texts) {
-  const counts = new Map();
-  for (const text of texts) {
-    counts.set(text, (counts.get(text) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-}
-
-// A mod's own file named like a shared file would be overwritten. Copies of a shared file are
-// identical across mods, so a file that is unique or differs from the others is the mod's own.
-function clashesOf(file) {
-  const holders = modNames.filter((mod) => fs.existsSync(modFile(mod, file)));
-  const texts = new Map(holders.map((mod) => [mod, readText(modFile(mod, file))]));
-  if (holders.length === 1 && modNames.length > 1) {
-    const differs = texts.get(holders[0]) !== readText(path.join(repoRoot, "shared", file));
-    return differs ? [`mods/${holders[0]}/${file}`] : [];
-  }
-  const common = mostCommon(texts.values());
-  return [...texts].filter(([, text]) => text !== common).map(([mod]) => `mods/${mod}/${file}`);
-}
-
-const clashes = sharedFiles.flatMap(clashesOf);
+// Shared copies are gitignored, so a tracked mod file named like a shared file is the mod's own and would be overwritten.
+const trackedModFiles = execFileSync("git", ["ls-files", "mods"], { cwd: repoRoot, encoding: "utf8" }).split("\n");
+const clashes = trackedModFiles.filter((file) => /^mods\/[^/]+\/[^/]+$/.test(file) && sharedSet.has(path.basename(file)));
 if (clashes.length) {
   console.error(`build: these mod files share a name with shared/ and would be overwritten:\n  ${clashes.join("\n  ")}\nRename the shared file (or delete the stale copy).`);
   process.exit(1);
 }
 
+const closures = new Map(modNames.map((mod) => [mod, sharedClosure(modDir(mod), sharedDir, sharedSet)]));
+const missingImports = [...closures].flatMap(([mod, { missing }]) => missing.map((file) => `mods/${mod}: ./${file}`));
+if (missingImports.length) {
+  console.error(`build: these imports exist neither in the mod nor in shared/:\n  ${missingImports.join("\n  ")}`);
+  process.exit(1);
+}
+
 let changed = 0;
-for (const mod of modNames) {
-  for (const file of sharedFiles) {
-    const source = readText(path.join(repoRoot, "shared", file));
-    const target = modFile(mod, file);
+let removed = 0;
+let copies = 0;
+for (const [mod, { closure }] of closures) {
+  for (const file of closure) {
+    const source = readText(path.join(sharedDir, file));
+    const target = path.join(modDir(mod), file);
+    copies++;
     if (fs.existsSync(target) && readText(target) === source) {
       continue;
     }
     fs.writeFileSync(target, source);
     changed++;
+  }
+  for (const stale of sharedFiles.filter((file) => !closure.includes(file) && fs.existsSync(path.join(modDir(mod), file)))) {
+    fs.rmSync(path.join(modDir(mod), stale));
+    removed++;
   }
 }
 // The copies are generated, so git ignores them: the block between the markers lists every shared file.
@@ -68,7 +67,7 @@ const nextIgnore = start >= 0 && end >= 0
 if (nextIgnore !== gitignore) {
   fs.writeFileSync(gitignoreFile, nextIgnore);
 }
-console.log(`build: ${sharedFiles.length} shared files in each mod (${changed} updated)`);
+console.log(`build: ${copies} shared copies in ${modNames.length} mods (${changed} updated, ${removed} removed)`);
 
 // RECIPE.md and preview.png in each card folder are written by hand; everything else is copied.
 function copyDir(from, to) {

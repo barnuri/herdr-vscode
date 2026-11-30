@@ -74,7 +74,7 @@ class ProjectsMenu {
       url: () => exec("open", [act.url]).catch((error) => toast("herdr-vscode-projects", { title: "Couldn't open the repository", body: String(error), level: "error" })),
       copy: () => {
         cx.write_to_clipboard(act.path);
-        toast("herdr-vscode-projects", { title: "Path copied", body: act.path, ...{ timeout: ProjectsMenu.COPIED_TOAST_MS } });
+        toast("herdr-vscode-projects", { title: "Path copied", body: act.path, timeout: ProjectsMenu.COPIED_TOAST_MS });
       },
       remove: () => run(`${ProjectsMenu.REMOVE_COMMAND}${act.path}`),
     };

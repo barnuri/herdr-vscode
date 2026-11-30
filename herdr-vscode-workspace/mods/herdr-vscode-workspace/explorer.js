@@ -1,13 +1,13 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, shared } from "herdr";
-import { active, setActive, git } from "./ws.js";
-import { TEXT, Icon, FileIcon, RootIcon, markColor } from "./ui.js";
+import { active, setActive, git, rootFor } from "./ws.js";
+import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { activeGuideLevel } from "./tree-core.js";
-import { selectClick } from "./fileops-core.js";
+import { selectClick, dropPlan, UNDO_DROP_KEY } from "./fileops-core.js";
 
 const ROW = 22;
 const MAX_ROWS = 2500;
@@ -19,6 +19,12 @@ const NAME_PREFIX_SCORE = 3;
 const NAME_HIT_SCORE = 2;
 const PATH_HIT_SCORE = 1;
 const TRANSPARENT = "#00000000";
+const DRAG_THRESHOLD_PX = 4;
+const AUTO_EXPAND_MS = 500;
+// A click that ends a drag must not also open or toggle the row under the pointer.
+const DRAG_CLICK_GUARD_MS = 300;
+const DRAGGED_OPACITY = 0.5;
+const DROP_TINT = "1f";
 // Before settings.json "show hidden files" lived in localStorage: still the default.
 const OLD_DOTS_KEY = "dots";
 const VIEWER_MOD = "herdr-vscode-files";
@@ -26,18 +32,37 @@ const HIDDEN = new Set([".git", ".DS_Store"]);
 // "d|f", name pairs, null-separated; the folder is $1, never part of the script text.
 const LIST = `cd -- "$1" || exit 2; n=0; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; if [ -d "$p" ]; then printf "d\\0%s\\0" "$p"; else printf "f\\0%s\\0" "$p"; fi; n=$((n+1)); [ $n -ge ${PER_FOLDER} ] && break; done; exit 0`;
 
-/** @typedef {{path: string, name: string}} WorkspaceRoot */
+/** @typedef {{path: string, name: string, on?: string|null}} WorkspaceRoot */
 /** @typedef {{name: string, dir: boolean}} ListingEntry */
 /** @typedef {{root: WorkspaceRoot, rel: string, score: number}} FilterHit */
 /** @typedef {{files?: Array<{path: string, mark: string}>, branch?: string, upstream?: string, changed?: number, conflicts?: number, ahead?: number, behind?: number, error?: string}} GitStatus */
 /** @typedef {{kind?: string, label?: string, number?: number|string}} CiSummary */
-/** @typedef {{path: string, name: string}} ExplorerRoot */
+/** @typedef {{path: string, name: string, on?: string|null}} ExplorerRoot */
+/** @typedef {{key: string, root: string, rel: string, dir: string, on: string|null, closed: boolean}} DropTarget */
+/** @typedef {{keys: Set<string>, sources: string[], on: string|null, start: {x: number, y: number}, active: boolean, copy?: boolean, over: (DropTarget & {valid: boolean})|null}} DragState */
 
 /** @param {string} left @param {string} right @returns {number} */
 const natural = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
 
 /** @param {string} root @param {string} rel @returns {string} */
 const entryKey = (root, rel) => `${root}\0${rel}`;
+
+/** @param {string} key @returns {string} */
+const keyPath = (key) => key.replace("\0", "/");
+
+/** @param {ExplorerRoot} root @param {string} rel @param {boolean} closed @returns {DropTarget} */
+const folderTarget = (root, rel, closed) => ({ key: entryKey(root.path, rel), root: root.path, rel, dir: rel ? `${root.path}/${rel}` : root.path, on: root.on ?? null, closed });
+
+// A window-level pointer event whose position lies outside the element that registered it.
+/** @param {{local_position?: {x: number, y: number}, bounds?: {width: number, height: number}}} event @returns {boolean} */
+function isOutside(event) {
+  const point = event.local_position;
+  const bounds = event.bounds;
+  if (!point || !bounds) {
+    return false;
+  }
+  return point.x < 0 || point.y < 0 || point.x > bounds.width || point.y > bounds.height;
+}
 
 /** @param {string} rel @param {string} name @returns {string} */
 const childPath = (rel, name) => (rel ? `${rel}/${name}` : name);
@@ -133,6 +158,10 @@ export const explorerMethods = {
     this.anchor = null;
     this.rowOrder = [];
     this.drag = null;
+    /** @type {DragState|null} */
+    this.dnd = null;
+    this.dragEndedAt = 0;
+    this.treeFocus = cx.focus_handle();
     this.ignored = new Map();
     this.index = new Map();
     this.showDots = getSetting("explorer", "showHidden", localStorage.getItem(OLD_DOTS_KEY) !== "0") !== false;
@@ -141,10 +170,15 @@ export const explorerMethods = {
     });
   },
 
+  /** @param {string} root @returns {string|null} @this {any} */
+  onOf(root) {
+    return (this.ws?.roots ?? []).find((/** @type {ExplorerRoot} */ candidate) => candidate.path === root)?.on ?? null;
+  },
+
   /** @param {string} root @returns {Promise<void>} */
   /** @this {any} */
   async loadIgnored(/** @type {string} */ root) {
-    const result = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root }).catch(() => /** @type {null} */ (null));
+    const result = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: root, on: this.onOf(root) }).catch(() => /** @type {null} */ (null));
     const paths = result?.code === 0 ? result.stdout.split("\0") : [];
     this.ignored.set(root, new Set(paths.filter(Boolean).slice(0, MAX_IGNORED).map((/** @type {string} */ path) => path.replace(/\/$/, ""))));
   },
@@ -184,7 +218,7 @@ export const explorerMethods = {
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         for (const root of /** @type {ExplorerRoot[]} */ (missing)) {
-          const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path }).catch(() => /** @type {null} */ (null));
+          const result = await git(["ls-files", "-z", "-co", "--exclude-standard"], { cwd: root.path, on: root.on ?? null }).catch(() => /** @type {null} */ (null));
           this.index.set(root.path, result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : []);
         }
       } finally {
@@ -217,7 +251,7 @@ export const explorerMethods = {
     return h_flex().id(`fr-${hit.root.path}-${hit.rel}`).h(ROW).flex_none().pl(14).pr(8).gap(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover)).text_size(TEXT.body)
       .on_click(() => {
         setActive(hit.root, "pick");
-        showInViewer(VIEWER_MOD, { root: hit.root.path, on: null, rel: hit.rel }, name);
+        showInViewer(VIEWER_MOD, { root: hit.root.path, on: hit.root.on ?? null, rel: hit.rel }, name);
       })
       .child(FileIcon(this.icons, `${hit.root.path}/${hit.rel}`, { size: 14 }))
       .child(div().flex_none().max_w(200).truncate().child(name))
@@ -271,7 +305,7 @@ export const explorerMethods = {
   /** @param {string} root @param {string} rel @returns {Promise<void>} @this {any} */
   async loadDir(root, rel) {
     const dir = rel ? `${root}/${rel}` : root;
-    const result = await exec("sh", ["-c", LIST, "herdr-vscode-ws", dir]);
+    const result = await exec("sh", ["-c", LIST, "herdr-vscode-ws", dir], { on: this.onOf(root) });
     if (result.code !== 0) {
       throw new Error(result.stderr.trim() || `Can't list ${dir}`);
     }
@@ -353,6 +387,9 @@ export const explorerMethods = {
 
   /** @param {any} cx @param {ExplorerRoot} root @param {number} index @this {any} */
   rootMouseUp(cx, root, index) {
+    if (this.dnd?.active || this.dragJustEnded()) {
+      return;
+    }
     const drag = this.drag;
     this.drag = null;
     if (drag && drag.from !== index) {
@@ -374,10 +411,15 @@ export const explorerMethods = {
     const open = this.open.has(entryKey(root.path, ""));
     const dot = rootDotColor(t, status, ci);
     const dragging = this.drag && this.drag.from !== index;
+    const target = folderTarget(root, "", !open);
+    const drop = this.dropLook(target.key);
     return h_flex()
       .id(`root-${root.path}`).h(ROW + 2).flex_none().pl(treePadding(0)).pr(8).gap(4).items_center()
-      .bg(isActive ? /** @type {`#${string}`} */ (t.selected) : /** @type {`#${string}`} */ (TRANSPARENT)).when(!isActive, (el) => el.hover((style) => style.bg(t.hover)))
+      .bg(isActive ? /** @type {`#${string}`} */ (t.selected) : /** @type {`#${string}`} */ (drop ? tint(t.accent, DROP_TINT) : TRANSPARENT)).when(!isActive, (el) => el.hover((style) => style.bg(t.hover)))
       .when(Boolean(dragging), (el) => el.border_t(1).border_color(t.accent))
+      .when(drop === "target", (el) => el.border_1().border_color(t.accent))
+      .on_mouse_move((event, cx) => this.dragOver(target, event, cx))
+      .on_drop((event) => this.dropFromFinder(event.paths, target))
       .cursor_pointer().text_size(TEXT.body)
       .tooltip(rootTooltip(root, status, ci))
       .on_mouse_down("left", (event, cx) => this.rootMouseDown(event, cx, root, index))
@@ -396,6 +438,9 @@ export const explorerMethods = {
   // cmd-click toggles a row and shift-click selects a range, without opening anything.
   /** @param {any} event @param {any} cx @param {ExplorerRoot} root @param {string} path @param {ListingEntry} entry @param {string} key @this {any} */
   clickEntry(event, cx, root, path, entry, key) {
+    if (this.dnd?.active || this.dragJustEnded()) {
+      return;
+    }
     const cmd = Boolean(event?.modifiers?.platform);
     const shift = Boolean(event?.modifiers?.shift);
     const next = selectClick({ selection: this.selection, anchor: this.anchor, order: this.rowOrder, key, cmd, shift });
@@ -411,7 +456,7 @@ export const explorerMethods = {
       return;
     }
     setActive(root, "pick");
-    showInViewer(VIEWER_MOD, { root: root.path, on: null, rel: path }, entry.name);
+    showInViewer(VIEWER_MOD, { root: root.path, on: root.on ?? null, rel: path }, entry.name);
     cx.notify();
   },
 
@@ -424,7 +469,7 @@ export const explorerMethods = {
     }
     this.selected = key;
     if (this.selection.size > 1) {
-      const paths = [...this.selection].filter((selectedKey) => !selectedKey.endsWith("\0")).map((selectedKey) => selectedKey.replace("\0", "/"));
+      const paths = [...this.selection].filter((selectedKey) => !selectedKey.endsWith("\0")).map(keyPath);
       this.openMenu({ kind: "multi", paths });
     } else {
       this.openMenu({ kind: "entry", root, rel: path, dir: entry.dir });
@@ -442,10 +487,18 @@ export const explorerMethods = {
     const ignored = !mark && this.isIgnored(root.path, path);
     const color = entryColor(t, mark, below, ignored);
     const selected = this.selection.has(key);
+    const target = entry.dir ? folderTarget(root, path, !open) : folderTarget(root, rel, false);
+    const drop = this.dropLook(key);
+    const dragged = Boolean(this.dnd?.active && this.dnd.keys.has(key));
     const row = h_flex()
       .id(`e-${key}`).h(ROW).flex_none().pr(8).gap(4).items_center()
-      .bg(selected ? t.selected : TRANSPARENT).when(!selected, (el) => el.hover((style) => style.bg(t.hover)))
+      .bg(selected ? t.selected : drop ? tint(t.accent, DROP_TINT) : TRANSPARENT).when(!selected, (el) => el.hover((style) => style.bg(t.hover)))
+      .when(drop === "target", (el) => el.border_1().border_color(t.accent))
+      .when(dragged, (el) => el.opacity(DRAGGED_OPACITY))
       .cursor_pointer().text_size(TEXT.body)
+      .on_mouse_down("left", (event) => this.pressEntry(event, root, key))
+      .on_mouse_move((event, cx) => this.dragOver(target, event, cx))
+      .on_drop((event) => this.dropFromFinder(event.paths, target))
       .on_click((event, cx) => this.clickEntry(event, cx, root, path, entry, key))
       .on_mouse_down("right", (_event, cx) => {
         cx.stop_propagation();
@@ -525,5 +578,185 @@ export const explorerMethods = {
       rows.push(note(t, "Collapse some folders to see more."));
     }
     return rows;
+  },
+  // A press on a row arms a drag of that row, or of the whole selection when the row is in it.
+  /** @param {any} event @param {ExplorerRoot} root @param {string} key @this {any} */
+  pressEntry(event, root, key) {
+    if (event.click_count > 1 || event.modifiers?.platform || event.modifiers?.shift) {
+      return;
+    }
+    const on = root.on ?? null;
+    // Only the selected entries on the pressed row's machine go along: one drag runs on one machine.
+    const sameMachine = (/** @type {string} */ selectedKey) => !selectedKey.endsWith("\0") && this.onOf(selectedKey.split("\0")[0]) === on;
+    const keys = this.selection.has(key) ? [...this.selection].filter(sameMachine) : [key];
+    this.dnd = { keys: new Set(keys), sources: keys.map(keyPath), on, start: event.position, active: false, over: null };
+  },
+
+  /** @returns {boolean} @this {any} */
+  dragJustEnded() {
+    return Date.now() - this.dragEndedAt < DRAG_CLICK_GUARD_MS;
+  },
+
+  // "target" for the drop folder's own row, "inside" for the rows under it, else null.
+  /** @param {string} key @returns {"target"|"inside"|null} @this {any} */
+  dropLook(key) {
+    const over = this.dnd?.active && this.dnd.over?.valid ? this.dnd.over : null;
+    if (!over) {
+      return null;
+    }
+    if (key === over.key) {
+      return "target";
+    }
+    return key.startsWith(over.rel ? `${over.key}/` : over.key) ? "inside" : null;
+  },
+
+  /** @param {DragState} dnd @param {DropTarget} target @param {boolean} copy @returns {boolean} */
+  canDrop(dnd, target, copy) {
+    return target.on === dnd.on && dropPlan(dnd.sources, target.dir, { copy }).moves.length > 0;
+  },
+
+  /** @param {DropTarget|null} target @param {any} event @param {any} cx @this {any} */
+  setDropTarget(target, event, cx) {
+    const dnd = this.dnd;
+    const copy = Boolean(event.modifiers?.alt);
+    const changed = (dnd.over?.key ?? null) !== (target?.key ?? null);
+    if (!changed && dnd.copy === copy) {
+      return;
+    }
+    dnd.copy = copy;
+    dnd.over = target && { ...target, valid: this.canDrop(dnd, target, copy) };
+    if (changed && target?.closed) {
+      cx.timer.after(AUTO_EXPAND_MS, (/** @type {any} */ cx) => this.autoExpand(target.key, cx));
+    }
+    cx.notify();
+  },
+
+  /** @param {any} cx @this {any} */
+  clearDropTarget(cx) {
+    if (this.dnd?.over) {
+      this.dnd.over = null;
+      cx.notify();
+    }
+  },
+
+  /** @param {DropTarget|null} target @param {any} event @param {any} cx @this {any} */
+  dragOver(target, event, cx) {
+    if (this.dnd?.active) {
+      this.setDropTarget(target, event, cx);
+    }
+  },
+
+  // Like VS Code: a closed folder held under the pointer opens.
+  /** @param {string} key @param {any} cx @this {any} */
+  autoExpand(key, cx) {
+    const over = this.dnd?.active ? this.dnd.over : null;
+    if (over?.key === key && !this.open.has(key)) {
+      this.toggle(over.root, over.rel, cx);
+    }
+  },
+
+  // Any pointer move in the window: starts an armed drag past the threshold, and drops a drag
+  // (or a root reorder) whose button came up where the panel could not see it.
+  /** @param {any} event @param {any} cx @this {any} */
+  dragWindowMove(event, cx) {
+    const held = event.pressed_button === "left";
+    if (this.drag && !held) {
+      this.drag = null;
+      cx.notify();
+    }
+    const dnd = this.dnd;
+    if (!dnd) {
+      return;
+    }
+    if (!held) {
+      this.cancelDrag(cx);
+      return;
+    }
+    if (!dnd.active) {
+      if (Math.hypot(event.position.x - dnd.start.x, event.position.y - dnd.start.y) < DRAG_THRESHOLD_PX) {
+        return;
+      }
+      dnd.active = true;
+      cx.notify();
+    }
+    if (isOutside(event)) {
+      this.clearDropTarget(cx);
+    }
+  },
+
+  /** @param {any} event @param {any} cx @this {any} */
+  dragWindowUp(event, cx) {
+    if (this.drag && isOutside(event)) {
+      this.drag = null;
+      cx.notify();
+    }
+    const dnd = this.dnd;
+    this.dnd = null;
+    if (!dnd?.active) {
+      return;
+    }
+    this.dragEndedAt = Date.now();
+    cx.notify();
+    const over = dnd.over;
+    if (over?.valid) {
+      this.command({ cmd: "drop", paths: dnd.sources, folder: over.dir, on: over.on, copy: Boolean(event.modifiers?.alt) });
+    }
+  },
+
+  /** @param {any} cx @this {any} */
+  cancelDrag(cx) {
+    if (!this.dnd && !this.drag) {
+      return;
+    }
+    this.dnd = null;
+    this.drag = null;
+    cx.notify();
+  },
+
+  // Files dropped from Finder are copied into the folder, never moved.
+  /** @param {string[]} paths @param {DropTarget|null} target @this {any} */
+  dropFromFinder(paths, target) {
+    if (paths?.length && target) {
+      this.command({ cmd: "drop", paths, folder: target.dir, on: target.on, copy: true, external: true });
+    }
+  },
+
+  // The empty area under the rows: drops there go into the root of a one-folder workspace.
+  /** @returns {DropTarget|null} @this {any} */
+  emptyAreaTarget() {
+    const roots = this.ws?.roots ?? [];
+    return roots.length === 1 ? folderTarget(roots[0], "", false) : null;
+  },
+
+  /** @param {any} event @param {any} cx @this {any} */
+  treeKeyDown(event, cx) {
+    if (event.keystroke === "escape" && this.dnd) {
+      cx.stop_propagation();
+      this.cancelDrag(cx);
+      return;
+    }
+    if (event.keystroke === "cmd-z" && shared(UNDO_DROP_KEY)) {
+      cx.stop_propagation();
+      this.command({ cmd: "undoDrop" });
+    }
+  },
+
+  // After a drop or an undo: the items at `paths` become the selection, their folders open.
+  /** @param {string[]} paths @param {any} cx @this {any} */
+  selectPaths(paths, cx) {
+    const keys = [];
+    for (const path of paths) {
+      const root = rootFor(path, this.ws?.roots ?? []);
+      if (root && root.path !== path) {
+        keys.push(entryKey(root.path, path.slice(root.path.length + 1)));
+      }
+    }
+    if (!keys.length) {
+      return;
+    }
+    this.revealPath(paths[0], cx);
+    this.selection = new Set(keys);
+    this.anchor = keys[0];
+    cx.notify();
   },
 };

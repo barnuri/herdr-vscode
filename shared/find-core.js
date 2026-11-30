@@ -98,10 +98,10 @@ export function replacementAt(text, pattern, start, replacement, regex) {
   return found ? expandTemplate(replacement, found) : replacement;
 }
 
-// The text with every match replaced, and how many were.
+// The text with every match replaced (no MAX_MATCHES cap), and how many were.
 /** @param {string} text @param {RegExp|null} pattern @param {string} replacement @param {boolean} regex */
 export function replaceAll(text, pattern, replacement, regex) {
-  const matches = findMatches(text, pattern);
+  const matches = findMatches(text, pattern, Infinity);
   if (!matches.length) {
     return { text, count: 0 };
   }

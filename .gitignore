@@ -2,6 +2,7 @@ node_modules/
 .DS_Store
 *.d.ts
 jsconfig.json
+!shared/jsconfig.json
 .backups/
 mods/*/cache/
 **/agent-spec

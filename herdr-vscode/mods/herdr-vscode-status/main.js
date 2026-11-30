@@ -307,7 +307,7 @@ class HerdrVscodeStatus extends View {
     const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), /** @type {any} */ (shared("herdr-vscode.checks") ?? {}));
     /** @param {string} view */
     const openPanel = (view) => {
-      setShared("herdr-vscode.panel", { .../** @type {any} */ (shared("herdr-vscode.panel") ?? {}), view });
+      setShared("herdr-vscode.panel", { .../** @type {any} */ (shared("herdr-vscode.panel")), view });
       run("layout.show", { id: "bottom" });
     };
     left.push(this.chip(t, "st-problems", { color: problems.errors ? t.ansi1 : t.muted, tip: `${problems.errors} errors, ${problems.warnings} warnings · open Problems`, onClick: () => openPanel("problems") },

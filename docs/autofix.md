@@ -1,13 +1,14 @@
 # Auto fix
 
 Run `node tools/autofix.mjs` before a commit. It is deterministic: it applies oxlint's safe fixes to
-`shared/`, `tools/` and `tests/`, then runs lint and `tsc -p shared/jsconfig.json`. It exits 1 when
-either still fails.
+`shared/`, `tools/` and `tests/`, then runs `npm run lint` (also the mods' own files) and
+`npm run typecheck` (`tsc` on `shared/` and on each mod). It exits 1 when either still fails.
 
 ## What it fixes
 
 - Style rules oxlint can rewrite: `startsWith` instead of a caret regex, `toSorted`, unused imports.
-- Nothing in `mods/`: the generated copies of `shared/` are rewritten by `node tools/build.mjs`.
+- Nothing in `mods/`: the generated copies of `shared/` are rewritten by `node tools/build.mjs`, and lint
+  skips them (they are gitignored). Fix lint errors in the mods' own files by hand.
 
 ## What it cannot fix
 
@@ -27,5 +28,7 @@ Type errors (`tsc`) need a type choice. Fix them by hand, with JSDoc only (Herdr
 
 ## Mods
 
-`npx tsc -p mods/<mod>/jsconfig.json` must report 0 errors for the mod's own files (files that do not
-exist in `shared/`). Use `npx tsc`, the local TypeScript 7, not a global `tsc`.
+`npm run typecheck` runs `tsc -p mods/<mod>/jsconfig.json` for each mod; each must report 0 errors.
+Herdr generates `gpui-kit.d.ts` and the mods' `jsconfig.json` (`herdr-app check mods/<mod>/`), and git
+ignores them, so a project without them is skipped with a message. Use `npx tsc`, the local
+TypeScript 7, not a global `tsc`.

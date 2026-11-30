@@ -1,6 +1,6 @@
 // Every read: no optional index locks, no fsmonitor daemon, no index refresh, so a read never
-// writes under .git (which would wake our own folder watch and loop).
-export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
+// writes under .git (which would wake our own folder watch and loop). Paths come back unquoted.
+export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotePath=false"];
 export const NO_HELPERS = ["--no-ext-diff", "--no-textconv", "--no-color"];
 
 /** @type {Record<string, string>} */
@@ -106,6 +106,27 @@ export function parseStatus(stdout) {
   }
   status.changed = status.files.length;
   return status;
+}
+
+// `git show/diff --name-status -z`: [{ status, path }]. Renames and copies carry the old path too.
+/** @param {unknown} stdout @returns {{ status: string, path: string, from?: string }[]} */
+export function parseNameStatus(stdout) {
+  const fields = String(stdout ?? "").split("\0");
+  const files = [];
+  for (let index = 0; index < fields.length; index++) {
+    const status = fields[index].trim();
+    if (!status) {
+      continue;
+    }
+    const twoPaths = status[0] === "R" || status[0] === "C";
+    const path = fields[index + (twoPaths ? 2 : 1)];
+    if (!path) {
+      break;
+    }
+    files.push(twoPaths ? { status: status[0], path, from: fields[index + 1] } : { status: status[0], path });
+    index += twoPaths ? 2 : 1;
+  }
+  return files;
 }
 
 // `git diff --numstat -z`: { path: {add, del, binary} }.

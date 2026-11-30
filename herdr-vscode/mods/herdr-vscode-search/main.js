@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
 import { theme, nextCommand, checking, readTextFile, writeTextFile } from "herdr";
 import { workspace, git, ctx, baseName } from "./ws.js";
-import { grepArgs, parseGrep, matchSnippet, byteToIndex } from "./search-core.js";
+import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
@@ -407,8 +407,7 @@ export default class HerdrVscodeSearch extends View {
     }
     const lines = text.split("\n");
     const lineText = lines[match.line - 1] ?? "";
-    const column = byteToIndex(lineText, match.col - 1);
-    const hit = findMatches(lineText, pattern).find((candidate) => candidate.start === column);
+    const hit = findMatches(lineText, pattern).find((candidate) => candidate.start === match.col - 1);
     if (!hit) {
       return 0;
     }
@@ -533,8 +532,8 @@ export default class HerdrVscodeSearch extends View {
       .child(this.textButton(t, "s-rep-all", all, "Replace all matches in every listed file (Enter in the Replace box)", (cx) => this.replaceAllAsk(cx), this.confirmAll));
   }
 
-  /** @param {any} t @returns {any} */
-  searchTools(t) {
+  /** @returns {any} */
+  searchTools() {
     return h_flex().gap(0).items_center().flex_none()
       .child(IconButton({ id: "s-refresh", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.runSearch(cx) }))
       .child(IconButton({ id: "s-collapse", icon: "collapse", label: "Collapse / Expand All", size: 20, onClick: (cx) => this.collapseAll(cx) }))
@@ -604,7 +603,7 @@ export default class HerdrVscodeSearch extends View {
           .when(this.showReplace && Boolean(this.result?.total), (el) => el.child(this.replaceBar(t)))))
       .child(h_flex().gap(4).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(this.badRegex ? t.ansi1 : t.dim).child(note))
-        .when(Boolean(this.result), (el) => el.child(this.searchTools(t))));
+        .when(Boolean(this.result), (el) => el.child(this.searchTools())));
   }
 
   /** @returns {any} */

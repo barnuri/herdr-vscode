@@ -176,7 +176,7 @@ class HerdrVscodeTabs extends View {
     if (options.list || options.overlay) {
       this.listFocus = cx.focus_handle();
       // mod.open:herdr-vscode-tabs (a key) opens the switcher.
-      /** @type {any} */ (this).initList(options.list ? options : { list: { mode: "switch" } }, cx);
+      /** @type {any} */ (this).initList(options.list ? options : { list: { mode: "switch" } });
       return;
     }
     this.initBar(options, cx);
@@ -301,13 +301,28 @@ class HerdrVscodeTabs extends View {
     setShared(HerdrVscodeTabs.KEY_KEPT, { ...kept, [tabId]: { mod: pane.mod, value: rest } });
   }
 
+  // The first position after the space's pinned tabs once `tabId` is taken out of the space.
+  /** @param {{ tabs?: { id: string, index?: number }[] } | undefined} space @param {string} tabId @param {{ [tabId: string]: unknown }} pinned */
+  static firstUnpinnedIndex(space, tabId, pinned) {
+    const tabs = space?.tabs ?? [];
+    const movingIndex = tabs.find((t) => t.id === tabId)?.index ?? Infinity;
+    const pinnedIndexes = tabs
+      .filter((t) => t.id !== tabId && pinned[t.id])
+      .map((t) => (t.index ?? 0) > movingIndex ? (t.index ?? 0) - 1 : t.index ?? 0);
+    return Math.max(0, ...pinnedIndexes) + 1;
+  }
+
   /** @param {string} tabId @param {boolean} on */
   pin(tabId, on) {
-    const pinned = /** @type {{ [tabId: string]: boolean }} */ ({ ...(/** @type {any} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {})) });
+    const pinned = /** @type {{ [tabId: string]: boolean }} */ ({ ...(/** @type {any} */ (shared(HerdrVscodeTabs.KEY_PINNED))) });
     if (on) {
-      const count = Object.keys(pinned).length;
+      const space = spaces().find((s) => (s.tabs ?? []).some((t) => t.id === tabId));
+      const tab = space?.tabs?.find((t) => t.id === tabId);
+      const firstUnpinned = HerdrVscodeTabs.firstUnpinnedIndex(space, tabId, pinned);
       pinned[tabId] = true;
-      run("tab.move", { id: tabId, index: count + 1 });
+      if (tab && tab.index > firstUnpinned) {
+        run("tab.move", { id: tabId, index: firstUnpinned });
+      }
     } else {
       delete pinned[tabId];
     }
@@ -513,7 +528,10 @@ class HerdrVscodeTabs extends View {
     const from = this.pressed;
     this.pressed = null;
     if (from !== null && from !== index) {
-      run("tab.move", { id: shown[from].id, index: shown.findIndex((/** @type {any} */ x) => x.id === tab.id) + 1 });
+      const moving = shown[from];
+      const pinned = /** @type {{ [tabId: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {});
+      const lowest = pinned[moving.id] ? 1 : HerdrVscodeTabs.firstUnpinnedIndex(HerdrVscodeTabs.activeSpace(), moving.id, pinned);
+      run("tab.move", { id: moving.id, index: Math.max(tab.index, lowest) });
     } else {
       run("tab.select", { id: tab.id });
     }

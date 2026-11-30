@@ -65,7 +65,7 @@ export class GitHub {
   async jobs(id) {
     const [jobs, artifacts] = await Promise.all([
       this.api(`actions/runs/${id}/jobs?per_page=${GitHub.LIST_PAGE_SIZE}`),
-      this.api(`actions/runs/${id}/artifacts?per_page=${GitHub.LIST_PAGE_SIZE}`).catch((/** @type {unknown} */ error) => /** @type {{ artifacts: { name: string, size_in_bytes: number, expired?: boolean }[] }} */ ({ artifacts: [] })),
+      this.api(`actions/runs/${id}/artifacts?per_page=${GitHub.LIST_PAGE_SIZE}`).catch(() => /** @type {{ artifacts: { name: string, size_in_bytes: number, expired?: boolean }[] }} */ ({ artifacts: [] })),
     ]);
     /** @type {{ name: string, size_in_bytes: number, expired?: boolean }[]} */
     const artifactList = /** @type {{ name: string, size_in_bytes: number, expired?: boolean }[]} */ (artifacts.artifacts ?? []);

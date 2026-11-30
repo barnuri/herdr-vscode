@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName } from "../shared/scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName, commitSearchArgs, hasConflictMarkers } from "../shared/scm-core.js";
+import { parseNameStatus } from "../shared/git-core.js";
 
 const base = { amend: false, staged: 0, unstaged: 0, conflicts: 0, ahead: 0, behind: 0, upstream: "origin/main", branch: "main", head: "abc", message: "" };
 
@@ -14,6 +15,13 @@ test("primaryAction: commit, commit all, amend, sync, publish, nothing", () => {
   assert.equal(primaryAction({ ...base, upstream: null, head: null }).enabled, false);
   assert.equal(primaryAction(base).enabled, false);
   assert.equal(primaryAction({ ...base, staged: 1, conflicts: 1, message: "x" }).enabled, false);
+});
+
+test("primaryAction: a merge with every conflict resolved commits even with nothing staged", () => {
+  assert.deepEqual([primaryAction({ ...base, merging: true, message: "x" }).kind, primaryAction({ ...base, merging: true, message: "x" }).enabled], ["commit", true]);
+  assert.equal(primaryAction({ ...base, merging: true }).enabled, false);
+  assert.equal(primaryAction({ ...base, merging: true, conflicts: 1, message: "x" }).enabled, false);
+  assert.equal(primaryAction({ ...base, merging: true, unstaged: 2, message: "x" }).kind, "commitAll");
 });
 
 test("discardPlan: tracked files restored, new files trashed, conflicts kept", () => {
@@ -64,4 +72,38 @@ test("commitUrl and badBranchName", () => {
   assert.ok(badBranchName("a..b"));
   assert.ok(badBranchName("x.lock"));
   assert.ok(badBranchName(""));
+});
+
+test("commitSearchArgs: typed text never becomes a git option or glob syntax", () => {
+  assert.deepEqual(commitSearchArgs("sha", "AbC1234", 100), ["-n", "1", "AbC1234"]);
+  assert.equal(commitSearchArgs("sha", "--output=/tmp/x", 100), null);
+  assert.equal(commitSearchArgs("sha", "-p", 100), null);
+  assert.equal(commitSearchArgs("sha", "abc", 100), null);
+  assert.deepEqual(commitSearchArgs("message", "-p", 100), ["-n", "100", "--all", "-i", "--grep=-p"]);
+  assert.deepEqual(commitSearchArgs("author", "--output=/tmp/x", 5), ["-n", "5", "--all", "-i", "--author=--output=/tmp/x"]);
+  assert.deepEqual(commitSearchArgs("file", "a*b?[c]\\d", 5), ["-n", "5", "--all", "--", ":(glob,icase)**/*a\\*b\\?\\[c\\]\\\\d*"]);
+});
+
+test("hasConflictMarkers: only whole marker lines count", () => {
+  assert.equal(hasConflictMarkers("a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\n"), true);
+  assert.equal(hasConflictMarkers(">>>>>>>\n"), true);
+  assert.equal(hasConflictMarkers("x <<<<<<< y\n<<<<<<<<\n=======\n"), false);
+  assert.equal(hasConflictMarkers(null), false);
+});
+
+test("parseNameStatus: -z records with accents, spaces, quotes, tabs, newlines and renames", () => {
+  const out = "A\0é.txt\0M\0dir/sp ace.txt\0D\0a\"b.txt\0A\0tab\there.txt\0M\0new\nline\0R100\0old name.txt\0nouveau é.txt\0C075\0src.js\0copy.js\0";
+  assert.deepEqual(parseNameStatus(out), [
+    { status: "A", path: "é.txt" },
+    { status: "M", path: "dir/sp ace.txt" },
+    { status: "D", path: "a\"b.txt" },
+    { status: "A", path: "tab\there.txt" },
+    { status: "M", path: "new\nline" },
+    { status: "R", path: "nouveau é.txt", from: "old name.txt" },
+    { status: "C", path: "copy.js", from: "src.js" },
+  ]);
+  assert.deepEqual(parseNameStatus("\nM\0a.txt\0"), [{ status: "M", path: "a.txt" }]);
+  assert.deepEqual(parseNameStatus(""), []);
+  assert.deepEqual(parseNameStatus(null), []);
+  assert.deepEqual(parseNameStatus("M\0"), []);
 });

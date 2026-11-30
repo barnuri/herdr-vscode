@@ -54,3 +54,23 @@ test("splitRoot, parentDirs and splitRunsAtLinks", () => {
   assert.deepEqual(splitRunsAtLinks([{ text: "ab cd", kind: "k" }, { text: "ef g", kind: null }], [link]),
     [{ text: "ab ", kind: "k" }, { text: "cd", kind: "k", link }, { text: "ef", kind: null, link }, { text: " g", kind: null }]);
 });
+
+test("parseLinkTarget: a stray % does not throw", () => {
+  assert.equal(parseLinkTarget("https://example.com/?q=100%"), null);
+  assert.deepEqual(parseLinkTarget("notes/50%.md"), { path: "notes/50%.md", line: null, col: null });
+});
+
+test("findPathLinks: long lines stay fast and keep paths before the scan limit", () => {
+  for (const line of ["x".repeat(50_000), "/".concat("x".repeat(50_000)), "a.b".repeat(20_000), `see src/a.ts:3 ${"x".repeat(50_000)}`]) {
+    const started = performance.now();
+    findPathLinks(line);
+    assert.ok(performance.now() - started < 50, `${line.length} chars took too long`);
+  }
+  assert.deepEqual(found(`see src/a.ts:3 ${"x".repeat(50_000)}`), [["src/a.ts", 3, null]]);
+  assert.deepEqual(found(`${" ".repeat(1995)}src/long/path.ts`), []);
+});
+
+test("findPathLinks: non-ASCII text around paths", () => {
+  assert.deepEqual(found("é src/a.ts 😀 b/c.md"), [["src/a.ts", null, null], ["b/c.md", null, null]]);
+  assert.deepEqual(found("a=src/x.ts"), [["a=src/x.ts", null, null]]);
+});

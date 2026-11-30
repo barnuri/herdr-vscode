@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, shared, setShared, home } from "herdr";
 import { baseName, parentOf } from "./ws-core.js";
 import { TEXT, Icon, Button, FileIcon } from "./ui.js";
-import { CLIPBOARD_KEY, remoteLinkItems } from "./fileops-core.js";
+import { CLIPBOARD_KEY, UNDO_DROP_KEY, remoteLinkItems } from "./fileops-core.js";
 import { fileWebLinks } from "./remote-url.js";
 
 const MOD = "herdr-vscode-workspace";
@@ -45,6 +45,14 @@ const tildePath = (path) => path.replace(home(), "~");
 
 const closeThisOverlay = () => closeOverlay(props()?.overlay);
 
+// "Undo Move" / "Undo Copy" for the last Explorer drag and drop, hidden when there is none.
+/** @returns {MenuItem} */
+function undoDropItem() {
+  /** @type {{copy?: boolean}|null|undefined} */
+  const record = /** @type {{copy?: boolean}|null|undefined} */ (shared(UNDO_DROP_KEY));
+  return { id: "undodrop", icon: "history", label: record?.copy ? "Undo Copy" : "Undo Move", cmd: { cmd: "undoDrop" }, off: !record };
+}
+
 /** @param {WorkspaceState|null|undefined} ws @returns {MenuItem[]} */
 function headerItems(ws) {
   /** @type {Array<{file?: string, dir?: string, name: string}>} */
@@ -65,6 +73,7 @@ function headerItems(ws) {
   if (ws) {
     items.push({ id: "close", icon: "x", label: "Close Workspace", cmd: { cmd: "close" } });
   }
+  items.push(undoDropItem());
   if (recentItems.length) {
     items.push({ sep: true, id: "s1" });
     for (const entry of recentItems) {
@@ -115,6 +124,7 @@ function entryItems(menu) {
     { id: "cut", icon: "minus", label: "Cut", cmd: { cmd: "clip", path: abs, cut: true } },
     { id: "copyfile", icon: "copy", label: "Copy", cmd: { cmd: "clip", path: abs, cut: false } },
     { id: "paste", icon: "download", label: clip?.path ? `Paste ${baseName(clip.path)}` : "Paste", cmd: { cmd: "paste", folder }, off: !clip?.path },
+    undoDropItem(),
     { sep: true, id: "s2" },
     { id: "copy", icon: "copy", label: "Copy Path", copy: abs },
     { id: "copyrel", icon: "copy", label: "Copy Relative Path", copy: menu.rel },
@@ -159,7 +169,7 @@ export const menuMethods = {
       return rootItems(menu, ws);
     }
     if (menu.kind === KIND_MULTI) {
-      return [{ id: "delete", icon: "trash", label: `Delete ${menu.paths.length} Items`, cmd: { cmd: "delete", paths: menu.paths } }];
+      return visible([{ id: "delete", icon: "trash", label: `Delete ${menu.paths.length} Items`, cmd: { cmd: "delete", paths: menu.paths } }, undoDropItem()]);
     }
     return entryItems(menu);
   },

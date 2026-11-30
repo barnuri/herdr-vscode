@@ -3,13 +3,14 @@
 // setSetting() updates the cache and writes the file (read-modify-write, so other keys stay).
 import { shared, setShared, home, exec, readTextFile, writeTextFile, checking, watchFolder } from "herdr";
 import { logError } from "./log.js";
-import { parseSettings, readSetting, withSettings, formatSettings } from "./settings-core.js";
+import { parseSettings, readSetting, withSettings, mergeSettingsText } from "./settings-core.js";
 
 const MOD = "herdr-vscode-settings";
 const CACHE_KEY = "herdr-vscode.settings";
 const SETTINGS_DIR = ".config/herdr-vscode";
 const SETTINGS_FILE = "settings.json";
 const MKDIR_TIMEOUT_MS = 5000;
+const SAVE_ATTEMPTS = 3;
 
 /** @type {Promise<any> | null} */
 let loading = null;
@@ -72,20 +73,27 @@ export const getSetting = (section, key, fallback) => readSetting(shared(CACHE_K
 // terminal.inPanel: terminals show in the bottom panel, not in the editor tab bar.
 export const terminalsInPanel = () => getSetting("terminal", "inPanel", true) !== false;
 
+// The write is refused when another mod changed the file since it was read; the next attempt
+// reads again and merges `values` onto the new content.
 /**
  * @param {string} section
  * @param {Record<string, unknown>} values
  */
 async function writeSettings(section, values) {
-  try {
-    const { text, settings, error } = await readSettingsFile();
-    if (error) {
+  for (let attempt = 1; attempt <= SAVE_ATTEMPTS; attempt++) {
+    try {
+      const text = await readTextFile(settingsPath()).catch(/** @returns {null} */ () => null);
+      const { next, error } = mergeSettingsText(text, section, values);
+      if (error || next === null) {
+        logError(MOD, "settings.json is not valid JSON", error);
+        return;
+      }
+      await exec("mkdir", ["-p", settingsDir()], { timeout: MKDIR_TIMEOUT_MS });
+      await writeTextFile(settingsPath(), next, text);
       return;
+    } catch (error) {
+      logError(MOD, `could not save settings.json (attempt ${attempt} of ${SAVE_ATTEMPTS})`, String(/** @type {Error} */ (error)?.message ?? error));
     }
-    await exec("mkdir", ["-p", settingsDir()], { timeout: MKDIR_TIMEOUT_MS });
-    await writeTextFile(settingsPath(), formatSettings(withSettings(settings, section, values)), text);
-  } catch (error) {
-    logError(MOD, "could not save settings.json", String(/** @type {Error} */ (error)?.message ?? error));
   }
 }
 

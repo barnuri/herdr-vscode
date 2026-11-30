@@ -51,7 +51,7 @@ export async function logError(mod, message, detail) {
 // A toast that also leaves a log line: errors go to the error log too.
 /**
  * @param {string} mod
- * @param {{ title: string, body?: string, level?: "error" | "info" | "success" | "warning" }} spec
+ * @param {{ title: string, body?: string, level?: "error" | "info" | "success" | "warning", timeout?: number }} spec
  */
 export function toast(mod, spec) {
   const detail = spec.body === undefined ? undefined : String(spec.body);

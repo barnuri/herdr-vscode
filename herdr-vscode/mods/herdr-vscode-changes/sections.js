@@ -2,9 +2,9 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { theme, exec } from "herdr";
 import { git, baseName } from "./ws.js";
-import { parseLog, LOG_FORMAT, timeAgo, parseRemote, providerOf } from "./git-core.js";
+import { parseLog, LOG_FORMAT, timeAgo, parseRemote, providerOf, parseNameStatus } from "./git-core.js";
 import { GRAPH_FORMAT, parseGraphLog, refLabels, layoutGraph } from "./graph-core.js";
-import { initials, commitUrl } from "./scm-core.js";
+import { initials, commitUrl, commitSearchArgs } from "./scm-core.js";
 import { colorSlot } from "./colors-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
@@ -67,10 +67,6 @@ const nulRecords = (out) => out.split("\n").filter(Boolean).map((line) => line.s
 
 /** @param {number} count @param {string} word @returns {string} */
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-// `git show --name-status` / `git diff --name-status` lines -> [{ status, path }].
-const nameStatus = (/** @type {any} */ out) => String(out ?? "").split("\n").filter(Boolean)
-  .map((line) => line.split("\t")).filter((parts) => parts.length >= 2).map(([status, ...rest]) => ({ status: status[0], path: rest.at(-1) }));
 
 /** @param {NameStatus[]} files @returns {{dirs: Map<string, any>, files: NameStatus[]}} */
 function commitTree(files) {
@@ -347,13 +343,13 @@ export const sectionMethods = {
     }
     const [log, files] = await Promise.all([
       runGit(["log", "-n", String(COMPARE_LOG_LIMIT), LOG_FORMAT, `${base}..HEAD`]),
-      runGit(["diff", "--name-status", "--no-renames", `${base}...HEAD`]),
+      runGit(["diff", "--name-status", "-z", "--no-renames", `${base}...HEAD`]),
     ]);
     const behind = await runGit(["rev-list", "--count", `HEAD..${base}`]);
     return {
       base,
       commits: log.code === 0 ? parseLog(log.stdout) : [],
-      files: files.code === 0 ? nameStatus(files.stdout) : [],
+      files: files.code === 0 ? parseNameStatus(files.stdout) : [],
       behind: Number(behind.stdout.trim()) || 0,
       error: log.code !== 0 ? log.stderr.trim() : null,
     };
@@ -373,12 +369,17 @@ export const sectionMethods = {
     if (!query || !this.root) {
       return;
     }
-    const args = /** @type {Record<string, any>} */ ({ message: ["--grep", query, "-i"], author: ["--author", query, "-i"], file: ["--", `:(glob,icase)**/*${query}*`], sha: [query, "-n", "1"] })[this.searchMode];
+    const args = commitSearchArgs(this.searchMode, query, SEARCH_LIMIT);
+    if (!args) {
+      this.results = { q: query, mode: this.searchMode, commits: [], error: "Type a commit SHA: 4 to 40 hex digits." };
+      cx.notify();
+      return;
+    }
     const root = this.root;
     this.searching = true;
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
-      const result = await git(["log", "-n", String(SEARCH_LIMIT), "--all", LOG_FORMAT, ...args], { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
+      const result = await git(["log", LOG_FORMAT, ...args], { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
       this.searching = false;
       if (this.root !== root) {
         return;
@@ -402,12 +403,12 @@ export const sectionMethods = {
     cx.notify();
     const root = this.root;
     cx.spawn(async (/** @type {any} */ cx) => {
-      const args = kind === STASH_KIND ? ["stash", "show", "--name-status", "--no-renames", id] : ["show", "--format=", "--name-status", "--no-renames", "-m", "--first-parent", id];
+      const args = kind === STASH_KIND ? ["stash", "show", "--name-status", "-z", "--no-renames", id] : ["show", "--format=", "--name-status", "-z", "--no-renames", "-m", "--first-parent", id];
       const result = await git(args, { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
       if (this.root !== root || !this.expanded.has(key)) {
         return;
       }
-      this.expanded.set(key, result?.code === 0 ? nameStatus(result.stdout) : []);
+      this.expanded.set(key, result?.code === 0 ? parseNameStatus(result.stdout) : []);
       cx.notify();
     });
   },

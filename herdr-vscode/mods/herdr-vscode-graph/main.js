@@ -4,7 +4,7 @@ import { theme, props, checking } from "herdr";
 import { git, changedAt, baseName, ctx, contextKey, repoTop } from "./ws.js";
 import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { parseGraphLog, layoutGraph, refLabels, GRAPH_FORMAT } from "./graph-core.js";
-import { timeAgo } from "./git-core.js";
+import { timeAgo, parseNameStatus } from "./git-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, markColor, codeFont } from "./ui.js";
 import { viewerValue, showInViewer } from "./tabs.js";
 import { loadIcons } from "./icons.js";
@@ -78,14 +78,6 @@ class HerdrVscodeGraph extends View {
   /** @param {number} lane @returns {number} */
   static laneX(lane) {
     return lane * HerdrVscodeGraph.LANE + HerdrVscodeGraph.LANE / 2;
-  }
-
-  /** @param {string} stdout @returns {{status: string, path: string}[]} */
-  static parseFiles(stdout) {
-    return stdout.split("\n").filter(Boolean)
-      .map((line) => line.split("\t"))
-      .filter((parts) => parts.length >= 2)
-      .map(([status, ...paths]) => ({ status: status[0], path: paths.at(-1) }));
   }
 
   /** @param {Record<string, unknown>|null|undefined} given @param {any} cx */
@@ -191,14 +183,14 @@ class HerdrVscodeGraph extends View {
     const repo = this.repo;
     cx.spawn(async (/** @type {any} */ cx) => {
       const [files, body] = await Promise.all([
-        git(["show", "--format=", "--name-status", "--no-renames", "-m", "--first-parent", hash], { cwd: repo.root, on: repo.on }),
+        git(["show", "--format=", "--name-status", "-z", "--no-renames", "-m", "--first-parent", hash], { cwd: repo.root, on: repo.on }),
         git(["show", "-s", "--format=%B%x00%an <%ae>%x00%ci", hash], { cwd: repo.root, on: repo.on }),
       ]);
       if (this.selected?.commit.hash !== hash) {
         return;
       }
       const [message, author, date] = body.stdout.split("\0");
-      this.selected.files = HerdrVscodeGraph.parseFiles(files.stdout);
+      this.selected.files = parseNameStatus(files.stdout);
       this.selected.body = { msg: message.trim(), author, date: (date ?? "").trim() };
       cx.notify();
     });

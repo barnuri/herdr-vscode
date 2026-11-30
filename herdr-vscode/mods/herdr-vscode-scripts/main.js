@@ -179,7 +179,7 @@ export default class HerdrVscodeScripts extends View {
       .hover((style) => style.bg(/** @type {any} */ (t.hover)))
       .tooltip(detected ? `${name} (detected from ${project.declared ? "packageManager" : "the lockfile"})` : `Use ${name} for this project`)
       .on_click((_e, cx) => {
-        save({ pm: { ...(/** @type {{chosen?: Record<string, string>, pm?: Record<string, string>, recent?: Record<string, string[]>}} */ (store()).pm ?? {}), [project.root]: name } });
+        save({ pm: { ...(/** @type {{chosen?: Record<string, string>, pm?: Record<string, string>, recent?: Record<string, string[]>}} */ (store()).pm), [project.root]: name } });
         cx.notify();
       })
       .child(image(PM_ICON(name)).size(12)).child(detected ? `${name} ✓` : name);

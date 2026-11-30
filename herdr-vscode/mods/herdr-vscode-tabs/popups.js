@@ -45,8 +45,8 @@ const isItalic = (described) => (described.kind === "preview" || described.kind 
 
 /** @type {Record<string, any>} */
 export const popupMethods = {
-  /** @param {{ list: { mode: "switch" | "list" } }} options @param {HostContext} cx */
-  initList(options, cx) {
+  /** @param {{ list: { mode: "switch" | "list" } }} options */
+  initList(options) {
     this.list = options.list;
     const switching = options.list.mode === "switch";
     this.filter = InputState.new({ placeholder: switching ? "Switch to tab" : "Search tabs" });
