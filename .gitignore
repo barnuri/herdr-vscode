@@ -19,6 +19,8 @@ mods/*/find-core.js
 mods/*/git-core.js
 mods/*/graph-core.js
 mods/*/hidden.js
+mods/*/host-herdr.js
+mods/*/host.js
 mods/*/icons-core.js
 mods/*/icons.js
 mods/*/jsonc.js
