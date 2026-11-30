@@ -53,6 +53,8 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `editor.fontSize` | Herdr's size | Code view font size |
 | `editor.lineHeight` | `1.55` | Code row height as a multiple of the font size |
 | `editor.tabSize` | `4` | Spaces per tab in previews and diffs |
+| `editor.insertSpaces` | `true` | File editor: Tab inserts spaces when the file's indentation is not detected |
+| `editor.detectIndentation` | `true` | File editor: detect each file's tabs or spaces and size (status bar "Spaces: N" / "Tab Size: N") |
 | `editor.wordWrap` | `false` | Soft wrap in the file editor |
 | `editor.fontLigatures`, `editor.renderWhitespace`, `editor.cursorStyle`, `editor.cursorBlink`, `editor.minimap` | VS Code's | Imported from VS Code; not applied (gpui's editor has no such options) |
 | `tabs.sizing`, `tabs.wrap`, `tabs.preview` | VS Code's | Imported from VS Code; not applied yet |

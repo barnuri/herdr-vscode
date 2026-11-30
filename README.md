@@ -153,7 +153,7 @@ toggles CI.
 ## Settings
 
 Your choices (activity bar order and hidden icons, Source Control view and diff layout, auto save,
-blame, editor font/size/line height/tab size/word wrap, the side-by-side divider position, hidden files, tree indent and indent guides, search options (including ignored files) and the file find bar options, Git History branches, CI filters, panel tab, terminals in the panel (`terminal.inPanel`, `terminal.scope`), Pending Repos)
+blame, editor font/size/line height/tab size/insert spaces/detect indentation/word wrap, the side-by-side divider position, hidden files, tree indent and indent guides, search options (including ignored files) and the file find bar options, Git History branches, CI filters, panel tab, terminals in the panel (`terminal.inPanel`, `terminal.scope`), Pending Repos)
 are saved in `~/.config/herdr-vscode/settings.json`, one section per feature. Edit them in the
 Settings editor (⌘, or the gear › Settings: search, grouped by section, changes apply at once), or
 by hand with **Preferences: Open User Settings (JSON)**. Every key:
@@ -178,6 +178,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `editor.fontSize` | Herdr's size | Code view font size |
 | `editor.lineHeight` | `1.55` | Code row height as a multiple of the font size |
 | `editor.tabSize` | `4` | Spaces per tab in previews and diffs |
+| `editor.insertSpaces` | `true` | File editor: Tab inserts spaces when the file's indentation is not detected |
+| `editor.detectIndentation` | `true` | File editor: detect each file's tabs or spaces and size (status bar "Spaces: N" / "Tab Size: N") |
 | `editor.wordWrap` | `false` | Soft wrap in the file editor |
 | `editor.fontLigatures`, `editor.renderWhitespace`, `editor.cursorStyle`, `editor.cursorBlink`, `editor.minimap` | VS Code's | Imported from VS Code; not applied (gpui's editor has no such options) |
 | `tabs.sizing`, `tabs.wrap`, `tabs.preview` | VS Code's | Imported from VS Code; not applied yet |

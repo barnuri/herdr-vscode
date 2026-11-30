@@ -57,6 +57,8 @@ export const SETTINGS = Object.freeze([
   { section: "editor", key: "fontSize", type: "number", default: null, min: 6, max: 100, docDefault: "Herdr's size", description: "Code view font size" },
   { section: "editor", key: "lineHeight", type: "number", default: 1.55, min: 1, max: 3, step: 0.05, description: "Code row height as a multiple of the font size" },
   { section: "editor", key: "tabSize", type: "number", default: 4, min: 1, max: 16, description: "Spaces per tab in previews and diffs" },
+  { section: "editor", key: "insertSpaces", type: "boolean", default: true, description: "File editor: Tab inserts spaces when the file's indentation is not detected" },
+  { section: "editor", key: "detectIndentation", type: "boolean", default: true, description: "File editor: detect each file's tabs or spaces and size (status bar \"Spaces: N\" / \"Tab Size: N\")" },
   { section: "editor", key: "wordWrap", type: "boolean", default: false, description: "Soft wrap in the file editor" },
   { section: "editor", key: "fontLigatures", type: "boolean", default: false, docRow: "editor.imported", docDefault: "VS Code's", applied: false, description: IMPORTED },
   { section: "editor", key: "renderWhitespace", type: "enum", enum: ["none", "boundary", "selection", "trailing", "all"], default: "selection", docRow: "editor.imported", applied: false, description: IMPORTED },

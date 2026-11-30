@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, home, openOverlay, closeOverlay, props, run, layout, checking, shared, setShared, window } from "herdr";
+import { theme, home, openOverlay, closeOverlay, props, run, layout, checking, shared, setShared, window, nextCommand } from "herdr";
 import { ctx, contextKey, git, repoTop, changedAt, baseName, workspace } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer } from "./poll-core.js";
@@ -11,6 +11,8 @@ import { findNode } from "./layout-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } from "./fileops-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { toast } from "./log.js";
+import { pickerMethods, activeEditor, openEditorPick, runIndentCommand } from "./picker.js";
+import { indentLabel } from "./editor-status-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -59,6 +61,10 @@ class HerdrVscodeStatus extends View {
       this.menu = options.menu;
       return;
     }
+    if (options.pick) {
+      /** @type {any} */ (this).initPick(options.pick, cx);
+      return;
+    }
     this.style = options.style === "vscode" ? "vscode" : "pill";
     this.width = HerdrVscodeStatus.DEFAULT_WIDTH;
     this.tops = new Map();
@@ -69,6 +75,40 @@ class HerdrVscodeStatus extends View {
     this.pacer = new PollPacer({ baseMs: HerdrVscodeStatus.GIT_MS, maxMs: HerdrVscodeStatus.GIT_MAX_MS });
     cx.timer.every(HerdrVscodeStatus.FOLLOW_MS, (/** @type {HostContext} */ cx) => this.follow(cx));
     this.scheduleGit(cx);
+    cx.spawn(async (/** @type {HostContext} */ cx) => {
+      for (;;) {
+        this.handleCommand(await nextCommand());
+        cx.notify();
+      }
+    });
+  }
+
+  // Palette commands (mod.json "palette"): VS Code's Change Language Mode and indentation actions.
+  /** @param {string} command */
+  handleCommand(command) {
+    if (command === "changeLanguageMode") {
+      openEditorPick("language", this.width);
+      return;
+    }
+    if (command === "selectIndentation") {
+      openEditorPick("indent", this.width);
+      return;
+    }
+    runIndentCommand(command, this.width);
+  }
+
+  // VS Code's "Spaces: 4" and "JavaScript" items for the focused file tab.
+  /** @param {Theme} t */
+  editorChips(t) {
+    const active = activeEditor();
+    if (!active) {
+      return [];
+    }
+    const { entry } = active;
+    return [
+      this.chip(t, "st-indent", { color: t.muted, tip: "Select Indentation", onClick: () => openEditorPick("indent", this.width) }, indentLabel(entry)),
+      this.chip(t, "st-language", { color: t.muted, tip: "Select Language Mode", onClick: () => openEditorPick("language", this.width) }, entry.name),
+    ];
   }
 
   // One timer chain: the next read backs off while the repo is unchanged or git is slow, and a
@@ -316,6 +356,7 @@ class HerdrVscodeStatus extends View {
     if (ports && mid) {
       left.push(this.chip(t, "st-ports", { icon: "plug", color: t.muted, tip: `${HerdrVscodeStatus.plural(ports, "listening port")} · open Ports`, onClick: () => openPanel("ports") }, String(ports)));
     }
+    right.push(...this.editorChips(t));
     const ci = this.repo?.top ? /** @type {any} */ (shared("herdr-vscode.ci.summary"))?.[this.repo.top] : null;
     if (ci) {
       const look = stateLook(ci.kind, t);
@@ -341,6 +382,9 @@ class HerdrVscodeStatus extends View {
     if (this.menu) {
       return this.renderMenu();
     }
+    if (/** @type {any} */ (this).pick) {
+      return /** @type {any} */ (this).renderPick();
+    }
     const vs = this.style === "vscode";
     const t = /** @type {Theme} */ (theme());
     const context = ctx();
@@ -365,5 +409,5 @@ class HerdrVscodeStatus extends View {
   }
 }
 
-Object.assign(HerdrVscodeStatus.prototype, confirmMethods);
+Object.assign(HerdrVscodeStatus.prototype, confirmMethods, pickerMethods);
 export default HerdrVscodeStatus;
