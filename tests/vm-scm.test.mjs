@@ -52,7 +52,7 @@ test("createVm reads status through the host, groups files and stages", async ()
   assert.equal(rows.find((row) => row.path === "c.txt")?.letter, "U");
   await vm.actions.stageAll();
   const add = host.calls.find((call) => call.type === "exec" && /** @type {string[]} */ (call.args[1]).includes("add"));
-  assert.deepEqual(/** @type {string[]} */ (add?.args[1]).slice(-2), ["b.txt", "c.txt"]);
+  assert.deepEqual(/** @type {string[]} */ (add ? add.args[1] : []).slice(-2), ["b.txt", "c.txt"]);
   assert.ok(notified >= 3);
   vm.actions.setView("tree");
   assert.equal(host.settings.get("scm", "view"), "tree");
