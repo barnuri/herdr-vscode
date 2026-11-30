@@ -29,6 +29,7 @@ mods/*/links-core.js
 mods/*/links.js
 mods/*/log.js
 mods/*/nav-core.js
+mods/*/output-core.js
 mods/*/panel-core.js
 mods/*/poll-core.js
 mods/*/quickopen-core.js

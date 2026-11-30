@@ -11,6 +11,7 @@ import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
+import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines } from "./output-core.js";
 import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
@@ -29,6 +30,8 @@ export default class HerdrVscodePanel extends View {
   /** @type {number|undefined} */ listWidth;
 
   /** @type {PortInfo[]|undefined|null} */ ports;
+  /** @type {string|undefined} */ outputText;
+  /** @type {string|undefined} */ outputChannel;
 
   static MOD = "herdr-vscode-panel";
   static STATE_KEY = "herdr-vscode.panel";
@@ -68,8 +71,11 @@ export default class HerdrVscodePanel extends View {
   static TERMINAL = "terminal";
   static PROBLEMS = "problems";
   static PORTS = "ports";
+  static OUTPUT = "output";
+  static OUTPUT_POLL_MS = 2000;
+  static LOG_PATH = "Library/Logs/herdr-vscode/herdr-vscode.log";
   static EMPTY = "empty";
-  static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"]];
+  static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"], ["output", "Output"]];
   static LOCAL_HOSTS = ["127.0.0.1", "[::1]", "localhost"];
   static LSOF_LISTEN_ARGS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"];
   static NO_PROBLEMS = "No problems in the workspace: no conflicts, no failing pipelines, nothing behind. Run checks to type-check and lint the repo you're in.";
@@ -244,6 +250,11 @@ export default class HerdrVscodePanel extends View {
       this.loadPorts(cx);
       cx.timer.every(HerdrVscodePanel.PORTS_POLL_MS, (/** @type {any} */ cx) => this.loadPorts(cx));
     }
+    if (view === HerdrVscodePanel.OUTPUT) {
+      this.outputChannel = "git";
+      this.loadOutput(cx);
+      cx.timer.every(HerdrVscodePanel.OUTPUT_POLL_MS, (/** @type {any} */ cx) => this.loadOutput(cx));
+    }
     if (view === HerdrVscodePanel.PROBLEMS) {
       cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
     }
@@ -272,7 +283,7 @@ export default class HerdrVscodePanel extends View {
 
   /** @param {PanelState} state @returns {Record<string, unknown>} */
   want(state) {
-    if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS) {
+    if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS || state.view === HerdrVscodePanel.OUTPUT) {
       return { mod: HerdrVscodePanel.MOD, props: { view: state.view } };
     }
     return state.shown ? { terminal: state.shown } : { mod: HerdrVscodePanel.MOD, props: { empty: true } };
@@ -781,6 +792,43 @@ export default class HerdrVscodePanel extends View {
         .child(Icon("stop", 13)));
   }
 
+  // OP-01 / SC-21: the Output tab shows the herdr-vscode log; the Git channel keeps git and gh lines.
+  /** @param {any} cx */
+  loadOutput(cx) {
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await exec("tail", ["-n", String(OUTPUT_MAX_LINES * 4), `${home()}/${HerdrVscodePanel.LOG_PATH}`], { timeout: 5000 }).catch(/** @returns {null} */ () => null);
+      const text = result?.code === 0 ? result.stdout : "";
+      if (text !== this.outputText) {
+        this.outputText = text;
+        cx.notify();
+      }
+    });
+  }
+
+  /** @param {Theme} t @returns {any} */
+  renderOutput(t) {
+    const lines = channelLines(this.outputText ?? "", this.outputChannel ?? "git");
+    const bar = h_flex().h(24).flex_none().px(8).gap(4).items_center().text_size(TEXT.caption).border_b(1).border_color(/** @type {any} */ (t.border))
+      .children(OUTPUT_CHANNELS.map(([id, label]) => div().id(`vo-ch-${id}`).px(6).h(18).flex().items_center().rounded(4).cursor_pointer()
+        .text_color(this.outputChannel === id ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.dim))
+        .when(this.outputChannel === id, (el) => el.bg(/** @type {any} */ (t.raised)))
+        .on_click((_e, cx) => {
+          this.outputChannel = id;
+          cx.notify();
+        })
+        .child(label)))
+      .child(div().flex_1())
+      .child(div().id("vo-open").px(6).cursor_pointer().text_color(/** @type {any} */ (t.dim)).hover((style) => style.text_color(/** @type {any} */ (t.foreground)))
+        .on_click(() => exec("open", [`${home()}/${HerdrVscodePanel.LOG_PATH}`]).catch(() => {}))
+        .child("Open Log File"));
+    const body = v_flex().id("vp-output").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground)).child(bar);
+    if (!lines.length) {
+      return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(this.outputText === undefined ? "Reading the log…" : "Nothing logged in this channel yet."));
+    }
+    return body.child(v_flex().id("vo-rows").flex_1().min_h(0).px(8).py(4).overflow_y_scrollbar()
+      .children(lines.map((line, index) => div().id(`vo-${index}`).flex_none().whitespace_nowrap().text_color(/\bERROR\b/.test(line) ? /** @type {any} */ (t.ansi1 ?? t.foreground) : /** @type {any} */ (t.muted)).child(line))));
+  }
+
   /** @param {Theme} t @returns {any} */
   renderPorts(t) {
     const roots = /** @type {{name:string,path:string}[]} */ (/** @type {any} */ (workspace())?.roots ?? []);
@@ -1079,6 +1127,9 @@ export default class HerdrVscodePanel extends View {
     }
     if (this.view === HerdrVscodePanel.PROBLEMS) {
       return this.renderProblems(t);
+    }
+    if (this.view === HerdrVscodePanel.OUTPUT) {
+      return this.renderOutput(t);
     }
     if (this.view === HerdrVscodePanel.EMPTY) {
       return this.renderEmpty(t);
