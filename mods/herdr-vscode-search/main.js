@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, nextCommand, checking, readTextFile, writeTextFile } from "herdr";
+import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared } from "herdr";
 import { workspace, git, ctx, baseName } from "./ws.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
@@ -35,6 +35,9 @@ export default class HerdrVscodeSearch extends View {
   static HIT_ALPHA = "40";
   static OPTION_ALPHA = "33";
   static OLD_OPTS_KEY = "opts";
+  static HISTORY_KEY = "herdr-vscode.search.history";
+  static SCOPE_KEY = "herdr-vscode.search.scope";
+  static MAX_HISTORY = 30;
 
   /** @param {string} text @returns {string} */
   static escapeRegex(text) {
@@ -85,6 +88,8 @@ export default class HerdrVscodeSearch extends View {
     this.collapsed = new Set();
     this.showInclude = false;
     this.showReplace = false;
+    this.history = /** @type {string[]} */ (Array.isArray(shared(HerdrVscodeSearch.HISTORY_KEY)) ? shared(HerdrVscodeSearch.HISTORY_KEY) : []);
+    this.historyIndex = -1;
     this.active = null;
     this.confirmAll = false;
     this.query = InputState.new({ placeholder: "Search" });
@@ -110,6 +115,13 @@ export default class HerdrVscodeSearch extends View {
       for (;;) {
         const command = await nextCommand();
         if (command === "focus") {
+          const scope = /** @type {{root?: string, rel?: string, at?: number}|null} */ (shared(HerdrVscodeSearch.SCOPE_KEY));
+          if (scope?.at && scope.at !== this.scopeSeen) {
+            this.scopeSeen = scope.at;
+            this.include.set_value(scope.rel ? `${scope.rel}/**` : "");
+            this.rootScope = scope.root ?? null;
+            this.runSearch(cx);
+          }
           this.query.focus();
         }
         cx.notify();
@@ -140,6 +152,12 @@ export default class HerdrVscodeSearch extends View {
     /** @type {{ roots?: SearchRoot[] } | null} */
     const workspaceState = workspace();
     const roots = workspaceState?.roots ?? [];
+    if (this.rootScope) {
+      const scoped = roots.find((root) => root.path === this.rootScope);
+      if (scoped) {
+        return [scoped];
+      }
+    }
     if (roots.length) {
       return roots;
     }
@@ -175,6 +193,11 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} cx @returns {void} */
   runSearch(cx) {
     const query = this.query.value();
+    if (query.trim()) {
+      this.history = [query, ...this.history.filter((candidate) => candidate !== query)].slice(0, HerdrVscodeSearch.MAX_HISTORY);
+      this.historyIndex = -1;
+      setShared(HerdrVscodeSearch.HISTORY_KEY, this.history);
+    }
     const gen = ++this.gen;
     if (!query.trim()) {
       this.clearResult();
@@ -566,6 +589,19 @@ export default class HerdrVscodeSearch extends View {
       .child(Input.new(state).flex_1().h(height - 2).text_size(TEXT.small));
   }
 
+  // VS Code's arrow-key search history, shared with other Search copies.
+  /** @param {any} event @param {any} cx */
+  searchHistoryKey(event, cx) {
+    if ((event.keystroke !== "up" && event.keystroke !== "down") || !this.history?.length) {
+      return;
+    }
+    cx.stop_propagation();
+    const delta = event.keystroke === "up" ? 1 : -1;
+    this.historyIndex = Math.max(-1, Math.min(this.history.length - 1, this.historyIndex + delta));
+    this.query.set_value(this.historyIndex < 0 ? "" : this.history[this.historyIndex]);
+    cx.notify();
+  }
+
   /** @param {any} t @returns {any} */
   searchBox(t) {
     const note = this.note();
@@ -581,6 +617,7 @@ export default class HerdrVscodeSearch extends View {
         .child(v_flex().flex_1().min_w(0).gap(4)
           .child(h_flex().gap(4).items_center()
             .child(h_flex().flex_1().min_w(0).h(26).pl(6).pr(3).gap(2).items_center().rounded(5).border_1().border_color(this.badRegex ? t.ansi1 : t.border).bg(t.background)
+              .on_key_down((event, cx) => this.searchHistoryKey(event, cx))
               .child(Input.new(this.query).flex_1().h(24).text_size(TEXT.small))
               .child(this.optionToggle(t, "caseSensitive", "Aa", "Match Case"))
               .child(this.optionToggle(t, "word", "ab", "Match Whole Word"))

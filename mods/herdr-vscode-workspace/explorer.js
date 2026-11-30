@@ -6,7 +6,7 @@ import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
-import { activeGuideLevel } from "./tree-core.js";
+import { activeGuideLevel, excludeMatcher, treeKeyAction } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY } from "./fileops-core.js";
 
 const ROW = 22;
@@ -157,6 +157,8 @@ export const explorerMethods = {
     this.selection = new Set();
     this.anchor = null;
     this.rowOrder = [];
+    this.keyRows = [];
+    this.keyEntries = new Map();
     this.drag = null;
     /** @type {DragState|null} */
     this.dnd = null;
@@ -165,8 +167,11 @@ export const explorerMethods = {
     this.ignored = new Map();
     this.index = new Map();
     this.showDots = getSetting("explorer", "showHidden", localStorage.getItem(OLD_DOTS_KEY) !== "0") !== false;
+    this.excluded = excludeMatcher(getSetting("files", "exclude", {}));
     whenSettings(cx, () => {
       this.showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
+      this.excluded = excludeMatcher(getSetting("files", "exclude", {}));
+      cx.notify();
     });
   },
 
@@ -546,8 +551,14 @@ export const explorerMethods = {
           continue;
         }
         const path = childPath(rel, entry.name);
-        this.noteRevealRow(entryKey(root.path, path), rows.length);
-        this.rowOrder.push(entryKey(root.path, path));
+        if (this.excluded?.(path) || (entry.dir && this.excluded?.(`${path}/`))) {
+          continue;
+        }
+        const key = entryKey(root.path, path);
+        this.noteRevealRow(key, rows.length);
+        this.rowOrder.push(key);
+        this.keyRows.push({ key, dir: entry.dir, open: entry.dir && this.open.has(key), parent: rel ? entryKey(root.path, rel) : null });
+        this.keyEntries.set(key, { root, path, entry });
         rows.push(this.entryRow(t, root, rel, entry, depth, marks));
         if (entry.dir && this.open.has(entryKey(root.path, path))) {
           walk(path, depth + 1);
@@ -562,6 +573,8 @@ export const explorerMethods = {
     /** @type {any[]} */
     const rows = [];
     this.rowOrder = [];
+    this.keyRows = [];
+    this.keyEntries = new Map();
     const roots = this.ws?.roots ?? [];
     // One folder: like VS Code, its contents sit at the top level with no folder row.
     if (roots.length === 1) {
@@ -730,6 +743,30 @@ export const explorerMethods = {
 
   /** @param {any} event @param {any} cx @this {any} */
   treeKeyDown(event, cx) {
+    if (!this.dnd && ["up", "down", "left", "right", "home", "end", "enter", "space"].includes(event.keystroke)) {
+      const action = treeKeyAction(this.keyRows ?? [], this.selected, event.keystroke);
+      if (action) {
+        cx.stop_propagation();
+        if ("select" in action) {
+          this.selected = action.select;
+          this.selection = new Set([action.select]);
+          this.anchor = action.select;
+        } else if ("toggle" in action) {
+          const entry = this.keyEntries.get(action.toggle);
+          if (entry) {
+            this.toggle(entry.root.path, entry.path, cx);
+          }
+        } else if ("open" in action) {
+          const entry = this.keyEntries.get(action.open);
+          if (entry) {
+            setActive(entry.root, "pick");
+            showInViewer(VIEWER_MOD, { root: entry.root.path, on: entry.root.on ?? null, rel: entry.path }, entry.entry.name);
+          }
+        }
+        cx.notify();
+        return;
+      }
+    }
     if (event.keystroke === "escape" && this.dnd) {
       cx.stop_propagation();
       this.cancelDrag(cx);

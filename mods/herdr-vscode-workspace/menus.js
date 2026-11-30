@@ -114,6 +114,7 @@ function entryItems(menu) {
   const file = { root: menu.root.path, rel: menu.rel };
   const hasLink = (menu.links ?? []).length > 0;
   return visible([
+    { id: "find", icon: "search", label: "Find in Folder…", cmd: { cmd: "findInFolder", root: menu.root.path, rel: menu.dir ? menu.rel : (menu.rel.includes("/") ? menu.rel.slice(0, menu.rel.lastIndexOf("/")) : "") } },
     { id: "newfile", icon: "plus", label: "New File…", dialog: { kind: KIND_NEW_FILE, dir: folder } },
     { sep: true, id: "s0" },
     { id: "preview", icon: "eye", label: "Open", cmd: { cmd: "preview", ...file }, off: menu.dir },
