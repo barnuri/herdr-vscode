@@ -151,7 +151,8 @@ export function parseRemote(url) {
   if (urlForm) {
     return { host: urlForm[1], path: urlForm[2] };
   }
-  const scpForm = /^(?:[^@]+@)?([^:/]+):(.+?)(?:\.git)?\/?$/.exec(text);
+  // Not scp: a "scheme://" URL (file:///srv/repo.git) or a Windows drive path (C:/repos/x.git).
+  const scpForm = /^(?:[^@]+@)?([^:/]{2,}):(?!\/\/)(.+?)(?:\.git)?\/?$/.exec(text);
   if (scpForm) {
     return { host: scpForm[1], path: scpForm[2].replace(/^\/+/, "") };
   }

@@ -82,6 +82,9 @@ test("remotes and providers", () => {
   assert.deepEqual(parseRemote("work-github:acme/releases.git"), { host: "work-github", path: "acme/releases" });
   assert.deepEqual(parseRemote("git@work-github:acme/docs.git"), { host: "work-github", path: "acme/docs" });
   assert.deepEqual(parseRemote("ssh://git@github.com:22/o/r.git"), { host: "github.com", path: "o/r" });
+  assert.equal(parseRemote("file:///srv/git/repo.git"), null);
+  assert.equal(parseRemote("C:/repos/x.git"), null);
+  assert.equal(parseRemote("/srv/git/repo.git"), null);
   assert.equal(providerOf("github.com"), "github");
   assert.equal(providerOf("gitlab.com"), "gitlab");
   assert.equal(providerOf("work-github"), null);
