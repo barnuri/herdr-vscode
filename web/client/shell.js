@@ -1,23 +1,20 @@
 // Web workbench shell: activity bar, side bar, editor tabs area, panel with an xterm.js terminal
 // attached to hc terminals (hc read polling, hc send / hc keys input). Logic lives in
 // shared/web-shell-core.js and shared/web-terminal-core.js; this file only renders and wires.
-import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar, togglePanel, toggleTerminal, showPanelView, commandForKey } from "/web-shell-core.js";
-import { applyInput, emptyLine, screenFrame } from "/web-terminal-core.js";
+import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar, togglePanel, toggleTerminal, showPanelView, commandForKey } from "/shared/web-shell-core.js";
+import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
+import { connectWsHost } from "./host-ws.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
+const host = await connectWsHost(`ws://${location.host}/rpc`, { notify: (note) => console.log(note) });
+
+// Calls the server's web terminal methods (`webterm.*`, web/server/terminal-service.mjs).
 /** @param {string} method @param {Record<string, unknown>} [params] */
-async function rpc(method, params = {}) {
-  const response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method, params }) });
-  const body = await response.json();
-  if (!response.ok) {
-    throw new Error(body.error ?? `HTTP ${response.status}`);
-  }
-  return body.result;
-}
+const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
 
 let shell = initialShell();
 /** @type {{ address: string, name: string | null, cwd: string | null, live: boolean }[]} */

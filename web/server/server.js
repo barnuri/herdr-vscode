@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+// The herdr-vscode web server: static files from web/client and shared/, and a WebSocket JSON-RPC
+// endpoint (/rpc) that runs the Host calls of web/client/host-ws.js on host-node.js.
+// Every request needs the random token printed at start (kept in a cookie after the first visit),
+// a browser Origin must name this server, and it binds 127.0.0.1 unless --allow-remote is passed.
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+import {
+  CANCEL_METHOD,
+  DEFAULT_PORT,
+  SERVER_ERROR,
+  isAllowedOrigin,
+  parseRequest,
+  requestToken,
+  resolveBindHost,
+  rpcError,
+  rpcNotification,
+  rpcResult,
+  sameToken,
+  staticFile,
+  tokenCookie,
+} from "../../shared/web-rpc-core.js";
+import { createNodeHost } from "./host-node.js";
+import { createTerminalService } from "./terminal-service.mjs";
+
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** @typedef {ReturnType<typeof createNodeHost>} NodeHost */
+
+// One table from RPC method to the Host call; params are the call's positional arguments.
+/** @param {NodeHost} host @returns {Record<string, (...args: any[]) => unknown>} */
+const handlers = (host) => ({
+  exec: (command, args, options) => host.exec(String(command), Array.isArray(args) ? args.map(String) : [], options ?? {}),
+  "fs.read": (file, options) => host.fs.read(String(file), options ?? {}),
+  "fs.write": (file, text, expected) => host.fs.write(String(file), String(text), expected ?? null),
+  "fs.list": (folder, options) => host.fs.list(String(folder), options ?? {}),
+  "shared.set": (key, value) => host.shared.set(String(key), value),
+  "settings.set": (section, key, value) => host.settings.set(String(section), String(key), value),
+  "terminals.refresh": () => host.refreshTerminals(),
+  "terminals.open": (options) => host.terminals.open(options ?? {}),
+  "terminals.send": (address, text) => host.terminals.send(String(address), String(text)),
+  "terminals.read": (address, options) => host.terminals.read(String(address), options ?? {}),
+  "terminals.kill": (address) => host.terminals.kill(String(address)),
+  ...webTerminalHandlers,
+});
+
+// The web terminal panel (W5): one params object per call, see terminal-service.mjs.
+const webTerminalHandlers = Object.fromEntries(
+  Object.entries(createTerminalService()).map(([name, handler]) => [name.replace(/^terminals\./u, "webterm."), (/** @type {any} */ params) => handler(params ?? {})]),
+);
+
+/**
+ * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, settingsPath?: string, root?: string }} [options]
+ *   `port` 0 picks a free port.
+ */
+export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token = randomBytes(24).toString("base64url"), settingsPath, root = repoRoot } = {}) {
+  const bind = resolveBindHost({ host, allowRemote });
+  /** @type {Set<import("ws").WebSocket>} */
+  const clients = new Set();
+  const broadcast = (/** @type {string} */ event, /** @type {unknown} */ payload) => {
+    const text = JSON.stringify(rpcNotification(event, payload));
+    for (const client of clients) {
+      client.send(text);
+    }
+  };
+  const nodeHost = createNodeHost({ settingsPath, emit: broadcast });
+  await nodeHost.settings.whenReady().catch((error) => console.error(`settings: ${error.message}`));
+  const table = handlers(nodeHost);
+
+  /** @param {import("node:http").IncomingMessage} request */
+  const authorized = (request) => {
+    const { token: given, fromQuery } = requestToken({ url: request.url ?? "/", cookie: request.headers.cookie, authorization: request.headers.authorization });
+    return { ok: Boolean(given) && sameToken(String(given), token) && isAllowedOrigin(request.headers.origin, request.headers.host), fromQuery };
+  };
+
+  const server = createServer(async (request, response) => {
+    const { ok, fromQuery } = authorized(request);
+    if (!ok) {
+      response.writeHead(401, { "content-type": "text/plain; charset=utf-8" }).end("401: open the URL with ?token= that the server printed at start\n");
+      return;
+    }
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (fromQuery) {
+      // Keep the token in a cookie and drop it from the address bar and history.
+      url.searchParams.delete("token");
+      response.writeHead(303, { "set-cookie": tokenCookie(token), location: `${url.pathname}${url.search}` }).end();
+      return;
+    }
+    const target = request.method === "GET" || request.method === "HEAD" ? staticFile(url.pathname) : null;
+    if (!target) {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const body = await readFile(path.join(root, target.file));
+      response.writeHead(200, { "content-type": target.type, "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(request.method === "HEAD" ? undefined : body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
+  server.on("upgrade", (request, socket, head) => {
+    const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (pathname !== "/rpc" || !authorized(request).ok) {
+      socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
+      return;
+    }
+    sockets.handleUpgrade(request, socket, head, (client) => serveClient(client));
+  });
+
+  /** @param {import("ws").WebSocket} client */
+  function serveClient(client) {
+    clients.add(client);
+    /** @type {Map<number | string, { cancel(): void }>} */
+    const watches = new Map();
+    const reply = (/** @type {unknown} */ message) => client.readyState === client.OPEN && client.send(JSON.stringify(message));
+    client.on("close", () => {
+      clients.delete(client);
+      for (const watch of watches.values()) {
+        watch.cancel();
+      }
+    });
+    client.on("message", async (data) => {
+      const { request, error } = parseRequest(String(data));
+      if (error) {
+        reply(error);
+        return;
+      }
+      if (request.method === CANCEL_METHOD) {
+        watches.get(/** @type {any} */ (request.params[0]))?.cancel();
+        reply(rpcResult(request.id, null));
+        return;
+      }
+      try {
+        if (request.method === "fs.watch") {
+          const watch = nodeHost.fs.watch(String(request.params[0]));
+          watches.set(request.id, watch);
+          const paths = await watch;
+          watches.delete(request.id);
+          reply(rpcResult(request.id, paths));
+          return;
+        }
+        reply(rpcResult(request.id, await table[request.method](...request.params)));
+      } catch (failure) {
+        reply(rpcError(request.id, SERVER_ERROR, String(/** @type {Error} */ (failure)?.message ?? failure)));
+      }
+    });
+    void nodeHost.refreshTerminals().then((terminals) => {
+      reply(rpcNotification("hello", { capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals }));
+    });
+  }
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, bind, () => resolve(undefined));
+  });
+  const address = /** @type {import("node:net").AddressInfo} */ (server.address());
+  const urlHost = bind.includes(":") ? `[${bind}]` : bind;
+  return {
+    token,
+    port: address.port,
+    origin: `http://${urlHost}:${address.port}`,
+    url: `http://${urlHost}:${address.port}/?token=${encodeURIComponent(token)}`,
+    host: nodeHost,
+    close: () =>
+      new Promise((resolve) => {
+        for (const client of clients) {
+          client.terminate();
+        }
+        sockets.close();
+        server.closeAllConnections();
+        server.close(() => resolve(undefined));
+      }),
+  };
+}
+
+/** @param {string[]} argv */
+function parseArgs(argv) {
+  /** @type {{ port?: number, host?: string, allowRemote?: boolean }} */
+  const options = {};
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === "--port") {
+      options.port = Number(argv[++index]);
+    } else if (arg === "--host") {
+      options.host = argv[++index];
+    } else if (arg === "--allow-remote") {
+      options.allowRemote = true;
+    } else {
+      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote)`);
+    }
+  }
+  return options;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const started = await startServer(parseArgs(process.argv.slice(2)));
+    console.log(`herdr-vscode web: ${started.url}`);
+    console.log("Open that URL once; the token is then kept in a cookie. Anyone with the token can run commands as you.");
+  } catch (error) {
+    console.error(String(/** @type {Error} */ (error)?.message ?? error));
+    process.exit(1);
+  }
+}
