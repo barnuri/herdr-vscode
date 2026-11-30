@@ -53,6 +53,7 @@ const VX_COMMANDS = [
   ["herdr-vscode-activity.ports", "View: Show Ports"],
   ["herdr-vscode-activity.newterm", "Terminal: Create New Terminal in the Panel"],
   ["herdr-vscode-activity.clearterm", "Terminal: Clear"],
+  ["herdr-vscode-activity.runfile", "Terminal: Run Active File In Active Terminal"],
   ["herdr-vscode-activity.checks", "Problems: Run Checks (typecheck + lint)"],
   ["herdr-vscode-tabs.switch", "View: Quick Open Previous Tab"],
   ["herdr-vscode-tabs.list", "View: Show All Tabs"],

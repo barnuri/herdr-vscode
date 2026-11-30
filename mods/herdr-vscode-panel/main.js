@@ -6,7 +6,7 @@ import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
-import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal } from "./terminal-core.js";
+import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon } from "./ui.js";
 import { loadIcons } from "./icons.js";
@@ -262,6 +262,9 @@ export default class HerdrVscodePanel extends View {
     }
     if (command === "clear") {
       await this.clear();
+    }
+    if (command === "runFile") {
+      await this.runActiveFile();
     }
     if (HerdrVscodePanel.VIEWS.some(([id]) => id === command)) {
       this.pick(command);
@@ -596,6 +599,21 @@ export default class HerdrVscodePanel extends View {
 
   // Terminal: Clear (TM-19). Herdr has no scrollback-clear command: ctrl+l makes the shell clear
   // its screen, so a full-screen program in the terminal gets ctrl+l too.
+  // Terminal: Run Active File In Active Terminal (TM-10): the file the editor shows, by path.
+  async runActiveFile() {
+    const space = HerdrVscodePanel.activeSpace()?.id;
+    const line = runFileLine(viewerValue("herdr-vscode-files", space));
+    const address = HerdrVscodePanel.state().shown;
+    if (!line || !address) {
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: line ? "No terminal in the panel" : "No file open in the editor", level: "warning" }));
+      return;
+    }
+    const result = await hc(["send", address, line]);
+    if (result.code !== 0) {
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't run the file", body: (result.stderr || result.stdout).trim(), level: "error" }));
+    }
+  }
+
   /** @param {string|null|undefined} address */
   async clear(address = HerdrVscodePanel.state().shown) {
     if (!address) {

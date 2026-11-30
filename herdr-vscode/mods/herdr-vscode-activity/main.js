@@ -148,6 +148,9 @@ class HerdrVscodeActivity extends View {
     if (command === "newterm") {
       this.panelView("terminal", "herdr-vscode-panel.new", cx);
     }
+    if (command === "runfile") {
+      this.panelView("terminal", "herdr-vscode-panel.runFile", cx);
+    }
     if (command === "clearterm") {
       this.panelView("terminal", "herdr-vscode-panel.clear", cx);
     }
