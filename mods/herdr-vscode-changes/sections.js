@@ -365,13 +365,16 @@ export const sectionMethods = {
     if (!base) {
       return { error: "No base branch to compare with (no origin/HEAD)." };
     }
+    // GH-03: "Select for Compare" picks the left side; HEAD otherwise.
+    const head = this.compareHead || "HEAD";
     const [log, files] = await Promise.all([
-      runGit(["log", "-n", String(COMPARE_LOG_LIMIT), LOG_FORMAT, `${base}..HEAD`]),
-      runGit(["diff", "--name-status", "-z", "--no-renames", `${base}...HEAD`]),
+      runGit(["log", "-n", String(COMPARE_LOG_LIMIT), LOG_FORMAT, `${base}..${head}`]),
+      runGit(["diff", "--name-status", "-z", "--no-renames", `${base}...${head}`]),
     ]);
-    const behind = await runGit(["rev-list", "--count", `HEAD..${base}`]);
+    const behind = await runGit(["rev-list", "--count", `${head}..${base}`]);
     return {
       base,
+      head,
       commits: log.code === 0 ? parseLog(log.stdout) : [],
       files: files.code === 0 ? parseNameStatus(files.stdout) : [],
       behind: Number(behind.stdout.trim()) || 0,
@@ -379,9 +382,10 @@ export const sectionMethods = {
     };
   },
 
-  /** @param {any} base @param {any} cx @returns {any} */
-  setCompareBase(base, cx) {
+  /** @param {any} base @param {any} cx @param {string|null} [head] @returns {any} */
+  setCompareBase(base, cx, head = null) {
     this.compareBase = base;
+    this.compareHead = head;
     this.open.add(COMPARE);
     this.saveOpenSections();
     this.loadSection(COMPARE, cx);
@@ -516,6 +520,7 @@ export const sectionMethods = {
       items.push({ id: "rb", icon: "merge", color: colors.ansi3, label: `Rebase ${this.branch ?? "HEAD"} onto This…`, cmd: { cmd: "integrate", kind: "rebase", ref: branch.name } });
     }
     items.push({ id: "cmp", icon: "compare", label: "Compare HEAD with This", cmd: { cmd: "compareWith", ref: branch.name } });
+    items.push(...this.compareRefItems(branch.name));
     items.push({ id: "rn", icon: "pencil", label: "Rename Branch…", cmd: { cmd: "renameAsk", name: branch.name } });
     items.push({ sep: true, id: "s1" });
     if (!branch.current) {
@@ -529,6 +534,17 @@ export const sectionMethods = {
     openScmMenu(this.uid, items, BRANCH_MENU_WIDTH);
   },
 
+  // GH-03: compare any two refs, like GitLens "Select for Compare" / "Compare with Selected".
+  /** @param {string} ref @returns {any[]} */
+  compareRefItems(ref) {
+    const items = [{ id: "selcmp", icon: "compare", label: "Select for Compare", cmd: { cmd: "selectForCompare", ref } }];
+    if (this.compareLeft && this.compareLeft !== ref) {
+      const left = FULL_SHA.test(this.compareLeft) ? this.compareLeft.slice(0, SHORT_SHA) : this.compareLeft;
+      items.push({ id: "cmpsel", icon: "compare", label: `Compare with ${left}`, cmd: { cmd: "compareWithSelected", ref } });
+    }
+    return items;
+  },
+
   /** @param {any} branch @returns {any} */
   remoteActions(branch) {
     const colors = theme();
@@ -537,6 +553,7 @@ export const sectionMethods = {
       { id: "mg", icon: "merge", color: colors.ansi5, label: `Merge into ${this.branch ?? "HEAD"}…`, cmd: { cmd: "integrate", kind: "merge", ref: branch.name } },
       { id: "rb", icon: "merge", color: colors.ansi3, label: `Rebase ${this.branch ?? "HEAD"} onto This…`, cmd: { cmd: "integrate", kind: "rebase", ref: branch.name } },
       { id: "cmp", icon: "compare", label: "Compare HEAD with This", cmd: { cmd: "compareWith", ref: branch.name } },
+      ...this.compareRefItems(branch.name),
       { sep: true, id: "s1" },
       { id: "rdel", icon: "trash", color: colors.ansi1, label: "Delete Remote Branch…", cmd: { cmd: "deleteRemote", name: branch.name } },
       { id: "copy", icon: "copy", label: "Copy Branch Name", copy: branch.name },
@@ -561,6 +578,10 @@ export const sectionMethods = {
     switch (command.cmd) {
       case "graph": return this.openGraph();
       case "compareWith": return this.setCompareBase(command.ref, cx);
+      case "selectForCompare":
+        this.compareLeft = command.ref;
+        return undefined;
+      case "compareWithSelected": return this.setCompareBase(command.ref, cx, this.compareLeft ?? null);
       case "switchBranch": return this.switchBranch(command.name);
       case "stash": return this.stashAction({ ref: command.ref, subject: command.subject }, command.kind);
       case "expand": return this.toggleExpand(command.kind, command.ref, cx);
@@ -603,6 +624,7 @@ export const sectionMethods = {
     openScmMenu(this.uid, [
       { id: "files", icon: "files", label: this.expanded.has(`${COMMIT_KIND}:${sha}`) ? "Hide Files" : "Show Files", cmd: { cmd: "expand", kind: COMMIT_KIND, ref: sha } },
       { id: "cmp", icon: "compare", color: colors.accent, label: "Compare HEAD with This", cmd: { cmd: "compareWith", ref: sha } },
+      ...this.compareRefItems(sha),
       { id: "graph", icon: "pipeline", label: "Open Commit Graph", cmd: { cmd: "graph" } },
       ...(url ? [{ id: "web", icon: "globe", color: colors.ansi4, label: `Open on ${where}`, url }] : []),
       { sep: true, id: "s1" },
@@ -995,6 +1017,7 @@ export const sectionMethods = {
     const out = tags.length ? [] : [Message("No tags.")];
     for (const tag of tags) {
       out.push(this.refRow(colors, `tag-${tag.name}`, { icon: "tag", iconColor: colors.ansi3, name: tag.name, sub: tag.subject, at: tag.at,
+        onMenu: () => openScmMenu(this.uid, [{ id: "cmp", icon: "compare", label: "Compare HEAD with This", cmd: { cmd: "compareWith", ref: tag.name } }, ...this.compareRefItems(tag.name), { id: "copy", icon: "copy", label: "Copy Tag Name", copy: tag.name }]),
         right: [this.compareButton(`tcmp-${tag.name}`, tag.name)] }));
     }
     return out;
@@ -1110,7 +1133,7 @@ export const sectionMethods = {
   /** @param {any} colors @param {any} data @returns {any} */
   compareRows(colors, data) {
     const base = FULL_SHA.test(data.base) ? data.base.slice(0, SHORT_SHA) : data.base;
-    const branch = this.branch ?? "HEAD";
+    const branch = data.head && data.head !== "HEAD" ? (FULL_SHA.test(data.head) ? data.head.slice(0, SHORT_SHA) : data.head) : this.branch ?? "HEAD";
     const out = [h_flex().h(28).mx(10).my(2).px(10).gap(6).items_center().rounded(6).bg(/** @type {`#${string}`} */ (tint(colors.accent, "14"))).text_size(TEXT.caption)
       .child(Icon("compare", 12).text_color(colors.accent))
       .child(div().flex_1().min_w(0).truncate().text_color(colors.foreground).child(`${branch}  ⟷  ${base}`))
@@ -1127,7 +1150,7 @@ export const sectionMethods = {
     }
     out.push(h_flex().h(22).px(22).items_center().text_size(TEXT.caption).text_color(colors.muted).child(`${plural(data.files.length, "file")} changed`));
     for (const file of data.files.slice(0, COMPARE_FILES_SHOWN)) {
-      out.push(this.fileLine(colors, file, 1, { scope: COMPARE, base: data.base, head: "HEAD" }));
+      out.push(this.fileLine(colors, file, 1, { scope: COMPARE, base: data.base, head: data.head ?? "HEAD" }));
     }
     return out;
   },
