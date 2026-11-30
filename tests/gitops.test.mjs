@@ -75,3 +75,13 @@ test("worktreePath and worktreeAddArgs", async () => {
   assert.deepEqual(worktreeAddArgs("/r/app", "feat/x", false), ["worktree", "add", "-b", "feat/x", "/r/app-feat-x"]);
   assert.deepEqual(worktreeAddArgs("/r/app", "dev", true), ["worktree", "add", "/r/app-dev", "dev"]);
 });
+
+test("pushMessageHistory and stepHistory", async () => {
+  const { pushMessageHistory, stepHistory } = await import("../shared/gitops-core.js");
+  assert.deepEqual(pushMessageHistory(["a", "b"], " b "), ["b", "a"]);
+  assert.deepEqual(pushMessageHistory(["a"], "  "), ["a"]);
+  assert.equal(stepHistory(-1, 1, 2), 0);
+  assert.equal(stepHistory(1, 1, 2), 1);
+  assert.equal(stepHistory(0, -1, 2), -1);
+  assert.equal(stepHistory(-1, -1, 2), -1);
+});

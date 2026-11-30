@@ -122,3 +122,19 @@ export function worktreeAddArgs(/** @type {string} */ root, /** @type {string} *
   const path = worktreePath(root, branch);
   return existing ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path];
 }
+
+export const MESSAGE_HISTORY_LIMIT = 50;
+
+/** S-G11: newest first, no duplicates, capped. @param {string[]} list @param {string} message @returns {string[]} */
+export function pushMessageHistory(list, message) {
+  const text = String(message ?? "").trim();
+  if (!text) {
+    return list;
+  }
+  return [text, ...list.filter((item) => item !== text)].slice(0, MESSAGE_HISTORY_LIMIT);
+}
+
+/** The next history index for ↑ (older, step 1) or ↓ (newer, step -1); -1 = back to the empty box. */
+export function stepHistory(/** @type {number} */ index, /** @type {number} */ step, /** @type {number} */ length) {
+  return Math.max(-1, Math.min(length - 1, index + step));
+}

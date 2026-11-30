@@ -6,7 +6,7 @@ import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, hasConflictMarkers } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, tint as tintRaw, SPIN_MS } from "./ui.js";
-import { cloneFolderName } from "./gitops-core.js";
+import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { isLight } from "./icons-core.js";
 import { workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
@@ -22,6 +22,7 @@ const toast = /** @type {(...args: any[]) => any} */ (toastRaw);
 const askConfirm = /** @type {(...args: any[]) => any} */ (askConfirmRaw);
 
 const MOD = "herdr-vscode-changes";
+const MESSAGE_HISTORY_KEY = "commitMessageHistory";
 const HISTORY_PART = "history";
 const FILES_MOD = "herdr-vscode-files";
 const COMMAND_KEY = "herdr-vscode.changes.cmd";
@@ -779,6 +780,7 @@ export const panelMethods = /** @type {any} */ ({
       try {
         await this.runCommit({ mode, message, root, expectedHead, unstaged: groups.unstaged });
         committed = true;
+        this.rememberMessage(message);
       } catch (error) {
         logError("herdr-vscode-changes", "commit failed", String(/** @type {any} */ (error)?.message ?? error));
         this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${/** @type {any} */ (error).message}`;
@@ -791,6 +793,37 @@ export const panelMethods = /** @type {any} */ ({
       }
     });
     return undefined;
+  },
+
+  /** @returns {string[]} */
+  messageHistory() {
+    try {
+      const list = JSON.parse(localStorage.getItem(MESSAGE_HISTORY_KEY) ?? "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  },
+
+  /** @param {string} message */
+  rememberMessage(message) {
+    localStorage.setItem(MESSAGE_HISTORY_KEY, JSON.stringify(pushMessageHistory(this.messageHistory(), message)));
+    this.historyIndex = -1;
+  },
+
+  /** @param {number} step 1 = older, -1 = newer @returns {boolean} handled */
+  recallMessage(step) {
+    const list = this.messageHistory();
+    const index = this.historyIndex ?? -1;
+    const value = this.message.value();
+    const browsing = index >= 0 && value === list[index];
+    if (!list.length || (value && !browsing)) {
+      return false;
+    }
+    const next = stepHistory(index, step, list.length);
+    this.historyIndex = next;
+    this.message.set_value(next < 0 ? "" : list[next]);
+    return true;
   },
 
   toggleGroup(/** @type {any} */ id, /** @type {any} */ cx) {
@@ -1091,6 +1124,12 @@ export const panelMethods = /** @type {any} */ ({
     const infoColor = info.level === "over" ? colors.ansi1 : info.level === "long" ? colors.ansi3 : colors.dim;
     return v_flex().id("c-card").flex_none().rounded(2).border_1().border_color(this.amend ? colors.ansi3 : colors.border).bg(colors.input ?? colors.background)
       .on_key_down((event, cx) => {
+        // S-G11: ↑ / ↓ recall earlier commit messages while the box is empty or shows one.
+        if ((event.key === "up" || event.key === "down") && this.recallMessage(event.key === "up" ? 1 : -1)) {
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
         // Enter and Alt+Enter run the primary action, like the button below.
         const modifiers = /** @type {any} */ (event.modifiers ?? {});
         if (event.key !== "enter" || modifiers.platform || modifiers.control || modifiers.shift) {
