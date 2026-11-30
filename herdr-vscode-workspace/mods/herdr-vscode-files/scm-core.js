@@ -5,6 +5,7 @@ const STAT_BLOCK_COUNT = 5;
 const SUBJECT_SOFT_LIMIT = 50;
 const SUBJECT_HARD_LIMIT = 72;
 const PATCH_HEADER = /^(diff --git |index |--- |\+\+\+ |old mode |new mode )/;
+// oxlint-disable-next-line no-control-regex -- git branch names reject ASCII control characters.
 const INVALID_BRANCH = /\.\.|[~^:?*[\\\x00-\x1f\x7f]|@\{|\/\/|\/$|^\/|\.lock(?:\/|$)|(?:^|\/)\.|\.$|^-|^@$/;
 const NEED_MESSAGE = "Type a message first";
 const COMMIT_SHA = /^[0-9a-f]{4,40}$/i;
