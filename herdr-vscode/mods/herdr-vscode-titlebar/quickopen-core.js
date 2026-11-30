@@ -37,6 +37,7 @@ const SYMBOL_PATTERNS = [
   [/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|trait|impl)\s+([A-Za-z_]\w*)/, "class"],
   [/^#{1,6}\s+(.+?)\s*#*\s*$/, "heading"],
 ];
+const MARKDOWN_PATH = /\.(?:md|markdown|mdx|mdown|mkd)$/i;
 const NOT_METHODS = new Set(["if", "for", "while", "switch", "catch", "return", "function", "else", "do", "with"]);
 
 const KEY_GLYPHS = { left: "←", right: "→", up: "↑", down: "↓", enter: "↵", escape: "⎋", backspace: "⌫", tab: "⇥", space: "Space" };
@@ -271,9 +272,12 @@ export function parseQuery(raw) {
   return { mode: "files", text: text.trim() };
 }
 
-/** @param {string} line @param {number} lineNumber */
-function lineSymbol(line, lineNumber) {
+/** @param {string} line @param {number} lineNumber @param {boolean} headings */
+function lineSymbol(line, lineNumber, headings) {
   for (const [pattern, kind] of /** @type {[RegExp, string][]} */ (SYMBOL_PATTERNS)) {
+    if (kind === "heading" && !headings) {
+      continue;
+    }
     const match = pattern.exec(line);
     if (!match) {
       continue;
@@ -286,14 +290,16 @@ function lineSymbol(line, lineNumber) {
   return null;
 }
 
-// -> [{ name, kind, line }]
-/** @param {unknown} text @param {number} [max] */
-export function symbolsOf(text, max = DEFAULT_SYMBOL_LIMIT) {
+// -> [{ name, kind, line }]. "# x" is a heading only in Markdown (or when `path` is not known):
+// in py, sh, yaml, toml, Dockerfile and Makefile it starts a comment.
+/** @param {unknown} text @param {number} [max] @param {string} [path] */
+export function symbolsOf(text, max = DEFAULT_SYMBOL_LIMIT, path = "") {
   /** @type {{name: string, kind: string, line: number}[]} */
   const symbols = [];
+  const headings = !path || MARKDOWN_PATH.test(path);
   const lines = String(text ?? "").split("\n");
   for (let i = 0; i < lines.length && symbols.length < max; i++) {
-    const symbol = lineSymbol(lines[i], i + 1);
+    const symbol = lineSymbol(lines[i], i + 1, headings);
     if (symbol) {
       symbols.push(symbol);
     }

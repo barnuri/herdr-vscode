@@ -60,6 +60,13 @@ test("symbolsOf: classes, functions, arrows, methods, types", () => {
   ]);
 });
 
+test("symbolsOf: # is a heading only in Markdown", () => {
+  const src = "# TODO fix\ndef f():";
+  assert.deepEqual(symbolsOf(src, undefined, "a/b.py").map((symbol) => symbol.name), ["f"]);
+  assert.deepEqual(symbolsOf(src, undefined, "Makefile").map((symbol) => symbol.name), ["f"]);
+  assert.deepEqual(symbolsOf(src, undefined, "README.md").map((symbol) => symbol.name), ["TODO fix", "f"]);
+});
+
 test("command and key labels", () => {
   assert.equal(commandLabel("tab.new"), "Tab: New");
   assert.equal(commandLabel("layout.toggle:sidebar"), "Layout: Toggle (sidebar)");
