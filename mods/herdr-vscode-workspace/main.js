@@ -566,14 +566,15 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     ]);
     const what = plan.moves.length === 1 ? baseName(plan.moves[0].to) : `${plan.moves.length} items`;
     const action = { doing: plan.move ? "Moving" : "Copying", done: `Pasted ${what}`, on, root: command.folder, steps };
-    // A replaced copy can't be told from the old item it replaced, so Undo leaves it alone.
-    const record = { label: "Paste", copy: !plan.move, on, moves: plan.moves.filter((move) => !(!plan.move && move.conflict)).map(({ from, to }) => ({ from, to })) };
+    // A replacement trashes the old destination; keep Undo to moves that did not replace anything.
+    const record = { label: "Paste", copy: !plan.move, on, moves: plan.moves.filter((move) => !move.conflict).map(({ from, to }) => ({ from, to })) };
+    const actionToast = record.moves.length ? HerdrVscodeWorkspace.undoToast() : undefined;
     const finish = async (/** @type {any} */ doneCx) => {
       await this.finishDrop(record, doneCx);
       await this.clearCut(plan, on);
     };
     if (!plan.conflicts.length) {
-      await runAction({ ...action, toast: HerdrVscodeWorkspace.undoToast() });
+      await runAction({ ...action, toast: actionToast });
       await finish(cx);
       return;
     }
@@ -583,7 +584,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       detail: `${command.folder} already has ${conflictNames.join(", ")}. The old ${conflictNames.length === 1 ? "one goes" : "ones go"} to the Trash.`,
       label: "Replace",
       danger: true,
-      action: { ...action, toast: HerdrVscodeWorkspace.undoToast() },
+      action: { ...action, toast: actionToast },
     }, finish);
   }
 
@@ -634,8 +635,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       await this.finishDrop(record, cx);
       return;
     }
-    // A replaced copy can't be told from the old item it replaced, so Undo leaves it alone.
-    const undoable = { ...record, moves: plan.moves.filter((move) => !(copy && move.conflict)).map(({ from, to }) => ({ from, to })) };
+    // A replacement trashes the old destination; keep Undo to moves that did not replace anything.
+    const undoable = { ...record, moves: plan.moves.filter((move) => !move.conflict).map(({ from, to }) => ({ from, to })) };
     const conflictNames = plan.conflicts.map((move) => baseName(move.to));
     this.confirmThen({
       title: conflictNames.length === 1 ? `Replace ${conflictNames[0]}?` : `Replace ${conflictNames.length} items?`,

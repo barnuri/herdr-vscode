@@ -79,7 +79,7 @@ test("undoDropSteps reverses each journal kind", () => {
   const rename = { label: "Rename", moves: [{ from: "/r/a", to: "/r/b" }] };
   assert.deepEqual(undoDropSteps(rename), [{ cmd: "mv", args: ["-n", "/r/b", "/r/a"] }]);
   const created = { label: "New File", copy: true, moves: [{ to: "/r/new" }] };
-  assert.deepEqual(undoDropSteps(created), [{ cmd: "trash", args: ["/r/new"] }]);
+  assert.deepEqual(undoDropSteps(created), [{ cmd: "trash", args: ["-v", "/r/new"] }]);
   const deleted = { label: "Delete", moves: [{ from: "/r/a", to: "/Users/u/.Trash/a" }] };
   assert.deepEqual(undoDropSteps(deleted), [{ cmd: "mv", args: ["-n", "/Users/u/.Trash/a", "/r/a"] }]);
 });

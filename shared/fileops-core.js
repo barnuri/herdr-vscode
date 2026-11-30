@@ -94,7 +94,7 @@ export function undoDropSteps(record) {
     return [];
   }
   if (record.copy) {
-    return [{ cmd: "trash", args: moves.map((move) => move.to) }];
+    return [{ cmd: "trash", args: ["-v", ...moves.map((move) => move.to)] }];
   }
   return [...moves].reverse().map((move) => ({ cmd: "mv", args: ["-n", move.to, move.from] }));
 }
