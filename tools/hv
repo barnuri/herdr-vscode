@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // hv <path[:line[:col]]> ...: open files in the herdr-vscode editor (a new tab in the shown space)
-// and reveal them in the Explorer, like `code -g`. Herdr has no hook for ⌘-clicked paths in
+// and reveal them in the Explorer, like `code -g`. `hv --diff <left> <right>` opens a diff tab of
+// two files (code --diff). `--wait` (-w) returns when the opened tabs close (code --wait, for
+// GIT_EDITOR="hv --wait"). Herdr has no hook for ⌘-clicked paths in
 // terminals, so this is the way in from a shell: `alias code=hv`, or `ln -s` it onto your PATH.
 import { execFileSync } from "node:child_process";
 import { existsSync, statSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 const POSITION = /^(.*?)(?::(\d+))?(?::(\d+))?$/;
+const WAIT_POLL_MS = 500;
+
+const absolute = (given) => realpathSync(path.resolve(given.replace(/^~(?=\/|$)/, process.env.HOME)));
 
 function repoRoot(dir) {
   try {
@@ -19,7 +24,7 @@ function repoRoot(dir) {
 function open(arg) {
   const [, file, line] = POSITION.exec(arg);
   const given = existsSync(arg) ? arg : file;
-  const abs = realpathSync(path.resolve(given.replace(/^~(?=\/|$)/, process.env.HOME)));
+  const abs = absolute(given);
   if (statSync(abs).isDirectory()) {
     throw new Error(`${arg}: a folder`);
   }
@@ -28,22 +33,57 @@ function open(arg) {
   if (given !== arg && line) {
     props.line = Number(line);
   }
-  const request = { name: path.basename(abs), mod: "herdr-vscode-files", props };
-  execFileSync("herdr-app", ["do", "tab.new", JSON.stringify(request)], { stdio: ["ignore", "ignore", "inherit"] });
+  return newTab({ name: path.basename(abs), mod: "herdr-vscode-files", props });
 }
 
-const args = process.argv.slice(2);
-if (!args.length) {
-  console.error("usage: hv <path[:line[:col]]>...");
+// Opens a tab; returns its id (null when herdr-app does not say).
+function newTab(request) {
+  const out = execFileSync("herdr-app", ["do", "tab.new", JSON.stringify(request)], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    return JSON.parse(out).tab ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function diff(leftArg, rightArg) {
+  const left = absolute(leftArg);
+  const right = absolute(rightArg);
+  const root = path.dirname(right);
+  const target = { scope: "files", left, root, path: path.basename(right) };
+  return newTab({ name: `${path.basename(left)} ↔ ${path.basename(right)}`, mod: "herdr-vscode-changes", props: { mode: "view", fixed: true, target } });
+}
+
+const openTabIds = () => {
+  const state = JSON.parse(execFileSync("herdr-app", ["ls"], { encoding: "utf8" }));
+  return new Set((state.spaces ?? []).flatMap((space) => (space.tabs ?? []).map((tab) => tab.id)));
+};
+
+async function waitClosed(ids) {
+  while (ids.some((id) => openTabIds().has(id))) {
+    await new Promise((done) => setTimeout(done, WAIT_POLL_MS));
+  }
+}
+
+const argv = process.argv.slice(2);
+const wait = argv.some((arg) => arg === "--wait" || arg === "-w");
+const isDiff = argv.some((arg) => arg === "--diff" || arg === "-d");
+const args = argv.filter((arg) => !["--wait", "-w", "--diff", "-d"].includes(arg));
+if (!args.length || (isDiff && args.length !== 2)) {
+  console.error("usage: hv [--wait] <path[:line[:col]]>...\n       hv [--wait] --diff <left> <right>");
   process.exit(2);
 }
 let failed = false;
-for (const arg of args) {
+const opened = [];
+for (const job of isDiff ? [() => diff(args[0], args[1])] : args.map((arg) => () => open(arg))) {
   try {
-    open(arg);
+    opened.push(job());
   } catch (error) {
     console.error(`hv: ${error.message}`);
     failed = true;
   }
+}
+if (wait) {
+  await waitClosed(opened.filter(Boolean));
 }
 process.exit(failed ? 1 : 0);

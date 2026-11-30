@@ -52,7 +52,7 @@ const RULER_RIGHT = 12;
 const RULER_MIN_MARK = 3;
 const RULER_ALPHA = "cc";
 
-/** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
+/** @typedef {{scope?: string, left?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
 /** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void}} DiffState */
@@ -77,6 +77,10 @@ function baseDiffArgs(target) {
   }
   if (target.scope === "stash") {
     return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, `${target.ref}^1`, target.ref, "--", target.path];
+  }
+  // hv --diff a b: two files anywhere (code --diff); exit code 1 means "they differ".
+  if (target.scope === "files") {
+    return ["diff", "--no-index", ...PLAIN_DIFF, "--", String(target.left), `${target.root}/${target.path}`];
   }
   if (target.scope === "compare") {
     return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, `${target.base}...${target.head ?? "HEAD"}`, "--", target.path];
@@ -289,16 +293,17 @@ export const diffMethods = /** @type {any} */ ({
   /** @this {DiffState} @param {DiffTarget} target @returns {Promise<string[]|null>} */
   async trackedLines(target) {
     const result = await git(diffArgs(target), { cwd: target.root, on: target.on });
-    if (result.code !== 0) {
+    if (result.code !== 0 && !(target.scope === "files" && result.code === 1)) {
       this.problem = result.stderr.trim() || "git diff failed";
       return null;
     }
     // Every line of the file is shown (unified and side by side); hunks, staging and the hunk count keep the normal diff.
     this.fullLines = null;
     const full = await git(diffArgs(target, FULL_CONTEXT), { cwd: target.root, on: target.on });
-    const fullLines = full.code === 0 ? full.stdout.replace(/\n$/, "").split("\n") : [];
+    const fullOk = full.code === 0 || (target.scope === "files" && full.code === 1);
+    const fullLines = fullOk ? full.stdout.replace(/\n$/, "").split("\n") : [];
     const firstFull = fullLines.findIndex((line) => line.startsWith("@@"));
-    this.fullLines = full.code === 0 && firstFull >= 0 ? fullLines.slice(firstFull) : null;
+    this.fullLines = fullOk && firstFull >= 0 ? fullLines.slice(firstFull) : null;
     // Unchanged since the last poll: skip splitting and parsing.
     if (result.stdout === this.lastRaw && this.rows) {
       return null;
