@@ -10,6 +10,7 @@ import { findMethods } from "./find.js";
 import { untitledMethods } from "./untitled.js";
 import { fileMenuMethods } from "./file-menu.js";
 import { conflictMethods } from "./conflicts.js";
+import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
 import { whenSettings } from "./settings.js";
 
@@ -83,7 +84,9 @@ class HerdrVscodeFiles extends View {
       /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
-      /** @type {any} */ (this).conflictCommand(command, cx);
+      if (!/** @type {any} */ (this).conflictCommand(command, cx)) {
+        /** @type {any} */ (this).runEditCommand(command, cx);
+      }
     }
   }
 
@@ -131,5 +134,5 @@ class HerdrVscodeFiles extends View {
   }
 }
 
-Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, untitledMethods, fileMenuMethods, conflictMethods);
+Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods);
 export default HerdrVscodeFiles;

@@ -13,6 +13,7 @@ mods/*/ci-core.js
 mods/*/colors-core.js
 mods/*/conflict-core.js
 mods/*/context-menu.js
+mods/*/edit-core.js
 mods/*/editor-status-core.js
 mods/*/extensions-core.js
 mods/*/extensions.js

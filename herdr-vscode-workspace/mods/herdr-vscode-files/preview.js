@@ -727,11 +727,17 @@ export const previewMethods = /** @type {any} */ ({
     this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        await writeTextFile(`${file.root}/${file.rel}`, text, this.saved);
+        const next = await this.formatForSave(file, text, quiet);
+        await writeTextFile(`${file.root}/${file.rel}`, next, this.saved);
         logInfo(MOD, quiet ? "auto saved" : "saved", `${file.root}/${file.rel}`);
-        this.saved = text;
-        this.text = text;
-        this.setDirty(false);
+        this.saved = next;
+        this.text = next;
+        // Format on save: show the formatted text, unless the user typed while the formatter ran.
+        if (next !== text && this.editor?.value() === text) {
+          const range = this.editor.selected_range();
+          this.applyEdit(text, { text: next, start: Math.min(range.start, next.length), end: Math.min(range.end, next.length) }, cx);
+        }
+        this.setDirty(Boolean(this.editor) && this.editor.value() !== next);
         bump(file.root);
         if (!quiet) {
           toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));

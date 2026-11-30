@@ -142,6 +142,7 @@ size, line height, tab size, word wrap, Source Control view mode, diff layout an
 | ⌘E | Switch tab (recent first) |
 | ⌘\ | Split right |
 | ⌘S | Save the file you're editing |
+| ⌘/ ⇧⌥A ⌥↑ ⌥↓ ⇧⌥↑ ⇧⌥↓ ⇧⌘K ⌃J ⌘] ⌘[ ⌃⇧⌘→ ⌃⇧⌘← ⇧⌥F | In the file editor: toggle line / block comment, move / copy / delete / join lines, indent / outdent, expand / shrink selection, Format Document (`mod:herdr-vscode-files` section) |
 | ⌘W | Close the tab (the last one leaves an empty editor; an unsaved Untitled asks first) |
 | ⌘B | Show or hide the side bar (Herdr's) |
 | ⌘, | Settings (the gear › Keyboard Shortcuts lists every key) |
@@ -204,6 +205,10 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 
 - **Auto save**: on by default (after a short delay), like VS Code. Turn it off or on from the tab
   right-click menu (Auto Save) or the status bar. Off, ⌘S saves.
+- **Format on save**: `files.formatOnSave` (default `false`). On, ⌘S formats the file first with
+  prettier (the repo's `node_modules/.bin/prettier`, else the one on PATH), ruff or black, gofmt or
+  rustfmt. Auto save after a delay does not format, like VS Code. Format Document (⇧⌥F) runs the
+  same formatter by hand.
 - **Shared configs**: herdr-vscode reads the same files as the Herdr plugins, so one config drives
   both:
   - Running shares herdr-folders' `~/.local/state/herdr-folders/state.json` (view settings).

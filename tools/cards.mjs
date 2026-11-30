@@ -39,6 +39,22 @@ export const LAYOUT_CARDS = {
         "f8": "herdr-vscode-panel.nextProblem",
         "shift-f8": "herdr-vscode-panel.prevProblem",
       },
+      // Editor commands, only while the file viewer has focus (VS Code's macOS keys).
+      "mod:herdr-vscode-files": {
+        "cmd-/": "herdr-vscode-files.toggleLineComment",
+        "shift-alt-a": "herdr-vscode-files.toggleBlockComment",
+        "alt-up": "herdr-vscode-files.moveLinesUp",
+        "alt-down": "herdr-vscode-files.moveLinesDown",
+        "shift-alt-up": "herdr-vscode-files.copyLinesUp",
+        "shift-alt-down": "herdr-vscode-files.copyLinesDown",
+        "cmd-shift-k": "herdr-vscode-files.deleteLines",
+        "ctrl-j": "herdr-vscode-files.joinLines",
+        "cmd-]": "herdr-vscode-files.indentLines",
+        "cmd-[": "herdr-vscode-files.outdentLines",
+        "ctrl-shift-cmd-right": "herdr-vscode-files.expandSelection",
+        "ctrl-shift-cmd-left": "herdr-vscode-files.shrinkSelection",
+        "shift-alt-f": "herdr-vscode-files.formatDocument",
+      },
     },
   },
 };

@@ -10,6 +10,24 @@
     { "title": "Merge Conflict: Accept All Incoming", "command": "herdr-vscode-files.mergeConflictAcceptAllIncoming", "args": {}, "words": "merge conflict accept all incoming theirs" },
     { "title": "Merge Conflict: Accept All Both", "command": "herdr-vscode-files.mergeConflictAcceptAllBoth", "args": {}, "words": "merge conflict accept all both" },
     { "title": "Merge Conflict: Next Conflict", "command": "herdr-vscode-files.mergeConflictNext", "args": {}, "words": "merge conflict next" },
-    { "title": "Merge Conflict: Previous Conflict", "command": "herdr-vscode-files.mergeConflictPrevious", "args": {}, "words": "merge conflict previous" }
+    { "title": "Merge Conflict: Previous Conflict", "command": "herdr-vscode-files.mergeConflictPrevious", "args": {}, "words": "merge conflict previous" },
+    { "title": "Toggle Line Comment", "command": "herdr-vscode-files.toggleLineComment", "args": {}, "words": "editor comment" },
+    { "title": "Toggle Block Comment", "command": "herdr-vscode-files.toggleBlockComment", "args": {}, "words": "editor comment" },
+    { "title": "Move Line Up", "command": "herdr-vscode-files.moveLinesUp", "args": {}, "words": "editor lines" },
+    { "title": "Move Line Down", "command": "herdr-vscode-files.moveLinesDown", "args": {}, "words": "editor lines" },
+    { "title": "Copy Line Up", "command": "herdr-vscode-files.copyLinesUp", "args": {}, "words": "editor lines duplicate" },
+    { "title": "Copy Line Down", "command": "herdr-vscode-files.copyLinesDown", "args": {}, "words": "editor lines duplicate" },
+    { "title": "Delete Line", "command": "herdr-vscode-files.deleteLines", "args": {}, "words": "editor lines remove" },
+    { "title": "Join Lines", "command": "herdr-vscode-files.joinLines", "args": {}, "words": "editor lines merge" },
+    { "title": "Indent Line", "command": "herdr-vscode-files.indentLines", "args": {}, "words": "editor indentation" },
+    { "title": "Outdent Line", "command": "herdr-vscode-files.outdentLines", "args": {}, "words": "editor indentation" },
+    { "title": "Expand Selection", "command": "herdr-vscode-files.expandSelection", "args": {}, "words": "editor smart select" },
+    { "title": "Shrink Selection", "command": "herdr-vscode-files.shrinkSelection", "args": {}, "words": "editor smart select" },
+    { "title": "Transform to Uppercase", "command": "herdr-vscode-files.transformToUppercase", "args": {}, "words": "editor case" },
+    { "title": "Transform to Lowercase", "command": "herdr-vscode-files.transformToLowercase", "args": {}, "words": "editor case" },
+    { "title": "Transform to Title Case", "command": "herdr-vscode-files.transformToTitlecase", "args": {}, "words": "editor case" },
+    { "title": "Sort Lines Ascending", "command": "herdr-vscode-files.sortLinesAscending", "args": {}, "words": "editor lines sort" },
+    { "title": "Sort Lines Descending", "command": "herdr-vscode-files.sortLinesDescending", "args": {}, "words": "editor lines sort" },
+    { "title": "Format Document", "command": "herdr-vscode-files.formatDocument", "args": {}, "words": "editor format prettier black ruff gofmt rustfmt" }
   ]
 }
