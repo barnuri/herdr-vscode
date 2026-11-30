@@ -63,6 +63,10 @@ export function whenSettings(cx, apply = () => {}) {
 
 export const settingsLoaded = () => Boolean(shared(CACHE_KEY));
 
+// The whole cached file ({ section: { key: value } }), for the Settings editor.
+/** @returns {Record<string, any>} */
+export const allSettings = () => /** @type {Record<string, any>} */ (shared(CACHE_KEY) ?? {});
+
 /**
  * @param {string} section
  * @param {string} key

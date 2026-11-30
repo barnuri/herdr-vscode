@@ -39,6 +39,11 @@ test("withSettings: creates a missing section and replaces a non-object one", ()
   assert.deepEqual(withSettings({ ci: 3 }, "ci", { mine: true }), { ci: { mine: true } });
 });
 
+test("withSettings: undefined resets one key and removes an empty section", () => {
+  assert.deepEqual(withSettings({ ci: { mine: false, filter: "all" } }, "ci", { mine: undefined }), { ci: { filter: "all" } });
+  assert.deepEqual(withSettings({ ci: { mine: false }, panel: { height: 300 } }, "ci", { mine: undefined }), { panel: { height: 300 } });
+});
+
 test("formatSettings: two-space JSON with a final newline", () => {
   assert.equal(formatSettings({ a: { b: 1 } }), '{\n  "a": {\n    "b": 1\n  }\n}\n');
 });

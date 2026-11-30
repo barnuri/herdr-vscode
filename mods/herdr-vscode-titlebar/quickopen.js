@@ -63,6 +63,10 @@ const VX_COMMANDS = [
   ["herdr-vscode-tabs.back", "Go Back"],
   ["herdr-vscode-tabs.forward", "Go Forward"],
   ["herdr-vscode-tabs.reopenClosed", "Reopen Closed Editor"],
+  ["herdr-vscode-activity.settings", "Preferences: Open Settings (UI)"],
+  ["herdr-vscode-activity.settingsJson", "Preferences: Open User Settings (JSON)"],
+  ["herdr-vscode-activity.keybindings", "Preferences: Open Keyboard Shortcuts"],
+  ["herdr-vscode-activity.keybindingsJson", "Preferences: Open Keyboard Shortcuts (JSON)"],
 ];
 const HELP = [
   ["", "Go to File"],

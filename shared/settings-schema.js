@@ -1,0 +1,94 @@
+// The one list of every herdr-vscode user setting in ~/.config/herdr-vscode/settings.json.
+// The Settings editor (herdr-vscode-activity) draws its form from it, and tools/settings-docs.mjs
+// writes the CLAUDE.md table and the README "Settings" section from it.
+//
+// Each entry: section and key (the file's { section: { key } }), type ("boolean" | "number" |
+// "string" | "enum" | "array" | "object"), default (what the code uses when the key is missing;
+// null when it comes from elsewhere, such as Herdr's font), enum (for "enum"), min / max (for
+// "number"), description (the Settings editor and the docs). Optional for the docs table only:
+// doc (the What cell, when it differs from description), docDefault (the Default cell, when the
+// plain value says too little) and docRow (consecutive
+// entries with the same docRow share one table row that uses the first entry's text).
+
+/**
+ * @typedef {{
+ *   section: string, key: string, type: "boolean" | "number" | "string" | "enum" | "array" | "object",
+ *   default: unknown, description: string, enum?: string[], min?: number, max?: number, step?: number,
+ *   doc?: string, docDefault?: string, docRow?: string, applied?: boolean,
+ * }} SettingSpec
+ */
+
+/** @type {Readonly<Record<string, string>>} */
+export const SECTION_TITLES = Object.freeze({
+  activity: "Activity Bar",
+  scm: "Source Control",
+  files: "Files",
+  explorer: "Explorer",
+  editor: "Text Editor",
+  tabs: "Tabs",
+  search: "Search",
+  find: "Find",
+  graph: "Git History",
+  ci: "CI / CD",
+  panel: "Panel",
+  terminal: "Terminal",
+  pending: "Pending Repos",
+});
+
+const IMPORTED = "Imported from VS Code; not applied (gpui's editor has no such options)";
+const IMPORTED_TABS = "Imported from VS Code; not applied yet";
+
+/** @type {ReadonlyArray<SettingSpec>} */
+export const SETTINGS = Object.freeze([
+  { section: "activity", key: "order", type: "array", default: [], docDefault: "`[]` (built-in order)", description: "Activity bar icon order" },
+  { section: "activity", key: "hidden", type: "array", default: [], description: "Hidden activity bar icons" },
+  { section: "activity", key: "explorerSections", type: "object", default: null, docDefault: "layout default", description: "Explorer sections shown (`timeline`, `npm`)" },
+  { section: "scm", key: "view", type: "enum", enum: ["flat", "tree"], default: "flat", description: "Source Control \"View as List\" (`\"flat\"`) or \"View as Tree\" (`\"tree\"`)" },
+  { section: "scm", key: "diffLayout", type: "enum", enum: ["inline", "split"], default: "inline", description: "Diff layout: `\"split\"` (side by side) or `\"inline\"`" },
+  { section: "scm", key: "splitRatio", type: "number", default: 0.5, min: 0.15, max: 0.85, step: 0.05, description: "Side by side: the left side's share of the width (0.15–0.85), set by dragging the divider" },
+  { section: "scm", key: "editButton", type: "boolean", default: true, description: "Split diff header Edit button: swaps the right side for the whole working file in an editor (not aligned with the left). Temporary until herdr-app#1239 lands; off hides the button" },
+  { section: "files", key: "autoSave", type: "enum", enum: ["afterDelay", "off"], default: "afterDelay", description: "Auto Save: `\"afterDelay\"` or `\"off\"`" },
+  { section: "files", key: "blame", type: "boolean", default: false, description: "Blame column in the file viewer" },
+  { section: "explorer", key: "showHidden", type: "boolean", default: true, description: "Show hidden (dot) files in the Explorer and Files trees" },
+  { section: "explorer", key: "indent", type: "number", default: 16, min: 0, max: 40, description: "Tree indent per level in px (0–40), Explorer, Files and Source Control trees" },
+  { section: "explorer", key: "restoreWorkspace", type: "boolean", default: false, description: "Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo)" },
+  { section: "explorer", key: "indentGuides", type: "enum", enum: ["always", "onHover", "none"], default: "always", description: "Tree indent guides: `\"always\"`, `\"onHover\"` or `\"none\"`" },
+  { section: "editor", key: "fontFamily", type: "string", default: null, docDefault: "Herdr's font", description: "Code view font (preview, editor, diff, blame, hashes)" },
+  { section: "editor", key: "fontSize", type: "number", default: null, min: 6, max: 100, docDefault: "Herdr's size", description: "Code view font size" },
+  { section: "editor", key: "lineHeight", type: "number", default: 1.55, min: 1, max: 3, step: 0.05, description: "Code row height as a multiple of the font size" },
+  { section: "editor", key: "tabSize", type: "number", default: 4, min: 1, max: 16, description: "Spaces per tab in previews and diffs" },
+  { section: "editor", key: "wordWrap", type: "boolean", default: false, description: "Soft wrap in the file editor" },
+  { section: "editor", key: "fontLigatures", type: "boolean", default: false, docRow: "editor.imported", docDefault: "VS Code's", applied: false, description: IMPORTED },
+  { section: "editor", key: "renderWhitespace", type: "enum", enum: ["none", "boundary", "selection", "trailing", "all"], default: "selection", docRow: "editor.imported", applied: false, description: IMPORTED },
+  { section: "editor", key: "cursorStyle", type: "enum", enum: ["line", "block", "underline", "line-thin", "block-outline", "underline-thin"], default: "line", docRow: "editor.imported", applied: false, description: IMPORTED },
+  { section: "editor", key: "cursorBlink", type: "boolean", default: true, docRow: "editor.imported", applied: false, description: IMPORTED },
+  { section: "editor", key: "minimap", type: "boolean", default: true, docRow: "editor.imported", applied: false, description: IMPORTED },
+  { section: "tabs", key: "sizing", type: "enum", enum: ["fit", "shrink", "fixed"], default: "fit", docRow: "tabs.imported", docDefault: "VS Code's", applied: false, description: IMPORTED_TABS },
+  { section: "tabs", key: "wrap", type: "boolean", default: false, docRow: "tabs.imported", applied: false, description: IMPORTED_TABS },
+  { section: "tabs", key: "preview", type: "boolean", default: true, docRow: "tabs.imported", applied: false, description: IMPORTED_TABS },
+  { section: "search", key: "caseSensitive", type: "boolean", default: false, description: "Search: match case" },
+  { section: "search", key: "word", type: "boolean", default: false, description: "Search: whole word" },
+  { section: "search", key: "regex", type: "boolean", default: false, description: "Search: regular expression" },
+  { section: "search", key: "ignoreFiles", type: "boolean", default: true, description: "Search: skip files git ignores (`.gitignore`)" },
+  { section: "find", key: "caseSensitive", type: "boolean", default: false, docRow: "find", doc: "File find bar (⌘F): match case, whole word, regular expression", description: "File find bar (⌘F): match case" },
+  { section: "find", key: "word", type: "boolean", default: false, docRow: "find", description: "File find bar (⌘F): whole word" },
+  { section: "find", key: "regex", type: "boolean", default: false, docRow: "find", description: "File find bar (⌘F): regular expression" },
+  { section: "graph", key: "allBranches", type: "boolean", default: true, description: "Git History: all branches (`false`: current branch)" },
+  { section: "ci", key: "filter", type: "enum", enum: ["all", "running", "failure", "success"], default: "all", description: "CI / CD: run filter" },
+  { section: "ci", key: "mine", type: "boolean", default: true, description: "CI / CD: only my runs" },
+  { section: "panel", key: "view", type: "enum", enum: ["problems", "terminal", "ports"], default: "terminal", description: "Bottom panel tab: `\"problems\"`, `\"terminal\"` or `\"ports\"`" },
+  { section: "panel", key: "visible", type: "boolean", default: true, description: "Bottom panel shown (⌘J / ⌃` toggle it)" },
+  { section: "panel", key: "height", type: "number", default: 260, min: 80, max: 2000, description: "Bottom panel height in px (drag its top edge)" },
+  { section: "terminal", key: "inPanel", type: "boolean", default: true, description: "Terminals live in the bottom panel: terminal tabs are hidden from the editor tab bar, and the panel lists and shows every terminal (`false`: only the panel's own shells, terminal tabs in the tab bar)" },
+  { section: "terminal", key: "scope", type: "enum", enum: ["space", "all"], default: "space", description: "Terminals the panel lists: the active space's (`\"space\"`) or every space's (`\"all\"`)" },
+  { section: "terminal", key: "tabs.location", type: "enum", enum: ["left", "right"], default: "left", description: "Side of the panel's terminal list (shown with 2+ terminals): `\"left\"` or `\"right\"`" },
+  { section: "terminal", key: "tabs.width", type: "number", default: 170, min: 40, max: 600, description: "Width of that list in px (drag its edge; narrow shows icons only)" },
+  { section: "pending", key: "auditScript", type: "string", default: "", docDefault: "`\"\"` (bundled script)", description: "Pending Repos audit script; falls back to its mod.json `settings`" },
+  { section: "pending", key: "root", type: "string", default: "", docDefault: "`\"\"` (`~/code`)", description: "Pending Repos folder to scan; falls back to its mod.json `settings`" },
+]);
+
+/** @param {SettingSpec} spec */
+export const settingId = (spec) => `${spec.section}.${spec.key}`;
+
+/** @param {string} id */
+export const findSetting = (id) => SETTINGS.find((spec) => settingId(spec) === id) ?? null;

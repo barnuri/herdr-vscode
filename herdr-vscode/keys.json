@@ -16,6 +16,7 @@
     "cmd-w": "herdr-vscode-tabs.close",
     "cmd-shift-t": "herdr-vscode-tabs.reopenClosed",
     "ctrl--": "herdr-vscode-tabs.back",
-    "ctrl-shift--": "herdr-vscode-tabs.forward"
+    "ctrl-shift--": "herdr-vscode-tabs.forward",
+    "cmd-,": "herdr-vscode-activity.settings"
   }
 }

@@ -34,6 +34,7 @@ export const LAYOUT_CARDS = {
         "cmd-shift-t": "herdr-vscode-tabs.reopenClosed",
         "ctrl--": "herdr-vscode-tabs.back",
         "ctrl-shift--": "herdr-vscode-tabs.forward",
+        "cmd-,": "herdr-vscode-activity.settings",
       },
     },
   },
