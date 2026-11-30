@@ -22,3 +22,10 @@ test("channelLines: git filter, all, max", () => {
   assert.deepEqual(channelLines(LOG, "all", 1), [LOG.split("\n")[3]]);
   assert.deepEqual(channelLines("", "git"), []);
 });
+
+test("blameHover: committed and uncommitted", async () => {
+  const { blameHover } = await import("../shared/blame-core.js");
+  assert.equal(blameHover({ sha: "0".repeat(40), author: "", time: 0, summary: "" }), "You · Not committed yet");
+  assert.equal(blameHover({ sha: "abcdef1234567890", author: "Bar", time: 0, summary: "fix" }), "Bar\nabcdef12  fix");
+  assert.match(blameHover({ sha: "abcdef1234567890", author: "Bar", time: 1764547200, summary: "fix" }), /^Bar, 2025-12-01 00:00\n/);
+});

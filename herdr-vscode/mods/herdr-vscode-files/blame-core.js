@@ -71,3 +71,13 @@ export function heat(entries) {
 export function shortAge(unix, now = Date.now()) {
   return ageLabel(Math.max(0, now / MS_PER_SECOND - unix));
 }
+
+// GH-07: the hover text of a blame cell, like VS Code's blame hover (sha, author, date, message).
+/** @param {{ sha: string, author: string, time: number, summary: string }} blame @returns {string} */
+export function blameHover(blame) {
+  if (/^0+$/.test(blame.sha)) {
+    return "You · Not committed yet";
+  }
+  const date = blame.time ? new Date(blame.time * 1000).toISOString().slice(0, 16).replace("T", " ") : "";
+  return `${blame.author}${date ? `, ${date}` : ""}\n${blame.sha.slice(0, 8)}  ${blame.summary}`;
+}

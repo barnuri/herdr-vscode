@@ -2,7 +2,7 @@ import { div, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window } from "herdr";
 import { git, bump, changedAt } from "./ws.js";
-import { parseBlame, heat, shortAge, NOT_COMMITTED } from "./blame-core.js";
+import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
 import { parseLog, LOG_FORMAT, parseHunks } from "./git-core.js";
 import { LexCache, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint } from "./ui.js";
@@ -520,6 +520,7 @@ export const previewMethods = /** @type {any} */ ({
       div().w(4).h_full().flex_none().bg(this.heatColor(t, this.heat?.[i]) ?? t.background),
       div().w(BLAME_W).flex_none().px(8).truncate().text_size(Math.max(MIN_BLAME_TEXT, size - 3)).text_color(selected ? t.muted : t.dim)
         .when(i > 0 && Boolean(first), (el) => el.border_t(1).border_color(t.border))
+        .when(Boolean(blame), (el) => el.id(`blame-${i}`).tooltip(blameHover(blame)))
         .child(first ? blameText(blame) : ""),
     ];
   },
