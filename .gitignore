@@ -12,6 +12,7 @@ mods/*/blame-core.js
 mods/*/ci-core.js
 mods/*/colors-core.js
 mods/*/context-menu.js
+mods/*/editor-status-core.js
 mods/*/extensions-core.js
 mods/*/extensions.js
 mods/*/fileops-core.js

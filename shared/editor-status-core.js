@@ -321,9 +321,9 @@ export function applyIndentAction(action, current, size) {
   }
 }
 
-// Size rows for the second step; the current size is marked like VS Code's "(Current)".
+// Size rows for the second step; the current size is marked.
 /** @param {number} current */
-export const tabSizeRows = (current) => TAB_SIZE_CHOICES.map((size) => ({ id: String(size), label: String(size), detail: size === current ? "Current" : "", current: size === current }));
+export const tabSizeRows = (current) => TAB_SIZE_CHOICES.map((size) => ({ id: String(size), label: String(size), detail: "", current: size === current }));
 
 // The status entry a files view publishes for its file (shared EDITOR_STATUS_KEY[key]).
 /** @param {{ on?: string | null, root: string, rel: string }} file */
