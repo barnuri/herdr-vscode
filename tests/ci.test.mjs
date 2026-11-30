@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glRun, glJob, ghRun, ghJob, byStage, duration, gitlabVariables, glKind, ghKind } from "../shared/ci-core.js";
+import { glRun, glJob, ghRun, ghJob, byStage, duration, gitlabVariables, glKind, ghKind, branchOf } from "../shared/ci-core.js";
 
 test("gitlab pipeline + job mapping", () => {
   const pipeline = glRun({ id: 1001, iid: 12, status: "running", ref: "staging", sha: "abc", source: "push", created_at: "2026-01-01T09:00:00Z", web_url: "u" });
@@ -46,4 +46,11 @@ build:
     { key: "EMPTY", value: "", description: null, options: null },
   ]);
   assert.deepEqual(gitlabVariables("build:\n  script: x\n"), []);
+});
+
+test("branchOf: a detached HEAD has no branch", () => {
+  assert.equal(branchOf("feature/x\n"), "feature/x");
+  assert.equal(branchOf("HEAD\n"), null);
+  assert.equal(branchOf(""), null);
+  assert.equal(branchOf(undefined), null);
 });

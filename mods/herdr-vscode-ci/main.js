@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, closeOverlay, layout, run, checking, setShared, shared, readTextFile, exec, home } from "herdr";
 import { ctx, contextKey, repoTop, changedAt, workspace, baseName, git } from "./ws.js";
 import { parseLog, LOG_FORMAT } from "./git-core.js";
-import { byStage, duration, since, isDone, gitlabVariables } from "./ci-core.js";
+import { byStage, duration, since, isDone, gitlabVariables, branchOf } from "./ci-core.js";
 import { findNode } from "./layout-core.js";
 import { resolveProject } from "./providers.js";
 import { askConfirm, confirmMethods } from "./actions.js";
@@ -167,6 +167,8 @@ export default class HerdrVscodeCi extends View {
     this.detail = null;
     this.runs = null;
     this.error = null;
+    // Until this repo's provider is known, loadRuns must not list the previous repo's runs under the new key.
+    this.project = null;
     cx.spawn(async (/** @type {any} */ cx) => {
       const top = context.cwd ? await repoTop(this.tops, context.cwd, context.on) : null;
       if (this.key !== key) {
@@ -180,8 +182,7 @@ export default class HerdrVscodeCi extends View {
         cx.notify();
         return;
       }
-      const branch = /** @type {any} */ (await git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: top, on: context.on }).catch(() => /** @type {null} */ (null)));
-      this.branch = branch?.code === 0 ? branch.stdout.trim() : null;
+      this.branch = await this.currentBranch(top, context.on);
       this.project = await this.projectFor(top, context.on);
       if (this.key !== key) {
         return;
@@ -194,12 +195,30 @@ export default class HerdrVscodeCi extends View {
     });
   }
 
+  // A failed lookup (no remote yet, gh logged out, no network) is not cached, so the next try asks again.
   /** @param {string} top @param {string|null} on */
   async projectFor(top, on) {
-    if (!this.projects.has(top)) {
-      this.projects.set(top, await resolveProject(top, on));
+    const key = HerdrVscodeCi.projectKey(top, on);
+    const cached = this.projects.get(key);
+    if (cached) {
+      return cached;
     }
-    return this.projects.get(top);
+    const project = await resolveProject(top, on);
+    if (!project.error) {
+      this.projects.set(key, project);
+    }
+    return project;
+  }
+
+  /** @param {string} top @param {string|null|undefined} on */
+  static projectKey(top, on) {
+    return `${on ?? ""}\0${top}`;
+  }
+
+  /** @param {string} top @param {string|null} on */
+  async currentBranch(top, on) {
+    const result = /** @type {any} */ (await git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: top, on }).catch(() => /** @type {null} */ (null)));
+    return result?.code === 0 ? branchOf(result.stdout) : null;
   }
 
   // GitLab's pipeline list has no titles, so commit subjects come from the local repo.
@@ -222,10 +241,21 @@ export default class HerdrVscodeCi extends View {
     }
     this.loadingRuns = true;
     const key = this.key;
+    const mine = this.mine;
+    // The repo or the "only my branch" toggle changed while this load ran.
+    const stale = () => this.key !== key || this.mine !== mine;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const [runs] = await Promise.all([project.runs({ ref: this.mine ? this.branch : null }), this.learnSubjects(this.top, this.on)]);
-        if (this.key !== key) {
+        // A checkout in another view moves HEAD, so read the branch on every load, not only on a repo switch.
+        const branch = await this.currentBranch(this.top, this.on);
+        if (stale()) {
+          return;
+        }
+        this.branch = branch;
+        // "Only my branch" on a detached HEAD has no branch to ask for.
+        const detached = mine && !branch;
+        const [runs] = await Promise.all([detached ? [] : project.runs({ ref: mine ? branch : null }), this.learnSubjects(this.top, this.on)]);
+        if (stale()) {
           return;
         }
         this.runs = runs;
@@ -233,11 +263,15 @@ export default class HerdrVscodeCi extends View {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         logError("herdr-vscode-ci", "runs load failed", message);
-        if (this.key === key) {
+        if (!stale()) {
           this.error = message;
         }
       } finally {
         this.loadingRuns = false;
+        // The guard above dropped the load the change asked for, so run it now.
+        if (stale()) {
+          this.loadRuns(cx);
+        }
         cx.notify();
       }
     });
@@ -464,14 +498,14 @@ export default class HerdrVscodeCi extends View {
       .child(div().flex_1())
       .child(h_flex().id("mine").h(22).px(8).items_center().rounded(11).text_size(TEXT.caption).cursor_pointer()
         .text_color(this.mine ? t.accent : t.dim).hover((style) => style.bg(t.hover))
-        .tooltip(this.mine ? `Only ${this.branch}` : "Every branch")
+        .tooltip(this.mine ? `Only ${this.branch ?? "the current branch"}` : "Every branch")
         .on_click((_e, cx) => this.toggleMine(cx))
         .child(this.mine ? this.branch ?? "branch" : "all branches")));
     const list = v_flex().id("runs").flex_1().min_h(0).overflow_y_scrollbar().pb(6);
     if (!this.runs) {
       list.child(Message("Loading…"));
     } else if (!runs.length) {
-      list.child(Message(this.mine ? `No runs on ${this.branch} yet.` : "No runs."));
+      list.child(Message(this.mine ? (this.branch ? `No runs on ${this.branch} yet.` : "Detached HEAD: no branch to show runs for.") : "No runs."));
     } else {
       list.children(runs.map((ciRun) => this.runRow(t, ciRun)));
     }
@@ -611,11 +645,34 @@ export default class HerdrVscodeCi extends View {
 
   /** @param {any} cx */
   refresh(cx) {
-    if (this.detail) {
+    if (this.top && (!this.project || this.project.error)) {
+      this.resolveAgain(cx);
+    } else if (this.detail) {
       this.loadDetail(cx);
     } else {
       this.loadRuns(cx);
     }
+  }
+
+  // Refresh after a failed provider lookup (`gh auth login` done, origin added): ask again, then load runs.
+  /** @param {any} cx */
+  resolveAgain(cx) {
+    const key = this.key;
+    const top = this.top;
+    const on = this.on;
+    this.error = null;
+    this.project = null;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const project = await this.projectFor(top, on);
+      if (this.key !== key) {
+        return;
+      }
+      this.project = project;
+      this.error = project.error ?? null;
+      this.loadRuns(cx);
+      cx.notify();
+    });
+    cx.notify();
   }
 
   /** @param {any} t @param {CiProject|null} project */

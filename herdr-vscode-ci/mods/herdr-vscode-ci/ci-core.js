@@ -47,6 +47,13 @@ export function ghKind(status, conclusion) {
 
 /** @param {string} kind */
 export const labelOf = (kind) => LABELS[kind] ?? kind;
+
+// The branch `git rev-parse --abbrev-ref HEAD` printed. A detached HEAD prints "HEAD", which is no branch.
+/** @param {string} [stdout] */
+export function branchOf(stdout) {
+  const name = String(stdout ?? "").trim();
+  return name && name !== "HEAD" ? name : null;
+}
 /** @param {string} kind */
 export const isDone = (kind) => !ACTIVE_KINDS.includes(kind);
 
