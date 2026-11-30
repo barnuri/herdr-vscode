@@ -123,6 +123,129 @@ export function hunkPatch(head, hunk) {
   return `${[...keep, ...hunk].join("\n")}\n`;
 }
 
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
+const NO_NEWLINE = "\\";
+
+// A diff row's key for line selection: "-<old line>" for a removed line, "+<new line>" for an added
+// one, null for context. diffRows() rows and parsed hunk lines give the same keys.
+/** @param {{kind?: string, old?: number, next?: number} | null | undefined} row */
+export function lineKey(row) {
+  if (row?.kind === "-" && row.old !== undefined) {
+    return `-${row.old}`;
+  }
+  if (row?.kind === "+" && row.next !== undefined) {
+    return `+${row.next}`;
+  }
+  return null;
+}
+
+/** @param {number} start @param {number} count */
+const lineBefore = (start, count) => (count ? start - 1 : start);
+
+/** @param {number} before @param {number} count */
+const startAfter = (before, count) => (count ? before + 1 : before);
+
+// One hunk cut down to the selected lines. keepOld: the old side stays as it is (stage: `git apply
+// --cached`); else the new side stays (unstage or discard: `git apply --reverse`). An unselected
+// line of the other side is dropped, an unselected line of the kept side becomes context.
+/** @param {string[]} hunk @param {Set<string>} selected @param {boolean} keepOld */
+function cutHunk(hunk, selected, keepOld) {
+  const match = HUNK_HEADER.exec(hunk[0] ?? "");
+  if (!match) {
+    return null;
+  }
+  let oldLine = Number(match[1]);
+  let newLine = Number(match[3]);
+  /** @type {string[]} */
+  const body = [];
+  let picked = false;
+  let kept = false;
+  for (const line of hunk.slice(1)) {
+    const mark = line[0];
+    if (mark === NO_NEWLINE) {
+      if (kept) {
+        body.push(line);
+      }
+      continue;
+    }
+    const key = mark === "-" ? `-${oldLine}` : `+${newLine}`;
+    if (mark === "-") {
+      oldLine += 1;
+    } else if (mark === "+") {
+      newLine += 1;
+    } else {
+      oldLine += 1;
+      newLine += 1;
+    }
+    const chosen = mark !== " " && selected.has(key);
+    picked ||= chosen;
+    const ownSide = keepOld ? "-" : "+";
+    kept = mark === " " || chosen || mark === ownSide;
+    if (kept) {
+      body.push(mark === " " || chosen ? line : ` ${line.slice(1)}`);
+    }
+  }
+  return picked ? { match, body } : null;
+}
+
+// A side ending without a newline ("\ No newline at end of file") must be that side's last line.
+/** @param {string[]} body */
+function endsCleanly(body) {
+  const closed = { old: false, new: false };
+  let last = "";
+  for (const line of body) {
+    if (line[0] === NO_NEWLINE) {
+      closed.old ||= last !== "+";
+      closed.new ||= last !== "-";
+      continue;
+    }
+    last = line[0];
+    if ((last !== "+" && closed.old) || (last !== "-" && closed.new)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The selected lines (lineKey() keys) of the hunks as a patch, VS Code's Stage / Unstage / Revert
+// Selected Ranges. reverse false: for `git apply --cached` on an unstaged diff (stage). reverse
+// true: for `git apply [--cached] --reverse` (unstage a staged diff, or discard from the working
+// tree). Hunks without a selected line are left out; null when no line is selected. Throws when
+// the cut would split a line that has no newline at the end of the file.
+/**
+ * @param {string[]} head
+ * @param {string[][]} hunks
+ * @param {Iterable<string>} keys
+ * @param {boolean} [reverse]
+ * @returns {string | null}
+ */
+export function linesPatch(head, hunks, keys, reverse = false) {
+  const selected = new Set(keys);
+  const keepOld = !reverse;
+  /** @type {string[]} */
+  const out = [];
+  let shift = 0;
+  for (const hunk of hunks) {
+    const cut = cutHunk(hunk, selected, keepOld);
+    if (!cut) {
+      continue;
+    }
+    if (!endsCleanly(cut.body)) {
+      throw new Error("Select the last lines of the file together: one of them has no newline at the end");
+    }
+    const oldCount = cut.body.filter((line) => line[0] === " " || line[0] === "-").length;
+    const newCount = cut.body.filter((line) => line[0] === " " || line[0] === "+").length;
+    const [, oldStart, oldWas = "1", newStart, newWas = "1", tail] = cut.match;
+    // The kept side keeps its numbers; the other side follows it, shifted by the hunks before.
+    const before = keepOld ? lineBefore(Number(oldStart), Number(oldWas)) : lineBefore(Number(newStart), Number(newWas));
+    const oldAt = keepOld ? Number(oldStart) : startAfter(before - shift, oldCount);
+    const newAt = keepOld ? startAfter(before + shift, newCount) : Number(newStart);
+    shift += newCount - oldCount;
+    out.push(`@@ -${oldAt},${oldCount} +${newAt},${newCount} @@${tail}`, ...cut.body);
+  }
+  return out.length ? hunkPatch(head, out) : null;
+}
+
 // "Maya Chen" -> "MC", "leo" -> "LE".
 /** @param {unknown} name */
 export function initials(name) {
