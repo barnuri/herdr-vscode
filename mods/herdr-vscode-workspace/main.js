@@ -4,7 +4,7 @@ import { theme, shared, setShared, run, panes, spaces, exec, watchFolder, props,
 import { PollPacer, stalest } from "./poll-core.js";
 import {
   ctx, workspace, active, setActive, changedAt, git, findWorkspaceFile, folderRoots, loadWorkspace, rootFor,
-  baseName, editWorkspaceFile, writeText, repoTop,
+  baseName, editWorkspaceFile, writeText, repoTop, gitStatus,
 } from "./ws.js";
 import { newWorkspace, stringifyWorkspace, workspaceName, parentOf } from "./ws-core.js";
 import { parseStatus } from "./git-core.js";
@@ -813,7 +813,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   async readStatus(/** @type {any} */ path) {
     try {
-      const result = await git(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"], { cwd: path, on: this.onFor(path) });
+      const result = await gitStatus(path, ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"], { on: this.onFor(path) });
       return result.code === 0 ? parseStatus(result.stdout) : { error: HerdrVscodeWorkspace.gitError(result.stderr) };
     } catch (error) {
       logError("herdr-vscode-workspace", "file op failed", String(/** @type {any} */ (error)?.message ?? error));
