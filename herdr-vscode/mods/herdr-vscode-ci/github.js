@@ -1,4 +1,4 @@
-import { cliJson } from "./ci-cli.js";
+import { cliJson, cliText } from "./ci-cli.js";
 import { ghRun, ghJob } from "./ci-core.js";
 
 /** @typedef {{ id: string|number, name?: string, size?: number, expired?: boolean, size_in_bytes?: number, number?: number, state?: string }} GitHubObject */
@@ -79,6 +79,12 @@ export class GitHub {
   async workflows() {
     const response = await this.api(`actions/workflows?per_page=${GitHub.LIST_PAGE_SIZE}`);
     return (/** @type {GitHubObject[]} */ (response.workflows ?? [])).filter((workflow) => workflow.state === "active");
+  }
+
+  // A job's full log as plain text. gh refuses to print the log's ANSI colours without --allow-escape-sequences.
+  /** @param {GitHubObject} job @returns {Promise<string>} */
+  log(job) {
+    return cliText(GitHub.CLI, ["api", "--allow-escape-sequences", ...GitHub.hostArgs(this.host), `repos/${this.path}/actions/jobs/${job.id}/logs`]);
   }
 
   /** @param {GitHubObject} run */
