@@ -144,6 +144,7 @@ size, line height, tab size, word wrap, Source Control view mode, diff layout an
 | ⌘S | Save the file you're editing |
 | ⌘W | Close the tab (the last one leaves an empty editor; an unsaved Untitled asks first) |
 | ⌘B | Show or hide the side bar (Herdr's) |
+| ⌘, | Settings (the gear › Keyboard Shortcuts lists every key) |
 
 They live in the `layout:herdr-vscode` section of `~/.config/herdr-app/keys.json`, so other layouts keep
 Herdr's keys (⌘P stays Herdr's picker there). Optional, any layout: `"cmd-alt-c": "mod.open:herdr-vscode-ci"`

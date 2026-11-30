@@ -3,7 +3,7 @@
 // and a word search over the rows.
 import { commandLabel, keyLabel } from "./quickopen-core.js";
 
-/** @typedef {{ name: string, description?: string, args?: Array<{ name: string, required?: boolean }> }} CommandSpec */
+/** @typedef {{ name: string, description?: string, about?: string, args?: Array<{ name: string, required?: boolean }> }} CommandSpec */
 /** @typedef {{ section: string, keys: string, action: unknown }} Binding */
 /** @typedef {{ title?: string, command?: string, args?: Record<string, unknown> | null, words?: string }} PaletteEntry */
 /** @typedef {{ mod: string, entries: PaletteEntry[] }} ModPalette */
@@ -57,7 +57,7 @@ export function shortcutRows({ commands = [], bindings = [], palettes = [] }) {
       }
     }
   }
-  const described = new Map(commands.map((command) => [command.name, command.description ?? ""]));
+  const described = new Map(commands.map((command) => [command.name, command.description ?? command.about ?? ""]));
   /** @param {string} action @param {string | null} keys @param {string | null} when */
   const row = (action, keys, when) => {
     const named = titles.get(action);
@@ -91,14 +91,28 @@ export function filterShortcuts(rows, query, mac = true) {
 }
 
 // Parses each installed mod.json text into its palette; broken or palette-less files give none.
-/** @param {Array<{ mod: string, text: string | null }>} files @returns {ModPalette[]} */
-export function parsePalettes(files) {
-  return files.flatMap(({ mod, text }) => {
+/** @param {Array<{ mod: string, text: string | null }>} files @returns {{ palettes: ModPalette[], bindings: Binding[] }} */
+export function parseManifests(files) {
+  /** @type {ModPalette[]} */
+  const palettes = [];
+  /** @type {Binding[]} */
+  const bindings = [];
+  for (const { mod, text } of files) {
     try {
-      const entries = JSON.parse(text ?? "")?.palette;
-      return Array.isArray(entries) ? [{ mod, entries }] : [];
+      const manifest = JSON.parse(text ?? "");
+      if (Array.isArray(manifest.palette)) {
+        palettes.push({ mod, entries: manifest.palette });
+      }
+      for (const [section, values] of Object.entries(manifest.keys ?? {})) {
+        for (const [key, action] of Object.entries(/** @type {Record<string, unknown>} */ (values))) {
+          if (typeof action === "string") {
+            bindings.push({ section: String(section), keys: key, action });
+          }
+        }
+      }
     } catch {
-      return [];
+      // A broken installed mod is still handled by Herdr's own validation and cannot hide valid mods.
     }
-  });
+  }
+  return { palettes, bindings };
 }

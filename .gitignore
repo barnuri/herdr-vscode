@@ -22,6 +22,7 @@ mods/*/hidden.js
 mods/*/icons-core.js
 mods/*/icons.js
 mods/*/jsonc.js
+mods/*/keybindings-core.js
 mods/*/kinds.js
 mods/*/layout-core.js
 mods/*/links-core.js
@@ -37,6 +38,8 @@ mods/*/scm-core.js
 mods/*/scripts.js
 mods/*/search-core.js
 mods/*/settings-core.js
+mods/*/settings-editor-core.js
+mods/*/settings-schema.js
 mods/*/settings.js
 mods/*/side-sections.js
 mods/*/syntax-core.js

@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder } from "herdr";
+import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes } from "herdr";
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { IconAt } from "./ui.js";
@@ -9,6 +9,8 @@ import { extensions, scanExtensions, publishExtensions, modsDir } from "./extens
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings } from "./settings.js";
+import { settingsEditorMethods, openSettingsJson } from "./settings-editor.js";
+import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -42,6 +44,24 @@ class HerdrVscodeActivity extends View {
   static COLOR_PREFIX = "#";
   static EXTENSIONS_RESCAN_MS = 30000;
   static SELECT_AFTER_SET_MS = 150;
+  static MOD = "herdr-vscode-activity";
+  // Editor-tab pages, by command: the tab name, and the props.page its copy renders.
+  static PAGES = { settings: "Settings", keybindings: "Keyboard Shortcuts" };
+  static PAGE_PENDING_MS = 2000;
+  /** @type {Record<string, number>} */
+  static opening = {};
+  // The gear's Manage menu, like VS Code's: [label, command, key].
+  static MANAGE_MENU = [
+    ["Command Palette…", "app.palette", "⇧⌘P"],
+    ["Settings", "herdr-vscode-activity.settings", "⌘,"],
+    ["Keyboard Shortcuts", "herdr-vscode-activity.keybindings", ""],
+    ["Herdr Settings", "app.settings", ""],
+  ];
+  static MANAGE_MENU_WIDTH = 240;
+
+  static {
+    Object.assign(HerdrVscodeActivity.prototype, settingsEditorMethods, keybindingsEditorMethods);
+  }
   static VIEWS = [
     { id: "explorer", icon: "files", title: "Explorer (⌘⇧E)", name: "Explorer" },
     { id: "search", icon: "search", title: "Search (⌘⇧F)", name: "Search" },
@@ -58,6 +78,19 @@ class HerdrVscodeActivity extends View {
   init(given, cx) {
     const options = props() ?? given ?? {};
     this.tops = new Map();
+    if (options.page === "settings" || options.page === "keybindings") {
+      this.page = options.page;
+      if (this.page === "settings") {
+        /** @type {any} */ (this).initSettingsEditor(cx);
+      } else {
+        /** @type {any} */ (this).initKeybindingsEditor(cx);
+      }
+      return;
+    }
+    if (options.manageMenu) {
+      this.manageMenu = true;
+      return;
+    }
     if (options.visibilityMenu) {
       this.visibilityMenu = true;
       return;
@@ -126,6 +159,15 @@ class HerdrVscodeActivity extends View {
   handleCommand(command, cx) {
     if (HerdrVscodeActivity.views().some((view) => view.id === command)) {
       this.show(command, cx);
+    }
+    if (command in HerdrVscodeActivity.PAGES) {
+      this.openPage(command);
+    }
+    if (command === "settingsJson") {
+      openSettingsJson();
+    }
+    if (command === "keybindingsJson") {
+      openKeybindingsJson();
     }
     if (command === "visibility") {
       this.openVisibilityMenu();
@@ -212,6 +254,51 @@ class HerdrVscodeActivity extends View {
     if (then) {
       cx.timer.after(HerdrVscodeActivity.PANEL_ACTION_DELAY_MS, () => run(then));
     }
+  }
+
+  // One tab per page in the active space: selected when open, else made.
+  /** @param {string} page */
+  openPage(page) {
+    const space = spaces().find((candidate) => candidate.active);
+    if (!space) {
+      return;
+    }
+    const name = /** @type {Record<string, string>} */ (HerdrVscodeActivity.PAGES)[page];
+    const tabIds = new Set((space.tabs ?? []).filter((tab) => tab.name === name).map((tab) => tab.id));
+    const open = panes().find((pane) => pane.mod === HerdrVscodeActivity.MOD && tabIds.has(pane.tab));
+    if (open) {
+      run("tab.select", { id: open.tab });
+      return;
+    }
+    const opening = HerdrVscodeActivity.opening;
+    if (Date.now() - (opening[page] ?? 0) < HerdrVscodeActivity.PAGE_PENDING_MS) {
+      return;
+    }
+    opening[page] = Date.now();
+    run("tab.new", { space: space.id, name, mod: HerdrVscodeActivity.MOD, props: { page } });
+  }
+
+  openManageMenu() {
+    const height = HerdrVscodeActivity.MANAGE_MENU.length * HerdrVscodeActivity.MENU_ROW_PX + HerdrVscodeActivity.MENU_PAD_PX * 2;
+    openOverlay({ mod: HerdrVscodeActivity.MOD, kind: "popup", width: HerdrVscodeActivity.MANAGE_MENU_WIDTH, height, props: { manageMenu: true } });
+  }
+
+  renderManageMenu() {
+    const t = /** @type {any} */ (theme());
+    return v_flex().id("herdr-vscode-manage-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
+      .children(HerdrVscodeActivity.MANAGE_MENU.map(([label, command, key], index) => div().id(`manage-${index}`).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).gap(8).flex().items_center()
+        .rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
+        .on_click(() => {
+          closeOverlay(props()?.overlay);
+          run(command);
+        })
+        .child(div().flex_1().child(label))
+        .child(div().text_color(/** @type {`#${string}`} */ (t.dim)).child(key))))
+      .on_key_down((event) => {
+        if (/** @type {{ key?: string }} */ (event).key === "escape") {
+          closeOverlay(props()?.overlay);
+        }
+      });
   }
 
   /** @param {HostContext} cx */
@@ -430,6 +517,15 @@ class HerdrVscodeActivity extends View {
   }
 
   render() {
+    if (this.page === "settings") {
+      return /** @type {any} */ (this).renderSettingsEditor();
+    }
+    if (this.page === "keybindings") {
+      return /** @type {any} */ (this).renderKeybindingsEditor();
+    }
+    if (this.manageMenu) {
+      return this.renderManageMenu();
+    }
     if (this.visibilityMenu) {
       return this.renderVisibilityMenu();
     }
@@ -458,7 +554,7 @@ class HerdrVscodeActivity extends View {
         .map((view) => this.draggable(this.item(t, view.id, view.icon, view.title, on === view.id, (cx) => this.click(view.id, cx), badges[view.id] ?? null), t, view.id)))
       .child(this.draggable(div().id("act-end").w_full().flex_1().relative(), t, HerdrVscodeActivity.END_TARGET))
       .child(this.item(t, "graph", "git-commit", "Commit Graph of the context repo", false, (cx) => this.openGraph(cx), null))
-      .child(this.item(t, "settings", "gear", "Settings", false, () => run("app.settings"), null));
+      .child(this.item(t, "settings", "gear", "Manage", false, () => this.openManageMenu(), null));
   }
 }
 

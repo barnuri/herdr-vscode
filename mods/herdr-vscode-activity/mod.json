@@ -1,1 +1,10 @@
-{ "place": "none", "title": "Activity bar" }
+{
+  "place": "none",
+  "title": "Activity bar",
+  "palette": [
+    { "title": "Preferences: Open Settings (UI)", "command": "herdr-vscode-activity.settings", "args": {}, "words": "settings preferences configuration options editor" },
+    { "title": "Preferences: Open User Settings (JSON)", "command": "herdr-vscode-activity.settingsJson", "args": {}, "words": "settings json preferences configuration" },
+    { "title": "Preferences: Open Keyboard Shortcuts", "command": "herdr-vscode-activity.keybindings", "args": {}, "words": "keybindings keys shortcuts hotkeys" },
+    { "title": "Preferences: Open Keyboard Shortcuts (JSON)", "command": "herdr-vscode-activity.keybindingsJson", "args": {}, "words": "keybindings keys json shortcuts" }
+  ]
+}

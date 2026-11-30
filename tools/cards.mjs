@@ -31,6 +31,7 @@ export const LAYOUT_CARDS = {
         "cmd-f": "herdr-vscode-files.find",
         "cmd-alt-f": "herdr-vscode-files.replace",
         "cmd-w": "herdr-vscode-tabs.close",
+        "cmd-,": "herdr-vscode-activity.settings",
       },
     },
   },

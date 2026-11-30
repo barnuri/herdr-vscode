@@ -42,7 +42,19 @@ export function readSetting(settings, section, key, fallback) {
 export function withSettings(settings, section, values) {
   const base = isObject(settings) ? settings : {};
   const current = isObject(base[section]) ? base[section] : {};
-  return { ...base, [section]: { ...current, ...values } };
+  const next = { ...current };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) {
+      delete next[key];
+    } else {
+      next[key] = value;
+    }
+  }
+  if (Object.keys(next).length === 0) {
+    const { [section]: _removed, ...rest } = base;
+    return rest;
+  }
+  return { ...base, [section]: next };
 }
 
 /**

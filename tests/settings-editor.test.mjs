@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle } from "../shared/settings-editor-core.js";
 import { findSetting, SETTINGS } from "../shared/settings-schema.js";
 
+const ids = (query, values = {}) => filterSettings(query, values).map((entry) => `${entry.section}.${entry.key}`);
 const spec = (id) => /** @type {any} */ (findSetting(id));
 
 test("filterSettings: every word must match id, title words, section or description", () => {
-  const ids = (query, values = {}) => filterSettings(query, values).map((entry) => `${entry.section}.${entry.key}`);
   assert.deepEqual(ids("auto save"), ["files.autoSave"]);
   assert.ok(ids("indent").includes("explorer.indentGuides"));
   assert.ok(ids("source control").includes("scm.view"));

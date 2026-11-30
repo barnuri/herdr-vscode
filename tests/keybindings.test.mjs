@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shortcutRows, filterShortcuts, paletteAction, actionSource, parsePalettes, HERDR_SOURCE } from "../shared/keybindings-core.js";
+import { shortcutRows, filterShortcuts, paletteAction, actionSource, parseManifests, HERDR_SOURCE } from "../shared/keybindings-core.js";
 
 const commands = [
   { name: "app.palette", description: "Opens the command palette", args: [] },
@@ -59,12 +59,15 @@ test("filterShortcuts: words match title, command, when, source and key in any s
   assert.equal(filterShortcuts(rows, "  ").length, rows.length);
 });
 
-test("parsePalettes: skips broken files and files without a palette", () => {
-  const parsed = parsePalettes([
-    { mod: "a", text: '{"palette":[{"title":"A","command":"a.x"}]}' },
+test("parseManifests: collects palettes and mod keys, and skips broken files", () => {
+  const parsed = parseManifests([
+    { mod: "a", text: '{"palette":[{"title":"A","command":"a.x"}],"keys":{"layout:x":{"cmd-a":"a.x"}}}' },
     { mod: "b", text: '{"place":"none"}' },
     { mod: "c", text: "{oops" },
     { mod: "d", text: null },
   ]);
-  assert.deepEqual(parsed, [{ mod: "a", entries: [{ title: "A", command: "a.x" }] }]);
+  assert.deepEqual(parsed, {
+    palettes: [{ mod: "a", entries: [{ title: "A", command: "a.x" }] }],
+    bindings: [{ section: "layout:x", keys: "cmd-a", action: "a.x" }],
+  });
 });
