@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>herdr-vscode web</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+  <link rel="stylesheet" href="/shell.css">
+</head>
+<body>
+  <div class="workbench" id="workbench">
+    <nav class="activitybar" id="activitybar" aria-label="Activity Bar"></nav>
+    <aside class="sidebar" id="sidebar">
+      <header class="sidebar-title" id="sidebar-title"></header>
+      <div class="sidebar-body" id="sidebar-body"></div>
+    </aside>
+    <main class="main">
+      <section class="editor">
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <div class="editor-body" id="editor-body"></div>
+      </section>
+      <section class="panel" id="panel">
+        <div class="panel-header">
+          <div class="panel-tabs" id="panel-tabs" role="tablist"></div>
+          <div class="panel-actions">
+            <button id="term-new" title="New Terminal (⌃⇧`)">+</button>
+            <button id="term-kill" title="Kill Terminal">🗑</button>
+            <button id="panel-close" title="Hide Panel (⌘J)">×</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="terminal-host" id="terminal-host"></div>
+          <ul class="terminal-list" id="terminal-list" aria-label="Terminals"></ul>
+          <div class="panel-empty" id="panel-empty"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <footer class="statusbar" id="statusbar"></footer>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+  <script type="module" src="/shell.js"></script>
+</body>
+</html>

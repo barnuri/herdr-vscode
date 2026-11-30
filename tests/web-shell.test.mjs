@@ -1,0 +1,134 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame } from "../shared/web-terminal-core.js";
+import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { createTerminalService } from "../web/server/terminal-service.mjs";
+
+test("controlKey names control characters and leaves printable ones", () => {
+  assert.equal(controlKey("\r"), "enter");
+  assert.equal(controlKey("\t"), "tab");
+  assert.equal(controlKey("\u007f"), "backspace");
+  assert.equal(controlKey("\u0003"), "ctrl+c");
+  assert.equal(controlKey("\u0004"), "ctrl+d");
+  assert.equal(controlKey("a"), null);
+  assert.equal(controlKey("!"), null);
+});
+
+test("applyInput buffers text, echoes it, and sends the line on Enter", () => {
+  let result = applyInput(emptyLine(), "echo \"hi\"!");
+  assert.deepEqual(result.ops, []);
+  assert.equal(result.echo, "echo \"hi\"!");
+  result = applyInput(result.state, "\r");
+  assert.deepEqual(result.ops, [{ type: "send", text: "echo \"hi\"!" }]);
+  assert.equal(result.state.line, "");
+  assert.equal(result.echo, "\r\n");
+});
+
+test("applyInput erases locally, and presses keys for control input", () => {
+  let result = applyInput(emptyLine(), "ab\u007f");
+  assert.equal(result.state.line, "a");
+  assert.equal(result.echo, "ab\b \b");
+  assert.deepEqual(result.ops, []);
+  result = applyInput(emptyLine(), "\u007f\r\u0003\u001b[A\u001b[D\u001b");
+  assert.deepEqual(result.ops, [{ type: "keys", keys: ["backspace", "enter", "ctrl+c", "up", "left", "esc"] }]);
+});
+
+test("applyInput keeps the order of sends and keys", () => {
+  const result = applyInput(emptyLine(), "ls\r\u0003pwd\r");
+  assert.deepEqual(result.ops, [
+    { type: "send", text: "ls" },
+    { type: "keys", keys: ["ctrl+c"] },
+    { type: "send", text: "pwd" },
+  ]);
+});
+
+test("opArgs and openArgs build hc argv", () => {
+  assert.deepEqual(opArgs("t7", { type: "send", text: "ls" }), ["send", "t7", "ls"]);
+  assert.deepEqual(opArgs("t7", { type: "keys", keys: ["up", "enter"] }), ["keys", "t7", "up", "enter"]);
+  assert.deepEqual(openArgs(), ["run", "--bg", "--no-parent", "--json"]);
+  assert.deepEqual(openArgs({ folder: "/repo", argv: ["zsh"] }), ["run", "--bg", "--no-parent", "--json", "--cwd", "/repo", "zsh"]);
+});
+
+test("screenFrame redraws only on change and trims padding", () => {
+  assert.equal(screenFrame("a", "a"), null);
+  assert.equal(screenFrame(null, "$ ls   \nfile  \n\n\n"), "\u001b[H\u001b[2J$ ls\r\nfile");
+});
+
+test("isAddress accepts hc addresses and names only", () => {
+  assert.ok(isAddress("t1hq"));
+  assert.ok(isAddress("vps/t7"));
+  assert.ok(isAddress("my-term_1"));
+  assert.ok(!isAddress("t1; rm -rf /"));
+  assert.ok(!isAddress("--all"));
+  assert.ok(!isAddress(""));
+  assert.ok(!isAddress(7));
+});
+
+test("clickActivity follows VS Code: the active icon hides the side bar", () => {
+  const shell = initialShell();
+  assert.equal(clickActivity(shell, "explorer").sidebar, false);
+  const hidden = toggleSidebar(shell);
+  assert.deepEqual(clickActivity(hidden, "scm"), { ...shell, view: "scm", sidebar: true });
+  assert.equal(ACTIVITY_VIEWS[0].id, "explorer");
+});
+
+test("toggleTerminal hides only a panel that shows the terminal", () => {
+  const shell = initialShell();
+  assert.equal(toggleTerminal(shell).panel, false);
+  const problems = showPanelView(shell, "problems");
+  assert.deepEqual(toggleTerminal(problems), { ...shell, panelView: "terminal" });
+  assert.deepEqual(toggleTerminal(togglePanel(shell)), shell);
+});
+
+test("commandForKey maps VS Code workbench keybindings", () => {
+  assert.equal(commandForKey({ key: "`", code: "Backquote", ctrlKey: true }, true), "workbench.action.terminal.toggleTerminal");
+  assert.equal(commandForKey({ key: "~", code: "Backquote", ctrlKey: true, shiftKey: true }, true), "workbench.action.terminal.new");
+  assert.equal(commandForKey({ key: "b", metaKey: true }, true), "workbench.action.toggleSidebarVisibility");
+  assert.equal(commandForKey({ key: "j", ctrlKey: true }, false), "workbench.action.togglePanel");
+  assert.equal(commandForKey({ key: "j", ctrlKey: true }, true), null);
+  assert.equal(commandForKey({ key: "a" }, true), null);
+});
+
+/** @param {Record<string, { code?: number, stdout: string }>} answers */
+function fakeHc(answers) {
+  /** @type {string[][]} */
+  const calls = [];
+  /** @param {string[]} args */
+  const run = async (args) => {
+    calls.push(args);
+    const answer = answers[args[0]] ?? { stdout: "{}" };
+    return { code: answer.code ?? 0, stdout: answer.stdout, stderr: "" };
+  };
+  return { run, calls };
+}
+
+test("terminal service lists, opens, reads, types and kills through hc", async () => {
+  const { run, calls } = fakeHc({
+    ls: { stdout: JSON.stringify({ terminals: [{ address: "t1", agent: "zsh", cwd: "/r", state: "live" }] }) },
+    run: { stdout: JSON.stringify({ address: "t2", agent: "zsh", cwd: "/r", state: "live" }) },
+    read: { stdout: JSON.stringify({ text: "$ ls" }) },
+  });
+  const service = createTerminalService(run);
+  assert.deepEqual((await service["terminals.list"]()).map((/** @type {{ address: string }} */ terminal) => terminal.address), ["t1"]);
+  assert.equal((await service["terminals.open"]({ folder: "/r" })).address, "t2");
+  assert.equal(await service["terminals.read"]({ address: "t2", lines: 99_999 }), "$ ls");
+  await service["terminals.input"]({ address: "t2", ops: [{ type: "send", text: "ls" }, { type: "keys", keys: ["ctrl+c"] }] });
+  await service["terminals.kill"]({ address: "t2" });
+  assert.deepEqual(calls, [
+    ["ls", "--json"],
+    ["run", "--bg", "--no-parent", "--json", "--cwd", "/r"],
+    ["read", "t2", "--lines", "5000", "--json"],
+    ["send", "t2", "ls", "--json"],
+    ["keys", "t2", "ctrl+c", "--json"],
+    ["kill", "t2", "--json"],
+  ]);
+});
+
+test("terminal service rejects bad addresses, bad input and hc errors", async () => {
+  const { run, calls } = fakeHc({ kill: { code: 1, stdout: JSON.stringify({ error: { message: "no terminal \"t9\"" } }) } });
+  const service = createTerminalService(run);
+  await assert.rejects(service["terminals.read"]({ address: "--all" }), /bad terminal address/u);
+  await assert.rejects(service["terminals.input"]({ address: "t1", ops: [{ type: "keys", keys: [1] }] }), /bad terminal input/u);
+  await assert.rejects(service["terminals.kill"]({ address: "t9" }), /no terminal "t9"/u);
+  assert.deepEqual(calls, [["kill", "t9", "--json"]]);
+});

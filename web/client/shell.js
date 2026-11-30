@@ -1,0 +1,237 @@
+// Web workbench shell: activity bar, side bar, editor tabs area, panel with an xterm.js terminal
+// attached to hc terminals (hc read polling, hc send / hc keys input). Logic lives in
+// shared/web-shell-core.js and shared/web-terminal-core.js; this file only renders and wires.
+import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar, togglePanel, toggleTerminal, showPanelView, commandForKey } from "/web-shell-core.js";
+import { applyInput, emptyLine, screenFrame } from "/web-terminal-core.js";
+
+const POLL_SCREEN_MS = 400;
+const POLL_LIST_MS = 2000;
+const mac = /Mac/u.test(navigator.platform);
+const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+/** @param {string} method @param {Record<string, unknown>} [params] */
+async function rpc(method, params = {}) {
+  const response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method, params }) });
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(body.error ?? `HTTP ${response.status}`);
+  }
+  return body.result;
+}
+
+let shell = initialShell();
+/** @type {{ address: string, name: string | null, cwd: string | null, live: boolean }[]} */
+let terminals = [];
+/** @type {string | null} */
+let active = null;
+let line = emptyLine();
+/** @type {string | null} */
+let lastScreen = null;
+let status = "";
+let inputChain = Promise.resolve();
+
+// @ts-ignore -- xterm.js loads as a global from the CDN script tag
+const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: { background: "#1f1f1f" } });
+term.open($("terminal-host"));
+
+function setStatus(/** @type {string} */ text) {
+  status = text;
+  renderStatus();
+}
+
+function renderStatus() {
+  const bar = $("statusbar");
+  bar.replaceChildren();
+  const where = document.createElement("span");
+  where.textContent = active ? `Terminal ${active}` : "No terminal";
+  bar.append(where);
+  if (status) {
+    const error = document.createElement("span");
+    error.className = "error";
+    error.textContent = status;
+    bar.append(error);
+  }
+}
+
+function renderLayout() {
+  const bar = $("activitybar");
+  bar.replaceChildren(
+    ...ACTIVITY_VIEWS.map((view) => {
+      const button = document.createElement("button");
+      button.textContent = view.icon;
+      button.title = view.title;
+      button.className = shell.sidebar && shell.view === view.id ? "active" : "";
+      button.onclick = () => update(clickActivity(shell, view.id));
+      return button;
+    }),
+  );
+  $("sidebar").classList.toggle("hidden", !shell.sidebar);
+  const view = ACTIVITY_VIEWS.find((entry) => entry.id === shell.view);
+  $("sidebar-title").textContent = view?.title ?? "";
+  $("sidebar-body").textContent = `${view?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
+  $("panel").classList.toggle("hidden", !shell.panel);
+  $("panel-tabs").replaceChildren(
+    ...PANEL_VIEWS.map((panelView) => {
+      const button = document.createElement("button");
+      button.textContent = panelView.title;
+      button.className = shell.panelView === panelView.id ? "active" : "";
+      button.onclick = () => update(showPanelView(shell, panelView.id));
+      return button;
+    }),
+  );
+  const onTerminal = shell.panelView === "terminal";
+  $("term-new").hidden = !onTerminal;
+  $("term-kill").hidden = !onTerminal || !active;
+  const body = $("panel").querySelector(".panel-body");
+  body?.classList.toggle("empty", !onTerminal || !active);
+  $("panel-empty").textContent = onTerminal ? "No terminal. Press + or ⌃⇧` to open one." : `${PANEL_VIEWS.find((entry) => entry.id === shell.panelView)?.title} is not in the web version yet.`;
+  const tabs = document.createElement("div");
+  tabs.className = "tab active";
+  tabs.textContent = "Welcome";
+  $("tabs").replaceChildren(tabs);
+  $("editor-body").textContent = "Open a view from the activity bar. Terminals are in the panel (⌃`).";
+}
+
+function renderTerminalList() {
+  $("terminal-list").replaceChildren(
+    ...terminals.map((terminal) => {
+      const item = document.createElement("li");
+      item.textContent = `${terminal.name ?? terminal.address}${terminal.cwd ? ` · ${terminal.cwd.split("/").pop()}` : ""}`;
+      item.title = `${terminal.address} ${terminal.cwd ?? ""}`;
+      item.className = terminal.address === active ? "active" : "";
+      item.onclick = () => select(terminal.address);
+      return item;
+    }),
+  );
+}
+
+/** @param {ReturnType<typeof initialShell>} next */
+function update(next) {
+  shell = next;
+  renderLayout();
+  if (shell.panel && shell.panelView === "terminal" && active) {
+    term.focus();
+  }
+}
+
+/** @param {string | null} address */
+function select(address) {
+  active = address;
+  line = emptyLine();
+  lastScreen = null;
+  term.reset();
+  renderTerminalList();
+  renderLayout();
+  renderStatus();
+  if (address) {
+    void pollScreen();
+    term.focus();
+  }
+}
+
+async function refreshList() {
+  try {
+    terminals = (await rpc("terminals.list")).filter((/** @type {{ live: boolean }} */ terminal) => terminal.live);
+    if (active && !terminals.some((terminal) => terminal.address === active)) {
+      select(null);
+    }
+    renderTerminalList();
+  } catch (error) {
+    setStatus(String(error instanceof Error ? error.message : error));
+  }
+}
+
+async function pollScreen() {
+  const address = active;
+  if (!address || !shell.panel || shell.panelView !== "terminal") {
+    return;
+  }
+  try {
+    const screen = await rpc("terminals.read", { address });
+    const frame = address === active ? screenFrame(lastScreen, screen) : null;
+    if (frame !== null) {
+      lastScreen = screen;
+      term.write(frame + line.line);
+    }
+  } catch (error) {
+    setStatus(String(error instanceof Error ? error.message : error));
+  }
+}
+
+async function newTerminal() {
+  try {
+    const terminal = await rpc("terminals.open", {});
+    update(showPanelView(shell, "terminal"));
+    await refreshList();
+    select(terminal.address);
+    setStatus("");
+  } catch (error) {
+    setStatus(String(error instanceof Error ? error.message : error));
+  }
+}
+
+async function killTerminal() {
+  if (!active) {
+    return;
+  }
+  const address = active;
+  try {
+    await rpc("terminals.kill", { address });
+    terminals = terminals.filter((terminal) => terminal.address !== address);
+    select(null);
+    await refreshList();
+  } catch (error) {
+    setStatus(String(error instanceof Error ? error.message : error));
+  }
+}
+
+term.onData((/** @type {string} */ data) => {
+  if (!active) {
+    return;
+  }
+  const result = applyInput(line, data);
+  line = result.state;
+  if (result.echo) {
+    term.write(result.echo);
+  }
+  if (!result.ops.length) {
+    return;
+  }
+  const address = active;
+  inputChain = inputChain
+    .then(() => rpc("terminals.input", { address, ops: result.ops }))
+    .then(() => pollScreen())
+    .catch((error) => setStatus(String(error instanceof Error ? error.message : error)));
+});
+
+/** @type {Record<string, () => void>} */
+const commands = {
+  "workbench.action.toggleSidebarVisibility": () => update(toggleSidebar(shell)),
+  "workbench.action.togglePanel": () => update(togglePanel(shell)),
+  "workbench.action.terminal.toggleTerminal": () => update(toggleTerminal(shell)),
+  "workbench.action.terminal.new": () => void newTerminal(),
+  "workbench.action.terminal.kill": () => void killTerminal(),
+};
+
+window.addEventListener(
+  "keydown",
+  (event) => {
+    const command = commandForKey(event, mac);
+    if (command) {
+      event.preventDefault();
+      event.stopPropagation();
+      commands[command]();
+    }
+  },
+  true,
+);
+$("term-new").onclick = commands["workbench.action.terminal.new"];
+$("term-kill").onclick = commands["workbench.action.terminal.kill"];
+$("panel-close").onclick = commands["workbench.action.togglePanel"];
+
+renderLayout();
+renderStatus();
+// No terminal is picked at start: typing must never land in an agent terminal by accident.
+await refreshList();
+setInterval(() => void pollScreen(), POLL_SCREEN_MS);
+setInterval(() => void refreshList(), POLL_LIST_MS);

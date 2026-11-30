@@ -1,0 +1,74 @@
+// Pure layout state of the web workbench shell (activity bar, side bar, panel), mirroring VS Code's
+// behavior: clicking the active activity icon hides the side bar, ⌘B toggles it, ⌘J toggles the
+// panel, ⌃` toggles the terminal, ⌃⇧` opens a new terminal. No DOM, so node tests cover it.
+
+/** @typedef {{ id: string, title: string, icon: string }} ActivityView */
+/** @typedef {{ view: string, sidebar: boolean, panel: boolean, panelView: string }} ShellState */
+
+/** @type {readonly ActivityView[]} */
+export const ACTIVITY_VIEWS = Object.freeze([
+  { id: "explorer", title: "Explorer", icon: "📄" },
+  { id: "search", title: "Search", icon: "🔍" },
+  { id: "scm", title: "Source Control", icon: "⑂" },
+  { id: "debug", title: "Run and Debug", icon: "▷" },
+  { id: "extensions", title: "Extensions", icon: "⊞" },
+]);
+
+/** @type {readonly { id: string, title: string }[]} */
+export const PANEL_VIEWS = Object.freeze([
+  { id: "problems", title: "Problems" },
+  { id: "output", title: "Output" },
+  { id: "terminal", title: "Terminal" },
+]);
+
+/** @returns {ShellState} */
+export const initialShell = () => ({ view: "explorer", sidebar: true, panel: true, panelView: "terminal" });
+
+// VS Code: the active icon hides the side bar; another icon shows the side bar with that view.
+/** @param {ShellState} state @param {string} view @returns {ShellState} */
+export function clickActivity(state, view) {
+  if (state.view === view) {
+    return { ...state, sidebar: !state.sidebar };
+  }
+  return { ...state, view, sidebar: true };
+}
+
+/** @param {ShellState} state @returns {ShellState} */
+export const toggleSidebar = (state) => ({ ...state, sidebar: !state.sidebar });
+
+/** @param {ShellState} state @returns {ShellState} */
+export const togglePanel = (state) => ({ ...state, panel: !state.panel });
+
+// workbench.action.terminal.toggleTerminal: hides the panel only when it already shows the terminal.
+/** @param {ShellState} state @returns {ShellState} */
+export function toggleTerminal(state) {
+  if (state.panel && state.panelView === "terminal") {
+    return { ...state, panel: false };
+  }
+  return { ...state, panel: true, panelView: "terminal" };
+}
+
+/** @param {ShellState} state @param {string} panelView @returns {ShellState} */
+export const showPanelView = (state, panelView) => ({ ...state, panel: true, panelView });
+
+/** @typedef {{ key: string, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, altKey?: boolean, code?: string }} KeyLike */
+
+// The VS Code command bound to a key event, or null. `mac` picks ⌘ over Ctrl for ⌘B and ⌘J.
+/** @param {KeyLike} event @param {boolean} mac @returns {string | null} */
+export function commandForKey(event, mac) {
+  const primary = mac ? event.metaKey : event.ctrlKey;
+  const backquote = event.code === "Backquote" || event.key === "`" || event.key === "~";
+  if (event.ctrlKey && backquote && !event.altKey) {
+    return event.shiftKey ? "workbench.action.terminal.new" : "workbench.action.terminal.toggleTerminal";
+  }
+  if (primary && !event.shiftKey && !event.altKey) {
+    const key = event.key.toLowerCase();
+    if (key === "b") {
+      return "workbench.action.toggleSidebarVisibility";
+    }
+    if (key === "j") {
+      return "workbench.action.togglePanel";
+    }
+  }
+  return null;
+}
