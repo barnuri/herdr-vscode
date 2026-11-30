@@ -1,4 +1,4 @@
-import { cliJson } from "./ci-cli.js";
+import { cliJson, cliText } from "./ci-cli.js";
 import { glRun, glJob } from "./ci-core.js";
 
 /** @typedef {{ id: string|number, name?: string, number?: number, ref?: string }} GitLabObject */
@@ -65,6 +65,12 @@ export class GitLab {
   async jobs(id) {
     const list = await this.api(`pipelines/${id}/jobs?per_page=${GitLab.JOBS_PAGE_SIZE}`);
     return list.map(glJob).reverse();
+  }
+
+  // A job's trace (its log) as plain text, with GitLab's section markers and ANSI colours.
+  /** @param {GitLabObject} job @returns {Promise<string>} */
+  log(job) {
+    return cliText(GitLab.CLI, ["api", ...GitLab.hostArgs(this.host), `projects/${this.id}/jobs/${job.id}/trace`]);
   }
 
   /** @param {GitLabObject} run */

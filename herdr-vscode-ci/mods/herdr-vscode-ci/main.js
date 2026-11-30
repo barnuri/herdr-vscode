@@ -12,6 +12,7 @@ import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { loadIcons } from "./icons.js";
 import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { logViewMethods, showJobLog } from "./log-view.js";
 
 /** @typedef {{ id: string|number, kind: string, label: string, title?: string, sha?: string, ref?: string, number: number, url: string, created: string, started?: string, finished?: string, actor?: string, event?: string }} CiRun */
 /** @typedef {{ id: string|number, kind: string, name: string, seconds?: number, url: string, artifacts?: boolean, stage?: string }} CiJob */
@@ -43,7 +44,7 @@ export default class HerdrVscodeCi extends View {
   static FILTERS = [["all", "All"], ["running", "Running"], ["failure", "Failed"], ["success", "Passed"]];
 
   static {
-    Object.assign(HerdrVscodeCi.prototype, confirmMethods);
+    Object.assign(HerdrVscodeCi.prototype, confirmMethods, logViewMethods);
   }
 
   /** @param {CiRun} ciRun @param {string} filter */
@@ -91,6 +92,11 @@ export default class HerdrVscodeCi extends View {
       this.confirmOverlay = initProps.overlay;
       this.confirmFocus = cx.focus_handle();
       this.confirmFocus.focus();
+      return;
+    }
+    // A centre tab opened by showJobLog: the job log viewer.
+    if (initProps.mode === "view") {
+      /** @type {any} */ (this).initLog(initProps, cx, checking());
       return;
     }
     if (initProps.overlay && !initProps.panel) {
@@ -553,6 +559,7 @@ export default class HerdrVscodeCi extends View {
       .when(isGitLab && job.kind === "manual", (el) => el.child(IconButton({ id: `play-${job.id}`, icon: "play", label: "Start job…", size: 20, onClick: () => this.jobAction(job, "play") })))
       .when(isGitLab && HerdrVscodeCi.RETRYABLE_JOB_KINDS.includes(job.kind), (el) => el.child(IconButton({ id: `rj-${job.id}`, icon: "retry", label: "Retry job…", size: 20, onClick: () => this.jobAction(job, "retry") })))
       .when(job.artifacts, (el) => el.child(IconButton({ id: `art-${job.id}`, icon: "download", label: "Download artifacts…", size: 20, onClick: () => this.download(ciRun, /** @type {CiArtifact} */ (/** @type {unknown} */ (job))) })))
+      .child(IconButton({ id: `view-log-${job.id}`, icon: "list", label: "Show Log", size: 20, onClick: () => showJobLog(this.top, this.on, job) }))
       .child(IconButton({ id: `log-${job.id}`, icon: "external", label: "Open log in browser", size: 20, onClick: () => HerdrVscodeCi.openUrl(job.url) }));
   }
 
@@ -712,6 +719,9 @@ export default class HerdrVscodeCi extends View {
     }
     if (this.toggleOnly) {
       return div();
+    }
+    if (/** @type {any} */ (this).logView) {
+      return /** @type {any} */ (this).renderLog();
     }
     const t = theme();
     const project = this.project && !this.project.error ? this.project : null;
