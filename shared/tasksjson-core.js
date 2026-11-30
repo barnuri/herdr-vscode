@@ -82,7 +82,7 @@ const argText = (value) => (typeof value === "object" && value ? String(/** @typ
 /** @param {any} entry @param {(text: string) => string} sub */
 function taskArgv(entry, sub) {
   const command = sub(argText(entry.command));
-  const args = (Array.isArray(entry.args) ? entry.args : []).map((arg) => sub(argText(arg)));
+  const args = (Array.isArray(entry.args) ? entry.args : []).map((/** @type {unknown} */ arg) => sub(argText(arg)));
   if (entry.type === "process") {
     return [command, ...args];
   }
@@ -141,7 +141,7 @@ export function parseTasksJson(text, { root, platform = "osx", context = {} }) {
     for (const [key, value] of Object.entries(entry.options.env ?? {})) {
       env[key] = sub(String(value));
     }
-    const dependsOn = (Array.isArray(entry.dependsOn) ? entry.dependsOn : entry.dependsOn ? [entry.dependsOn] : []).map((item) => String(typeof item === "object" ? item.label ?? "" : item));
+    const dependsOn = (Array.isArray(entry.dependsOn) ? entry.dependsOn : entry.dependsOn ? [entry.dependsOn] : []).map((/** @type {any} */ item) => String(typeof item === "object" ? item.label ?? "" : item));
     tasks.push({
       id: `workspace:${root}:${label}`,
       source: "workspace",
@@ -175,8 +175,9 @@ function locate(file, matcher, cwd) {
   return `${base}/${file.replace(/^\.\//, "")}`;
 }
 
+const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g");
 /** @param {string} text */
-const stripAnsi = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+const stripAnsi = (text) => text.replace(ANSI_ESCAPE, "");
 
 // Problems a matcher finds in output: [{ file (absolute), line, col, level, message, rule, owner }].
 /** @param {string} output @param {Matcher} matcher @param {{ cwd: string }} options */

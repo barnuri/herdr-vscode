@@ -42,6 +42,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `scm.editButton` | `true` | Split diff header Edit button: swaps the right side for the whole working file in an editor (not aligned with the left). Temporary until herdr-app#1239 lands; off hides the button |
 | `files.autoSave` | `"afterDelay"` | Auto Save: `"afterDelay"` or `"off"` |
 | `files.blame` | `false` | Blame column in the file viewer |
+| `files.trimTrailingWhitespace`, `files.insertFinalNewline`, `files.trimFinalNewlines` | `false` | Whitespace fixes applied on save in the file editor |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
 | `explorer.restoreWorkspace` | `false` | Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo) |

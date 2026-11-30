@@ -158,6 +158,8 @@ by hand; the list of keys and defaults is in [CLAUDE.md](CLAUDE.md).
 
 - **Auto save**: on by default (after a short delay), like VS Code. Turn it off or on from the tab
   right-click menu (Auto Save) or the status bar. Off, ⌘S saves.
+- **Whitespace on save**: `files.trimTrailingWhitespace`, `files.insertFinalNewline` and
+  `files.trimFinalNewlines` (VS Code's names, off by default) fix the text when the file editor saves.
 - **Shared configs**: herdr-vscode reads the same files as the Herdr plugins, so one config drives
   both:
   - Running shares herdr-folders' `~/.local/state/herdr-folders/state.json` (view settings).
