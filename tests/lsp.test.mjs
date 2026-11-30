@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   encodeMessage, FrameDecoder, positionAt, offsetAt, wordAt, serverFor, diagnosticsToItems, mergeLspChecks,
-  locationRows, symbolRows, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest,
+  locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest,
 } from "../shared/lsp-core.js";
 
 test("encodeMessage counts bytes, not characters", () => {
@@ -98,4 +98,10 @@ test("portFromOutput and request bodies", () => {
   assert.equal(portFromOutput("nothing"), null);
   assert.equal(didChange("/r/a.ts", 3, "x").params.contentChanges[0].text, "x");
   assert.equal(initializeRequest(1, "/r").params.rootUri, "file:///r");
+});
+
+test("utf8Encode and utf8Decode match TextEncoder", () => {
+  const text = "a é € 😀 \u0000";
+  assert.deepEqual(utf8Encode(text), new TextEncoder().encode(text));
+  assert.equal(utf8Decode(new TextEncoder().encode(text)), text);
 });

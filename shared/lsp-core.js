@@ -31,10 +31,45 @@ export function serverFor(rel) {
   return hit ? { ...hit.server, languageId: hit.languageId } : null;
 }
 
+// The Herdr runtime has no TextEncoder / TextDecoder: UTF-8 by hand.
+/** @param {string} text @returns {Uint8Array} */
+export function utf8Encode(text) {
+  const out = [];
+  for (const char of String(text)) {
+    const code = /** @type {number} */ (char.codePointAt(0));
+    if (code < 0x80) {
+      out.push(code);
+    } else if (code < 0x800) {
+      out.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+      out.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+    } else {
+      out.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+/** @param {Uint8Array} bytes @returns {string} */
+export function utf8Decode(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length;) {
+    const first = bytes[i];
+    const size = first < 0x80 ? 1 : first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4;
+    let code = size === 1 ? first : first & (0xFF >> (size + 1));
+    for (let k = 1; k < size; k += 1) {
+      code = (code << 6) | (bytes[i + k] & 0x3F);
+    }
+    out += String.fromCodePoint(code);
+    i += size;
+  }
+  return out;
+}
+
 /** @param {unknown} message @returns {string} */
 export function encodeMessage(message) {
   const body = JSON.stringify(message);
-  return `Content-Length: ${new TextEncoder().encode(body).length}${HEADER_END}${body}`;
+  return `Content-Length: ${utf8Encode(body).length}${HEADER_END}${body}`;
 }
 
 // Collects bytes from the socket and returns every complete message. Content-Length counts bytes,
@@ -47,7 +82,7 @@ export class FrameDecoder {
 
   /** @param {Uint8Array | string} chunk @returns {any[]} */
   push(chunk) {
-    const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
+    const bytes = typeof chunk === "string" ? utf8Encode(chunk) : chunk;
     const joined = new Uint8Array(this.buffer.length + bytes.length);
     joined.set(this.buffer);
     joined.set(bytes, this.buffer.length);
@@ -58,7 +93,7 @@ export class FrameDecoder {
       if (headerEnd < 0) {
         return messages;
       }
-      const header = new TextDecoder().decode(this.buffer.slice(0, headerEnd));
+      const header = utf8Decode(this.buffer.slice(0, headerEnd));
       const match = LENGTH_HEADER.exec(header);
       const start = headerEnd + HEADER_END.length;
       if (!match) {
@@ -69,7 +104,7 @@ export class FrameDecoder {
       if (this.buffer.length < end) {
         return messages;
       }
-      const body = new TextDecoder().decode(this.buffer.slice(start, end));
+      const body = utf8Decode(this.buffer.slice(start, end));
       this.buffer = this.buffer.slice(end);
       try {
         messages.push(JSON.parse(body));
@@ -129,7 +164,8 @@ export function initializeRequest(id, rootPath) {
   return {
     jsonrpc: "2.0", id, method: "initialize",
     params: {
-      processId: null,
+      initializationOptions: { tsserver: { path: "/opt/homebrew/lib/node_modules/typescript/lib/tsserver.js" } },
+      processId: /** @type {number | null} */ (null),
       rootUri: pathToUri(rootPath),
       workspaceFolders: [{ uri: pathToUri(rootPath), name: rootPath.split("/").pop() }],
       capabilities: {
@@ -183,7 +219,7 @@ export function diagnosticsToItems(root, params) {
 /** @param {Record<string, any>} checks @param {Record<string, Record<string, any[]>>} lsp */
 export function mergeLspChecks(checks, lsp) {
   /** @type {Record<string, any>} */
-  const merged = { ...(checks ?? {}) };
+  const merged = { ...checks };
   for (const [root, files] of Object.entries(lsp ?? {})) {
     const items = Object.values(files ?? {}).flat();
     if (!items.length) {
@@ -242,7 +278,7 @@ export function workspaceEditFiles(edit) {
 /** @param {string} text @param {any[]} edits @returns {string} */
 export function applyEdits(text, edits) {
   const spans = (edits ?? []).map((edit) => ({ start: offsetAt(text, edit.range.start), end: offsetAt(text, edit.range.end), newText: String(edit.newText ?? "") }))
-    .sort((a, b) => b.start - a.start || b.end - a.end);
+    .sort((first, second) => second.start - first.start || second.end - first.end);
   let out = String(text);
   for (const span of spans) {
     out = out.slice(0, span.start) + span.newText + out.slice(span.end);

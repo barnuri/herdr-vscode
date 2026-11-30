@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-nocheck Plain Node script run by `hc run`, not mod code (no Node types in this repo).
 // LSP bridge: runs one language server over stdio and serves it on 127.0.0.1 (a free port) to any number
 // of mod clients. Usage: node lsp-bridge.mjs <port-file> <cmd> [args...] [-- <fallback cmd> [args...]]
 // - Prints LSP_BRIDGE_PORT=<n> and writes {port, pid} to <port-file>.
