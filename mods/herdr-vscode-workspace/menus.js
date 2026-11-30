@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, shared, setShared, home } from "herdr";
 import { baseName, parentOf } from "./ws-core.js";
 import { TEXT, Icon, Button, FileIcon } from "./ui.js";
-import { CLIPBOARD_KEY, UNDO_DROP_KEY, remoteLinkItems } from "./fileops-core.js";
+import { CLIPBOARD_KEY, UNDO_DROP_KEY, remoteLinkItems, clipPaths, journalTop, undoLabel } from "./fileops-core.js";
 import { fileWebLinks } from "./remote-url.js";
 
 const MOD = "herdr-vscode-workspace";
@@ -27,6 +27,7 @@ const KIND_ENTRY = "entry";
 const KIND_MULTI = "multi";
 export const KIND_NEW_FILE = "newFile";
 const NEW_FILE_DIALOG_HEIGHT = 190;
+const KIND_NEW_FOLDER = "newFolder";
 
 /** @typedef {{kind: string, root: {path: string, name: string}, rel?: string, dir?: boolean, links?: any[], index?: number, count?: number, paths?: string[]}} MenuState */
 /** @typedef {{file?: string, dir?: string, name?: string, roots?: Array<{path: string, name: string}>}} WorkspaceState */
@@ -45,13 +46,16 @@ const tildePath = (path) => path.replace(home(), "~");
 
 const closeThisOverlay = () => closeOverlay(props()?.overlay);
 
-// "Undo Move" / "Undo Copy" for the last Explorer drag and drop, hidden when there is none.
+// "Undo Move" / "Undo Rename" / … for the newest Explorer file change, hidden when there is none.
 /** @returns {MenuItem} */
 function undoDropItem() {
-  /** @type {{copy?: boolean}|null|undefined} */
-  const record = /** @type {{copy?: boolean}|null|undefined} */ (shared(UNDO_DROP_KEY));
-  return { id: "undodrop", icon: "history", label: record?.copy ? "Undo Copy" : "Undo Move", cmd: { cmd: "undoDrop" }, off: !record };
+  const entry = journalTop(shared(UNDO_DROP_KEY));
+  return { id: "undodrop", icon: "history", label: undoLabel(entry), cmd: { cmd: "undoDrop" }, off: !entry };
 }
+
+// "Paste a.txt" for one clipboard path, "Paste 3 Items" for more.
+/** @param {string[]} paths */
+const pasteLabel = (paths) => (paths.length > 1 ? `Paste ${paths.length} Items` : paths.length ? `Paste ${baseName(paths[0])}` : "Paste");
 
 /** @param {WorkspaceState|null|undefined} ws @returns {MenuItem[]} */
 function headerItems(ws) {
@@ -90,6 +94,7 @@ function rootItems(menu, ws) {
   const notFile = !ws?.file;
   return visible([
     { id: "newfile", icon: "plus", label: "New File…", dialog: { kind: KIND_NEW_FILE, dir: root.path } },
+    { id: "newfolder", icon: "folder", label: "New Folder…", dialog: { kind: KIND_NEW_FOLDER, dir: root.path } },
     { sep: true, id: "s0" },
     { id: "term", icon: "terminal", label: "Open in Terminal", cmd: { cmd: "terminal", path: root.path } },
     { id: "finder", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "finder", path: root.path } },
@@ -109,21 +114,21 @@ function rootItems(menu, ws) {
 function entryItems(menu) {
   const abs = `${menu.root.path}/${menu.rel}`;
   const folder = menu.dir ? abs : parentOf(abs);
-  /** @type {{path?: string}|null|undefined} */
-  const clip = /** @type {{path?: string}|null|undefined} */ (shared(CLIPBOARD_KEY));
+  const clipped = clipPaths(/** @type {any} */ (shared(CLIPBOARD_KEY)));
   const file = { root: menu.root.path, rel: menu.rel };
   const hasLink = (menu.links ?? []).length > 0;
   return visible([
     { id: "newfile", icon: "plus", label: "New File…", dialog: { kind: KIND_NEW_FILE, dir: folder } },
+    { id: "newfolder", icon: "folder", label: "New Folder…", dialog: { kind: KIND_NEW_FOLDER, dir: folder } },
     { sep: true, id: "s0" },
     { id: "preview", icon: "eye", label: "Open", cmd: { cmd: "preview", ...file }, off: menu.dir },
     { id: "side", icon: "split", label: "Open to the Side", cmd: { cmd: "openSide", ...file }, off: menu.dir },
     { id: "term", icon: "terminal", label: "Open in Integrated Terminal", cmd: { cmd: "terminal", path: menu.dir ? abs : folder } },
     { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "finder", path: abs, reveal: true } },
     { sep: true, id: "s1" },
-    { id: "cut", icon: "minus", label: "Cut", cmd: { cmd: "clip", path: abs, cut: true } },
-    { id: "copyfile", icon: "copy", label: "Copy", cmd: { cmd: "clip", path: abs, cut: false } },
-    { id: "paste", icon: "download", label: clip?.path ? `Paste ${baseName(clip.path)}` : "Paste", cmd: { cmd: "paste", folder }, off: !clip?.path },
+    { id: "cut", icon: "minus", label: "Cut", cmd: { cmd: "clip", paths: [abs], cut: true } },
+    { id: "copyfile", icon: "copy", label: "Copy", cmd: { cmd: "clip", paths: [abs], cut: false } },
+    { id: "paste", icon: "download", label: pasteLabel(clipped), cmd: { cmd: "paste", folder }, off: !clipped.length },
     undoDropItem(),
     { sep: true, id: "s2" },
     { id: "copy", icon: "copy", label: "Copy Path", copy: abs },
@@ -136,6 +141,26 @@ function entryItems(menu) {
       ? { id: item.id, icon: "external", label: item.label, cmd: { cmd: "finder", path: item.url } }
       : { id: item.id, icon: "copy", label: item.label, copy: item.url })),
     { id: "history", icon: "history", label: "Git: View File History", cmd: { cmd: "fileHistory", ...file }, off: !hasLink || menu.dir },
+  ]);
+}
+
+// The menu of a 2+ selection: VS Code's Explorer items that act on many paths at once.
+/** @param {MenuState} menu @returns {MenuItem[]} */
+function multiItems(menu) {
+  const paths = menu.paths ?? [];
+  const count = paths.length;
+  const parent = paths.length && parentOf(paths[0]);
+  const folder = parent && paths.every((path) => parentOf(path) === parent) ? parent : null;
+  const clipped = clipPaths(/** @type {any} */ (shared(CLIPBOARD_KEY)));
+  return visible([
+    { id: "cut", icon: "minus", label: `Cut ${count} Items`, cmd: { cmd: "clip", paths, cut: true } },
+    { id: "copyfile", icon: "copy", label: `Copy ${count} Items`, cmd: { cmd: "clip", paths, cut: false } },
+    { id: "paste", icon: "download", label: pasteLabel(clipped), cmd: { cmd: "paste", folder }, off: !folder || !clipped.length },
+    undoDropItem(),
+    { sep: true, id: "s1" },
+    { id: "copy", icon: "copy", label: "Copy Path", copy: paths.join("\n") },
+    { sep: true, id: "s2" },
+    { id: "delete", icon: "trash", label: `Delete ${count} Items`, cmd: { cmd: "delete", paths } },
   ]);
 }
 
@@ -169,7 +194,7 @@ export const menuMethods = {
       return rootItems(menu, ws);
     }
     if (menu.kind === KIND_MULTI) {
-      return visible([{ id: "delete", icon: "trash", label: `Delete ${menu.paths.length} Items`, cmd: { cmd: "delete", paths: menu.paths } }, undoDropItem()]);
+      return multiItems(menu);
     }
     return entryItems(menu);
   },
@@ -211,7 +236,7 @@ export const menuMethods = {
   /** @param {DialogState} dialog @this {any} */
   openDialog(dialog) {
     const height = dialog.kind === KIND_RENAME || dialog.kind === KIND_RENAME_FILE ? RENAME_DIALOG_HEIGHT
-      : dialog.kind === KIND_NEW_FILE ? NEW_FILE_DIALOG_HEIGHT : NEW_DIALOG_HEIGHT;
+      : (dialog.kind === KIND_NEW_FILE || dialog.kind === KIND_NEW_FOLDER) ? NEW_FILE_DIALOG_HEIGHT : NEW_DIALOG_HEIGHT;
     openOverlay({ mod: MOD, kind: "dialog", width: DIALOG_WIDTH, height, props: { dialog } });
   },
 
@@ -221,8 +246,8 @@ export const menuMethods = {
     this.dlg = dialog;
     if (dialog.kind === KIND_RENAME || dialog.kind === KIND_RENAME_FILE) {
       this.nameInput = InputState.new({ value: dialog.name, placeholder: baseName(dialog.path) });
-    } else if (dialog.kind === KIND_NEW_FILE) {
-      this.nameInput = InputState.new({ value: "", placeholder: "name.ext or folder/name.ext" });
+    } else if (dialog.kind === KIND_NEW_FILE || dialog.kind === KIND_NEW_FOLDER) {
+      this.nameInput = InputState.new({ value: "", placeholder: dialog.kind === KIND_NEW_FOLDER ? "folder/name" : "name.ext or folder/name.ext" });
     } else {
       this.nameInput = InputState.new({ value: dialog.name ?? "", placeholder: "my-workspace" });
       this.newPaths = [...(dialog.paths ?? [])];
@@ -274,13 +299,13 @@ export const menuMethods = {
   /** @param {Record<string, any>} t @param {any} shell @param {DialogState} dialog @this {any} */
   newFileDialog(t, shell, dialog) {
     const submit = () => {
-      post({ cmd: "newFile", dir: dialog.dir, name: this.nameInput.value().trim() });
+      post({ cmd: dialog.kind === KIND_NEW_FOLDER ? "newFolder" : "newFile", dir: dialog.dir, name: this.nameInput.value().trim() });
       closeThisOverlay();
     };
     return shell
-      .child(div().text_size(TEXT.title).font_semibold().child("New File"))
+      .child(div().text_size(TEXT.title).font_semibold().child(dialog.kind === KIND_NEW_FOLDER ? "New Folder" : "New File"))
       .child(this.inputBox(t, this.nameInput))
-      .child(div().text_size(TEXT.caption).text_color(t.dim).truncate().child(`In ${tildePath(dialog.dir)}. A path such as folder/file.ts creates the folders too. An existing file is never replaced.`))
+      .child(div().text_size(TEXT.caption).text_color(t.dim).truncate().child(`In ${tildePath(dialog.dir)}. A path with slashes creates parent folders too. An existing path is never replaced.`))
       .child(div().flex_1())
       .child(h_flex().gap(8).justify_end()
         .child(Button({ id: "cancel", label: "Cancel", onClick: closeThisOverlay }))
@@ -341,7 +366,7 @@ export const menuMethods = {
     if (dialog.kind === KIND_RENAME_FILE) {
       return this.renameFileDialog(t, shell, dialog);
     }
-    if (dialog.kind === KIND_NEW_FILE) {
+    if (dialog.kind === KIND_NEW_FILE || dialog.kind === KIND_NEW_FOLDER) {
       return this.newFileDialog(t, shell, dialog);
     }
     return this.newWorkspaceDialog(t, shell, dialog);

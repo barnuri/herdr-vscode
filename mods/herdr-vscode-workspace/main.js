@@ -9,7 +9,9 @@ import {
 import { newWorkspace, stringifyWorkspace, workspaceName, parentOf } from "./ws-core.js";
 import { parseStatus } from "./git-core.js";
 import { askConfirm, confirmMethods, runAction } from "./actions.js";
-import { CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlan, trashTargets, dropPlan, undoDropSteps } from "./fileops-core.js";
+import {
+  CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlans, trashTargets, dropPlan, undoDropSteps, clipPaths, journalPush, journalTop, journalPop, parseTrashMoves,
+} from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
 import { getSetting, loadSettings } from "./settings.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
@@ -88,11 +90,17 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     delete: "commandDelete",
     renameFile: "commandRenameFile",
     newFile: "commandNewFile",
+    newFolder: "commandNewFolder",
     newUntitled: "commandNewUntitled",
     drop: "commandDrop",
     undoDrop: "commandUndoDrop",
   };
   static KEY_COMMANDS = { undoDrop: "commandUndoDrop" };
+  static UNDO_TOAST_MS = 6000;
+  // The success toast of a file change: a click runs Undo (the shipped toast has no buttons, so the whole toast is the button).
+  static undoToast() {
+    return { body: "Click to undo (⌘Z)", action: { name: "herdr-vscode-workspace.undoDrop" }, timeout: HerdrVscodeWorkspace.UNDO_TOAST_MS };
+  }
   // First Untitled-N name that is free in the folder given as $1.
   static UNTITLED_SCRIPT = 'n=1; while [ -e "$1/Untitled-$n" ]; do n=$((n+1)); done; printf "Untitled-%s" "$n"';
   static FILES_MOD = "herdr-vscode-files";
@@ -534,40 +542,65 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     run("tab.new", { space, name: `History: ${baseName(command.rel)}`, mod: HerdrVscodeWorkspace.FILES_MOD, props: { mode: "view", space, fixed: true, history: "file", file: { root: command.root, rel: command.rel } } });
   }
 
+  // Cut or copy of one or many paths (the clipboard holds them until a paste).
   commandClip(/** @type {any} */ command) {
-    setShared(CLIPBOARD_KEY, { path: command.path, cut: command.cut });
-    logInfo(HerdrVscodeWorkspace.MOD, command.cut ? "cut" : "copy", command.path);
+    const paths = trashTargets(command.paths ?? [command.path]);
+    setShared(CLIPBOARD_KEY, { paths, cut: Boolean(command.cut) });
+    logInfo(HerdrVscodeWorkspace.MOD, command.cut ? "cut" : "copy", paths.join(", "));
   }
 
-  // Copies (cp -R) or moves (mv) the clipboard entry into the folder; replacing asks first and trashes the old one.
-  // A cut entry leaves the clipboard only once it really moved, so a cancelled Replace keeps it.
-  async commandPaste(/** @type {any} */ command) {
+  // Copies (cp -R) or moves (mv) the clipboard paths into the folder; replacing asks first and trashes the old ones.
+  // A cut path leaves the clipboard only once it really moved, so a cancelled Replace keeps it.
+  async commandPaste(/** @type {any} */ command, /** @type {any} */ cx) {
     const clip = /** @type {any} */ (shared(CLIPBOARD_KEY));
     const on = this.onFor(command.folder);
-    const plan = pastePlan(clip, command.folder, (await this.listNames(command.folder, on)) ?? []);
-    if (plan.skip) {
-      toast("herdr-vscode-workspace", { title: "Nothing pasted", body: plan.reason, level: "info" });
+    const plan = pastePlans(clip, command.folder, (await this.listNames(command.folder, on)) ?? []);
+    if (!plan.moves.length) {
+      const reasons = plan.rejected.slice(0, HerdrVscodeWorkspace.MAX_REASONS_SHOWN).map((item) => `${baseName(item.from)}: ${item.reason}`);
+      toast("herdr-vscode-workspace", { title: "Nothing pasted", body: reasons.join("\n") || "The clipboard is empty.", level: "info" });
       return;
     }
-    const move = plan.move ? { cmd: "mv", args: ["-n", plan.source, plan.target] } : { cmd: "cp", args: ["-R", "-n", plan.source, plan.target] };
-    const action = { doing: plan.move ? "Moving" : "Copying", done: `Pasted ${baseName(plan.target)}`, on, root: command.folder, steps: [move] };
-    const clearCut = async () => {
-      if (plan.move && /** @type {any} */ (shared(CLIPBOARD_KEY))?.path === plan.source && !(await this.pathExists(plan.source, on))) {
-        setShared(CLIPBOARD_KEY, null);
-      }
+    const steps = plan.moves.flatMap((move) => [
+      ...(move.conflict ? [{ cmd: "trash", args: [move.to] }] : []),
+      plan.move ? { cmd: "mv", args: ["-n", move.from, move.to] } : { cmd: "cp", args: ["-R", "-n", move.from, move.to] },
+    ]);
+    const what = plan.moves.length === 1 ? baseName(plan.moves[0].to) : `${plan.moves.length} items`;
+    const action = { doing: plan.move ? "Moving" : "Copying", done: `Pasted ${what}`, on, root: command.folder, steps };
+    // A replaced copy can't be told from the old item it replaced, so Undo leaves it alone.
+    const record = { label: "Paste", copy: !plan.move, on, moves: plan.moves.filter((move) => !(!plan.move && move.conflict)).map(({ from, to }) => ({ from, to })) };
+    const finish = async (/** @type {any} */ doneCx) => {
+      await this.finishDrop(record, doneCx);
+      await this.clearCut(plan, on);
     };
-    if (!plan.conflict) {
-      await runAction(action);
-      await clearCut();
+    if (!plan.conflicts.length) {
+      await runAction({ ...action, toast: HerdrVscodeWorkspace.undoToast() });
+      await finish(cx);
       return;
     }
+    const conflictNames = plan.conflicts.map((move) => baseName(move.to));
     this.confirmThen({
-      title: `Replace ${baseName(plan.target)}?`,
-      detail: `${command.folder} already has it. The old one goes to the Trash.`,
+      title: conflictNames.length === 1 ? `Replace ${conflictNames[0]}?` : `Replace ${conflictNames.length} items?`,
+      detail: `${command.folder} already has ${conflictNames.join(", ")}. The old ${conflictNames.length === 1 ? "one goes" : "ones go"} to the Trash.`,
       label: "Replace",
       danger: true,
-      action: { ...action, steps: [{ cmd: "trash", args: [plan.target] }, move] },
-    }, clearCut);
+      action: { ...action, toast: HerdrVscodeWorkspace.undoToast() },
+    }, finish);
+  }
+
+  // A cut paste leaves the clipboard for the paths that moved; the others stay for the next paste.
+  async clearCut(/** @type {any} */ plan, /** @type {string|null} */ on) {
+    const clip = /** @type {any} */ (shared(CLIPBOARD_KEY));
+    if (!plan.move || !clip) {
+      return;
+    }
+    const gone = new Set();
+    for (const move of plan.moves) {
+      if (!(await this.pathExists(move.from, on))) {
+        gone.add(move.from);
+      }
+    }
+    const rest = clipPaths(clip).filter((path) => !gone.has(path));
+    setShared(CLIPBOARD_KEY, rest.length ? { paths: rest, cut: true } : null);
   }
 
   // Moves (or with ⌥, copies) dragged paths into `folder`; Finder drops always copy. Never overwrites
@@ -594,8 +627,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
     const steps = plan.moves.map((move) => (copy ? { cmd: "cp", args: ["-R", "-n", move.from, move.to] } : { cmd: "mv", args: ["-n", move.from, move.to] }));
     const what = plan.moves.length === 1 ? baseName(plan.moves[0].to) : `${plan.moves.length} items`;
-    const action = { doing: copy ? "Copying" : "Moving", done: `${copy ? "Copied" : "Moved"} ${what}`, on, root: command.folder, steps };
-    const record = { moves: plan.moves.map(({ from, to }) => ({ from, to })), copy, on };
+    const action = { doing: copy ? "Copying" : "Moving", done: `${copy ? "Copied" : "Moved"} ${what}`, on, root: command.folder, steps, toast: HerdrVscodeWorkspace.undoToast() };
+    const record = { label: copy ? "Copy" : "Move", moves: plan.moves.map(({ from, to }) => ({ from, to })), copy, on };
     if (!plan.conflicts.length) {
       await runAction(action);
       await this.finishDrop(record, cx);
@@ -613,7 +646,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }, (cx) => this.finishDrop(undoable, cx));
   }
 
-  // Keeps for Undo only the items that really landed, and selects them.
+  // Journals the items that really landed (for Undo), and selects them unless record.select is false.
   async finishDrop(/** @type {any} */ record, /** @type {any} */ cx) {
     const landed = [];
     for (const move of record.moves) {
@@ -624,35 +657,40 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (!landed.length) {
       return;
     }
-    setShared(UNDO_DROP_KEY, { ...record, moves: landed, at: Date.now() });
-    this.selectPaths(landed.map((move) => move.to), cx);
+    setShared(UNDO_DROP_KEY, journalPush(shared(UNDO_DROP_KEY), { ...record, moves: landed, at: Date.now() }));
+    if (record.select !== false) {
+      this.selectPaths(landed.map((move) => move.to), cx);
+    }
   }
 
-  // Undo Move / Undo Copy: moves the last drop back, or sends its copies to the Trash.
+  // Undo: reverses the newest journal entry (a move back, a copy or new file to the Trash, a trashed item back).
   async commandUndoDrop(/** @type {any} */ _command, /** @type {any} */ cx) {
-    const record = /** @type {any} */ (shared(UNDO_DROP_KEY));
-    const steps = undoDropSteps(record);
-    if (!steps.length) {
+    const entry = journalTop(shared(UNDO_DROP_KEY));
+    const steps = undoDropSteps(entry);
+    if (!entry || !steps.length) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Nothing to undo", level: "info" });
       return;
     }
-    if (!record.copy) {
-      for (const move of record.moves) {
-        if (await this.pathExists(move.from, record.on)) {
+    if (!entry.copy) {
+      for (const move of entry.moves) {
+        if (await this.pathExists(move.from, entry.on)) {
           toast(HerdrVscodeWorkspace.MOD, { title: "Not undone", body: `${move.from} exists again.`, level: "warning" });
           return;
         }
       }
     }
-    setShared(UNDO_DROP_KEY, null);
-    const result = await runAction({ doing: "Undoing", done: record.copy ? "Undid Copy" : "Undid Move", on: record.on, root: parentOf(record.moves[0].from), steps });
-    if (result?.code === 0 && !record.copy) {
-      this.selectPaths(record.moves.map((/** @type {any} */ move) => move.from), cx);
+    const first = entry.moves[0];
+    const result = await runAction({ doing: "Undoing", done: `Undid ${entry.label ?? (entry.copy ? "Copy" : "Move")}`, on: entry.on, root: parentOf(first.from ?? first.to), steps });
+    if (result?.code === 0) {
+      setShared(UNDO_DROP_KEY, journalPop(shared(UNDO_DROP_KEY)));
+      if (!entry.copy) {
+        this.selectPaths(entry.moves.map((/** @type {any} */ move) => move.from), cx);
+      }
     }
   }
 
-  // Moves the paths to the Trash at once, with no confirm dialog (they can come back from the Trash).
-  async commandDelete(/** @type {any} */ command) {
+  // Moves the paths to the Trash at once, with no confirm dialog. Undo moves them back from the Trash.
+  async commandDelete(/** @type {any} */ command, /** @type {any} */ cx) {
     const paths = trashTargets(command.paths ?? [command.path]);
     if (!paths.length) {
       return;
@@ -666,11 +704,16 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
     for (const [on, group] of byMachine) {
       const done = group.length === 1 ? `Moved ${baseName(group[0])} to the Trash` : `Moved ${group.length} items to the Trash`;
-      await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: group }] });
+      // trash -v prints each item's new place in the Trash (macOS, this Mac only); a remote trash runs without it.
+      const result = await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: ["-v", ...group] }], toast: HerdrVscodeWorkspace.undoToast() });
+      const moves = parseTrashMoves(result?.stdout, group);
+      if (moves.length) {
+        await this.finishDrop({ label: "Delete", copy: false, on, moves, select: false }, cx);
+      }
     }
   }
 
-  async commandRenameFile(/** @type {any} */ command) {
+  async commandRenameFile(/** @type {any} */ command, /** @type {any} */ cx) {
     const name = command.name;
     if (!name || name.includes("/") || name === baseName(command.path)) {
       return;
@@ -681,11 +724,13 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       toast("herdr-vscode-workspace", { title: "Not renamed", body: `${name} already exists.`, level: "error" });
       return;
     }
-    await runAction({ doing: "Renaming", done: `Renamed to ${name}`, on, root: parentOf(command.path), steps: [{ cmd: "mv", args: ["-n", command.path, target] }] });
+    const moves = [{ from: command.path, to: target }];
+    await runAction({ doing: "Renaming", done: `Renamed to ${name}`, on, root: parentOf(command.path), steps: [{ cmd: "mv", args: ["-n", command.path, target] }], toast: HerdrVscodeWorkspace.undoToast() });
+    await this.finishDrop({ label: "Rename", copy: false, on, moves, select: false }, cx);
   }
 
   // Creates an empty file; the name may hold folders, which are made. Never replaces an existing file.
-  async commandNewFile(/** @type {any} */ command) {
+  async commandNewFile(/** @type {any} */ command, /** @type {any} */ cx) {
     const rel = (command.name ?? "").trim();
     const parts = rel.split("/");
     if (!rel || rel.startsWith("/") || rel.endsWith("/") || parts.some((/** @type {any} */ part) => part === "" || part === "." || part === "..")) {
@@ -698,24 +743,63 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: `${rel} already exists.`, level: "error" });
       return;
     }
+    let outer = target;
+    for (let index = 0; index < parts.length; index++) {
+      const candidate = `${command.dir}/${parts.slice(0, index + 1).join("/")}`;
+      if (!(await this.pathExists(candidate, on))) {
+        outer = candidate;
+        break;
+      }
+    }
     const result = await runAction({
       doing: "Creating", done: `Created ${rel}`, on, root: command.dir,
       steps: [{ cmd: "mkdir", args: ["-p", parentOf(target)] }, { cmd: "touch", args: [target] }],
+      toast: HerdrVscodeWorkspace.undoToast(),
     });
     if (result.code === 0) {
+      // Undo trashes the outermost path created by this operation.
+      await this.finishDrop({ label: "New File", copy: true, on, moves: [{ to: outer }], select: false }, cx);
       this.commandPreview({ root: command.dir, rel });
     }
   }
 
+  // Creates an empty folder, with optional parent folders; Undo trashes the outermost folder it made.
+  async commandNewFolder(/** @type {any} */ command, /** @type {any} */ cx) {
+    const rel = (command.name ?? "").trim();
+    const parts = rel.split("/");
+    if (!rel || rel.startsWith("/") || rel.endsWith("/") || parts.some((/** @type {string} */ part) => part === "" || part === "." || part === "..")) {
+      toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: "Enter a folder name, such as folder/subfolder.", level: "error" });
+      return;
+    }
+    const target = `${command.dir}/${rel}`;
+    const on = this.onFor(command.dir);
+    if (await this.pathExists(target, on)) {
+      toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: `${rel} already exists.`, level: "error" });
+      return;
+    }
+    let outer = target;
+    for (let index = 0; index < parts.length; index++) {
+      const candidate = `${command.dir}/${parts.slice(0, index + 1).join("/")}`;
+      if (!(await this.pathExists(candidate, on))) {
+        outer = candidate;
+        break;
+      }
+    }
+    const result = await runAction({ doing: "Creating", done: `Created ${rel}`, on, root: command.dir, steps: [{ cmd: "mkdir", args: ["-p", target] }], toast: HerdrVscodeWorkspace.undoToast() });
+    if (result.code === 0) {
+      await this.finishDrop({ label: "New Folder", copy: true, on, moves: [{ to: outer }], select: false }, cx);
+    }
+  }
+
   // Plus button: a new Untitled-N file in the folder, opened at once (rename it from the Explorer).
-  async commandNewUntitled(/** @type {any} */ command) {
+  async commandNewUntitled(/** @type {any} */ command, /** @type {any} */ cx) {
     const found = await exec("sh", ["-c", HerdrVscodeWorkspace.UNTITLED_SCRIPT, "sh", command.dir], { on: this.onFor(command.dir) }).catch(/** @returns {any} */ () => null);
     const name = found?.stdout?.trim();
     if (found?.code !== 0 || !name) {
       toast(HerdrVscodeWorkspace.MOD, { title: "Not created", body: found?.stderr?.trim() || "No free Untitled name.", level: "error" });
       return;
     }
-    await this.commandNewFile({ dir: command.dir, name });
+    await this.commandNewFile({ dir: command.dir, name }, cx);
   }
 
   commandFinder(/** @type {any} */ command) {
