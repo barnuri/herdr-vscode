@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
-import { splitHunks, hunkPatch } from "./scm-core.js";
+import { splitHunks, hunkPatch, linesPatch, lineKey, pickLines } from "./scm-core.js";
 import { READ, diffRows, splitRows, lineStartOffset } from "./git-core.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Badge, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint, SPIN_MS } from "./ui.js";
@@ -10,6 +10,7 @@ import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
 import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
 import { toast } from "./log.js";
+import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 
 const MOD = "herdr-vscode-changes";
@@ -37,6 +38,7 @@ const ADDED = "+";
 const REMOVED = "-";
 const CONTEXT = " ";
 const HUNK_KEY_PREFIX = "h";
+const ROW_KEY_PREFIX = "r";
 const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
 // Side by side shows the whole file: the diff is read again with every line as context (display only;
 // hunks, staging and the hunk count keep the normal diff).
@@ -69,6 +71,8 @@ function diffArgs(target, context = null) {
 
 // Applies a patch to the index from a temp file; the patch travels as an argument, never as script.
 const APPLY = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f"; shift; git "$@" "$f"; c=$?; rm -f "$f"; exit $c';
+// Writes a patch to a temp file and prints its path, so a confirm dialog can show a short git command.
+const SAVE_PATCH = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f" && printf "%s" "$f"';
 
 /** @param {DiffTarget} target @returns {string[]} */
 function baseDiffArgs(target) {
@@ -261,6 +265,8 @@ export const diffMethods = /** @type {any} */ ({
       this.hunks = null;
       this.lastRaw = null;
       this.fullLines = null;
+      this.picked = new Set();
+      this.pickAnchor = null;
       // The scroll handle is shared by every diff: start each new file at its top.
       this.scroller.scroll_to_item(0, "top");
     }
@@ -333,6 +339,9 @@ export const diffMethods = /** @type {any} */ ({
   /** @this {DiffState} @param {string[]} lines */
   applyLines(lines) {
     this.problem = null;
+    // Line numbers move when the diff changes: picked lines start over.
+    this.picked = new Set();
+    this.pickAnchor = null;
     this.truncated = lines.length > MAX_ROWS;
     this.rows = diffRows(lines.slice(0, MAX_ROWS).map((line) => line.replace(/\t/g, tabSpaces())));
     let hunkCount = 0;
@@ -403,7 +412,9 @@ export const diffMethods = /** @type {any} */ ({
     }
     const background = row.kind === ADDED ? tint((/** @type {`#${string}`} */ (colors.ansi2)), "1f") : row.kind === REMOVED ? tint((/** @type {`#${string}`} */ (colors.ansi1)), "1f") : null;
     const runs = lexCached(row.text, lang);
+    const picked = Boolean(this.picked?.has(lineKey(row) ?? ""));
     return h_flex().flex_1().min_w(0).h_full().items_center().when(Boolean(background), (/** @type {any} */ el) => el.bg(background))
+      .when(picked, (/** @type {any} */ el) => el.bg(tint(/** @type {`#${string}`} */ (colors.accent), "40")).border_l_2().border_color(colors.accent))
       .children(this.lineNumbers(colors, row, side, size))
       .child(div().w(size * MARK_WIDTH_FACTOR).flex_none().text_center().text_color(kindColor(colors, row.kind)).child(row.kind === CONTEXT ? "" : row.kind))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap()
@@ -542,9 +553,92 @@ export const diffMethods = /** @type {any} */ ({
 
   /** @this {DiffState} @param {any} cx */
   applyHunk(cx) {
-    const target = this.target;
     const hunk = this.hunks?.hunks[this.hunk];
-    if (!target || !hunk || this.applying) {
+    if (hunk) {
+      this.applyPatch(hunkPatch(this.hunks.head, hunk), "Hunk", cx);
+    }
+  },
+
+  // Stage (unstaged diff) or unstage (staged diff) the picked lines: VS Code's Stage / Unstage Selected Ranges.
+  /** @this {any} @param {any} cx */
+  applyPicked(cx) {
+    const patch = this.pickedPatch();
+    if (patch) {
+      this.applyPatch(patch, "Selected lines", cx);
+    }
+  },
+
+  // The picked lines as a patch (reverse for a staged diff), or null after a toast saying why not.
+  /** @this {any} @param {boolean} [reverse] */
+  pickedPatch(reverse = this.target?.scope === "staged") {
+    if (!this.hunks || !this.picked?.size) {
+      return null;
+    }
+    try {
+      return linesPatch(this.hunks.head, this.hunks.hunks, this.picked, reverse);
+    } catch (/** @type {any} */ error) {
+      toast(MOD, /** @type {any} */ ({ title: "Can't cut these lines", body: String(error?.message ?? error), level: "error", timeout: ERROR_TIMEOUT_MS }));
+      return null;
+    }
+  },
+
+  // A click on a changed row picks its lines; shift-click picks the rows from the last click to it.
+  /** @this {any} @param {number} index @param {any} cx */
+  pickRow(index, cx) {
+    const items = (this.split ? this.pairs : this.lines) ?? [];
+    if (!this.hunks || !items[index]) {
+      return;
+    }
+    const shift = Boolean(this.pickModifiers?.shift);
+    this.picked = pickLines(this.picked ?? new Set(), items, index, this.pickAnchor ?? null, shift);
+    this.pickAnchor = index;
+    cx.notify();
+  },
+
+  /** @this {any} @param {any} event */
+  notePickModifiers(event) {
+    this.pickModifiers = event?.modifiers ?? null;
+  },
+
+  /** @this {any} @param {any} cx */
+  clearPicked(cx) {
+    this.picked = new Set();
+    this.pickAnchor = null;
+    cx.notify();
+  },
+
+  // Revert Selected Ranges: the picked lines go back to the index's copy, after a confirm.
+  /** @this {any} @param {any} cx */
+  discardPicked(cx) {
+    const target = this.target;
+    const patch = target?.scope === "unstaged" ? this.pickedPatch(true) : null;
+    if (!patch) {
+      return;
+    }
+    const name = target.path.split("/").pop();
+    const count = this.picked.size;
+    cx.spawn(async () => {
+      const saved = await exec("sh", ["-c", SAVE_PATCH, "herdr-vscode-patch", patch], { cwd: target.root, on: target.on ?? null })
+        .catch((/** @type {any} */ error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
+      if (saved.code !== 0 || !saved.stdout) {
+        toast(MOD, /** @type {any} */ ({ title: "Discard failed", body: (saved.stderr || "mktemp failed").trim(), level: "error", timeout: ERROR_TIMEOUT_MS }));
+        return;
+      }
+      askConfirm(MOD, /** @type {any} */ ({
+        title: `Discard ${count} selected ${count === 1 ? "line" : "lines"} in ${name}?`,
+        detail: "The selected lines go back to the staged (or committed) version. Other changes in the file stay. This can't be undone.",
+        label: "Discard",
+        danger: true,
+        action: { cmd: "git", args: ["apply", "--reverse", "--whitespace=nowarn", saved.stdout], cwd: target.root, on: target.on ?? null, doing: "Discarding lines", done: `Discarded lines in ${name}`, root: target.root },
+      }));
+    });
+  },
+
+  // Applies a patch to the index (reversed for a staged diff), then reloads the diff at once.
+  /** @this {any} @param {string} patch @param {string} what @param {any} cx */
+  applyPatch(patch, what, cx) {
+    const target = this.target;
+    if (!target || this.applying) {
       return;
     }
     const unstage = target.scope === "staged";
@@ -552,18 +646,17 @@ export const diffMethods = /** @type {any} */ ({
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const patch = hunkPatch(this.hunks.head, hunk);
         const args = [...READ, "apply", "--cached", "--whitespace=nowarn", ...(unstage ? ["--reverse"] : [])];
         const result = await exec("sh", ["-c", APPLY, "herdr-vscode-apply", patch, ...args], { cwd: target.root, on: target.on ?? null });
         if (result.code !== 0) {
           throw new Error((result.stderr || result.stdout).trim());
         }
-        toast("herdr-vscode-changes", /** @type {any} */ ({ title: unstage ? "Hunk unstaged" : "Hunk staged", body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
+        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${what} ${unstage ? "unstaged" : "staged"}`, body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
         bump(target.root);
         this.lastRaw = null;
         this.loadDiff(cx, true);
       } catch (/** @type {any} */ error) {
-        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${unstage ? "Unstage" : "Stage"} hunk failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS }));
+        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${unstage ? "Unstage" : "Stage"} ${what.toLowerCase()} failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS }));
       } finally {
         this.applying = false;
         cx.notify();
@@ -586,6 +679,29 @@ export const diffMethods = /** @type {any} */ ({
         .on_click((_e, cx) => this.applyHunk(cx))
         .child(this.applying ? Icon("spinner", 11).spin(SPIN_MS) : Icon(unstage ? "minus" : "plus", 11))
         .child(unstage ? "Unstage Hunk" : "Stage Hunk"));
+  },
+
+  // Shown while lines are picked: their count, Stage or Unstage Selected Ranges, Revert (discard) and clear.
+  /** @param {any} colors */
+  pickBar(colors) {
+    const count = this.picked.size;
+    const unstage = this.target.scope === "staged";
+    const color = unstage ? colors.ansi3 : colors.ansi2;
+    const pill = (/** @type {string} */ id, /** @type {any} */ tone) => h_flex().id(id).h(22).px(8).gap(5).items_center().rounded(6).cursor_pointer()
+      .bg(/** @type {any} */ (tint(tone, "26"))).text_color(tone).text_size(TEXT.caption).font_medium().hover((style) => style.bg(/** @type {any} */ (tint(tone, "40"))));
+    return h_flex().flex_none().gap(4).items_center()
+      .child(div().text_size(TEXT.caption).text_color(colors.muted).child(`${count} ${count === 1 ? "line" : "lines"}`))
+      .child(pill("p-apply", color)
+        .tooltip(unstage ? "Unstage only the picked lines (git apply --cached --reverse)" : "Stage only the picked lines (git apply --cached)")
+        .on_click((_e, cx) => this.applyPicked(cx))
+        .child(this.applying ? Icon("spinner", 11).spin(SPIN_MS) : Icon(unstage ? "minus" : "plus", 11))
+        .child(unstage ? "Unstage Selected Ranges" : "Stage Selected Ranges"))
+      .when(!unstage, (el) => el.child(pill("p-discard", colors.ansi1)
+        .tooltip("Put the picked lines back to the staged version (asks first)")
+        .on_click((_e, cx) => this.discardPicked(cx))
+        .child(Icon("discard", 11))
+        .child("Revert Selected Ranges")))
+      .child(IconButton({ id: "p-clear", icon: "x", label: "Clear the picked lines", size: 20, onClick: (cx) => this.clearPicked(cx) }));
   },
 
   splitRatio() {
@@ -680,7 +796,8 @@ export const diffMethods = /** @type {any} */ ({
         .child(this.workingDirty() ? "● edited (⌘S)" : "editable")))
       .when(Boolean(target.subject), (el) => el.child(div().max_w(260).truncate().text_color(colors.muted).child(target.subject)))
       .when(Boolean(this.rows), (el) => el.child(div().text_color(colors.ansi2).child(`+${this.adds}`)).child(div().text_color(colors.ansi1).child(`−${this.dels}`)))
-      .when(Boolean(this.rows && this.hunks?.hunks.length), (el) => el.child(this.hunkBar(colors)))
+      .when(Boolean(this.rows && this.hunks?.hunks.length && this.picked?.size), (el) => el.child(this.pickBar(colors)))
+      .when(Boolean(this.rows && this.hunks?.hunks.length && !this.picked?.size), (el) => el.child(this.hunkBar(colors)))
       .when(this.canEdit(target), (el) => el.child(IconButton({ id: "d-edit", icon: "pencil", label: this.editing ? "Back to the aligned diff (read-only)" : "Edit the working file (not aligned with the left side)", active: this.editing, size: 22, onClick: (cx) => this.setEditing(!this.editing, cx) })))
       .child(IconButton({ id: "d-inline", icon: "inline", label: "Inline", active: !this.split, size: 22, onClick: (cx) => this.setSplit(false, cx) }))
       .child(IconButton({ id: "d-split", icon: "split", label: "Side by side", active: this.split, size: 22, onClick: (cx) => this.setSplit(true, cx) }));
@@ -693,7 +810,7 @@ export const diffMethods = /** @type {any} */ ({
       .when(Boolean(selected), (el) => el.border_l_2().border_color(colors.accent))
       .child(div().flex_1().min_w(0).truncate().child(row.text))
       .when(Boolean(this.hunks), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(selected ? colors.accent : colors.dim)
-        .child(selected ? "● selected hunk" : "click to select")));
+        .child(selected ? "● selected hunk · click lines to pick them" : "click to select")));
   },
 
   /** @param {any} colors @param {any} syntax @param {any} lang @param {any} height @param {any} row */
@@ -746,6 +863,10 @@ export const diffMethods = /** @type {any} */ ({
 
   /** @param {any} key @param {any} cx */
   selectHunkByKey(key, cx) {
+    if (key.startsWith(ROW_KEY_PREFIX)) {
+      this.pickRow(Number(key.slice(ROW_KEY_PREFIX.length)), cx);
+      return;
+    }
     if (!key.startsWith(HUNK_KEY_PREFIX) || !this.hunks) {
       return;
     }
@@ -771,6 +892,7 @@ export const diffMethods = /** @type {any} */ ({
     };
     const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map(leftRow);
     return h_flex().id("d-body").flex_1().min_h(0).font_family(codeFont()).text_size(size)
+      .on_mouse_down("left", (event) => this.notePickModifiers(event))
       .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
       .child(div().w(this.splitWidth()).min_w(0).h_full().relative()
         .child(v_virtual_list(listId, items.length, height, itemKey, drawRange)
@@ -811,6 +933,7 @@ export const diffMethods = /** @type {any} */ ({
     }
     const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
     return div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
+      .on_mouse_down("left", (event) => this.notePickModifiers(event))
       .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
       .child(div().id("d-x").size_full().overflow_x_scrollbar()
         .child(div().h_full().min_w(minWidth)

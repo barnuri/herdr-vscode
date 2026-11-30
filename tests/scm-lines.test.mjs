@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { splitHunks, linesPatch, lineKey } from "../shared/scm-core.js";
-import { diffRows } from "../shared/git-core.js";
+import { splitHunks, linesPatch, lineKey, rowLineKeys, pickLines } from "../shared/scm-core.js";
+import { diffRows, splitRows } from "../shared/git-core.js";
 
 const HEAD = ["diff --git a/f b/f", "index 1..2 100644", "--- a/f", "+++ b/f"];
 
@@ -16,6 +16,20 @@ test("lineKey: removed and added rows, null for context", () => {
   assert.equal(lineKey(null), null);
   const rows = diffRows(["@@ -3,2 +3,2 @@", " a", "-b", "+c"]);
   assert.deepEqual(rows.map(lineKey), [null, null, "-4", "+4"]);
+});
+
+test("rowLineKeys + pickLines: toggle a row, shift-click a range, pairs pick both sides", () => {
+  const rows = diffRows(["@@ -1,3 +1,3 @@", " a", "-b", "-c", "+B", "+C", " d"]);
+  let picked = pickLines(new Set(), rows, 2, null, false);
+  assert.deepEqual([...picked], ["-2"]);
+  picked = pickLines(picked, rows, 2, 2, false);
+  assert.deepEqual([...picked], []);
+  picked = pickLines(new Set(), rows, 5, 2, true);
+  assert.deepEqual([...picked].sort(), ["+2", "+3", "-2", "-3"]);
+  assert.deepEqual([...pickLines(new Set(), rows, 1, null, false)], []);
+  const pairs = splitRows(rows);
+  assert.deepEqual(rowLineKeys(pairs[2]), ["-2", "+2"]);
+  assert.deepEqual([...pickLines(new Set(), pairs, 3, null, false)], ["-3", "+3"]);
 });
 
 test("linesPatch stage: an unselected add is dropped, an unselected removal becomes context", () => {

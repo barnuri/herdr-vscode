@@ -246,6 +246,38 @@ export function linesPatch(head, hunks, keys, reverse = false) {
   return out.length ? hunkPatch(head, out) : null;
 }
 
+// The line keys of one diff row: a unified row, or a side-by-side pair (both sides).
+/** @param {any} row @returns {string[]} */
+export function rowLineKeys(row) {
+  const keys = row?.kind === "pair" ? [lineKey(row.left), lineKey(row.right)] : [lineKey(row)];
+  return /** @type {string[]} */ (keys.filter(Boolean));
+}
+
+// A click on diff row `index`: without shift it picks the row's lines, or drops them when all are
+// picked. With shift and an earlier click (`anchor`), it picks every changed line from there to
+// here. Returns the new set; rows without changed lines change nothing.
+/**
+ * @param {Set<string>} picked
+ * @param {any[]} items
+ * @param {number} index
+ * @param {number | null} anchor
+ * @param {boolean} shift
+ */
+export function pickLines(picked, items, index, anchor, shift) {
+  const next = new Set(picked);
+  const own = rowLineKeys(items[index]);
+  if (shift && anchor !== null && items[anchor]) {
+    const [from, to] = anchor < index ? [anchor, index] : [index, anchor];
+    for (const row of items.slice(from, to + 1)) {
+      rowLineKeys(row).forEach((key) => next.add(key));
+    }
+    return next;
+  }
+  const all = own.length > 0 && own.every((key) => next.has(key));
+  own.forEach((key) => (all ? next.delete(key) : next.add(key)));
+  return next;
+}
+
 // "Maya Chen" -> "MC", "leo" -> "LE".
 /** @param {unknown} name */
 export function initials(name) {
