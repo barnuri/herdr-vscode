@@ -41,6 +41,30 @@ export function restoredLine(record, file) {
   return record && record.file === file && Number.isInteger(record.line) ? record.line : null;
 }
 
+// 1-based line of a UTF-16 offset in text.
+/** @param {string} text @param {number} offset */
+export function lineAtOffset(text, offset) {
+  let line = 1;
+  for (let at = text.indexOf("\n"); at !== -1 && at < offset; at = text.indexOf("\n", at + 1)) {
+    line++;
+  }
+  return line;
+}
+
+// UTF-16 offset of the start of a 1-based line; past the end gives the last line's start.
+/** @param {string} text @param {number} line */
+export function offsetOfLine(text, line) {
+  let offset = 0;
+  for (let current = 1; current < line; current++) {
+    const next = text.indexOf("\n", offset);
+    if (next === -1) {
+      break;
+    }
+    offset = next + 1;
+  }
+  return offset;
+}
+
 // Closed editors, oldest first: { space, name, mod, value: { root, on, rel }, line }.
 /** @param {Array<any>} stack @param {any} entry */
 export function closedPush(stack, entry) {

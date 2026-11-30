@@ -60,8 +60,9 @@ const VX_COMMANDS = [
   ["herdr-vscode-files.replace", "File: Replace"],
   ["herdr-vscode-titlebar.symbols", "Go to Symbol in Editor…"],
   ["herdr-vscode-titlebar.line", "Go to Line…"],
-  ["herdr-vscode-titlebar.back", "Go Back"],
-  ["herdr-vscode-titlebar.forward", "Go Forward"],
+  ["herdr-vscode-tabs.back", "Go Back"],
+  ["herdr-vscode-tabs.forward", "Go Forward"],
+  ["herdr-vscode-tabs.reopenClosed", "Reopen Closed Editor"],
 ];
 const HELP = [
   ["", "Go to File"],

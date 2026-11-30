@@ -1,9 +1,8 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates } from "herdr";
+import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared } from "herdr";
 import { workspace, ctx } from "./ws.js";
 import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD } from "./quickopen.js";
-import { emptyNav, navVisit, navStep } from "./nav-core.js";
 import { TEXT, Icon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
@@ -37,11 +36,9 @@ class HerdrVscodeTitlebar extends View {
       return /** @type {any} */ (this).initQuick(options, cx);
     }
     this.width = HerdrVscodeTitlebar.DEFAULT_WIDTH;
-    this.nav = new Map();
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeTitlebar.TRACK_MS, (/** @type {any} */ cx) => this.track(cx));
     this.updatesWorker = new UpdatesWorker();
     this.updatesWorker.start(cx);
     cx.spawn(async (/** @type {any} */ cx) => {
@@ -57,50 +54,21 @@ class HerdrVscodeTitlebar extends View {
     if (Object.hasOwn(HerdrVscodeTitlebar.GOTO_PREFIXES, command)) {
       this.openGoto(/** @type {Record<string, string>} */ (HerdrVscodeTitlebar.GOTO_PREFIXES)[command]);
     }
-    if (Object.hasOwn(HerdrVscodeTitlebar.STEPS, command)) {
-      this.go(/** @type {Record<string, number>} */ (HerdrVscodeTitlebar.STEPS)[command]);
-    }
-  }
 
-  track(/** @type {any} */ cx) {
-    const space = spaces().find((s) => s.active);
-    const tab = space?.tabs?.find((t) => t.active)?.id;
-    if (!space || !tab) {
-      return;
-    }
-    const history = this.nav.get(space.id) ?? emptyNav();
-    if (history.list[history.at] === tab) {
-      return;
-    }
-    if (this.going === tab) {
-      this.going = null;
-    } else {
-      this.nav.set(space.id, navVisit(history, tab));
-    }
-    cx.notify();
-  }
-
-  stepTarget(/** @type {any} */ step) {
-    const space = spaces().find((s) => s.active);
-    const history = space && this.nav.get(space.id);
-    if (!history) {
-      return null;
-    }
-    return { space, next: navStep(history, step, new Set((space.tabs ?? []).map((t) => t.id))) };
-  }
-
-  go(/** @type {any} */ step) {
-    const target = this.stepTarget(step);
-    if (!target?.next) {
-      return;
-    }
-    this.nav.set(target.space.id, target.next);
-    this.going = target.next.list[target.next.at];
-    run("tab.select", { id: this.going });
   }
 
   canGo(/** @type {any} */ step) {
-    return Boolean(this.stepTarget(step)?.next);
+    const space = spaces().find((s) => s.active);
+    const all = /** @type {Record<string, { list: string[], at: number }>} */ (shared("herdr-vscode.nav") ?? {});
+    const history = space && all[space.id];
+    if (!history) {
+      return false;
+    }
+    let at = history.at + step;
+    while (at >= 0 && at < history.list.length && !(space.tabs ?? []).some((tab) => tab.id === history.list[at])) {
+      at += step;
+    }
+    return at >= 0 && at < history.list.length;
   }
 
   // Quick Open sits over the command center, like VS Code's.
@@ -164,8 +132,8 @@ class HerdrVscodeTitlebar extends View {
           .on_mouse_down("left", stop)
           .on_click(() => { run("layout.select", { stack: "sidebar-views", child: "explorer" }); run("layout.show", { id: "sidebar" }); })
           .child(label)))
-      .child(toggle("back", "back", "Go Back", false, () => this.go(-1)).when(!this.canGo(-1), (el) => el.opacity(HerdrVscodeTitlebar.DISABLED_OPACITY)))
-      .child(toggle("fwd", "forward", "Go Forward", false, () => this.go(1)).when(!this.canGo(1), (el) => el.opacity(HerdrVscodeTitlebar.DISABLED_OPACITY)))
+      .child(toggle("back", "back", "Go Back", false, () => run("herdr-vscode-tabs.back")).when(!this.canGo(-1), (el) => el.opacity(HerdrVscodeTitlebar.DISABLED_OPACITY)))
+      .child(toggle("fwd", "forward", "Go Forward", false, () => run("herdr-vscode-tabs.forward")).when(!this.canGo(1), (el) => el.opacity(HerdrVscodeTitlebar.DISABLED_OPACITY)))
       .child(div().w(6))
       .child(h_flex().id("tb-cc").w(center).h(24).flex_none().px(8).gap(6).items_center().justify_center().rounded(6)
         .border_1().border_color(t.border).bg(t.input ?? t.background).text_color(t.dim).cursor_pointer()

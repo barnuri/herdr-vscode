@@ -14,6 +14,7 @@ import { askConfirm, confirmMethods } from "./actions.js";
 import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
 import { whenSettings, terminalsInPanel } from "./settings.js";
 import { editorTabs } from "./terminal-core.js";
+import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, NAV_KEY, NAV_LINE_KEY, CLOSED_KEY } from "./nav-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -52,6 +53,9 @@ class HerdrVscodeTabs extends View {
   static KEY_PINNED = "herdr-vscode.tabs.pinned";
   static KEY_DIRTY = "herdr-vscode.dirty";
   static TRANSIENT_VIEWER_FIELDS = ["at", "opening", "line"];
+  static NAV_SETTLE_MS = 1500;
+  static REOPEN_SETTLE_MS = 3000;
+  static NAV_STEPS = { back: -1, forward: 1 };
 
   /** @param {string} kind */
   static isFileKind(kind) {
@@ -213,6 +217,18 @@ class HerdrVscodeTabs extends View {
         if (command === "untitled") {
           HerdrVscodeTabs.openUntitled(HerdrVscodeTabs.activeSpace());
         }
+        if (Object.hasOwn(HerdrVscodeTabs.NAV_STEPS, command)) {
+          this.go(/** @type {Record<string, number>} */ (HerdrVscodeTabs.NAV_STEPS)[command]);
+        }
+        if (command === "back") {
+          this.go(-1);
+        }
+        if (command === "forward") {
+          this.go(1);
+        }
+        if (command === "reopenClosed") {
+          this.reopenClosed();
+        }
         // A terminal in the bottom panel has the keyboard: ⌘W closes no editor tab.
         const inPanelTerminal = Boolean(focused()?.terminal) && !focused()?.pane;
         if (command === "close" && !inPanelTerminal) {
@@ -230,6 +246,8 @@ class HerdrVscodeTabs extends View {
   follow(cx) {
     this.detectScripts(cx);
     this.recordRecentTab();
+    this.recordNav();
+    this.recordClosed();
     this.applyPostedCommand();
     this.pruneClosedTabs();
     HerdrVscodeTabs.closeStaleEmpty();
@@ -247,6 +265,115 @@ class HerdrVscodeTabs extends View {
     }
     const order = [tab, ...(mru[space.id] ?? []).filter((id) => id !== tab)].slice(0, HerdrVscodeTabs.MRU_LIMIT);
     setShared(HerdrVscodeTabs.KEY_MRU, { ...mru, [space.id]: order });
+  }
+
+  // Go Back / Go Forward history per space (shared "herdr-vscode.nav"); the title bar's arrows run these commands too.
+  recordNav() {
+    const space = HerdrVscodeTabs.activeSpace();
+    const tab = space?.tabs?.find((t) => t.active)?.id;
+    if (!space || !tab) {
+      return;
+    }
+    const all = /** @type {Record<string, { list: string[], at: number }>} */ (shared(NAV_KEY) ?? {});
+    const history = all[space.id] ?? emptyNav();
+    if (history.list[history.at] === tab) {
+      this.going = null;
+      return;
+    }
+    // A step selected a tab a moment ago: wait for it, so the tab being left is not recorded again.
+    if (this.going && Date.now() < this.going.until) {
+      return;
+    }
+    this.going = null;
+    setShared(NAV_KEY, { ...all, [space.id]: navVisit(history, tab) });
+  }
+
+  /** @param {number} step */
+  go(step) {
+    const space = HerdrVscodeTabs.activeSpace();
+    const all = /** @type {Record<string, { list: string[], at: number }>} */ (shared(NAV_KEY) ?? {});
+    const history = space && all[space.id];
+    const next = history && navStep(history, step, new Set((space.tabs ?? []).map((t) => t.id)));
+    if (!space || !next) {
+      return;
+    }
+    const tab = next.list[next.at];
+    setShared(NAV_KEY, { ...all, [space.id]: next });
+    this.going = { tab, until: Date.now() + HerdrVscodeTabs.NAV_SETTLE_MS };
+    run("tab.select", { id: tab });
+    HerdrVscodeTabs.restoreLine(space.id, tab);
+  }
+
+  // The space's preview tab shows the line it was on when it was left, if it still shows that file.
+  /** @param {string} spaceId @param {string} tab */
+  static restoreLine(spaceId, tab) {
+    const value = viewerValue(HerdrVscodeTabs.FILES_MOD, spaceId);
+    const record = /** @type {Record<string, any>} */ (shared(NAV_LINE_KEY) ?? {})[tab];
+    const line = value?.rel ? restoredLine(record, navFileKey(value)) : null;
+    if (!line || keptTabs()[tab]) {
+      return;
+    }
+    const key = `${HerdrVscodeTabs.FILES_MOD}.view`;
+    const all = /** @type {Record<string, any>} */ (shared(key) ?? {});
+    setShared(key, { ...all, [spaceId]: { ...value, line, at: Date.now() } });
+  }
+
+  // Remembers every open file tab; one gone from every space goes on the closed-editor stack (shared "herdr-vscode.tabs.closed").
+  recordClosed() {
+    const lines = /** @type {Record<string, { line: number | null }>} */ (shared(NAV_LINE_KEY) ?? {});
+    /** @type {Map<string, any>} */
+    const open = new Map();
+    const live = new Set();
+    for (const space of spaces()) {
+      for (const tab of space.tabs ?? []) {
+        live.add(tab.id);
+        const described = describeTab(tab, space.id);
+        const value = described.value;
+        if (described.mod === HerdrVscodeTabs.FILES_MOD && value?.root && value.rel && !value.untitled) {
+          open.set(tab.id, { space: space.id, name: tab.name, value: { root: value.root, on: value.on ?? null, rel: value.rel }, line: lines[tab.id]?.line ?? null });
+        }
+      }
+    }
+    const closed = this.openFiles ? closedSince(this.openFiles, live) : [];
+    if (closed.length > 0) {
+      setShared(CLOSED_KEY, closed.reduce((stack, entry) => closedPush(stack, entry), /** @type {any[]} */ (shared(CLOSED_KEY) ?? [])));
+    }
+    this.keepReopened(open);
+    this.openFiles = open;
+  }
+
+  // View: Reopen Closed Editor (⌘⇧T): the last closed file comes back in its own tab, at its line.
+  reopenClosed() {
+    const { entry, stack } = closedPop(/** @type {any[]} */ (shared(CLOSED_KEY) ?? []));
+    if (!entry) {
+      return;
+    }
+    setShared(CLOSED_KEY, stack);
+    const space = spaces().find((s) => s.id === entry.space) ?? HerdrVscodeTabs.activeSpace();
+    if (!space) {
+      return;
+    }
+    logInfo(HerdrVscodeTabs.MOD, "reopen closed editor", `${entry.value.root}/${entry.value.rel}`);
+    const props = { mode: "view", space: space.id, fixed: true, file: entry.value, ...(entry.line ? { line: entry.line } : {}) };
+    run("tab.new", { space: space.id, name: entry.name, mod: HerdrVscodeTabs.FILES_MOD, props });
+    this.reopening = { space: space.id, name: entry.name, value: entry.value, until: Date.now() + HerdrVscodeTabs.REOPEN_SETTLE_MS };
+  }
+
+  // The reopened tab is a kept tab (not the space's reused preview), so the tab bar names its file.
+  /** @param {Map<string, any>} open */
+  keepReopened(open) {
+    const want = this.reopening;
+    if (!want) {
+      return;
+    }
+    const tab = spaces().find((s) => s.id === want.space)?.tabs?.find((t) => t.name === want.name && !this.openFiles?.has(t.id) && !keptTabs()[t.id]);
+    if (tab) {
+      setShared(HerdrVscodeTabs.KEY_KEPT, { ...keptTabs(), [tab.id]: { mod: HerdrVscodeTabs.FILES_MOD, value: want.value } });
+      open.set(tab.id, { space: want.space, name: want.name, value: want.value, line: null });
+    }
+    if (tab || Date.now() > want.until) {
+      this.reopening = null;
+    }
   }
 
   applyPostedCommand() {

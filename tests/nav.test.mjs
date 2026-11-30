@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, CLOSED_MAX } from "../shared/nav-core.js";
+import { emptyNav, navVisit, navStep, navFileKey, restoredLine, lineAtOffset, offsetOfLine, closedPush, closedPop, closedSince, CLOSED_MAX } from "../shared/nav-core.js";
 
 const file = (rel) => ({ root: "/repo", on: null, rel });
 
@@ -27,6 +27,19 @@ test("nav: a line is restored only for the file it was read from", () => {
   assert.equal(restoredLine(record, navFileKey(file("b.ts"))), null);
   assert.equal(restoredLine({ file: record.file, line: null }, record.file), null);
   assert.equal(restoredLine(undefined, record.file), null);
+});
+
+test("nav: line and offset convert both ways (CRLF, past the end)", () => {
+  const text = "one\r\ntwo\nthree";
+  assert.equal(lineAtOffset(text, 0), 1);
+  assert.equal(lineAtOffset(text, 4), 1);
+  assert.equal(lineAtOffset(text, 5), 2);
+  assert.equal(lineAtOffset(text, text.length), 3);
+  assert.equal(offsetOfLine(text, 1), 0);
+  assert.equal(offsetOfLine(text, 2), 5);
+  assert.equal(offsetOfLine(text, 3), 9);
+  assert.equal(offsetOfLine(text, 99), 9);
+  assert.equal(lineAtOffset(text, offsetOfLine(text, 3)), 3);
 });
 
 test("closed editors: reopen in reverse close order", () => {
