@@ -131,10 +131,15 @@ export function withChildFirst(tree, parentId, node) {
 // Zen mode (WB-15, View: Toggle Zen Mode): hide the blocks around the editor, then show again only
 // the ones Zen hid. `saved` is the list Zen hid last time (null when Zen is off).
 // -> { hide: ids, show: ids, saved: ids|null }
-/** @param {LayoutNode | null | undefined} tree @param {string[] | null | undefined} saved @param {string[]} ids */
+/**
+ * @param {LayoutNode | null | undefined} tree @param {string[] | null | undefined} saved @param {string[]} ids
+ * @returns {{ hide: string[], show: string[], saved: string[] | null }}
+ */
 export function zenToggle(tree, saved, ids) {
   if (saved) {
-    return { hide: [], show: saved.filter((id) => findNode(tree, id)), saved: null };
+    /** @type {string[]} */
+    const none = [];
+    return { hide: none, show: saved.filter((id) => findNode(tree, id)), saved: null };
   }
   const hide = ids.filter((id) => {
     const node = findNode(tree, id);
