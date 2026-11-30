@@ -25,3 +25,38 @@ export function navStep(history, step, live) {
   }
   return inRange(at) ? { list: history.list, at } : null;
 }
+
+// Shared keys: the history per space, the last line per viewer tab, and the closed editors.
+export const NAV_KEY = "herdr-vscode.nav";
+export const NAV_LINE_KEY = "herdr-vscode.nav.line";
+export const CLOSED_KEY = "herdr-vscode.tabs.closed";
+export const CLOSED_MAX = 20;
+
+// A line is kept only for the file it was read from: { [tabId]: { file, line } }, file = "<on>|<root>/<rel>".
+/** @param {{ root: string, rel: string, on?: string | null }} value */
+export const navFileKey = (value) => `${value.on ?? ""}|${value.root}/${value.rel}`;
+
+/** @param {{ file: string, line: number | null } | undefined} record @param {string} file */
+export function restoredLine(record, file) {
+  return record && record.file === file && Number.isInteger(record.line) ? record.line : null;
+}
+
+// Closed editors, oldest first: { space, name, mod, value: { root, on, rel }, line }.
+/** @param {Array<any>} stack @param {any} entry */
+export function closedPush(stack, entry) {
+  return [...stack, entry].slice(-CLOSED_MAX);
+}
+
+/** @param {Array<any>} stack @returns {{ entry: any | null, stack: Array<any> }} */
+export function closedPop(stack) {
+  if (stack.length === 0) {
+    return { entry: null, stack: [] };
+  }
+  return { entry: stack[stack.length - 1], stack: stack.slice(0, -1) };
+}
+
+// The file tabs seen last time that no space has any more, in tab order: the ones just closed.
+/** @param {Map<string, any>} before tab id → closed-editor entry @param {Set<string>} live every tab id now */
+export function closedSince(before, live) {
+  return [...before].filter(([id]) => !live.has(id)).map(([, entry]) => entry);
+}
