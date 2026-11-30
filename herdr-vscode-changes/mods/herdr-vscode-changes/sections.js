@@ -9,8 +9,9 @@ import { colorSlot } from "./colors-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { askConfirm } from "./actions.js";
-import { openScmMenu } from "./scm-popups.js";
+import { openScmMenu, openScmAsk } from "./scm-popups.js";
 import { logError } from "./log.js";
+import { deleteBranchArgs, deleteRemoteBranchArgs, renameBranchArgs, integrateArgs, splitRemoteBranch } from "./gitops-core.js";
 
 const MOD = "herdr-vscode-changes";
 const GRAPH_MOD = "herdr-vscode-graph";
@@ -189,7 +190,7 @@ function groupByRemote(/** @type {any} */ branches) {
 /** @typedef {{ref: string, subject: string, at: number}} Stash */
 /** @typedef {{sha: string, short?: string, subject?: string, author?: string, at?: number, refs?: string[]}} Commit */
 /** @typedef {{status: string, path: string}} NameStatus */
-/** @typedef {{icon?: string, iconColor?: string, name?: string, nameColor?: string, sub?: string, at?: string, right?: any[], onClick?: (e: any) => void, tip?: string}} RefRowOptions */
+/** @typedef {{icon?: string, iconColor?: string, name?: string, nameColor?: string, sub?: string, at?: string, right?: any[], onClick?: (e: any) => void, tip?: string, onMenu?: () => void}} RefRowOptions */
 
 /** @type {any} */
 export const sectionMethods = {
@@ -430,8 +431,93 @@ export const sectionMethods = {
   },
 
   /** @param {any} branch @returns {any} */
-  deleteBranch(branch) {
-    this.confirmGit({ title: `Delete branch ${branch.name}?`, detail: "Only if it's merged: git refuses to delete unmerged work. The remote branch stays.", label: "Delete", danger: true, doing: "Deleting", done: `Deleted ${branch.name}` }, ["branch", "-d", branch.name]);
+  deleteBranch(branch, force = false) {
+    const detail = force ? "Force delete (-D): unmerged commits on it are lost unless another ref has them. The remote branch stays." : "Only if it's merged: git refuses to delete unmerged work. The remote branch stays.";
+    this.confirmGit({ title: `${force ? "Force delete" : "Delete"} branch ${branch.name}?`, detail, label: "Delete", danger: true, doing: "Deleting", done: `Deleted ${branch.name}` }, deleteBranchArgs(branch.name, force));
+  },
+
+  // VS Code "Git: Delete Remote Branch…": git push <remote> --delete <branch>.
+  /** @param {string} name e.g. origin/feat/x @returns {any} */
+  deleteRemoteBranch(name) {
+    const args = deleteRemoteBranchArgs(name);
+    if (!args) {
+      return;
+    }
+    this.confirmGit({ title: `Delete remote branch ${name}?`, detail: `Runs git ${args.join(" ")}. Everyone loses ${name}; local branches stay.`, label: "Delete", danger: true, doing: "Deleting remote branch", done: `Deleted ${name}` }, args);
+  },
+
+  /** @param {string} from @param {string} to @returns {any} */
+  renameBranch(from, to) {
+    if (!to || to === from) {
+      return;
+    }
+    this.confirmGit({ title: `Rename ${from} to ${to}?`, detail: "git branch -m. The upstream setting stays; the remote branch keeps its old name.", label: "Rename", doing: "Renaming", done: `Renamed to ${to}` }, renameBranchArgs(from, to));
+  },
+
+  // VS Code "Git: Merge Branch…" / "Git: Rebase Branch…" into or onto the current branch.
+  /** @param {"merge"|"rebase"} kind @param {string} ref @returns {any} */
+  integrate(kind, ref) {
+    const here = this.branch ?? "HEAD";
+    const spec = kind === "rebase"
+      ? { title: `Rebase ${here} onto ${ref}?`, detail: "Replays your commits on top of it. On conflicts, fix them, then Continue or Abort from the Changes view.", label: "Rebase", doing: "Rebasing", done: `Rebased onto ${ref}` }
+      : { title: `Merge ${ref} into ${here}?`, detail: "Uses git's merge config. On conflicts, fix them, then Continue or Abort from the Changes view.", label: "Merge", doing: "Merging", done: `Merged ${ref}` };
+    this.confirmGit(spec, integrateArgs(kind, ref));
+  },
+
+  // The picker behind "Merge Branch…" / "Rebase Branch…": local branches, then remote branches.
+  /** @param {"merge"|"rebase"} kind @returns {any} */
+  integratePicker(kind) {
+    const colors = theme();
+    const locals = (Array.isArray(this.data.branches) ? this.data.branches : []).filter((/** @type {any} */ branch) => !branch.current);
+    const remotes = Array.isArray(this.data.remotes) ? this.data.remotes : [];
+    const items = /** @type {any[]} */ ([{ header: kind === "rebase" ? `Rebase ${this.branch ?? "HEAD"} onto` : `Merge into ${this.branch ?? "HEAD"}`, id: "h0" }]);
+    for (const branch of locals.slice(0, BRANCH_MENU_LIMIT)) {
+      items.push({ id: `i-${branch.name}`, icon: "branch", color: colors.ansi2, label: branch.name, sub: timeAgo(msFromSeconds(branch.at)), cmd: { cmd: "integrate", kind, ref: branch.name } });
+    }
+    for (const branch of remotes.slice(0, BRANCH_MENU_LIMIT)) {
+      items.push({ id: `ir-${branch.name}`, icon: "cloud", color: colors.ansi4, label: branch.name, sub: timeAgo(msFromSeconds(branch.at)), cmd: { cmd: "integrate", kind, ref: branch.name } });
+    }
+    if (items.length === 1) {
+      items.push({ id: "none", label: remotes.length ? "No other branches" : "No other branches (open Remotes to list remote ones)", disabled: true });
+    }
+    openScmMenu(this.uid, items, BRANCH_MENU_WIDTH);
+  },
+
+  /** @param {any} branch @returns {any} */
+  branchActions(branch) {
+    const colors = theme();
+    const items = /** @type {any[]} */ ([]);
+    if (!branch.current) {
+      items.push({ id: "sw", icon: "check", color: colors.accent, label: "Switch to Branch", cmd: { cmd: "switchBranch", name: branch.name } });
+      items.push({ id: "mg", icon: "merge", color: colors.ansi5, label: `Merge into ${this.branch ?? "HEAD"}…`, cmd: { cmd: "integrate", kind: "merge", ref: branch.name } });
+      items.push({ id: "rb", icon: "merge", color: colors.ansi3, label: `Rebase ${this.branch ?? "HEAD"} onto This…`, cmd: { cmd: "integrate", kind: "rebase", ref: branch.name } });
+    }
+    items.push({ id: "cmp", icon: "compare", label: "Compare HEAD with This", cmd: { cmd: "compareWith", ref: branch.name } });
+    items.push({ id: "rn", icon: "pencil", label: "Rename Branch…", cmd: { cmd: "renameAsk", name: branch.name } });
+    items.push({ sep: true, id: "s1" });
+    if (!branch.current) {
+      items.push({ id: "del", icon: "trash", color: colors.ansi1, label: "Delete Branch…", cmd: { cmd: "deleteBranch", name: branch.name } });
+      items.push({ id: "fdel", icon: "trash", color: colors.ansi1, label: "Delete Branch (Force)…", cmd: { cmd: "deleteBranch", name: branch.name, force: true } });
+    }
+    if (branch.upstream && splitRemoteBranch(branch.upstream)) {
+      items.push({ id: "rdel", icon: "trash", color: colors.ansi1, label: "Delete Remote Branch…", sub: branch.upstream, cmd: { cmd: "deleteRemote", name: branch.upstream } });
+    }
+    items.push({ id: "copy", icon: "copy", label: "Copy Branch Name", copy: branch.name });
+    openScmMenu(this.uid, items, BRANCH_MENU_WIDTH);
+  },
+
+  /** @param {any} branch @returns {any} */
+  remoteActions(branch) {
+    const colors = theme();
+    openScmMenu(this.uid, [
+      { id: "co", icon: "download", color: colors.ansi2, label: "Check Out as Local Branch…", cmd: { cmd: "checkoutRemote", name: branch.name } },
+      { id: "mg", icon: "merge", color: colors.ansi5, label: `Merge into ${this.branch ?? "HEAD"}…`, cmd: { cmd: "integrate", kind: "merge", ref: branch.name } },
+      { id: "rb", icon: "merge", color: colors.ansi3, label: `Rebase ${this.branch ?? "HEAD"} onto This…`, cmd: { cmd: "integrate", kind: "rebase", ref: branch.name } },
+      { id: "cmp", icon: "compare", label: "Compare HEAD with This", cmd: { cmd: "compareWith", ref: branch.name } },
+      { sep: true, id: "s1" },
+      { id: "rdel", icon: "trash", color: colors.ansi1, label: "Delete Remote Branch…", cmd: { cmd: "deleteRemote", name: branch.name } },
+      { id: "copy", icon: "copy", label: "Copy Branch Name", copy: branch.name },
+    ], BRANCH_MENU_WIDTH);
   },
 
   /** @param {any} stash @param {any} kind @returns {any} */
@@ -455,6 +541,13 @@ export const sectionMethods = {
       case "switchBranch": return this.switchBranch(command.name);
       case "stash": return this.stashAction({ ref: command.ref, subject: command.subject }, command.kind);
       case "expand": return this.toggleExpand(command.kind, command.ref, cx);
+      case "deleteBranch": return this.deleteBranch({ name: command.name }, Boolean(command.force));
+      case "deleteRemote": return this.deleteRemoteBranch(command.name);
+      case "checkoutRemote": return this.checkoutRemote(command.name);
+      case "renameAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "rename", from: command.name }));
+      case "renameBranch": return this.renameBranch(command.from, command.value);
+      case "integrate": return this.integrate(command.kind, command.ref);
+      case "integratePick": return this.integratePicker(command.kind);
       default: return undefined;
     }
   },
@@ -502,7 +595,10 @@ export const sectionMethods = {
     for (const branch of list.filter((/** @type {any} */ candidate) => !candidate.current).slice(0, BRANCH_MENU_LIMIT)) {
       items.push({ id: `b-${branch.name}`, icon: "branch", color: colors.ansi2, label: branch.name, sub: timeAgo(msFromSeconds(branch.at)), cmd: { cmd: "switchBranch", name: branch.name } });
     }
-    items.push({ sep: true, id: "s1" }, { id: "graph", icon: "pipeline", color: colors.accent, label: "Open Commit Graph", cmd: { cmd: "graph" } });
+    items.push({ sep: true, id: "s1" },
+      { id: "merge", icon: "merge", color: colors.ansi5, label: "Merge Branch…", cmd: { cmd: "integratePick", kind: "merge" } },
+      { id: "rebase", icon: "merge", color: colors.ansi3, label: "Rebase Branch…", cmd: { cmd: "integratePick", kind: "rebase" } },
+      { id: "graph", icon: "pipeline", color: colors.accent, label: "Open Commit Graph", cmd: { cmd: "graph" } });
     openScmMenu(this.uid, items, BRANCH_MENU_WIDTH);
   },
 
@@ -686,11 +782,15 @@ export const sectionMethods = {
   },
 
   /** @param {any} colors @param {any} id @param {RefRowOptions} options @returns {any} */
-  refRow(colors, id, { icon, iconColor, name, nameColor, sub, at, right = [], onClick, tip }) {
+  refRow(colors, id, { icon, iconColor, name, nameColor, sub, at, right = [], onClick, tip, onMenu }) {
     const hot = this.hot === id;
     return this.hoverable(h_flex().id(id).h(ROW_HEIGHT).flex_none().mx(4).pl(24).pr(4).gap(6).items_center().rounded(5).text_size(TEXT.small)
       .bg(hot ? colors.hover : TRANSPARENT)
       .when(Boolean(onClick), (el) => el.cursor_pointer().on_click((_e, cx) => onClick(cx)))
+      .when(Boolean(onMenu), (el) => el.on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        onMenu();
+      }))
       .when(Boolean(tip), (el) => el.tooltip(tip))
       .child(Icon(icon, 13).text_color(iconColor ?? colors.dim))
       .child(div().flex_shrink(1).min_w(40).max_w(170).truncate().text_color(nameColor ?? colors.foreground).child(name))
@@ -727,11 +827,13 @@ export const sectionMethods = {
       nameColor: branch.current ? colors.accent : null,
       at: branch.at,
       sub: branchSub(branch),
-      tip: `${branch.name}${branch.current ? " (current)" : " · click to switch"}\n${branch.subject}`,
+      tip: `${branch.name}${branch.current ? " (current)" : " · click to switch"} · right-click for more\n${branch.subject}`,
       onClick: branch.current ? null : () => this.switchBranch(branch.name),
+      onMenu: () => this.branchActions(branch),
       right: [
         this.compareButton(`cmp-${branch.name}`, branch.name),
         ...(branch.current ? [] : [IconButton({ id: `del-${branch.name}`, icon: "trash", label: "Delete branch…", size: 20, onClick: () => this.deleteBranch(branch) })]),
+        IconButton({ id: `more-${branch.name}`, icon: "more", label: "More Actions…", size: 20, onClick: () => this.branchActions(branch) }),
       ],
     }));
   },
@@ -745,9 +847,11 @@ export const sectionMethods = {
       for (const branch of list.slice(0, REMOTE_BRANCH_LIMIT)) {
         out.push(this.refRow(colors, `rm-${branch.name}`, {
           icon: "branch", iconColor: colors.ansi4, name: branch.name.slice(remote.length + 1), sub: branch.subject, at: branch.at,
+          onMenu: () => this.remoteActions(branch),
           right: [
             this.compareButton(`rcmp-${branch.name}`, branch.name),
             IconButton({ id: `rco-${branch.name}`, icon: "download", label: "Check out as a local branch…", size: 20, onClick: () => this.checkoutRemote(branch.name) }),
+            IconButton({ id: `rmore-${branch.name}`, icon: "more", label: "More Actions…", size: 20, onClick: () => this.remoteActions(branch) }),
           ],
         }));
       }
