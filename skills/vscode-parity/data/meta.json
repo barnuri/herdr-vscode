@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/microsoft/vscode",
+  "commit": "7ab12995ab0cbffd834090b341dc71bebfdf1f60",
+  "commitDate": "2026-11-30T22:12:59Z",
+  "extractedOn": "2026-12-01",
+  "sourceFiles": 8405,
+  "parseFailures": 111,
+  "counts": {
+    "commands": 2974,
+    "keybindings": 1146,
+    "settings": 1766,
+    "menus": 2427
+  },
+  "bytes": {
+    "commands.json": 543561,
+    "keybindings.json": 244106,
+    "settings.json": 591905,
+    "menus.json": 586389
+  }
+}
