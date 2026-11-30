@@ -6,6 +6,7 @@ import { parseLog, LOG_FORMAT, timeAgo, parseRemote, providerOf, parseNameStatus
 import { GRAPH_FORMAT, parseGraphLog, refLabels, layoutGraph } from "./graph-core.js";
 import { initials, commitUrl, commitSearchArgs } from "./scm-core.js";
 import { colorSlot } from "./colors-core.js";
+import { buildTree as commitTree, tidyRefs, withoutRemote, realHost, loadBranches, loadRemotes, loadStashes, loadTags, branchSub, sectionCount, groupByRemote } from "./vm-scm.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { askConfirm } from "./actions.js";
@@ -26,7 +27,6 @@ const COMMIT_KIND = "commit";
 const INCOMING_KEY = "incoming";
 const PAGE = 50;
 const INCOMING_LIMIT = 50;
-const TAG_LIMIT = 60;
 const COMPARE_LOG_LIMIT = 200;
 const SEARCH_LIMIT = 100;
 const BRANCH_MENU_LIMIT = 12;
@@ -49,139 +49,23 @@ const MS_PER_SECOND = 1000;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const TRANSPARENT = "#00000000";
 const BASE_CANDIDATES = ["origin/staging", "origin/main", "origin/master"];
-const REF_RANK = { head: 0, branch: 1, tag: 2, remote: 3 };
 const SECTIONS = [
   [COMMITS, "Commits", "git-commit", "ansi4"], [BRANCHES, "Branches", "branch", "ansi2"], [REMOTES, "Remotes", "cloud", "ansi6"],
   [STASHES, "Stashes", "archive", "ansi5"], [TAGS, "Tags", "tag", "ansi3"], [COMPARE, "Search & Compare", "compare", "accent"],
 ];
 const MODES = [["message", "Message"], ["author", "Author"], ["file", "File"], ["sha", "Commit"]];
-const BRANCH_FORMAT = "--format=%(refname:short)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(committerdate:unix)%00%(HEAD)%00%(subject)";
-const REF_FORMAT = "%(refname:short)%00%(committerdate:unix)%00%(subject)";
-const TAG_FORMAT = "--format=%(refname:short)%00%(creatordate:unix)%00%(subject)";
 
 /** @param {number} seconds @returns {number} */
 const msFromSeconds = (seconds) => seconds * MS_PER_SECOND;
 
-/** @param {string} out @returns {string[][]} */
-const nulRecords = (out) => out.split("\n").filter(Boolean).map((line) => line.split("\0"));
-
 /** @param {number} count @param {string} word @returns {string} */
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-/** @param {NameStatus[]} files @returns {{dirs: Map<string, any>, files: NameStatus[]}} */
-function commitTree(files) {
-  const root = { dirs: new Map(), files: /** @type {any[]} */ ([]) };
-  for (const file of files) {
-    const parts = file.path.split("/");
-    parts.pop();
-    let node = root;
-    for (const part of parts) {
-      if (!node.dirs.has(part)) {
-        node.dirs.set(part, { dirs: new Map(), files: [] });
-      }
-      node = node.dirs.get(part);
-    }
-    node.files.push(file);
-  }
-  return root;
-}
-
-const withoutRemote = (/** @type {any} */ name) => name.slice(name.indexOf("/") + 1);
-
-// HEAD's branch first, then local branches, tags, remotes. A remote branch named like a local
-// one at the same commit folds into it (marked `synced`).
-function tidyRefs(/** @type {any} */ labels) {
-  const locals = new Set(labels.filter((/** @type {any} */ ref) => ref.kind === "head" || ref.kind === "branch").map((/** @type {any} */ ref) => ref.name));
-  const out = [];
-  for (const ref of labels) {
-    if (ref.name === "HEAD") {
-      continue;
-    }
-    const localName = withoutRemote(ref.name);
-    if (ref.kind !== "remote" || !locals.has(localName)) {
-      out.push(ref);
-      continue;
-    }
-    const local = out.find((candidate) => candidate.name === localName) ?? labels.find((/** @type {any} */ candidate) => candidate.name === localName);
-    local.synced = true;
-  }
-  return out.sort((a, b) => /** @type {Record<string, number>} */ (REF_RANK)[a.kind] - /** @type {Record<string, number>} */ (REF_RANK)[b.kind]);
-}
-
-// Resolves an SSH alias (Host work-github in ~/.ssh/config) to the host it connects to.
-/** @param {string} alias @returns {Promise<string|null>} */
-async function realHost(alias) {
-  const result = await exec("ssh", ["-G", alias]).catch(/** @returns {null} */ () => null);
-  return /^hostname\s+(\S+)/m.exec(result?.stdout ?? "")?.[1] ?? null;
-}
-
-function trackCount(/** @type {any} */ track, /** @type {any} */ word) {
-  return Number(new RegExp(`${word} (\\d+)`).exec(track)?.[1] ?? 0);
-}
-
-/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<Branch[]>} */
-async function loadBranches(runGit) {
-  const result = await runGit(["for-each-ref", "refs/heads", "--sort=-committerdate", BRANCH_FORMAT]);
-  return nulRecords(result.stdout).map(([name, upstream, track, at, head, subject]) => ({
-    name, upstream, at: Number(at), current: head === "*", subject, gone: track === "gone",
-    ahead: trackCount(track, "ahead"), behind: trackCount(track, "behind"),
-  }));
-}
-
-/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<RefInfo[]>} */
-async function loadRemotes(runGit) {
-  const result = await runGit(["for-each-ref", "refs/remotes", "--sort=-committerdate", `--format=${REF_FORMAT}`]);
-  return nulRecords(result.stdout).map(([name, at, subject]) => ({ name, at: Number(at), subject }))
-    .filter((branch) => !branch.name.endsWith("/HEAD") && branch.name.includes("/"));
-}
-
-/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<Stash[]>} */
-async function loadStashes(runGit) {
-  const result = await runGit(["stash", "list", "--format=%gd%x00%s%x00%ct"]);
-  return nulRecords(result.stdout).map(([ref, subject, at]) => ({ ref, subject, at: Number(at) }));
-}
-
-/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<RefInfo[]>} */
-async function loadTags(runGit) {
-  const result = await runGit(["for-each-ref", "refs/tags", "--sort=-creatordate", `--count=${TAG_LIMIT}`, TAG_FORMAT]);
-  return nulRecords(result.stdout).map(([name, at, subject]) => ({ name, at: Number(at), subject }));
-}
-
-function branchSub(/** @type {any} */ branch) {
-  if (branch.gone) {
-    return "upstream gone";
-  }
-  const bits = [branch.behind ? `↓${branch.behind}` : "", branch.ahead ? `↑${branch.ahead}` : ""].filter(Boolean).join(" ");
-  return `${bits}${bits ? " " : ""}${branch.upstream ? `→ ${branch.upstream}` : "local only"}`;
-}
-
-function sectionCount(/** @type {any} */ id, /** @type {any} */ data) {
-  if (id === COMMITS) {
-    return data?.commits?.length;
-  }
-  if (Array.isArray(data)) {
-    return data.length;
-  }
-  return id === COMPARE && data?.commits ? data.commits.length : null;
-}
 
 function refIcon(/** @type {any} */ kind) {
   if (kind === "tag") {
     return "tag";
   }
   return kind === "remote" ? "cloud" : "branch";
-}
-
-function groupByRemote(/** @type {any} */ branches) {
-  const byRemote = new Map();
-  for (const branch of branches) {
-    const remote = branch.name.split("/")[0];
-    if (!byRemote.has(remote)) {
-      byRemote.set(remote, []);
-    }
-    byRemote.get(remote).push(branch);
-  }
-  return byRemote;
 }
 
 /** @typedef {{name: string, upstream?: string, track?: string, at: number, current?: boolean, subject?: string, gone?: boolean, ahead?: number, behind?: number}} Branch */
@@ -237,7 +121,7 @@ export const sectionMethods = {
       const result = await git(["remote", "get-url", "origin"], { cwd: root, on: this.on }).catch(/** @returns {null} */ () => null);
       const remote = result?.code === 0 ? parseRemote(result.stdout.trim()) : null;
       if (remote && !providerOf(remote.host) && !this.on) {
-        remote.host = (await realHost(remote.host)) ?? remote.host;
+        remote.host = (await realHost(exec, remote.host)) ?? remote.host;
       }
       if (this.root === root) {
         this.remote = remote;
