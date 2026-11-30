@@ -30,6 +30,7 @@ mods/*/log.js
 mods/*/nav-core.js
 mods/*/panel-core.js
 mods/*/poll-core.js
+mods/*/prune-core.js
 mods/*/quickopen-core.js
 mods/*/remote-url.js
 mods/*/repo-picker.js
