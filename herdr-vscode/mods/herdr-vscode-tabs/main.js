@@ -8,11 +8,11 @@ import { showInViewer, keptTabs, viewerValue } from "./tabs.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { popupMethods, postTabs, visibleTabs } from "./popups.js";
 import { loadIcons } from "./icons.js";
-import { findNode } from "./layout-core.js";
+import { findNode, tabSizing } from "./layout-core.js";
 import { logInfo, toast } from "./log.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
-import { whenSettings, terminalsInPanel } from "./settings.js";
+import { whenSettings, terminalsInPanel, getSetting } from "./settings.js";
 import { editorTabs } from "./terminal-core.js";
 
 /** @typedef {any} HostContext */
@@ -29,6 +29,7 @@ class HerdrVscodeTabs extends View {
   static emptyOpenedAt;
 
   static MOD = "herdr-vscode-tabs";
+  static SHRINK_MIN_WIDTH = 60;
   static PANELS = [["files", "Files", "file"], ["changes", "Changes", "branch"], ["ci", "CI", "ci"]];
   static VIEWER_MODS = ["herdr-vscode-files", "herdr-vscode-changes"];
   static FOLLOW_MS = 400;
@@ -582,7 +583,11 @@ class HerdrVscodeTabs extends View {
     const dirty = Boolean(file && /** @type {{ [key: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_DIRTY) ?? {})[file]) || HerdrVscodeTabs.untitledDirty(tab);
     const showClose = !pinned && (this.hovered === tab.id || (tab.active && !dirty));
     const status = HerdrVscodeTabs.statusMark(t, tab);
-    const el = h_flex().id(`tab-${tab.id}`).flex_none().items_center().gap(6).text_size(12.8)
+    const sizing = tabSizing(getSetting("tabs", "sizing", "fit"));
+    const el = h_flex().id(`tab-${tab.id}`).items_center().gap(6).text_size(12.8)
+      .when(!sizing.shrink, (/** @type {any} */ inner) => inner.flex_none())
+      .when(sizing.shrink, (/** @type {any} */ inner) => inner.flex_shrink_1().min_w(HerdrVscodeTabs.SHRINK_MIN_WIDTH))
+      .when(Boolean(sizing.width) && !pinned, (/** @type {any} */ inner) => inner.w(/** @type {number} */ (sizing.width)))
       .when(index <= active, (/** @type {any} */ inner) => inner.on_size_change((/** @type {any} */ _s, /** @type {any} */ cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
       .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic))
       .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx))
@@ -599,7 +604,7 @@ class HerdrVscodeTabs extends View {
       return el.when(Boolean(status), (/** @type {any} */ inner) => inner.child(status));
     }
     return el
-      .child(div().max_w(170).truncate().when(italic, (/** @type {any} */ inner) => inner.italic()).child(tab.zoomed ? `${described.label} Z` : described.label))
+      .child(div().max_w(sizing.labelMax).min_w(0).flex_shrink_1().truncate().when(italic, (/** @type {any} */ inner) => inner.italic()).child(tab.zoomed ? `${described.label} Z` : described.label))
       .when(Boolean(described.context) && described.context !== described.label,
         (/** @type {any} */ inner) => inner.child(div().max_w(140).truncate().text_size(11.5).text_color(t.dim).child(described.context)))
       .child(div().w(18).flex_none().flex().items_center().justify_center()

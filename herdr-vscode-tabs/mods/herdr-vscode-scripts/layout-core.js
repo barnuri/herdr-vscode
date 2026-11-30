@@ -142,3 +142,17 @@ export function zenToggle(tree, saved, ids) {
   });
   return { hide, show: [], saved: hide };
 }
+
+// tabs.sizing (VS Code workbench.editor.tabSizing) -> how a tab's label is sized:
+// "fit" (default): label up to 170 px; "shrink": tabs shrink to 60 px when the bar is full;
+// "fixed": every tab the same width (VS Code's default fixed width, 160 px).
+/** @param {unknown} sizing @returns {{ labelMax: number, shrink: boolean, width: number | null }} */
+export function tabSizing(sizing) {
+  if (sizing === "shrink") {
+    return { labelMax: 170, shrink: true, width: null };
+  }
+  if (sizing === "fixed") {
+    return { labelMax: 110, shrink: false, width: 160 };
+  }
+  return { labelMax: 170, shrink: false, width: null };
+}

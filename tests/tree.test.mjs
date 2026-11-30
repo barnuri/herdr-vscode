@@ -68,3 +68,11 @@ test("zenToggle hides shown blocks, then shows only those", async () => {
   assert.deepEqual(on, { hide: ["activity", "bottom", "status"], show: [], saved: ["activity", "bottom", "status"] });
   assert.deepEqual(zenToggle(tree, on.saved, []), { hide: [], show: ["activity", "bottom", "status"], saved: null });
 });
+
+test("tabSizing maps tabs.sizing to label rules", async () => {
+  const { tabSizing } = await import("../shared/layout-core.js");
+  assert.deepEqual(tabSizing("fit"), { labelMax: 170, shrink: false, width: null });
+  assert.deepEqual(tabSizing(undefined), tabSizing("fit"));
+  assert.equal(tabSizing("shrink").shrink, true);
+  assert.equal(tabSizing("fixed").width, 160);
+});
