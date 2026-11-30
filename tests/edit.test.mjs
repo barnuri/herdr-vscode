@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
+  expandRange, expandSelection, shrinkSelection, diffSpan, commentTokensFor, formatterFor, formatResult, FORMAT_MISSING,
+} from "../shared/edit-core.js";
+
+const at = (start, end = start) => ({ start, end });
+// Applies an edit the way the editor does: replace the diff span, so the result must equal the full text.
+const viaSpan = (before, edit) => {
+  const span = diffSpan(before, edit.text);
+  return before.slice(0, span.start) + span.insert + before.slice(span.end);
+};
+
+test("comment tokens and formatters by extension", () => {
+  assert.equal(commentTokensFor("src/a.ts").line, "//");
+  assert.equal(commentTokensFor("a.py").line, "#");
+  assert.equal(commentTokensFor("q.sql").line, "--");
+  assert.deepEqual(commentTokensFor("s.css").block, ["/*", "*/"]);
+  assert.equal(commentTokensFor("s.css").line, null);
+  assert.equal(commentTokensFor("Dockerfile").line, "#");
+  assert.equal(commentTokensFor("data.json").line, null);
+  assert.equal(formatterFor("a/b.tsx").name, "prettier");
+  assert.equal(formatterFor("x.py").name, "ruff or black");
+  assert.equal(formatterFor("main.go").name, "gofmt");
+  assert.equal(formatterFor("lib.rs").name, "rustfmt");
+  assert.equal(formatterFor("notes.txt"), null);
+});
+
+test("toggle line comment adds at the common indent and removes again", () => {
+  const text = "  a\n    b\n\n  c";
+  const on = toggleLineComment(text, at(2, text.length), "//");
+  assert.equal(on.text, "  // a\n  //   b\n\n  // c");
+  assert.equal(on.start, 5);
+  const off = toggleLineComment(on.text, at(0, on.text.length), "//");
+  assert.equal(off.text, text);
+  assert.equal(viaSpan(text, on), on.text);
+});
+
+test("toggle line comment keeps CRLF and tabs, comments when only some lines are", () => {
+  const text = "\tx = 1\r\n\t# y\r\n";
+  const result = toggleLineComment(text, at(0, text.length - 1), "#");
+  assert.equal(result.text, "\t# x = 1\r\n\t# # y\r\n");
+  assert.equal(toggleLineComment(result.text, at(0, result.text.length - 1), "#").text, text);
+});
+
+test("toggle line comment moves the cursor with the text", () => {
+  const result = toggleLineComment("foo()", at(3), "//");
+  assert.equal(result.text, "// foo()");
+  assert.equal(result.start, 6);
+  const back = toggleLineComment(result.text, at(1), "//");
+  assert.equal(back.text, "foo()");
+  assert.equal(back.start, 0);
+});
+
+test("toggle block comment wraps and unwraps the selection", () => {
+  const on = toggleBlockComment("a bc d", at(2, 4), ["/*", "*/"]);
+  assert.equal(on.text, "a /* bc */ d");
+  assert.deepEqual([on.start, on.end], [5, 7]);
+  const off = toggleBlockComment(on.text, at(2, 10), ["/*", "*/"]);
+  assert.equal(off.text, "a bc d");
+  assert.deepEqual([off.start, off.end], [2, 4]);
+  const empty = toggleBlockComment("x", at(1), ["<!--", "-->"]);
+  assert.equal(empty.text, "x<!--  -->");
+  assert.equal(empty.start, 6);
+});
+
+test("move lines up and down with the selection", () => {
+  const text = "a\nb\nc\n";
+  const down = moveLines(text, at(0), 1);
+  assert.equal(down.text, "b\na\nc\n");
+  assert.equal(down.start, 2);
+  const up = moveLines(text, at(4, 5), -1);
+  assert.equal(up.text, "a\nc\nb\n");
+  assert.deepEqual([up.start, up.end], [2, 3]);
+  assert.equal(moveLines(text, at(4), 1).text, text, "last real line stays above the final newline");
+  assert.equal(moveLines(text, at(0), -1).text, text);
+  const block = moveLines(text, at(0, 3), 1);
+  assert.equal(block.text, "c\na\nb\n");
+});
+
+test("move lines keeps CRLF line endings", () => {
+  assert.equal(moveLines("a\r\nb\r\n", at(0), 1).text, "b\r\na\r\n");
+});
+
+test("copy lines puts the selection on the copy", () => {
+  const down = copyLines("a\nb", at(1), 1);
+  assert.equal(down.text, "a\na\nb");
+  assert.equal(down.start, 3);
+  const up = copyLines("a\nb", at(3), -1);
+  assert.equal(up.text, "a\nb\nb");
+  assert.equal(up.start, 3);
+});
+
+test("delete lines keeps the final newline", () => {
+  assert.deepEqual(deleteLines("a\nb\nc", at(2)), { text: "a\nc", start: 2, end: 2 });
+  assert.equal(deleteLines("a\nb\n", at(4)).text, "a\n");
+  assert.equal(deleteLines("a\nb\n", at(2)).text, "a\n");
+  assert.equal(deleteLines("x\n", at(0)).text, "");
+  assert.equal(deleteLines("a\nb\nc", at(0, 4)).text, "c");
+});
+
+test("join lines trims and joins with one space", () => {
+  const result = joinLines("foo  \n   bar\nbaz", at(1));
+  assert.equal(result.text, "foo bar\nbaz");
+  assert.equal(result.start, 4);
+  assert.equal(joinLines("a\r\nb\r\nc\r\n", at(0, 7)).text, "a b c\r\n");
+  assert.equal(joinLines("a\n", at(0)).text, "a\n", "nothing to join before the final newline");
+  assert.equal(joinLines("a\n\nb", at(0)).text, "a\nb");
+});
+
+test("indent and outdent selected lines, with tabs and spaces", () => {
+  const text = "a\n  b\n";
+  const right = indentLines(text, at(0, 5), "  ", 1);
+  assert.equal(right.text, "  a\n    b\n");
+  assert.deepEqual([right.start, right.end], [2, 9]);
+  const left = indentLines(right.text, at(0, 9), "  ", -1);
+  assert.equal(left.text, text);
+  assert.equal(indentLines("\t\tx", at(0), "    ", -1).text, "\tx");
+  assert.equal(indentLines("   x", at(3), "    ", -1).text, "x");
+  assert.equal(indentLines("x\r\n", at(0), "\t", 1).text, "\tx\r\n");
+  assert.equal(indentLines("a\nb", at(0, 2), "  ", 1).text, "  a\nb", "a selection ending at a line start leaves that line out");
+});
+
+test("transform case and title case", () => {
+  assert.equal(transformCase("say hello", at(4, 9), "upper").text, "say HELLO");
+  assert.equal(transformCase("ABC", at(0, 3), "lower").text, "abc");
+  assert.equal(transformCase("don't stop (now)", at(0, 16), "title").text, "Don't Stop (Now)");
+  const sharp = transformCase("ß", at(0, 1), "upper");
+  assert.deepEqual(sharp, { text: "SS", start: 0, end: 2 });
+  assert.equal(transformCase("abc", at(1), "upper").text, "abc");
+});
+
+test("sort lines ascending and descending", () => {
+  assert.equal(sortLines("c\na\nB\n", at(0, 5)).text, "B\na\nc\n");
+  assert.equal(sortLines("c\na\nB\n", at(0, 5), true).text, "c\na\nB\n");
+  assert.equal(sortLines("b\r\na\r\n", at(0, 4)).text, "a\r\nb\r\n");
+  assert.equal(sortLines("b\na", at(0)).text, "b\na", "one line: nothing to sort");
+});
+
+test("expand selection: word, brackets, line, whole text; shrink walks back", () => {
+  const text = "x\nfoo(bar, baz)\ny";
+  const cursor = at(7);
+  let step = expandSelection(text, cursor);
+  assert.deepEqual(step.range, { start: 6, end: 9 });
+  step = expandSelection(text, step.range, step.state);
+  assert.deepEqual(step.range, { start: 6, end: 14 });
+  step = expandSelection(text, step.range, step.state);
+  assert.deepEqual(step.range, { start: 2, end: 15 });
+  step = expandSelection(text, step.range, step.state);
+  assert.deepEqual(step.range, { start: 2, end: 16 });
+  step = expandSelection(text, step.range, step.state);
+  assert.deepEqual(step.range, { start: 0, end: text.length });
+  assert.equal(expandRange(text, step.range), null);
+  step = shrinkSelection(text, step.range, step.state);
+  assert.deepEqual(step.range, { start: 2, end: 16 });
+  step = shrinkSelection(text, step.range, step.state);
+  step = shrinkSelection(text, step.range, step.state);
+  step = shrinkSelection(text, step.range, step.state);
+  step = shrinkSelection(text, step.range, step.state);
+  assert.deepEqual(step.range, cursor);
+  assert.deepEqual(shrinkSelection(text, at(1), step.state).range, at(1), "a moved selection does not shrink");
+});
+
+test("expand selection counts UTF-16 units and skips the CR", () => {
+  const text = "😀 héllo\r\nx";
+  assert.deepEqual(expandRange(text, at(5)), { start: 3, end: 8 });
+  assert.deepEqual(expandRange(text, { start: 3, end: 8 }), { start: 0, end: 8 });
+});
+
+test("diff span is one minimal replace and keeps surrogate pairs whole", () => {
+  assert.deepEqual(diffSpan("abcdef", "abXdef"), { start: 2, end: 3, insert: "X" });
+  assert.deepEqual(diffSpan("abc", "abc"), { start: 3, end: 3, insert: "" });
+  const span = diffSpan("a😀b", "a😁b");
+  assert.deepEqual(span, { start: 1, end: 3, insert: "😁" });
+  const before = "a\r\nb\r\nc";
+  const edit = moveLines(before, at(0), 1);
+  assert.equal(viaSpan(before, edit), edit.text);
+});
+
+test("formatter results", () => {
+  assert.deepEqual(formatResult({ code: 0, stdout: "x\n", stderr: "" }, "x", "gofmt"), { status: "ok", text: "x\n" });
+  assert.deepEqual(formatResult({ code: FORMAT_MISSING, stdout: "", stderr: "" }, "x", "gofmt"), { status: "missing" });
+  assert.equal(formatResult({ code: 2, stdout: "", stderr: "bad syntax\n" }, "x", "gofmt").error, "bad syntax");
+  assert.equal(formatResult({ code: 0, stdout: "", stderr: "" }, "x", "gofmt").status, "error", "empty output for a non-empty file is an error");
+  assert.equal(formatResult({ code: 0, stdout: "", stderr: "" }, "", "gofmt").status, "ok");
+  assert.equal(formatResult(null, "x", "gofmt").status, "error");
+});
