@@ -353,6 +353,7 @@ export const panelMethods = /** @type {any} */ ({
     switch (command.cmd) {
       case COMMIT: return this.commit(cx, command.then ?? null, command.kind ?? null);
       case AMEND: return this.setAmend(!this.amend, cx);
+      case "undoCommit": return this.undoCommit(cx);
       case "stageAll": return this.index(STAGE, this.groups().unstaged, cx);
       case "unstageAll": return this.index(UNSTAGE, this.groups().staged, cx);
       case "discardAll": return this.askDiscard(this.groups().unstaged);
@@ -643,6 +644,29 @@ export const panelMethods = /** @type {any} */ ({
     });
   },
 
+  // VS Code's Undo Last Commit: soft reset leaves every change staged and puts the old subject in the box.
+  /** @param {any} cx */
+  undoCommit(cx) {
+    if (!this.root || !this.head || this.busy) {
+      return;
+    }
+    const root = this.root;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await git(["log", "-1", "--format=%B"], { cwd: root, on: this.on });
+      if (result.code === 0 && !this.message.value().trim()) {
+        this.message.set_value(result.stdout.trimEnd());
+        cx.notify();
+      }
+      askConfirm(MOD, /** @type {any} */ ({
+        title: "Undo Last Commit?",
+        detail: "The commit is removed with a soft reset. Its changes stay staged, and its message has been restored in the commit box.",
+        label: "Undo Last Commit",
+        danger: true,
+        action: this.gitAction(["reset", "--soft", "HEAD~1"], "Undoing last commit", "Undid last commit"),
+      }));
+    });
+  },
+
   askDiscard(/** @type {any} */ files) {
     const { restore, trash } = discardPlan(files);
     const count = restore.length + trash.length;
@@ -884,6 +908,7 @@ export const panelMethods = /** @type {any} */ ({
       { id: "cs", icon: "sync", color: colors.ansi4, label: all ? "Commit All & Sync" : "Commit & Sync", cmd: { cmd: COMMIT, kind, then: "sync" }, disabled: noMessage || this.amend || !this.upstream },
       { sep: true, id: "s1" },
       { id: AMEND, icon: "pencil", color: colors.ansi3, label: "Amend Last Commit", checked: this.amend, tip: "Rewrite the latest commit. Careful if it's already pushed.", cmd: { cmd: AMEND }, disabled: !this.head },
+      { id: "undo", icon: "discard", color: colors.ansi1, label: "Undo Last Commit", cmd: { cmd: "undoCommit" }, disabled: !this.head },
     ], COMMIT_MENU_WIDTH);
   },
 

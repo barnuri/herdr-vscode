@@ -1,11 +1,13 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, props, checking } from "herdr";
+import { v_flex, h_flex, v_virtual_list, Scrollbar, Input, InputState } from "gpui-base";
+import { theme, props, checking, openOverlay, closeOverlay } from "herdr";
 import { git, changedAt, baseName, ctx, contextKey, repoTop } from "./ws.js";
 import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { parseGraphLog, layoutGraph, refLabels, GRAPH_FORMAT } from "./graph-core.js";
 import { timeAgo, parseNameStatus } from "./git-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, markColor, codeFont } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, markColor, codeFont, Button, ConfirmView } from "./ui.js";
+import { askConfirm, confirmMethods } from "./actions.js";
+import { badBranchName } from "./scm-core.js";
 import { viewerValue, showInViewer } from "./tabs.js";
 import { loadIcons } from "./icons.js";
 import { logError } from "./log.js";
@@ -19,6 +21,7 @@ import { getSetting, setSetting, whenSettings } from "./settings.js";
 /** @typedef {{commit: GraphCommitFull, files?: {status: string, path: string}[]|null, body?: {msg: string, author: string, date: string}|null}} GraphSelection */
 
 class HerdrVscodeGraph extends View {
+  static { Object.assign(this.prototype, confirmMethods); }
   /** @type {Record<string, unknown>|undefined} */
   icons;
   /** @type {GraphSelection|null} */
@@ -83,6 +86,19 @@ class HerdrVscodeGraph extends View {
   /** @param {Record<string, unknown>|null|undefined} given @param {any} cx */
   init(given, cx) {
     const initProps = props() ?? given ?? {};
+    if (initProps.confirm) {
+      this.confirmSpec = initProps.confirm;
+      this.confirmOverlay = initProps.overlay ?? null;
+      return;
+    }
+    if (initProps.graphAsk) {
+      this.graphAsk = initProps.graphAsk;
+      this.askInput = InputState.new({ placeholder: initProps.graphAsk.kind === "branch" ? "Branch name, e.g. feat/new-thing" : "Tag name, e.g. v1.2.3" });
+      this.askInput.on("change", (_e, cx) => cx.notify());
+      this.askInput.on("submit", (_e, cx) => this.askSubmit(cx));
+      this.askInput.focus();
+      return;
+    }
     if (initProps.repoMenu) {
       this.repoMenu = initProps.repoMenu;
       loadIcons(this, cx);
@@ -262,6 +278,91 @@ class HerdrVscodeGraph extends View {
       .child(div().w(10).text_size(TEXT.caption).text_color(color).child(file.status));
   }
 
+  action(kind, commit) {
+    const title = `${kind} ${commit.hash.slice(0, HerdrVscodeGraph.DETAIL_SHA)}?`;
+    const danger = kind !== "cherry-pick";
+    const details = kind === "cherry-pick"
+      ? "Apply this commit's change to the current branch. If Git finds a conflict, use Changes to continue or abort."
+      : "Apply the inverse of this commit on the current branch. If Git finds a conflict, use Changes to continue or abort.";
+    askConfirm(HerdrVscodeGraph.MOD, /** @type {any} */ ({
+      title,
+      detail: details,
+      label: kind === "cherry-pick" ? "Cherry Pick…" : "Revert",
+      danger,
+      action: { cmd: "git", args: [kind, commit.hash], cwd: this.repo.root, on: this.repo.on ?? null, doing: kind === "cherry-pick" ? "Cherry-picking" : "Reverting", done: `${kind === "cherry-pick" ? "Cherry-picked" : "Reverted"} ${commit.hash.slice(0, HerdrVscodeGraph.SHORT_SHA)}`, root: this.repo.root },
+    }));
+  }
+
+  reset(commit, mode) {
+    askConfirm(HerdrVscodeGraph.MOD, /** @type {any} */ ({
+      title: `Reset ${mode} to ${commit.hash.slice(0, HerdrVscodeGraph.DETAIL_SHA)}?`,
+      detail: mode === "soft"
+        ? "Moves the current branch to this commit. Keeps its files staged."
+        : mode === "mixed"
+          ? "Moves the current branch to this commit. Keeps file changes unstaged and discards the index state."
+          : "Moves the current branch to this commit and permanently discards uncommitted tracked-file changes. This can't be undone.",
+      label: `Reset ${mode}`,
+      danger: true,
+      action: { cmd: "git", args: ["reset", `--${mode}`, commit.hash], cwd: this.repo.root, on: this.repo.on ?? null, doing: `Resetting ${mode}`, done: `Reset ${mode} to ${commit.hash.slice(0, HerdrVscodeGraph.SHORT_SHA)}`, root: this.repo.root },
+    }));
+  }
+
+  openAsk(kind, commit) {
+    openOverlay({ mod: HerdrVscodeGraph.MOD, kind: "dialog", width: 420, height: 180, props: { graphAsk: { kind, hash: commit.hash, short: commit.hash.slice(0, HerdrVscodeGraph.SHORT_SHA), root: this.repo.root, on: this.repo.on ?? null } } });
+  }
+
+  askSubmit(cx) {
+    const ask = this.graphAsk;
+    const value = this.askInput.value().trim();
+    if (!value || badBranchName(value)) {
+      cx.notify();
+      return;
+    }
+    const args = ask.kind === "branch" ? ["branch", value, ask.hash] : ["tag", value, ask.hash];
+    closeOverlay(props()?.overlay);
+    askConfirm(HerdrVscodeGraph.MOD, /** @type {any} */ ({
+      title: `Create ${ask.kind} “${value}” from ${ask.short}?`,
+      label: `Create ${ask.kind === "branch" ? "Branch" : "Tag"}`,
+      action: { cmd: "git", args, cwd: ask.root, on: ask.on, doing: `Creating ${ask.kind}`, done: `Created ${ask.kind} ${value}`, root: ask.root },
+    }));
+  }
+
+  renderGraphAsk() {
+    const t = theme();
+    const ask = this.graphAsk;
+    const value = this.askInput.value().trim();
+    const problem = badBranchName(value);
+    const noun = ask.kind === "branch" ? "branch" : "tag";
+    return v_flex().id("graph-ask").size_full().p(18).gap(10).bg(/** @type {any} */ (t.popover ?? t.chrome)).text_color(/** @type {any} */ (t.foreground))
+      .child(h_flex().gap(8).items_center()
+        .child(Icon(ask.kind === "branch" ? "branch" : "check", 15).text_color(/** @type {any} */ (t.accent)))
+        .child(div().text_size(TEXT.title).font_semibold().child(`Create ${noun} from ${ask.short}`)))
+      .child(h_flex().h(32).px(10).items_center().rounded(7).border_1().border_color(problem ? /** @type {any} */ (t.ansi1) : /** @type {any} */ (t.accent)).bg(/** @type {any} */ (t.input ?? t.background))
+        .child(Input.new(this.askInput).flex_1().h(30).text_size(TEXT.body)))
+      .when(Boolean(problem), (el) => el.child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.ansi1)).child(problem)))
+      .child(div().flex_1())
+      .child(h_flex().gap(8).justify_end()
+        .child(Button({ id: "ask-no", label: "Cancel", onClick: () => closeOverlay(props()?.overlay) }))
+        .child(Button({ id: "ask-yes", label: `Create ${ask.kind === "branch" ? "Branch" : "Tag"}`, primary: true, disabled: !value || Boolean(problem), onClick: (cx) => this.askSubmit(cx) })));
+  }
+
+  /** @param {Theme} t @param {GraphCommit} commit @returns {any} */
+  actionBar(t, commit) {
+    const action = (id, icon, label, click, danger = false) => h_flex().id(`ga-${id}`).h(24).px(7).gap(4).items_center().rounded(5).cursor_pointer()
+      .text_size(TEXT.caption).text_color(/** @type {any} */ (danger ? t.ansi1 : t.muted)).hover((style) => style.bg(/** @type {any} */ (t.hover)).text_color(/** @type {any} */ (danger ? t.ansi1 : t.foreground)))
+      .on_click(() => click()).child(Icon(icon, 11)).child(label);
+    return v_flex().p(8).gap(5).border_b(1).border_color(/** @type {any} */ (t.border))
+      .child(h_flex().gap(3).flex_wrap()
+        .child(action("cherry", "copy", "Cherry Pick…", () => this.action("cherry-pick", commit)))
+        .child(action("revert", "discard", "Revert", () => this.action("revert", commit), true))
+        .child(action("branch", "branch", "Create Branch…", () => this.openAsk("branch", commit)))
+        .child(action("tag", "check", "Create Tag…", () => this.openAsk("tag", commit))))
+      .child(h_flex().gap(3).child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child("Reset:"))
+        .child(action("soft", "arrow-left", "Soft", () => this.reset(commit, "soft"), true))
+        .child(action("mixed", "arrow-left", "Mixed", () => this.reset(commit, "mixed"), true))
+        .child(action("hard", "arrow-left", "Hard", () => this.reset(commit, "hard"), true)));
+  }
+
   /** @param {Theme} t @param {GraphCommit} commit @returns {any} */
   detailsHeader(t, commit) {
     return h_flex().h(30).flex_none().px(10).gap(6).items_center().border_b(1).border_color(/** @type {any} */ (t.border))
@@ -302,6 +403,7 @@ class HerdrVscodeGraph extends View {
     }
     return v_flex().id("details").w(340).flex_none().h_full().border_l(1).border_color(/** @type {any} */ (t.border)).bg(/** @type {any} */ (t.chrome))
       .child(this.detailsHeader(t, commit))
+      .child(this.actionBar(t, commit))
       .child(body);
   }
 
@@ -356,6 +458,12 @@ class HerdrVscodeGraph extends View {
 
   /** @returns {any} */
   render() {
+    if (this.confirmSpec) {
+      return ConfirmView(this);
+    }
+    if (this.graphAsk) {
+      return this.renderGraphAsk();
+    }
     if (this.repoMenu) {
       return RepoMenu(this);
     }

@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
-import { splitHunks, hunkPatch } from "./scm-core.js";
+import { splitHunks, hunkPatch, linesPatch, lineKey, pickLines } from "./scm-core.js";
 import { READ, diffRows, splitRows, lineStartOffset } from "./git-core.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Badge, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint, SPIN_MS } from "./ui.js";
@@ -10,6 +10,7 @@ import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
 import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
 import { toast } from "./log.js";
+import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 
 const MOD = "herdr-vscode-changes";
@@ -37,6 +38,7 @@ const ADDED = "+";
 const REMOVED = "-";
 const CONTEXT = " ";
 const HUNK_KEY_PREFIX = "h";
+const ROW_KEY_PREFIX = "r";
 const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
 // Side by side shows the whole file: the diff is read again with every line as context (display only;
 // hunks, staging and the hunk count keep the normal diff).
@@ -55,7 +57,7 @@ const RULER_ALPHA = "cc";
 /** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
-/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>}} DiffState */
+/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>}} DiffState */
 
 /** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
 function diffArgs(target, context = null) {
@@ -69,6 +71,8 @@ function diffArgs(target, context = null) {
 
 // Applies a patch to the index from a temp file; the patch travels as an argument, never as script.
 const APPLY = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f"; shift; git "$@" "$f"; c=$?; rm -f "$f"; exit $c';
+// Writes a patch to a temp file and prints its path, so a confirm dialog can show a short git command.
+const SAVE_PATCH = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f" && printf "%s" "$f"';
 
 /** @param {DiffTarget} target @returns {string[]} */
 function baseDiffArgs(target) {
@@ -244,10 +248,11 @@ export const diffMethods = /** @type {any} */ ({
       return;
     }
     const key = `${target.on ?? ""}|${target.root}|${target.scope}|${target.sha ?? target.ref ?? target.base ?? ""}|${target.path}`;
-    if (key === this.diffKey && !poll) {
+    const changed = key !== this.diffKey;
+    if (!changed && !poll) {
       return;
     }
-    if (key !== this.diffKey) {
+    if (changed) {
       this.releaseWorkingEditor(cx);
       this.editing = false;
       this.diffKey = key;
@@ -260,15 +265,21 @@ export const diffMethods = /** @type {any} */ ({
       this.hunks = null;
       this.lastRaw = null;
       this.fullLines = null;
+      this.picked = new Set();
+      this.pickAnchor = null;
       // The scroll handle is shared by every diff: start each new file at its top.
       this.scroller.scroll_to_item(0, "top");
     }
-    this.loadDiff(cx);
+    // A new file starts its own load at once; a poll waits for the load in flight.
+    this.loadDiff(cx, changed);
   },
 
-  /** @this {DiffState} @param {DiffTarget} target @returns {Promise<string[]|null>} */
-  async untrackedLines(target) {
+  /** @this {DiffState} @param {DiffTarget} target @param {number} seq @returns {Promise<string[]|null>} */
+  async untrackedLines(target, seq) {
     const text = await readTextFile(`${target.root}/${target.path}`, { on: target.on }).catch(/** @returns {null} */ () => null);
+    if (seq !== this.loadSeq) {
+      return null;
+    }
     if (text === null) {
       this.problem = "This file is gone, too large, or unreadable.";
       return null;
@@ -286,9 +297,12 @@ export const diffMethods = /** @type {any} */ ({
     return [`@@ -0,0 +1,${all.length} @@ new file`, ...all.map((/** @type {string} */ line) => `+${line}`)];
   },
 
-  /** @this {DiffState} @param {DiffTarget} target @returns {Promise<string[]|null>} */
-  async trackedLines(target) {
+  /** @this {DiffState} @param {DiffTarget} target @param {number} seq @returns {Promise<string[]|null>} */
+  async trackedLines(target, seq) {
     const result = await git(diffArgs(target), { cwd: target.root, on: target.on });
+    if (seq !== this.loadSeq) {
+      return null;
+    }
     if (result.code !== 0) {
       this.problem = result.stderr.trim() || "git diff failed";
       return null;
@@ -296,6 +310,9 @@ export const diffMethods = /** @type {any} */ ({
     // Every line of the file is shown (unified and side by side); hunks, staging and the hunk count keep the normal diff.
     this.fullLines = null;
     const full = await git(diffArgs(target, FULL_CONTEXT), { cwd: target.root, on: target.on });
+    if (seq !== this.loadSeq) {
+      return null;
+    }
     const fullLines = full.code === 0 ? full.stdout.replace(/\n$/, "").split("\n") : [];
     const firstFull = fullLines.findIndex((line) => line.startsWith("@@"));
     this.fullLines = full.code === 0 && firstFull >= 0 ? fullLines.slice(firstFull) : null;
@@ -322,6 +339,9 @@ export const diffMethods = /** @type {any} */ ({
   /** @this {DiffState} @param {string[]} lines */
   applyLines(lines) {
     this.problem = null;
+    // Line numbers move when the diff changes: picked lines start over.
+    this.picked = new Set();
+    this.pickAnchor = null;
     this.truncated = lines.length > MAX_ROWS;
     this.rows = diffRows(lines.slice(0, MAX_ROWS).map((line) => line.replace(/\t/g, tabSpaces())));
     let hunkCount = 0;
@@ -346,23 +366,31 @@ export const diffMethods = /** @type {any} */ ({
     this.dels = this.rows.filter((row) => row.kind === REMOVED).length;
   },
 
-  /** @this {DiffState} @param {any} cx */
-  loadDiff(cx) {
+  // force: start now and drop the result of any load in flight (S-F8). Without it a poll waits
+  // for the load in flight. Only the latest load (loadSeq) writes rows, hunks and lastRaw.
+  /** @this {DiffState} @param {any} cx @param {boolean} [force] */
+  loadDiff(cx, force = false) {
     const target = this.target;
-    if (!target || this.loadingDiff) {
+    if (!target || (this.loadingDiff && !force)) {
       return;
     }
+    const seq = (this.loadSeq ?? 0) + 1;
+    this.loadSeq = seq;
     this.loadingDiff = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const lines = target.untracked ? await this.untrackedLines(target) : await this.trackedLines(target);
-        if (lines) {
+        const lines = target.untracked ? await this.untrackedLines(target, seq) : await this.trackedLines(target, seq);
+        if (lines && seq === this.loadSeq) {
           this.applyLines(lines);
         }
-        await this.loadWorkingText(target, cx);
-        await this.loadConflicts(target);
+        if (seq === this.loadSeq) {
+          await this.loadWorkingText(target, cx);
+          await this.loadConflicts(target);
+        }
       } finally {
-        this.loadingDiff = false;
+        if (seq === this.loadSeq) {
+          this.loadingDiff = false;
+        }
         cx.notify();
       }
     });
@@ -385,7 +413,9 @@ export const diffMethods = /** @type {any} */ ({
     }
     const background = row.kind === ADDED ? tint((/** @type {`#${string}`} */ (colors.ansi2)), "1f") : row.kind === REMOVED ? tint((/** @type {`#${string}`} */ (colors.ansi1)), "1f") : null;
     const runs = lexCached(row.text, lang);
+    const picked = Boolean(this.picked?.has(lineKey(row) ?? ""));
     return h_flex().flex_1().min_w(0).h_full().items_center().when(Boolean(background), (/** @type {any} */ el) => el.bg(background))
+      .when(picked, (/** @type {any} */ el) => el.bg(tint(/** @type {`#${string}`} */ (colors.accent), "40")).border_l_2().border_color(colors.accent))
       .children(this.lineNumbers(colors, row, side, size))
       .child(div().w(size * MARK_WIDTH_FACTOR).flex_none().text_center().text_color(kindColor(colors, row.kind)).child(row.kind === CONTEXT ? "" : row.kind))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap()
@@ -511,7 +541,7 @@ export const diffMethods = /** @type {any} */ ({
         }
         // Realign: the left side and the hunks come from a fresh git diff.
         this.lastRaw = null;
-        this.loadDiff(cx);
+        this.loadDiff(cx, true);
       } catch (/** @type {any} */ error) {
         const body = STALE_WRITE.test(String(error)) ? "The file changed on disk since it was loaded. Undo your edit to follow the file." : String(error?.message ?? error);
         toast(MOD, /** @type {any} */ ({ title: `Not saved: ${name}`, body, level: "error", timeout: ERROR_TIMEOUT_MS }));
@@ -524,9 +554,92 @@ export const diffMethods = /** @type {any} */ ({
 
   /** @this {DiffState} @param {any} cx */
   applyHunk(cx) {
-    const target = this.target;
     const hunk = this.hunks?.hunks[this.hunk];
-    if (!target || !hunk || this.applying) {
+    if (hunk) {
+      this.applyPatch(hunkPatch(this.hunks.head, hunk), "Hunk", cx);
+    }
+  },
+
+  // Stage (unstaged diff) or unstage (staged diff) the picked lines: VS Code's Stage / Unstage Selected Ranges.
+  /** @this {any} @param {any} cx */
+  applyPicked(cx) {
+    const patch = this.pickedPatch();
+    if (patch) {
+      this.applyPatch(patch, "Selected lines", cx);
+    }
+  },
+
+  // The picked lines as a patch (reverse for a staged diff), or null after a toast saying why not.
+  /** @this {any} @param {boolean} [reverse] */
+  pickedPatch(reverse = this.target?.scope === "staged") {
+    if (!this.hunks || !this.picked?.size) {
+      return null;
+    }
+    try {
+      return linesPatch(this.hunks.head, this.hunks.hunks, this.picked, reverse);
+    } catch (/** @type {any} */ error) {
+      toast(MOD, /** @type {any} */ ({ title: "Can't cut these lines", body: String(error?.message ?? error), level: "error", timeout: ERROR_TIMEOUT_MS }));
+      return null;
+    }
+  },
+
+  // A click on a changed row picks its lines; shift-click picks the rows from the last click to it.
+  /** @this {any} @param {number} index @param {any} cx */
+  pickRow(index, cx) {
+    const items = (this.split ? this.pairs : this.lines) ?? [];
+    if (!this.hunks || !items[index]) {
+      return;
+    }
+    const shift = Boolean(this.pickModifiers?.shift);
+    this.picked = pickLines(this.picked ?? new Set(), items, index, this.pickAnchor ?? null, shift);
+    this.pickAnchor = index;
+    cx.notify();
+  },
+
+  /** @this {any} @param {any} event */
+  notePickModifiers(event) {
+    this.pickModifiers = event?.modifiers ?? null;
+  },
+
+  /** @this {any} @param {any} cx */
+  clearPicked(cx) {
+    this.picked = new Set();
+    this.pickAnchor = null;
+    cx.notify();
+  },
+
+  // Revert Selected Ranges: the picked lines go back to the index's copy, after a confirm.
+  /** @this {any} @param {any} cx */
+  discardPicked(cx) {
+    const target = this.target;
+    const patch = target?.scope === "unstaged" ? this.pickedPatch(true) : null;
+    if (!patch) {
+      return;
+    }
+    const name = target.path.split("/").pop();
+    const count = this.picked.size;
+    cx.spawn(async () => {
+      const saved = await exec("sh", ["-c", SAVE_PATCH, "herdr-vscode-patch", patch], { cwd: target.root, on: target.on ?? null })
+        .catch((/** @type {any} */ error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
+      if (saved.code !== 0 || !saved.stdout) {
+        toast(MOD, /** @type {any} */ ({ title: "Discard failed", body: (saved.stderr || "mktemp failed").trim(), level: "error", timeout: ERROR_TIMEOUT_MS }));
+        return;
+      }
+      askConfirm(MOD, /** @type {any} */ ({
+        title: `Discard ${count} selected ${count === 1 ? "line" : "lines"} in ${name}?`,
+        detail: "The selected lines go back to the staged (or committed) version. Other changes in the file stay. This can't be undone.",
+        label: "Discard",
+        danger: true,
+        action: { cmd: "git", args: ["apply", "--reverse", "--whitespace=nowarn", saved.stdout], cwd: target.root, on: target.on ?? null, doing: "Discarding lines", done: `Discarded lines in ${name}`, root: target.root },
+      }));
+    });
+  },
+
+  // Applies a patch to the index (reversed for a staged diff), then reloads the diff at once.
+  /** @this {any} @param {string} patch @param {string} what @param {any} cx */
+  applyPatch(patch, what, cx) {
+    const target = this.target;
+    if (!target || this.applying) {
       return;
     }
     const unstage = target.scope === "staged";
@@ -534,19 +647,17 @@ export const diffMethods = /** @type {any} */ ({
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const patch = hunkPatch(this.hunks.head, hunk);
         const args = [...READ, "apply", "--cached", "--whitespace=nowarn", ...(unstage ? ["--reverse"] : [])];
         const result = await exec("sh", ["-c", APPLY, "herdr-vscode-apply", patch, ...args], { cwd: target.root, on: target.on ?? null });
         if (result.code !== 0) {
           throw new Error((result.stderr || result.stdout).trim());
         }
-        toast("herdr-vscode-changes", /** @type {any} */ ({ title: unstage ? "Hunk unstaged" : "Hunk staged", body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
+        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${what} ${unstage ? "unstaged" : "staged"}`, body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
         bump(target.root);
-        this.lastLines = null;
-        this.loadingDiff = false;
-        this.loadDiff(cx);
+        this.lastRaw = null;
+        this.loadDiff(cx, true);
       } catch (/** @type {any} */ error) {
-        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${unstage ? "Unstage" : "Stage"} hunk failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS }));
+        toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${unstage ? "Unstage" : "Stage"} ${what.toLowerCase()} failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS }));
       } finally {
         this.applying = false;
         cx.notify();
@@ -569,6 +680,29 @@ export const diffMethods = /** @type {any} */ ({
         .on_click((_e, cx) => this.applyHunk(cx))
         .child(this.applying ? Icon("spinner", 11).spin(SPIN_MS) : Icon(unstage ? "minus" : "plus", 11))
         .child(unstage ? "Unstage Hunk" : "Stage Hunk"));
+  },
+
+  // Shown while lines are picked: their count, Stage or Unstage Selected Ranges, Revert (discard) and clear.
+  /** @param {any} colors */
+  pickBar(colors) {
+    const count = this.picked.size;
+    const unstage = this.target.scope === "staged";
+    const color = unstage ? colors.ansi3 : colors.ansi2;
+    const pill = (/** @type {string} */ id, /** @type {any} */ tone) => h_flex().id(id).h(22).px(8).gap(5).items_center().rounded(6).cursor_pointer()
+      .bg(/** @type {any} */ (tint(tone, "26"))).text_color(tone).text_size(TEXT.caption).font_medium().hover((style) => style.bg(/** @type {any} */ (tint(tone, "40"))));
+    return h_flex().flex_none().gap(4).items_center()
+      .child(div().text_size(TEXT.caption).text_color(colors.muted).child(`${count} ${count === 1 ? "line" : "lines"}`))
+      .child(pill("p-apply", color)
+        .tooltip(unstage ? "Unstage only the picked lines (git apply --cached --reverse)" : "Stage only the picked lines (git apply --cached)")
+        .on_click((_e, cx) => this.applyPicked(cx))
+        .child(this.applying ? Icon("spinner", 11).spin(SPIN_MS) : Icon(unstage ? "minus" : "plus", 11))
+        .child(unstage ? "Unstage Selected Ranges" : "Stage Selected Ranges"))
+      .when(!unstage, (el) => el.child(pill("p-discard", colors.ansi1)
+        .tooltip("Put the picked lines back to the staged version (asks first)")
+        .on_click((_e, cx) => this.discardPicked(cx))
+        .child(Icon("discard", 11))
+        .child("Revert Selected Ranges")))
+      .child(IconButton({ id: "p-clear", icon: "x", label: "Clear the picked lines", size: 20, onClick: (cx) => this.clearPicked(cx) }));
   },
 
   splitRatio() {
@@ -626,7 +760,7 @@ export const diffMethods = /** @type {any} */ ({
     }
     // The whole-file rows are read on the next load, so reload now.
     this.lastRaw = null;
-    this.loadDiff(cx);
+    this.loadDiff(cx, true);
     // Inline and side by side are separate lists with different heights: start at the top of each.
     this.scroller.scroll_to_item(0, "top");
     setSetting("scm", "diffLayout", split ? DIFF_SPLIT : DIFF_INLINE);
@@ -663,7 +797,8 @@ export const diffMethods = /** @type {any} */ ({
         .child(this.workingDirty() ? "● edited (⌘S)" : "editable")))
       .when(Boolean(target.subject), (el) => el.child(div().max_w(260).truncate().text_color(colors.muted).child(target.subject)))
       .when(Boolean(this.rows), (el) => el.child(div().text_color(colors.ansi2).child(`+${this.adds}`)).child(div().text_color(colors.ansi1).child(`−${this.dels}`)))
-      .when(Boolean(this.rows && this.hunks?.hunks.length), (el) => el.child(this.hunkBar(colors)))
+      .when(Boolean(this.rows && this.hunks?.hunks.length && this.picked?.size), (el) => el.child(this.pickBar(colors)))
+      .when(Boolean(this.rows && this.hunks?.hunks.length && !this.picked?.size), (el) => el.child(this.hunkBar(colors)))
       .when(this.canEdit(target), (el) => el.child(IconButton({ id: "d-edit", icon: "pencil", label: this.editing ? "Back to the aligned diff (read-only)" : "Edit the working file (not aligned with the left side)", active: this.editing, size: 22, onClick: (cx) => this.setEditing(!this.editing, cx) })))
       .child(IconButton({ id: "d-inline", icon: "inline", label: "Inline", active: !this.split, size: 22, onClick: (cx) => this.setSplit(false, cx) }))
       .child(IconButton({ id: "d-split", icon: "split", label: "Side by side", active: this.split, size: 22, onClick: (cx) => this.setSplit(true, cx) }));
@@ -676,7 +811,7 @@ export const diffMethods = /** @type {any} */ ({
       .when(Boolean(selected), (el) => el.border_l_2().border_color(colors.accent))
       .child(div().flex_1().min_w(0).truncate().child(row.text))
       .when(Boolean(this.hunks), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(selected ? colors.accent : colors.dim)
-        .child(selected ? "● selected hunk" : "click to select")));
+        .child(selected ? "● selected hunk · click lines to pick them" : "click to select")));
   },
 
   /** @param {any} colors @param {any} syntax @param {any} lang @param {any} height @param {any} row */
@@ -729,6 +864,10 @@ export const diffMethods = /** @type {any} */ ({
 
   /** @param {any} key @param {any} cx */
   selectHunkByKey(key, cx) {
+    if (key.startsWith(ROW_KEY_PREFIX)) {
+      this.pickRow(Number(key.slice(ROW_KEY_PREFIX.length)), cx);
+      return;
+    }
     if (!key.startsWith(HUNK_KEY_PREFIX) || !this.hunks) {
       return;
     }
@@ -754,6 +893,7 @@ export const diffMethods = /** @type {any} */ ({
     };
     const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map(leftRow);
     return h_flex().id("d-body").flex_1().min_h(0).font_family(codeFont()).text_size(size)
+      .on_mouse_down("left", (event) => this.notePickModifiers(event))
       .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
       .child(div().w(this.splitWidth()).min_w(0).h_full().relative()
         .child(v_virtual_list(listId, items.length, height, itemKey, drawRange)
@@ -794,6 +934,7 @@ export const diffMethods = /** @type {any} */ ({
     }
     const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
     return div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
+      .on_mouse_down("left", (event) => this.notePickModifiers(event))
       .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
       .child(div().id("d-x").size_full().overflow_x_scrollbar()
         .child(div().h_full().min_w(minWidth)

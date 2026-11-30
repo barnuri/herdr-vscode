@@ -108,9 +108,104 @@ export function undoDropSteps(record) {
     return [];
   }
   if (record.copy) {
-    return [{ cmd: "trash", args: moves.map((move) => move.to) }];
+    return [{ cmd: "trash", args: ["-v", ...moves.map((move) => move.to)] }];
   }
   return [...moves].reverse().map((move) => ({ cmd: "mv", args: ["-n", move.to, move.from] }));
+}
+
+// The paths on the Explorer clipboard: { paths, cut, on }, or an older one-path { path, cut }.
+/** @param {{ path?: string, paths?: string[] } | null | undefined} clip @returns {string[]} */
+export function clipPaths(clip) {
+  if (Array.isArray(clip?.paths)) {
+    return clip.paths.filter(Boolean);
+  }
+  return clip?.path ? [clip.path] : [];
+}
+
+// What a paste of the clipboard into `folder` does (names = what is in it now). Nested and duplicate
+// paths collapse to the outermost; each item is { from, to, conflict }, each refusal { from, reason }.
+/** @param {{ path?: string, paths?: string[], cut?: boolean } | null | undefined} clip @param {string} folder @param {Iterable<string>} names */
+export function pastePlans(clip, folder, names) {
+  /** @type {{ from: string, to: string, conflict: boolean }[]} */
+  const moves = [];
+  /** @type {{ from: string, reason: string }[]} */
+  const rejected = [];
+  const taken = new Set(names);
+  const planned = new Set();
+  const cut = Boolean(clip?.cut);
+  for (const source of trashTargets(clipPaths(clip))) {
+    const plan = pastePlan({ path: source, cut }, folder, taken);
+    if (plan.skip) {
+      rejected.push({ from: source, reason: plan.reason });
+      continue;
+    }
+    const name = nameOf(plan.target);
+    if (planned.has(name)) {
+      rejected.push({ from: source, reason: `another pasted item is named ${name}` });
+      continue;
+    }
+    planned.add(name);
+    taken.add(name);
+    moves.push({ from: plan.source, to: plan.target, conflict: plan.conflict });
+  }
+  return { moves, rejected, conflicts: moves.filter((move) => move.conflict), move: cut };
+}
+
+// The undo journal (shared at UNDO_DROP_KEY): a list of entries, newest last. An entry is
+// { label, moves: [{ from?, to }], copy, on, at }; undoDropSteps reverses it (copy: trash each `to`,
+// else move each `to` back to its `from`).
+export const UNDO_JOURNAL_MAX = 20;
+
+/** @typedef {{ label?: string, moves: { from?: string, to: string }[], copy?: boolean, on?: string | null, at?: number }} UndoEntry */
+
+// An older single drop record counts as a journal of one.
+/** @param {unknown} journal @returns {UndoEntry[]} */
+export function journalEntries(journal) {
+  if (Array.isArray(journal)) {
+    return journal;
+  }
+  return /** @type {any} */ (journal)?.moves?.length ? [/** @type {UndoEntry} */ (journal)] : [];
+}
+
+/** @param {unknown} journal @param {UndoEntry | null | undefined} entry @param {number} [max] @returns {UndoEntry[]} */
+export function journalPush(journal, entry, max = UNDO_JOURNAL_MAX) {
+  const entries = journalEntries(journal);
+  if (!entry?.moves?.length) {
+    return entries;
+  }
+  return [...entries, entry].slice(-max);
+}
+
+/** @param {unknown} journal @returns {UndoEntry | null} */
+export const journalTop = (journal) => journalEntries(journal).at(-1) ?? null;
+
+/** @param {unknown} journal @returns {UndoEntry[]} */
+export const journalPop = (journal) => journalEntries(journal).slice(0, -1);
+
+// "Undo Move", "Undo Rename", … for the newest entry; "Undo" when there is none.
+/** @param {UndoEntry | null | undefined} entry */
+export const undoLabel = (entry) => (entry ? `Undo ${entry.label ?? (entry.copy ? "Copy" : "Move")}` : "Undo");
+
+// `trash -v` (macOS) prints `# Moved "<from>" to "<to>"` per item; `from` can be the real path
+// (/private/var/… for /var/…). Returns { from, to } for each of `paths` it moved.
+/** @param {string | null | undefined} stdout @param {string[]} paths */
+export function parseTrashMoves(stdout, paths) {
+  const moved = [];
+  for (const line of String(stdout ?? "").split("\n")) {
+    const split = line.lastIndexOf('" to "');
+    if (line.startsWith('# Moved "') && split > 0 && line.endsWith('"')) {
+      moved.push({ printed: line.slice('# Moved "'.length, split), to: line.slice(split + '" to "'.length, -1) });
+    }
+  }
+  /** @type {{ from: string, to: string }[]} */
+  const moves = [];
+  for (const path of paths) {
+    const found = moved.find((item) => item.printed === path || item.printed === `/private${path}`);
+    if (found) {
+      moves.push({ from: path, to: found.to });
+    }
+  }
+  return moves;
 }
 
 // Explorer selection after a click on `key`. `order` = the visible row keys, top to bottom.

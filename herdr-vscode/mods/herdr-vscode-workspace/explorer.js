@@ -7,7 +7,7 @@ import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { activeGuideLevel } from "./tree-core.js";
-import { selectClick, dropPlan, UNDO_DROP_KEY } from "./fileops-core.js";
+import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 
 const ROW = 22;
@@ -50,6 +50,8 @@ const entryKey = (root, rel) => `${root}\0${rel}`;
 
 /** @param {string} key @returns {string} */
 const keyPath = (key) => key.replace("\0", "/");
+// VS Code's Explorer keys: ⌘C copies and ⌘X cuts the selected rows (⌘V pastes, ⌘Z undoes).
+const CLIP_KEYS = { "cmd-c": "copy", "cmd-x": "cut" };
 
 /** @param {ExplorerRoot} root @param {string} rel @param {boolean} closed @returns {DropTarget} */
 const folderTarget = (root, rel, closed) => ({ key: entryKey(root.path, rel), root: root.path, rel, dir: rel ? `${root.path}/${rel}` : root.path, on: root.on ?? null, closed });
@@ -755,10 +757,40 @@ export const explorerMethods = {
       this.cancelDrag(cx);
       return;
     }
-    if (event.keystroke === "cmd-z" && shared(UNDO_DROP_KEY)) {
+    if (event.keystroke === "cmd-z" && journalTop(shared(UNDO_DROP_KEY))) {
       cx.stop_propagation();
       this.command({ cmd: "undoDrop" });
+      return;
     }
+    const clip = CLIP_KEYS[/** @type {keyof typeof CLIP_KEYS} */ (event.keystroke)];
+    const paths = [...this.selection].filter((key) => !key.endsWith("\0")).map(keyPath);
+    if (clip && paths.length) {
+      cx.stop_propagation();
+      this.command({ cmd: "clip", paths, cut: clip === "cut" });
+      return;
+    }
+    const folder = event.keystroke === "cmd-v" ? this.pasteFolder() : null;
+    if (folder) {
+      cx.stop_propagation();
+      this.command({ cmd: "paste", folder });
+    }
+  },
+
+  // Where ⌘V pastes: the focused row's folder, or the folder of the focused file.
+  /** @returns {string|null} @this {any} */
+  pasteFolder() {
+    const key = this.selected && this.selection.has(this.selected) ? this.selected : [...this.selection][0];
+    if (!key) {
+      return null;
+    }
+    const [root, rel] = key.split("\0");
+    if (!rel) {
+      return root;
+    }
+    const parentRel = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+    const name = rel.slice(parentRel ? parentRel.length + 1 : 0);
+    const entry = (this.entries.get(entryKey(root, parentRel)) ?? []).find((/** @type {ListingEntry} */ candidate) => candidate.name === name);
+    return entry?.dir ? `${root}/${rel}` : parentRel ? `${root}/${parentRel}` : root;
   },
 
   // After a drop or an undo: the items at `paths` become the selection, their folders open.
