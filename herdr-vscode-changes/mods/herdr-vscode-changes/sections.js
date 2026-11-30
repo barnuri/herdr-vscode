@@ -11,7 +11,7 @@ import { showInViewer } from "./tabs.js";
 import { askConfirm } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
 import { logError } from "./log.js";
-import { deleteBranchArgs, deleteRemoteBranchArgs, renameBranchArgs, integrateArgs, splitRemoteBranch } from "./gitops-core.js";
+import { deleteBranchArgs, deleteRemoteBranchArgs, renameBranchArgs, integrateArgs, splitRemoteBranch, parseWorktreeList, worktreeAddArgs, prListArgs, parsePrList } from "./gitops-core.js";
 
 const MOD = "herdr-vscode-changes";
 const GRAPH_MOD = "herdr-vscode-graph";
@@ -22,6 +22,8 @@ const REMOTES = "remotes";
 const STASHES = "stashes";
 const TAGS = "tags";
 const COMPARE = "compare";
+const WORKTREES = "worktrees";
+const PULLS = "pulls";
 const STASH_KIND = "stash";
 const COMMIT_KIND = "commit";
 const INCOMING_KEY = "incoming";
@@ -54,6 +56,7 @@ const REF_RANK = { head: 0, branch: 1, tag: 2, remote: 3 };
 const SECTIONS = [
   [COMMITS, "Commits", "git-commit", "ansi4"], [BRANCHES, "Branches", "branch", "ansi2"], [REMOTES, "Remotes", "cloud", "ansi6"],
   [STASHES, "Stashes", "archive", "ansi5"], [TAGS, "Tags", "tag", "ansi3"], [COMPARE, "Search & Compare", "compare", "accent"],
+  [WORKTREES, "Worktrees", "layers", "ansi4"], [PULLS, "Pull Requests", "merge", "ansi5"],
 ];
 const MODES = [["message", "Message"], ["author", "Author"], ["file", "File"], ["sha", "Commit"]];
 const BRANCH_FORMAT = "--format=%(refname:short)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(committerdate:unix)%00%(HEAD)%00%(subject)";
@@ -134,6 +137,15 @@ async function loadRemotes(runGit) {
   const result = await runGit(["for-each-ref", "refs/remotes", "--sort=-committerdate", `--format=${REF_FORMAT}`]);
   return nulRecords(result.stdout).map(([name, at, subject]) => ({ name, at: Number(at), subject }))
     .filter((branch) => !branch.name.endsWith("/HEAD") && branch.name.includes("/"));
+}
+
+/** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<any[]>} */
+async function loadWorktrees(runGit) {
+  const result = await runGit(["worktree", "list", "--porcelain"]);
+  if (result.code !== 0) {
+    return /** @type {any} */ ({ error: (result.stderr || "git worktree list failed").trim() });
+  }
+  return parseWorktreeList(result.stdout);
 }
 
 /** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<Stash[]>} */
@@ -280,6 +292,15 @@ export const sectionMethods = {
     };
   },
 
+  // PR-01: open pull requests with gh (GitHub only), from the repo folder.
+  async loadPulls() {
+    const result = await exec("gh", prListArgs(), { cwd: this.root, on: this.on ?? null, timeout: 30000 }).catch((/** @type {any} */ error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
+    if (result.code !== 0) {
+      return { error: `gh pr list failed: ${(result.stderr || result.stdout || "").trim().split("\n").pop() || "is gh installed and signed in?"}` };
+    }
+    return parsePrList(result.stdout);
+  },
+
   /** @param {any} id @returns {any} */
   sectionLoader(id) {
     const loaders = {
@@ -289,6 +310,8 @@ export const sectionMethods = {
       [STASHES]: loadStashes,
       [TAGS]: loadTags,
       [COMPARE]: (/** @type {any} */ runGit) => this.loadCompare(runGit),
+      [WORKTREES]: loadWorktrees,
+      [PULLS]: () => this.loadPulls(),
     };
     return /** @type {Record<string, any>} */ (loaders)[id] ?? null;
   },
@@ -548,6 +571,11 @@ export const sectionMethods = {
       case "renameBranch": return this.renameBranch(command.from, command.value);
       case "integrate": return this.integrate(command.kind, command.ref);
       case "integratePick": return this.integratePicker(command.kind);
+      case "worktreeRemove": return this.removeWorktree(command.path);
+      case "worktreeAdd": return this.addWorktree(command.value);
+      case "revealPath": return exec("open", [command.path]).catch(() => {});
+      case "prCheckout": return this.checkoutPull(command.number, command.head);
+      case "createPull": return this.createPull();
       default: return undefined;
     }
   },
@@ -812,6 +840,15 @@ export const sectionMethods = {
     if (id === BRANCHES) {
       return [IconButton({ id: "br-new", icon: "plus", label: "New Branch…", size: 20, onClick: (cx) => this.runCmd({ cmd: "branchAsk" }, cx) })];
     }
+    if (id === WORKTREES) {
+      return [IconButton({ id: "wt-new", icon: "plus", label: "Create Worktree…", size: 20, onClick: () => openScmAsk(this.uid, /** @type {any} */ ({ kind: "worktree" })) })];
+    }
+    if (id === PULLS) {
+      return [
+        IconButton({ id: "pr-new", icon: "cloud-upload", label: "Create Pull Request…", size: 20, disabled: !this.branch, onClick: () => this.createPull() }),
+        IconButton({ id: "pr-reload", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.loadSection(PULLS, cx) }),
+      ];
+    }
     if (id === STASHES) {
       return [IconButton({ id: "st-new", icon: "plus", label: "Stash Changes…", size: 20, disabled: !this.files.length, onClick: (cx) => this.runCmd({ cmd: "stashAsk" }, cx) })];
     }
@@ -859,6 +896,91 @@ export const sectionMethods = {
     return out;
   },
 
+  /** @param {any} colors @param {any} worktrees @returns {any} */
+  renderWorktrees(colors, worktrees) {
+    return worktrees.map((/** @type {any} */ tree) => this.refRow(colors, `wt-${tree.path}`, {
+      icon: tree.main ? "home" : "folder",
+      iconColor: tree.path === this.root ? colors.accent : colors.ansi4,
+      nameColor: tree.path === this.root ? colors.accent : null,
+      name: baseName(tree.path),
+      sub: [tree.branch ?? (tree.detached ? `detached ${tree.head.slice(0, SHORT_SHA)}` : ""), tree.locked ? "locked" : "", tree.prunable ? "prunable" : ""].filter(Boolean).join(" · "),
+      tip: `${tree.path}${tree.main ? " (main worktree)" : ""}`,
+      onMenu: () => this.worktreeActions(tree),
+      right: [IconButton({ id: `wtm-${tree.path}`, icon: "more", label: "More Actions…", size: 20, onClick: () => this.worktreeActions(tree) })],
+    }));
+  },
+
+  /** @param {any} tree @returns {any} */
+  worktreeActions(tree) {
+    const colors = theme();
+    openScmMenu(this.uid, [
+      { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "revealPath", path: tree.path } },
+      { id: "copy", icon: "copy", label: "Copy Path", copy: tree.path },
+      ...(tree.main ? [] : [{ sep: true, id: "s1" }, { id: "rm", icon: "trash", color: colors.ansi1, label: "Delete Worktree…", cmd: { cmd: "worktreeRemove", path: tree.path } }]),
+    ]);
+  },
+
+  /** @param {string} path @returns {any} */
+  removeWorktree(path) {
+    this.confirmGit({ title: `Delete worktree ${baseName(path)}?`, detail: `git worktree remove ${path}. Git refuses if it has uncommitted changes. The branch stays.`, label: "Delete", danger: true, doing: "Deleting worktree", done: `Deleted ${baseName(path)}` }, ["worktree", "remove", path]);
+  },
+
+  /** @param {string} branch @returns {any} */
+  addWorktree(branch) {
+    if (!branch || !this.root) {
+      return;
+    }
+    const existing = (Array.isArray(this.data.branches) ? this.data.branches : []).some((/** @type {any} */ candidate) => candidate.name === branch);
+    const args = worktreeAddArgs(this.root, branch, existing);
+    this.confirmGit({ title: `Create worktree for ${branch}?`, detail: `git ${args.join(" ")}`, label: "Create", doing: "Creating worktree", done: `Worktree at ${args.find((arg) => arg.startsWith("/")) ?? ""}` }, args);
+  },
+
+  /** @param {any} colors @param {any} pulls @returns {any} */
+  renderPulls(colors, pulls) {
+    if (!pulls.length) {
+      return [Message("No open pull requests")];
+    }
+    return pulls.map((/** @type {any} */ pr) => this.refRow(colors, `pr-${pr.number}`, {
+      icon: "merge",
+      iconColor: pr.draft ? colors.dim : colors.ansi5,
+      nameColor: pr.head === this.branch ? colors.accent : null,
+      name: `#${pr.number} ${pr.title}`,
+      sub: `${pr.author} · ${pr.head} → ${pr.base}${pr.draft ? " · draft" : ""}${pr.review ? ` · ${pr.review.toLowerCase().replace(/_/g, " ")}` : ""}`,
+      tip: `#${pr.number} ${pr.title}\n${pr.head} → ${pr.base} by ${pr.author}\nClick for actions`,
+      onClick: () => this.pullActions(pr),
+      onMenu: () => this.pullActions(pr),
+    }));
+  },
+
+  /** @param {any} pr @returns {any} */
+  pullActions(pr) {
+    const colors = theme();
+    openScmMenu(this.uid, [
+      { id: "co", icon: "download", color: colors.ansi2, label: "Checkout Pull Request…", cmd: { cmd: "prCheckout", number: pr.number, head: pr.head } },
+      { id: "web", icon: "globe", color: colors.ansi4, label: "Open on GitHub", url: pr.url },
+      { id: "files", icon: "files", label: "Review Changes on GitHub", url: `${pr.url}/files` },
+      { id: "checks", icon: "ci", label: "Open Checks on GitHub", url: `${pr.url}/checks` },
+      { id: "cmp", icon: "compare", label: "Compare HEAD with Its Branch", cmd: { cmd: "compareWith", ref: `origin/${pr.head}` } },
+      { sep: true, id: "s1" },
+      { id: "copy", icon: "copy", label: "Copy Link", copy: pr.url },
+    ]);
+  },
+
+  /** @param {number} number @param {string} head @returns {any} */
+  checkoutPull(number, head) {
+    askConfirm(MOD, /** @type {any} */ ({ title: `Check out pull request #${number}?`, detail: `gh pr checkout ${number}: fetches ${head} and switches to it.`, label: "Check Out", doing: "Checking out PR", done: `On #${number}`,
+      action: { cmd: "gh", args: ["pr", "checkout", String(number)], cwd: this.root, on: this.on ?? null, doing: "Checking out PR", done: `On #${number}`, root: this.root } }));
+  },
+
+  // PR-02: gh pr create with the commit messages as title and body (--fill); the branch is pushed first.
+  createPull() {
+    if (!this.branch) {
+      return;
+    }
+    askConfirm(MOD, /** @type {any} */ ({ title: `Create pull request for ${this.branch}?`, detail: "gh pr create --fill: pushes the branch if needed and uses the commits for title and body. Edit it on GitHub after.", label: "Create", doing: "Creating PR", done: "Pull request created",
+      action: { cmd: "gh", args: ["pr", "create", "--fill", "--head", this.branch], cwd: this.root, on: this.on ?? null, doing: "Creating PR", done: "Pull request created", root: this.root } }));
+  },
+
   /** @param {any} colors @param {any} stashes @returns {any} */
   renderStashes(colors, stashes) {
     const out = stashes.length ? [] : [Message("No stashes. ⋯ › Stash Changes puts your work aside.")];
@@ -893,6 +1015,8 @@ export const sectionMethods = {
       [STASHES]: () => this.renderStashes(colors, data),
       [TAGS]: () => this.renderTags(colors, data),
       [COMPARE]: () => this.renderCompare(colors, data),
+      [WORKTREES]: () => this.renderWorktrees(colors, data),
+      [PULLS]: () => this.renderPulls(colors, data),
     };
     return /** @type {Record<string, any>} */ (renderers)[id]?.() ?? [];
   },

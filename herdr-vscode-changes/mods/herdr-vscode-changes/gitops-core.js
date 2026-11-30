@@ -53,7 +53,8 @@ export function parseWorktreeList(stdout) {
     if (!first?.startsWith("worktree ")) {
       continue;
     }
-    const row = { path: first.slice("worktree ".length), head: "", branch: /** @type {string|null} */ (null), detached: false, bare: false, locked: false, prunable: false, main: out.length === 0 };
+    /** @type {{ path: string, head: string, branch: string|null, detached: boolean, bare: boolean, locked: boolean, prunable: boolean, main: boolean }} */
+    const row = { path: first.slice("worktree ".length), head: "", branch: null, detached: false, bare: false, locked: false, prunable: false, main: out.length === 0 };
     for (const line of lines.slice(1)) {
       const [key, ...rest] = line.split(" ");
       const value = rest.join(" ");
@@ -109,4 +110,15 @@ export function cloneFolderName(url) {
   const last = trimmed.split(/[/:]/).pop() ?? "";
   const name = last.replace(/\.git$/, "");
   return name && name !== "." && name !== ".." ? name : null;
+}
+
+/** Sibling folder for a new worktree: /r/app + feat/x → /r/app-feat-x. @param {string} root @param {string} branch */
+export function worktreePath(root, branch) {
+  return `${String(root).replace(/\/+$/, "")}-${String(branch).replace(/[^\w.-]+/g, "-")}`;
+}
+
+/** `git worktree add -b <branch> <path>` for a new branch, or `git worktree add <path> <branch>` for an existing one. */
+export function worktreeAddArgs(/** @type {string} */ root, /** @type {string} */ branch, /** @type {boolean} */ existing) {
+  const path = worktreePath(root, branch);
+  return existing ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path];
 }

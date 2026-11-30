@@ -24,6 +24,7 @@ const ID_SUFFIX_END = 7;
 const ASK_BRANCH = "branch";
 const ASK_STASH = "stash";
 const ASK_RENAME = "rename";
+const ASK_WORKTREE = "worktree";
 
 /** @param {string} owner @param {Record<string, unknown>} cmd @returns {unknown} */
 export const postScm = (owner, cmd) => setShared(COMMAND_KEY, { ...cmd, owner, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(ID_SUFFIX_START, ID_SUFFIX_END)}` });
@@ -58,6 +59,9 @@ function askTitle(ask) {
   if (ask.kind === ASK_RENAME) {
     return `Rename ${ask.from}`;
   }
+  if (ask.kind === ASK_WORKTREE) {
+    return "Create worktree";
+  }
   return ask.staged ? "Stash staged changes" : "Stash changes";
 }
 
@@ -69,8 +73,8 @@ export const scmPopupMethods = /** @type {any} */ ({
       return;
     }
     this.scmAsk = options.scmAsk;
-    const isBranch = this.scmAsk.kind === ASK_BRANCH || this.scmAsk.kind === ASK_RENAME;
-    const isRename = this.scmAsk.kind === ASK_RENAME;
+    const isBranch = this.scmAsk.kind === ASK_BRANCH || this.scmAsk.kind === ASK_RENAME || this.scmAsk.kind === ASK_WORKTREE;
+    const isRename = this.scmAsk.kind === ASK_RENAME || this.scmAsk.kind === ASK_WORKTREE;
     this.askInput = InputState.new({ placeholder: isBranch ? "Branch name, e.g. feat/new-thing" : "Message (optional)", ...(isRename ? { value: this.scmAsk.from } : {}) });
     this.askInput.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
     this.askInput.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.askSubmit(cx));
@@ -127,7 +131,12 @@ export const scmPopupMethods = /** @type {any} */ ({
   askSubmit(_cx) {
     const ask = this.scmAsk;
     const value = this.askInput.value().trim();
-    if ((ask.kind === ASK_BRANCH || ask.kind === ASK_RENAME) && badBranchName(value)) {
+    if ((ask.kind === ASK_BRANCH || ask.kind === ASK_RENAME || ask.kind === ASK_WORKTREE) && badBranchName(value)) {
+      return;
+    }
+    if (ask.kind === ASK_WORKTREE) {
+      postScm(ask.owner, { cmd: "worktreeAdd", value });
+      this.closeScm();
       return;
     }
     if (ask.kind === ASK_RENAME) {
@@ -155,7 +164,7 @@ export const scmPopupMethods = /** @type {any} */ ({
   renderScmAsk() {
     const colors = /** @type {any} */ (theme());
     const ask = this.scmAsk;
-    const isRename = ask.kind === ASK_RENAME;
+    const isRename = ask.kind === ASK_RENAME || ask.kind === ASK_WORKTREE;
     const isBranch = ask.kind === ASK_BRANCH || isRename;
     const isStash = ask.kind === ASK_STASH;
     const value = this.askInput.value().trim();
@@ -185,6 +194,6 @@ export const scmPopupMethods = /** @type {any} */ ({
       .child(div().flex_1())
       .child(h_flex().gap(8).justify_end()
         .child(Button({ id: "ask-no", label: "Cancel", onClick: () => this.closeScm() }))
-        .child(Button({ id: "ask-yes", label: isRename ? "Rename" : isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
+        .child(Button({ id: "ask-yes", label: ask.kind === ASK_WORKTREE ? "Create Worktree" : isRename ? "Rename" : isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
   },
 });

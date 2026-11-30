@@ -68,3 +68,10 @@ test("cloneFolderName: https, ssh, trailing slash, bad", () => {
   assert.equal(cloneFolderName("https://github.com/o/repo/"), "repo");
   assert.equal(cloneFolderName(""), null);
 });
+
+test("worktreePath and worktreeAddArgs", async () => {
+  const { worktreePath, worktreeAddArgs } = await import("../shared/gitops-core.js");
+  assert.equal(worktreePath("/r/app/", "feat/x"), "/r/app-feat-x");
+  assert.deepEqual(worktreeAddArgs("/r/app", "feat/x", false), ["worktree", "add", "-b", "feat/x", "/r/app-feat-x"]);
+  assert.deepEqual(worktreeAddArgs("/r/app", "dev", true), ["worktree", "add", "/r/app-dev", "dev"]);
+});
