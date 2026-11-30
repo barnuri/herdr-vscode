@@ -643,7 +643,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       detail: `${command.folder} already has ${conflictNames.join(", ")}. The old ${conflictNames.length === 1 ? "one goes" : "ones go"} to the Trash.`,
       label: "Replace",
       danger: true,
-      action: { ...action, steps: plan.moves.flatMap((move, index) => (move.conflict ? [{ cmd: "trash", args: [move.to] }, steps[index]] : [steps[index]])) },
+      action: { ...action, toast: undoable.moves.length ? action.toast : undefined, steps: plan.moves.flatMap((move, index) => (move.conflict ? [{ cmd: "trash", args: [move.to] }, steps[index]] : [steps[index]])) },
     }, (cx) => this.finishDrop(undoable, cx));
   }
 
@@ -706,7 +706,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     for (const [on, group] of byMachine) {
       const done = group.length === 1 ? `Moved ${baseName(group[0])} to the Trash` : `Moved ${group.length} items to the Trash`;
       // trash -v prints each item's new place in the Trash (macOS, this Mac only); a remote trash runs without it.
-      const result = await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: ["-v", ...group] }], toast: HerdrVscodeWorkspace.undoToast() });
+      const result = await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: ["-v", ...group] }], toast: on ? undefined : HerdrVscodeWorkspace.undoToast() });
       const moves = parseTrashMoves(result?.stdout, group);
       if (moves.length) {
         await this.finishDrop({ label: "Delete", copy: false, on, moves, select: false }, cx);
