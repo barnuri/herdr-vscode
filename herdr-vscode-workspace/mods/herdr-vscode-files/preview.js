@@ -136,6 +136,8 @@ export const previewMethods = /** @type {any} */ ({
     cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => {
       this.autoSaveTick(cx);
       this.takeFileMenuCommand(cx);
+      this.lspTick(cx);
+      this.takeLspRename(cx);
     });
     this.syncPreview(cx);
   },
