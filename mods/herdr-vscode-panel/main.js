@@ -335,7 +335,10 @@ export default class HerdrVscodePanel extends View {
   // Drops the custom names of terminals that closed, so a new terminal that gets a reused
   // address does not show an old name.
   static pruneNames() {
-    const live = [...(terminals() ?? []).map((terminal) => terminal.address), ...(panes() ?? []).map((pane) => pane.terminal)].filter(Boolean);
+    const live = [
+      ...(terminals() ?? []).filter((terminal) => terminal.state === "live").map((terminal) => terminal.address),
+      ...(panes() ?? []).map((pane) => pane.terminal),
+    ].filter(Boolean);
     const names = pruneByAddress(/** @type {Record<string, string>|undefined} */ (shared(HerdrVscodePanel.NAMES_KEY)), live);
     if (names) {
       setShared(HerdrVscodePanel.NAMES_KEY, names);

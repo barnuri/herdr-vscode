@@ -31,6 +31,11 @@ const liveAddresses = () => (terminals() ?? []).flatMap((terminal) => {
 });
 
 export function knownTitles() {
+  const stored = /** @type {Record<string, string>} */ (shared(TITLES_KEY) ?? {});
+  const pruned = pruneByAddress(stored, liveAddresses());
+  if (pruned) {
+    setShared(TITLES_KEY, pruned);
+  }
   /** @returns {Record<string, string>} */
   const titles = () => /** @type {Record<string, string>} */ (shared(TITLES_KEY) ?? {});
   return {
