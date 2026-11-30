@@ -16,7 +16,7 @@ const ERROR_TAIL_CHARS = 600;
 
 /**
  * @typedef {{ cmd?: string, command?: string, args?: any, cwd?: string, hide?: string }} Step
- * @typedef {{ steps?: Step[], doing?: string, done?: string, cwd?: string, on?: string, timeout?: number, root?: string } & Step} Action
+ * @typedef {{ steps?: Step[], doing?: string, done?: string, cwd?: string, on?: string, timeout?: number, root?: string, toast?: Record<string, any> } & Step} Action
  * @typedef {{ code: number, stdout: string, stderr: string }} StepResult
  */
 
@@ -74,7 +74,7 @@ function describeStep(step) {
 function notifyResult(action, result) {
   const text = (result.stderr || result.stdout || "").trim();
   if (result.code === 0) {
-    notify({ title: action.done ?? "Done", body: text.split("\n").pop() || undefined, level: "success", timeout: SUCCESS_TOAST_MS });
+    notify({ title: action.done ?? "Done", body: text.split("\n").pop() || undefined, level: "success", timeout: SUCCESS_TOAST_MS, ...action.toast });
     return;
   }
   notify({ title: `${action.doing ?? "It"} failed`, body: text.slice(-ERROR_TAIL_CHARS) || `exit ${result.code}`, level: "error", timeout: ERROR_TOAST_MS });

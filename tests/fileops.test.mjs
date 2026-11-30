@@ -134,6 +134,6 @@ test("undoDropSteps reverses moves in reverse order and trashes copies", () => {
     { cmd: "mv", args: ["-n", "/r/d/b", "/r/b"] },
     { cmd: "mv", args: ["-n", "/r/d/a", "/r/a"] },
   ]);
-  assert.deepEqual(undoDropSteps({ moves, copy: true }), [{ cmd: "trash", args: ["/r/d/a", "/r/d/b"] }]);
+  assert.deepEqual(undoDropSteps({ moves, copy: true }), [{ cmd: "trash", args: ["-v", "/r/d/a", "/r/d/b"] }]);
   assert.deepEqual(undoDropSteps(null), []);
 });
