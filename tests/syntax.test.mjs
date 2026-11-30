@@ -60,6 +60,23 @@ test("JSX and HTML tags", () => {
   assert.deepEqual(kinds(lexLine('<a href="x">A &amp; B</a>', "html").runs), ["punct:<", "tag:a", "attr:href", 'string:"x"', "punct:>", "entity:&amp;", "punct:</", "tag:a", "punct:>"]);
 });
 
+test("JSX: text between tags is plain and a closing tag is a tag", () => {
+  assert.deepEqual(kinds(lexLine("return <div a={1}>hi</div>", "js").runs), ["control:return", "punct:<", "tag:div", "attr:a", "number:1", "punct:>", "punct:</", "tag:div", "punct:>"]);
+  assert.deepEqual(kinds(lexLine("const t = <p>Hi {f(a)} there</p>;", "js").runs), ["keyword:const", "variable:t", "punct:<", "tag:p", "punct:>", "fn:f", "variable:a", "punct:</", "tag:p", "punct:>"]);
+  assert.deepEqual(kinds(lexLine("if (a < b) { c = a / b; }", "js").runs), ["control:if", "variable:a", "variable:b", "variable:c", "variable:a", "variable:b"]);
+});
+
+test("a JS line of 990 regex-like slashes lexes in under 3 ms (timing guard, was O(n²))", () => {
+  const line = `x = (${"/a".repeat(990)}`;
+  lexLine(line, "js");
+  const started = performance.now();
+  for (let index = 0; index < 20; index++) {
+    lexLine(`${line}${index}`, "js");
+  }
+  const perLine = (performance.now() - started) / 20;
+  assert.ok(perLine < 3, `took ${perLine.toFixed(2)} ms per line`);
+});
+
 test("css, yaml, toml, markdown, dockerfile and makefile", () => {
   assert.deepEqual(kinds(lexLine(".a:hover { color: #fff !important; }", "css").runs), ["selector:.a", "selector::hover", "property:color", "value:#fff", "keyword:!important"]);
   assert.deepEqual(kinds(lexLine("  count: 42 # n", "yaml").runs), ["yamlKey:count", "number:42", "comment:# n"]);
