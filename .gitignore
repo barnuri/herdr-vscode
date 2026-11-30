@@ -41,6 +41,7 @@ mods/*/settings.js
 mods/*/side-sections.js
 mods/*/syntax-core.js
 mods/*/tabs.js
+mods/*/tasks-core.js
 mods/*/terminal-core.js
 mods/*/tree-core.js
 mods/*/tree-ui.js

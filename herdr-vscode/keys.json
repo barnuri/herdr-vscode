@@ -13,6 +13,9 @@
     "cmd-s": "herdr-vscode-files.save",
     "cmd-f": "herdr-vscode-files.find",
     "cmd-alt-f": "herdr-vscode-files.replace",
-    "cmd-w": "herdr-vscode-tabs.close"
+    "cmd-w": "herdr-vscode-tabs.close",
+    "cmd-shift-b": "herdr-vscode-scripts.buildTask",
+    "f8": "herdr-vscode-panel.nextProblem",
+    "shift-f8": "herdr-vscode-panel.prevProblem"
   }
 }
