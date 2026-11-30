@@ -52,7 +52,11 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(result ? 200 : 400, { "content-type": "application/json" }).end(JSON.stringify(result ?? { error: `unknown method ${method}` }));
       return;
     }
-    const relative = url.pathname === "/" ? "web/client/scm/index.html" : url.pathname.slice(1);
+    if (url.pathname === "/") {
+      response.writeHead(302, { location: "/web/client/scm/index.html" }).end();
+      return;
+    }
+    const relative = url.pathname.slice(1);
     const file = path.resolve(root, relative);
     if (!STATIC.some((prefix) => relative.startsWith(prefix)) || !file.startsWith(`${root}/`)) {
       response.writeHead(404).end();
