@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
 import { theme, shared, exec, readTextFile } from "herdr";
-import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
+import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, hasConflictMarkers } from "./scm-core.js";
@@ -273,7 +273,7 @@ export const panelMethods = /** @type {any} */ ({
     const runGit = (/** @type {any} */ args) => git(args, { cwd: top, on: context.on });
     const startedAt = Date.now();
     const [status, staged, unstaged, head, operation] = await Promise.all([
-      runGit(STATUS_ARGS),
+      gitStatus(top, STATUS_ARGS, { on: context.on }),
       runGit(["diff", "--cached", ...NUMSTAT_ARGS]),
       runGit(["diff", ...NUMSTAT_ARGS]),
       runGit(["rev-parse", "--verify", "-q", "HEAD"]),

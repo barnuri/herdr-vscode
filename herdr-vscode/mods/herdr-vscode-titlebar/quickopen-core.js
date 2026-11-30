@@ -1,3 +1,4 @@
+import { topK } from "./perf-core.js";
 // Quick Open (⌘P): a word matches a path when its letters appear in order; a contiguous hit in the
 // file name ranks first, then in the path, then scattered ones. All words must match (or the repo name).
 
@@ -212,8 +213,9 @@ export function scoreSlice(prepared, words, from, to, out) {
 // The scored [score, index] pairs -> the best `limit` items, each with `score` and `at`.
 /** @param {PreparedFile[]} prepared @param {[number, number][]} scored @param {string} query @param {number} [limit] */
 export function topFiles(prepared, scored, query, limit = DEFAULT_FILE_LIMIT) {
-  scored.sort((a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length);
-  return scored.slice(0, limit).map(([score, index]) => {
+  // Bounded top-k: a 100k-file repo keeps only `limit` pairs instead of sorting every match.
+  const best = topK(scored, limit, (a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length);
+  return best.map(([score, index]) => {
     const item = prepared[index].it;
     return { ...item, score, at: matchPath(item.rel, query, item.root?.name ?? "")?.at ?? [] };
   });
