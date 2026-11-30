@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText } from "../shared/settings-core.js";
+import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText, sectionsOfFlat, layerSettings } from "../shared/settings-core.js";
 
 test("parseSettings: empty or missing text is no settings", () => {
   assert.deepEqual(parseSettings(null), { settings: {}, error: null });
@@ -53,4 +53,17 @@ test("mergeSettingsText: merges onto the latest file text and keeps other writer
   const broken = mergeSettingsText("{oops", "ci", { mine: false });
   assert.equal(broken.next, null);
   assert.ok(broken.error);
+});
+
+test("sectionsOfFlat: VS Code flat keys become sections", () => {
+  assert.deepEqual(sectionsOfFlat({ "editor.tabSize": 2, "files.autoSave": "off", "editor.wordWrap": true, plain: 1, "x.": 1 }), {
+    editor: { tabSize: 2, wordWrap: true }, files: { autoSave: "off" },
+  });
+  assert.deepEqual(sectionsOfFlat(null), {});
+});
+
+test("layerSettings: workspace keys win, other user keys stay", () => {
+  const user = { editor: { tabSize: 4, fontSize: 13 }, scm: { view: "tree" } };
+  assert.deepEqual(layerSettings(user, { editor: { tabSize: 2 } }), { editor: { tabSize: 2, fontSize: 13 }, scm: { view: "tree" } });
+  assert.equal(layerSettings(user, null), user);
 });

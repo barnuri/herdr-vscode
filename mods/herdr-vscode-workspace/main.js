@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, shared, setShared, run, panes, spaces, exec, watchFolder, props, pickFolder, checking, window, nextCommand, closeOverlay } from "herdr";
+import { theme, shared, setShared, run, panes, spaces, exec, watchFolder, props, pickFolder, checking, window, nextCommand, closeOverlay, readTextFile } from "herdr";
 import { PollPacer, stalest } from "./poll-core.js";
 import {
   ctx, workspace, active, setActive, changedAt, git, findWorkspaceFile, folderRoots, loadWorkspace, rootFor,
@@ -11,7 +11,9 @@ import { parseStatus } from "./git-core.js";
 import { askConfirm, confirmMethods, runAction } from "./actions.js";
 import { CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlan, trashTargets, dropPlan, undoDropSteps } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
-import { getSetting, loadSettings } from "./settings.js";
+import { getSetting, loadSettings, setWorkspaceSettings } from "./settings.js";
+import { sectionsOfFlat, layerSettings } from "./settings-core.js";
+import { parseJsonc } from "./jsonc.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { showInViewer } from "./tabs.js";
@@ -240,10 +242,39 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (switched) {
       this.resetForWorkspace(ws, cx);
     }
+    if (changed && !checking()) {
+      cx.spawn(async () => setWorkspaceSettings(await HerdrVscodeWorkspace.workspaceSettings(ws)));
+    }
     if (changed) {
       this.refreshAll(cx);
     }
     cx.notify();
+  }
+
+  // Workspace settings (ST-02), as VS Code layers them: the .code-workspace file's "settings", then
+  // each root's .vscode/settings.json over it. Only keys herdr-vscode knows (section.key) take effect.
+  static async workspaceSettings(/** @type {any} */ ws) {
+    const parse = (/** @type {string|null} */ text) => {
+      try {
+        return text ? sectionsOfFlat(parseJsonc(text)) : {};
+      } catch {
+        return {};
+      }
+    };
+    let layered = {};
+    if (ws.file) {
+      const text = await readTextFile(ws.file).catch(() => null);
+      try {
+        layered = sectionsOfFlat(/** @type {any} */ (text ? parseJsonc(text) : {})?.settings);
+      } catch {
+        layered = {};
+      }
+    }
+    for (const root of ws.roots ?? []) {
+      const text = await readTextFile(`${root.path}/.vscode/settings.json`, { on: root.on ?? null }).catch(() => null);
+      layered = layerSettings(layered, parse(text));
+    }
+    return layered;
   }
 
   resetForWorkspace(/** @type {any} */ ws, /** @type {any} */ cx) {
