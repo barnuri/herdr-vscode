@@ -593,6 +593,9 @@ export const sectionMethods = {
       case "integrate": return this.integrate(command.kind, command.ref);
       case "integratePick": return this.integratePicker(command.kind);
       case "worktreeRemove": return this.removeWorktree(command.path);
+      case "stashFileOpen": return showInViewer(MOD, { root: this.root, on: this.on ?? null, path: command.path, scope: STASH_KIND, ref: command.ref, subject: command.subject }, baseName(command.path));
+      // S-G15: git checkout stash@{n} -- <path> overwrites the working file with the stash's copy.
+      case "stashFileApply": return this.confirmGit({ title: `Apply ${baseName(command.path)} from ${command.ref}?`, detail: `git checkout ${command.ref} -- ${command.path}. Overwrites your copy of this file; the stash stays.`, label: "Apply", danger: true, doing: "Applying file", done: `Applied ${baseName(command.path)}` }, ["checkout", command.ref, "--", command.path]);
       case "worktreeAdd": return this.addWorktree(command.value);
       case "revealPath": return exec("open", [command.path]).catch(() => {});
       case "prCheckout": return this.checkoutPull(command.number, command.head);
@@ -704,6 +707,14 @@ export const sectionMethods = {
     return h_flex().id(`sf-${depth}-${open.scope}-${open.sha ?? open.ref ?? open.base}-${file.path}`).h(ROW_HEIGHT).flex_none().mx(4).pl(10 + depth * INDENT).pr(6).gap(6).items_center().rounded(5)
       .cursor_pointer().hover((style) => style.bg(colors.hover)).text_size(TEXT.small).tooltip(file.path)
       .on_click(() => showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, ...open }, name))
+      .when(open.scope === STASH_KIND && file.status !== "D", (el) => el.on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        openScmMenu(this.uid, [
+          { id: "open", icon: "compare", label: "Open Changes", cmd: { cmd: "stashFileOpen", ref: open.ref, subject: open.subject, path: file.path } },
+          { id: "apply", icon: "download", color: colors.ansi2, label: "Apply This File…", cmd: { cmd: "stashFileApply", ref: open.ref, path: file.path } },
+          { id: "copy", icon: "copy", label: "Copy Path", copy: file.path },
+        ]);
+      }))
       .child(FileIcon(this.icons, file.path, { size: 14 }))
       .child(div().flex_shrink(1).min_w(40).max_w(190).truncate().text_color(color).when(letter === "D", (el) => el.line_through()).child(name))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(colors.dim).child(slash > 0 && !tree ? file.path.slice(0, slash) : ""))
