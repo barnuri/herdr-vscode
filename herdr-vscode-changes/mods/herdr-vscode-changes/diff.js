@@ -55,7 +55,7 @@ const RULER_ALPHA = "cc";
 /** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
-/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void}} DiffState */
+/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void}} DiffState */
 
 /** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
 function diffArgs(target, context = null) {
@@ -244,10 +244,11 @@ export const diffMethods = /** @type {any} */ ({
       return;
     }
     const key = `${target.on ?? ""}|${target.root}|${target.scope}|${target.sha ?? target.ref ?? target.base ?? ""}|${target.path}`;
-    if (key === this.diffKey && !poll) {
+    const changed = key !== this.diffKey;
+    if (!changed && !poll) {
       return;
     }
-    if (key !== this.diffKey) {
+    if (changed) {
       this.releaseWorkingEditor(cx);
       this.editing = false;
       this.diffKey = key;
@@ -263,12 +264,16 @@ export const diffMethods = /** @type {any} */ ({
       // The scroll handle is shared by every diff: start each new file at its top.
       this.scroller.scroll_to_item(0, "top");
     }
-    this.loadDiff(cx);
+    // A new file starts its own load at once; a poll waits for the load in flight.
+    this.loadDiff(cx, changed);
   },
 
-  /** @this {DiffState} @param {DiffTarget} target @returns {Promise<string[]|null>} */
-  async untrackedLines(target) {
+  /** @this {DiffState} @param {DiffTarget} target @param {number} seq @returns {Promise<string[]|null>} */
+  async untrackedLines(target, seq) {
     const text = await readTextFile(`${target.root}/${target.path}`, { on: target.on }).catch(/** @returns {null} */ () => null);
+    if (seq !== this.loadSeq) {
+      return null;
+    }
     if (text === null) {
       this.problem = "This file is gone, too large, or unreadable.";
       return null;
@@ -286,9 +291,12 @@ export const diffMethods = /** @type {any} */ ({
     return [`@@ -0,0 +1,${all.length} @@ new file`, ...all.map((/** @type {string} */ line) => `+${line}`)];
   },
 
-  /** @this {DiffState} @param {DiffTarget} target @returns {Promise<string[]|null>} */
-  async trackedLines(target) {
+  /** @this {DiffState} @param {DiffTarget} target @param {number} seq @returns {Promise<string[]|null>} */
+  async trackedLines(target, seq) {
     const result = await git(diffArgs(target), { cwd: target.root, on: target.on });
+    if (seq !== this.loadSeq) {
+      return null;
+    }
     if (result.code !== 0) {
       this.problem = result.stderr.trim() || "git diff failed";
       return null;
@@ -296,6 +304,9 @@ export const diffMethods = /** @type {any} */ ({
     // Every line of the file is shown (unified and side by side); hunks, staging and the hunk count keep the normal diff.
     this.fullLines = null;
     const full = await git(diffArgs(target, FULL_CONTEXT), { cwd: target.root, on: target.on });
+    if (seq !== this.loadSeq) {
+      return null;
+    }
     const fullLines = full.code === 0 ? full.stdout.replace(/\n$/, "").split("\n") : [];
     const firstFull = fullLines.findIndex((line) => line.startsWith("@@"));
     this.fullLines = full.code === 0 && firstFull >= 0 ? fullLines.slice(firstFull) : null;
@@ -346,22 +357,30 @@ export const diffMethods = /** @type {any} */ ({
     this.dels = this.rows.filter((row) => row.kind === REMOVED).length;
   },
 
-  /** @this {DiffState} @param {any} cx */
-  loadDiff(cx) {
+  // force: start now and drop the result of any load in flight (S-F8). Without it a poll waits
+  // for the load in flight. Only the latest load (loadSeq) writes rows, hunks and lastRaw.
+  /** @this {DiffState} @param {any} cx @param {boolean} [force] */
+  loadDiff(cx, force = false) {
     const target = this.target;
-    if (!target || this.loadingDiff) {
+    if (!target || (this.loadingDiff && !force)) {
       return;
     }
+    const seq = (this.loadSeq ?? 0) + 1;
+    this.loadSeq = seq;
     this.loadingDiff = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const lines = target.untracked ? await this.untrackedLines(target) : await this.trackedLines(target);
-        if (lines) {
+        const lines = target.untracked ? await this.untrackedLines(target, seq) : await this.trackedLines(target, seq);
+        if (lines && seq === this.loadSeq) {
           this.applyLines(lines);
         }
-        await this.loadWorkingText(target, cx);
+        if (seq === this.loadSeq) {
+          await this.loadWorkingText(target, cx);
+        }
       } finally {
-        this.loadingDiff = false;
+        if (seq === this.loadSeq) {
+          this.loadingDiff = false;
+        }
         cx.notify();
       }
     });
@@ -510,7 +529,7 @@ export const diffMethods = /** @type {any} */ ({
         }
         // Realign: the left side and the hunks come from a fresh git diff.
         this.lastRaw = null;
-        this.loadDiff(cx);
+        this.loadDiff(cx, true);
       } catch (/** @type {any} */ error) {
         const body = STALE_WRITE.test(String(error)) ? "The file changed on disk since it was loaded. Undo your edit to follow the file." : String(error?.message ?? error);
         toast(MOD, /** @type {any} */ ({ title: `Not saved: ${name}`, body, level: "error", timeout: ERROR_TIMEOUT_MS }));
@@ -541,9 +560,8 @@ export const diffMethods = /** @type {any} */ ({
         }
         toast("herdr-vscode-changes", /** @type {any} */ ({ title: unstage ? "Hunk unstaged" : "Hunk staged", body: target.path, level: "success", timeout: SUCCESS_TIMEOUT_MS }));
         bump(target.root);
-        this.lastLines = null;
-        this.loadingDiff = false;
-        this.loadDiff(cx);
+        this.lastRaw = null;
+        this.loadDiff(cx, true);
       } catch (/** @type {any} */ error) {
         toast("herdr-vscode-changes", /** @type {any} */ ({ title: `${unstage ? "Unstage" : "Stage"} hunk failed`, body: String(error?.message ?? error).slice(-ERROR_TAIL), level: "error", timeout: ERROR_TIMEOUT_MS }));
       } finally {
@@ -625,7 +643,7 @@ export const diffMethods = /** @type {any} */ ({
     }
     // The whole-file rows are read on the next load, so reload now.
     this.lastRaw = null;
-    this.loadDiff(cx);
+    this.loadDiff(cx, true);
     // Inline and side by side are separate lists with different heights: start at the top of each.
     this.scroller.scroll_to_item(0, "top");
     setSetting("scm", "diffLayout", split ? DIFF_SPLIT : DIFF_INLINE);
