@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  clipPaths, pastePlans, journalEntries, journalPush, journalTop, journalPop, undoLabel, parseTrashMoves, newPathChain,
+  clipPaths, pastePlans, journalEntries, journalPush, journalTop, journalPop, undoLabel, parseTrashMoves,
   undoDropSteps, UNDO_JOURNAL_MAX,
 } from "../shared/fileops-core.js";
 
@@ -98,9 +98,4 @@ test("parseTrashMoves pairs trash -v output with the given paths", () => {
   ]);
   assert.deepEqual(parseTrashMoves("", ["/a"]), []);
   assert.deepEqual(parseTrashMoves(null, ["/a"]), []);
-});
-
-test("newPathChain lists each folder a New File may create, then the file", () => {
-  assert.deepEqual(newPathChain("/r", "a/b/c.ts"), ["/r/a", "/r/a/b", "/r/a/b/c.ts"]);
-  assert.deepEqual(newPathChain("/r", "c.ts"), ["/r/c.ts"]);
 });

@@ -194,13 +194,6 @@ export function parseTrashMoves(stdout, paths) {
   return moves;
 }
 
-// The paths a New File of `rel` in `dir` may create, outermost first: each folder, then the file.
-/** @param {string} dir @param {string} rel */
-export function newPathChain(dir, rel) {
-  const parts = String(rel).split("/").filter(Boolean);
-  return parts.map((_part, index) => `${dir}/${parts.slice(0, index + 1).join("/")}`);
-}
-
 // Explorer selection after a click on `key`. `order` = the visible row keys, top to bottom.
 // cmd toggles one row; shift selects from the anchor to `key`; a plain click selects only `key`.
 /** @param {{ selection: Iterable<string>, anchor: string, order: string[], key: string, cmd?: boolean, shift?: boolean }} args */
