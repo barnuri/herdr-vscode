@@ -60,8 +60,11 @@ const IGNORE_END = "# end shared copies";
 const gitignoreFile = path.join(repoRoot, ".gitignore");
 const ignoreBlock = [IGNORE_START, ...sharedFiles.map((file) => `mods/*/${file}`), IGNORE_END].join("\n");
 const gitignore = readText(gitignoreFile);
-const markers = new RegExp(`${IGNORE_START}[\\s\\S]*?${IGNORE_END}`);
-const nextIgnore = markers.test(gitignore) ? gitignore.replace(markers, ignoreBlock) : `${gitignore.replace(/\n*$/, "\n")}${ignoreBlock}\n`;
+const start = gitignore.indexOf(IGNORE_START);
+const end = start >= 0 ? gitignore.indexOf(IGNORE_END, start + IGNORE_START.length) : -1;
+const nextIgnore = start >= 0 && end >= 0
+  ? `${gitignore.slice(0, start)}${ignoreBlock}${gitignore.slice(end + IGNORE_END.length)}`
+  : `${gitignore.replace(/\n*$/, "\n")}${ignoreBlock}\n`;
 if (nextIgnore !== gitignore) {
   fs.writeFileSync(gitignoreFile, nextIgnore);
 }

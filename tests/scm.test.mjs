@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { primaryAction, discardPlan, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName } from "../shared/scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName } from "../shared/scm-core.js";
 
 const base = { amend: false, staged: 0, unstaged: 0, conflicts: 0, ahead: 0, behind: 0, upstream: "origin/main", branch: "main", head: "abc", message: "" };
 
@@ -22,6 +22,14 @@ test("discardPlan: tracked files restored, new files trashed, conflicts kept", (
     { path: "c", conflict: true, unstaged: true }, { path: "d", staged: true, unstaged: false },
   ];
   assert.deepEqual(discardPlan(files), { restore: ["a"], trash: ["b"] });
+});
+
+test("addGitIgnore: anchors files and folders without duplicates", () => {
+  assert.equal(gitIgnorePattern("src/cache files/item[1].txt"), "/src/cache\\ files/item\\[1\\].txt");
+  assert.equal(gitIgnorePattern("src/generated/", true), "/src/generated/");
+  assert.equal(addGitIgnore(".env\n", "dist", true), ".env\n/dist/\n");
+  assert.equal(addGitIgnore(".env", "dist", true), ".env\n/dist/\n");
+  assert.equal(addGitIgnore(".env\r\n/dist/\r\n", "dist", true), ".env\r\n/dist/\r\n");
 });
 
 test("splitHunks + hunkPatch: one hunk as an applicable patch", () => {

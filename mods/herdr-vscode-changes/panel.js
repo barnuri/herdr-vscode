@@ -1,10 +1,10 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
-import { theme, shared, exec } from "herdr";
-import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, bump, baseName } from "./ws.js";
+import { theme, shared, exec, readTextFile } from "herdr";
+import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
-import { primaryAction, discardPlan, subjectInfo } from "./scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, subjectInfo } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { isLight } from "./icons-core.js";
 import { workspace } from "./ws.js";
@@ -316,6 +316,7 @@ export const panelMethods = /** @type {any} */ ({
       case STAGE: return this.index(STAGE, [file], cx);
       case UNSTAGE: return this.index(UNSTAGE, [file], cx);
       case "discard": return this.askDiscard([file]);
+      case "ignore": return this.ignorePaths([file.path], cx);
       case "openDiff": return this.openDiff(file, command.scope);
       default: return undefined;
     }
@@ -332,6 +333,7 @@ export const panelMethods = /** @type {any} */ ({
       case "stageAll": return this.index(STAGE, this.groups().unstaged, cx);
       case "unstageAll": return this.index(UNSTAGE, this.groups().staged, cx);
       case "discardAll": return this.askDiscard(this.groups().unstaged);
+      case "ignoreFolder": return this.ignorePaths(command.paths, cx, true);
       case STAGE:
       case UNSTAGE:
       case "discard":
@@ -499,6 +501,33 @@ export const panelMethods = /** @type {any} */ ({
       } catch (error) {
         logError("herdr-vscode-changes", "stage/unstage failed", String(/** @type {any} */ (error)?.message ?? error));
         this.note = `${action === STAGE ? "Stage" : "Unstage"} failed: ${/** @type {any} */ (error).message}`;
+      } finally {
+        this.busy = false;
+        this.refresh(cx);
+      }
+    });
+  },
+
+  ignorePaths(/** @type {string[]} */ paths, /** @type {any} */ cx, directory = false) {
+    if (!this.root || this.busy || !paths?.length) {
+      return;
+    }
+    this.busy = true;
+    this.note = null;
+    cx.notify();
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        const ignoreFile = `${this.root}/.gitignore`;
+        let text = await readTextFile(ignoreFile, { on: this.on ?? null }) ?? "";
+        for (const path of paths) {
+          text = addGitIgnore(text, path, directory);
+        }
+        await writeText(ignoreFile, text, this.on ?? null);
+        toast(MOD, { title: "Added to .gitignore", body: directory ? paths.join(", ") : paths[0], level: "success", timeout: SUCCESS_TIMEOUT_MS });
+        bump(this.root);
+      } catch (error) {
+        logError(MOD, "git ignore failed", String(/** @type {any} */ (error)?.message ?? error));
+        this.note = `Git ignore failed: ${/** @type {any} */ (error).message}`;
       } finally {
         this.busy = false;
         this.refresh(cx);
@@ -688,9 +717,16 @@ export const panelMethods = /** @type {any} */ ({
       indexItem,
       { id: "discard", icon: "discard", label: "Discard Changes…", color: theme().ansi1, cmd: { cmd: "discard", path: file.path }, disabled: isStaged || file.conflict },
       { sep: true, id: "s2" },
+      { id: "ignore", icon: "file", label: "Add to Git Ignore", cmd: { cmd: "ignore", path: file.path } },
       { id: "reveal", icon: "folder", label: "Reveal in Finder", cmd: { cmd: "reveal", path: file.path }, disabled: deleted },
       { id: "copy", icon: "copy", label: "Copy Path", copy: `${this.root}/${file.path}` },
       { id: "copyrel", icon: "copy", label: "Copy Relative Path", copy: file.path },
+    ]);
+  },
+
+  folderMenu(/** @type {string} */ path, /** @type {any[]} */ files) {
+    openScmMenu(this.uid, [
+      { id: "ignore-folder", icon: "folder", label: "Add to Git Ignore", cmd: { cmd: "ignoreFolder", paths: [path] }, disabled: !files.length },
     ]);
   },
 
@@ -851,6 +887,10 @@ export const panelMethods = /** @type {any} */ ({
     const row = h_flex().id(`d-${id}`).h(ROW_HEIGHT).flex_none().pr(12).gap(2).items_center().cursor_pointer()
       .bg(this.hot === key ? colors.hover : TRANSPARENT)
       .text_size(TEXT.body).text_color(colors.foreground).on_click((/** @type {any} */ _e, /** @type {any} */ cx) => this.toggleGroup(id, cx))
+      .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
+        cx.stop_propagation();
+        this.folderMenu(id.slice(`${scope}:`.length), files);
+      })
       .child(twistieSlot(Icon(open ? "chevron-down" : "chevron-right", 14).text_color(colors.dim)))
       .child(FileIcon(this.icons, label.split("/").pop(), { dir: true, open, size: 16 }))
       .child(div().flex_1().min_w(0).truncate().child(label));
@@ -929,9 +969,9 @@ export const panelMethods = /** @type {any} */ ({
     const infoColor = info.level === "over" ? colors.ansi1 : info.level === "long" ? colors.ansi3 : colors.dim;
     return v_flex().id("c-card").flex_none().rounded(2).border_1().border_color(this.amend ? colors.ansi3 : colors.border).bg(colors.input ?? colors.background)
       .on_key_down((event, cx) => {
-        // ⌘Enter, ⌥Enter and ⌃Enter commit; a plain Enter is a new line.
+        // Enter and Alt+Enter run the primary action, like the button below.
         const modifiers = /** @type {any} */ (event.modifiers ?? {});
-        if (event.key !== "enter" || !(modifiers.platform || modifiers.alt || modifiers.control)) {
+        if (event.key !== "enter" || modifiers.platform || modifiers.control || modifiers.shift) {
           return;
         }
         cx.stop_propagation();
@@ -989,7 +1029,7 @@ export const panelMethods = /** @type {any} */ ({
     return h_flex().h(28).flex_none().pl(4).pr(8).gap(2).items_center()
       .when(repos > 1, (el) => el.child(RepoButton(this, MOD, this.root)))
       .child(div().flex_1())
-      .child(IconButton({ id: "c-title-commit", icon: "check", label: `Commit${this.branch ? ` on "${this.branch}"` : ""} (⌘Enter)`, size: 22, disabled: !this.primary().enabled, onClick: (cx) => this.commit(cx) }))
+      .child(IconButton({ id: "c-title-commit", icon: "check", label: `Commit${this.branch ? ` on "${this.branch}"` : ""} (Enter)`, size: 22, disabled: !this.primary().enabled, onClick: (cx) => this.commit(cx) }))
       .child(IconButton({ id: "c-refresh", icon: "refresh", label: "Refresh", spinning: Boolean(this.loading || this.busy), size: 22, onClick: (cx) => this.refresh(cx) }))
       .child(IconButton({ id: "c-more", icon: "more", label: "More Actions… (View as Tree/List, Pull, Push, Checkout, Stash)", size: 22, onClick: () => this.moreMenu() }));
   },

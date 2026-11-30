@@ -57,6 +57,37 @@ export function discardPlan(files) {
   };
 }
 
+/** @param {unknown} path */
+function ignoreLiteral(path) {
+  return String(path ?? "").replace(/([\\*?[\]# !])/g, "\\$1");
+}
+
+/**
+ * @param {unknown} path
+ * @param {boolean} [directory]
+ */
+export function gitIgnorePattern(path, directory = false) {
+  const relative = String(path ?? "").replace(/^\/+|\/+$/g, "");
+  return `/${ignoreLiteral(relative)}${directory ? "/" : ""}`;
+}
+
+/**
+ * @param {unknown} text
+ * @param {unknown} path
+ * @param {boolean} [directory]
+ */
+export function addGitIgnore(text, path, directory = false) {
+  const current = String(text ?? "");
+  const pattern = gitIgnorePattern(path, directory);
+  const lines = current.split(/\r?\n/);
+  if (!pattern || lines.includes(pattern)) {
+    return current;
+  }
+  const newline = current.includes("\r\n") ? "\r\n" : "\n";
+  const separator = !current || current.endsWith("\n") ? "" : newline;
+  return `${current}${separator}${pattern}${newline}`;
+}
+
 // `git diff` output lines -> the header (diff --git, index, ---, +++) and its hunks.
 /** @param {string[] | null | undefined} lines */
 export function splitHunks(lines) {
