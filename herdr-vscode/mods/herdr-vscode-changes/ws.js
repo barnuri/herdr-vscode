@@ -120,7 +120,7 @@ export function watchGitDir(root, cx, { on = null } = {}) {
     return () => {};
   }
   cx.spawn(async () => {
-    const result = await git(["rev-parse", "--absolute-git-dir"], { cwd: root }).catch(() => null);
+    const result = await git(["rev-parse", "--absolute-git-dir"], { cwd: root }).catch(() => /** @type {any} */ (null));
     const gitdir = result?.code === 0 ? result.stdout.trim() : "";
     if (!gitdir || stopped) {
       return;

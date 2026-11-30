@@ -140,11 +140,13 @@ class HerdrVscodeStatus extends View {
   // The status bar is always shown, so it owns the one <gitdir> watch, for the repo it shows.
   /** @param {Repo | null} repo @param {HostContext} cx */
   watchRepo(repo, cx) {
+    /** @type {string | null} */
     const target = repo?.top ? `${repo.on ?? ""}|${repo.top}` : null;
     if (target === this.watchedTarget) {
       return;
     }
     this.stopWatch?.();
+    /** @type {string | null} */
     this.watchedTarget = target;
     this.stopWatch = repo?.top ? watchGitDir(repo.top, cx, { on: repo.on ?? null }) : null;
   }
