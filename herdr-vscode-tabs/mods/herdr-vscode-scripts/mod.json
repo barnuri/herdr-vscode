@@ -1,1 +1,10 @@
-{ "place": "none", "title": "Scripts", "overlay": { "kind": "popup", "width": 420, "height": 560 } }
+{
+  "place": "none",
+  "title": "Scripts",
+  "overlay": { "kind": "popup", "width": 420, "height": 560 },
+  "palette": [
+    { "title": "Tasks: Run Task...", "command": "herdr-vscode-scripts.runTask", "args": {}, "words": "tasks run npm make just cargo go scripts" },
+    { "title": "Tasks: Run Build Task...", "command": "herdr-vscode-scripts.buildTask", "args": {}, "words": "tasks build compile" },
+    { "title": "Tasks: Run Test Task", "command": "herdr-vscode-scripts.testTask", "args": {}, "words": "tasks test" }
+  ]
+}

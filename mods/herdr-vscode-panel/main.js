@@ -6,6 +6,7 @@ import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
+import { problemTargets, stepProblem } from "./problems-core.js";
 import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon } from "./ui.js";
@@ -57,6 +58,8 @@ export default class HerdrVscodePanel extends View {
   static LIST_WIDTH = 170;
   static LIST_ICON_ONLY_PX = 90;
   static NAMES_KEY = "herdr-vscode.panel.names";
+  static PROBLEM_KEY = "herdr-vscode.panel.problem";
+  static PROBLEM_STEPS = { nextProblem: 1, prevProblem: -1 };
   static MENU_WIDTH = 200;
   static MENU_ROW_PX = 26;
   static MENU_PAD_PX = 8;
@@ -259,6 +262,9 @@ export default class HerdrVscodePanel extends View {
     }
     if (command === "checks") {
       this.runChecks(cx);
+    }
+    if (command in HerdrVscodePanel.PROBLEM_STEPS) {
+      HerdrVscodePanel.stepProblem(/** @type {any} */ (HerdrVscodePanel.PROBLEM_STEPS)[command]);
     }
     if (HerdrVscodePanel.VIEWS.some(([id]) => id === command)) {
       this.pick(command);
@@ -840,13 +846,36 @@ export default class HerdrVscodePanel extends View {
     run("layout.show", { id: "sidebar" });
   }
 
+  // Go to Next / Previous Problem (F8 / Shift+F8): select the row and open its file at the line.
+  /** @param {1|-1} delta */
+  static stepProblem(delta) {
+    const target = stepProblem(problemTargets(HerdrVscodePanel.problems(), HerdrVscodePanel.checks()), /** @type {string|null} */ (shared(HerdrVscodePanel.PROBLEM_KEY)), delta);
+    if (!target) {
+      return;
+    }
+    setShared(HerdrVscodePanel.PROBLEM_KEY, target.key);
+    if (target.kind === "root") {
+      HerdrVscodePanel.revealProblem(target.problem);
+      return;
+    }
+    showInViewer("herdr-vscode-files", { root: target.root, on: null, rel: target.rel, line: target.line }, baseName(target.rel));
+  }
+
+  /** @param {Theme} t @param {string} key @returns {any} */
+  static problemRowBg(t, key) {
+    return key === shared(HerdrVscodePanel.PROBLEM_KEY) ? /** @type {any} */ (t.selected) : HerdrVscodePanel.TRANSPARENT;
+  }
+
   /** @param {Theme} t @returns {any[]} */
   workspaceProblemRows(t) {
     const rows = [];
     for (const items of HerdrVscodePanel.groupBy(HerdrVscodePanel.problems(), (problem) => problem.root.path).values()) {
       rows.push(this.rootRow(t, items[0].root.path, items[0].root.name, items.length));
-      rows.push(...items.map((problem) => h_flex().id(`pr-${problem.id}`).h(22).flex_none().pl(28).pr(10).gap(6).items_center().cursor_pointer().hover((style) => style.bg(/** @type {any} */ (t.hover)))
-        .on_click(() => HerdrVscodePanel.revealProblem(problem))
+      rows.push(...items.map((problem) => h_flex().id(`pr-${problem.id}`).h(22).flex_none().pl(28).pr(10).gap(6).items_center().cursor_pointer().bg(HerdrVscodePanel.problemRowBg(t, `pr-${problem.id}`)).hover((style) => style.bg(/** @type {any} */ (t.hover)))
+        .on_click(() => {
+          setShared(HerdrVscodePanel.PROBLEM_KEY, `pr-${problem.id}`);
+          HerdrVscodePanel.revealProblem(problem);
+        })
         .child(this.levelGlyph(t, problem.level)).child(div().flex_1().min_w(0).truncate().child(problem.text))));
     }
     return rows;
@@ -859,9 +888,12 @@ export default class HerdrVscodePanel extends View {
       .child(FileIcon(this.icons, rel, { size: 13 })).child(div().flex_none().max_w(260).truncate().child(baseName(rel)))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(dir))
       .child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(String(items.length)));
-    const itemRows = items.map((item, index) => h_flex().id(`ck-${rootPath}-${rel}-${index}`).h(22).flex_none().pl(44).pr(10).gap(6).items_center().cursor_pointer().hover((style) => style.bg(/** @type {any} */ (t.hover)))
+    const itemRows = items.map((item, index) => h_flex().id(`ck-${rootPath}-${rel}-${index}`).h(22).flex_none().pl(44).pr(10).gap(6).items_center().cursor_pointer().bg(HerdrVscodePanel.problemRowBg(t, `ck-${rootPath}-${rel}-${index}`)).hover((style) => style.bg(/** @type {any} */ (t.hover)))
       .tooltip(`${rel}:${item.line}:${item.col}${item.rule ? ` · ${item.rule}` : ""}`)
-      .on_click(() => showInViewer("herdr-vscode-files", { root: rootPath, on: null, rel, line: item.line }, baseName(rel)))
+      .on_click(() => {
+        setShared(HerdrVscodePanel.PROBLEM_KEY, `ck-${rootPath}-${rel}-${index}`);
+        showInViewer("herdr-vscode-files", { root: rootPath, on: null, rel, line: item.line }, baseName(rel));
+      })
       .child(this.levelGlyph(t, item.level)).child(div().flex_1().min_w(0).truncate().child(item.message))
       .child(div().flex_none().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(`${item.rule ? `${item.rule}  ` : ""}[Ln ${item.line}, Col ${item.col}]`)));
     return [fileRow, ...itemRows];
