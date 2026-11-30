@@ -1,0 +1,159 @@
+// Editor commands on the open file's EditorState (VS Code's line, comment, case, sort, selection and
+// format commands). keys.json and the palette send them as herdr-vscode-files.<command>. Each one is
+// applied with a single `replace` of the changed span, so ⌘Z undoes it in one step.
+import { exec } from "herdr";
+import {
+  toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
+  expandSelection, shrinkSelection, diffSpan, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
+} from "./edit-core.js";
+import { tabSpaces } from "./ui.js";
+import { getSetting } from "./settings.js";
+import { logError, toast } from "./log.js";
+
+const MOD = "herdr-vscode-files";
+const TOAST_MS = 4000;
+const NO_FORMATTER = "Supported: prettier (JS, TS, JSON, CSS, HTML, Markdown, YAML), ruff or black (Python), gofmt (Go), rustfmt (Rust).";
+
+/** @typedef {{ text: string, sel: { start: number, end: number }, rel: string, unit: string }} EditInput */
+/** @type {Record<string, (input: EditInput) => { text: string, start: number, end: number } | null>} */
+const TRANSFORMS = {
+  toggleLineComment: ({ text, sel, rel }) => {
+    const { line, block } = commentTokensFor(rel);
+    if (line) {
+      return toggleLineComment(text, sel, line);
+    }
+    return block ? toggleBlockComment(text, sel, block) : null;
+  },
+  toggleBlockComment: ({ text, sel, rel }) => {
+    const { block } = commentTokensFor(rel);
+    return block ? toggleBlockComment(text, sel, block) : null;
+  },
+  moveLinesUp: ({ text, sel }) => moveLines(text, sel, -1),
+  moveLinesDown: ({ text, sel }) => moveLines(text, sel, 1),
+  copyLinesUp: ({ text, sel }) => copyLines(text, sel, -1),
+  copyLinesDown: ({ text, sel }) => copyLines(text, sel, 1),
+  deleteLines: ({ text, sel }) => deleteLines(text, sel),
+  joinLines: ({ text, sel }) => joinLines(text, sel),
+  indentLines: ({ text, sel, unit }) => indentLines(text, sel, unit, 1),
+  outdentLines: ({ text, sel, unit }) => indentLines(text, sel, unit, -1),
+  transformToUppercase: ({ text, sel }) => transformCase(text, sel, "upper"),
+  transformToLowercase: ({ text, sel }) => transformCase(text, sel, "lower"),
+  transformToTitlecase: ({ text, sel }) => transformCase(text, sel, "title"),
+  sortLinesAscending: ({ text, sel }) => sortLines(text, sel, false),
+  sortLinesDescending: ({ text, sel }) => sortLines(text, sel, true),
+};
+const SELECTION_STEPS = { expandSelection, shrinkSelection };
+
+/** Runs the file's formatter on text: { status: "ok", text } | { status: "none" | "missing" } | { status: "error", error }. */
+async function formatText(/** @type {any} */ file, /** @type {string} */ text) {
+  const formatter = formatterFor(file.rel);
+  if (!formatter || file.on) {
+    return { status: "none" };
+  }
+  if (text.length > FORMAT_MAX_CHARS) {
+    return { status: "error", error: `The file is too large to format here (over ${FORMAT_MAX_CHARS.toLocaleString()} characters).` };
+  }
+  const result = await exec("sh", ["-c", formatter.script, "herdr-vscode-format", text, file.rel], { cwd: file.root }).catch(() => null);
+  const out = formatResult(result, text, formatter.name);
+  if (out.status === "error") {
+    logError(MOD, `${formatter.name} failed`, `${file.root}/${file.rel}: ${out.error}`);
+  }
+  return out.status === "missing" ? { status: "missing", name: formatter.name } : out;
+}
+
+function formatToast(/** @type {any} */ out, /** @type {string} */ rel) {
+  const name = rel.split("/").pop();
+  if (out.status === "none") {
+    toast(MOD, /** @type {any} */ ({ title: `There is no formatter for '${name}' files installed.`, body: NO_FORMATTER, timeout: TOAST_MS }));
+  } else if (out.status === "missing") {
+    toast(MOD, /** @type {any} */ ({ title: `${out.name} is not installed`, body: `Install ${out.name} to format '${name}'. ${NO_FORMATTER}`, timeout: TOAST_MS }));
+  } else if (out.status === "error") {
+    toast(MOD, /** @type {any} */ ({ title: "Format failed", body: out.error, level: "error", timeout: TOAST_MS }));
+  }
+}
+
+/** @type {Object<string, any>} */
+export const editMethods = {
+  // A key or palette command for the open editor. Unknown commands and read-only views do nothing.
+  /** @param {string} command @param {any} cx */
+  runEditCommand(command, cx) {
+    const editor = this.editor;
+    if (!editor || !this.file) {
+      return;
+    }
+    if (command === "formatDocument") {
+      this.formatDocument(cx);
+      return;
+    }
+    const step = /** @type {any} */ (SELECTION_STEPS)[command];
+    if (step) {
+      const result = step(editor.value(), editor.selected_range(), this.expandState ?? null);
+      this.expandState = result.state;
+      editor.set_selected_range(result.range);
+      cx.notify();
+      return;
+    }
+    const transform = TRANSFORMS[command];
+    if (!transform) {
+      return;
+    }
+    const text = editor.value();
+    const result = transform({ text, sel: editor.selected_range(), rel: this.file.rel, unit: tabSpaces() });
+    if (result) {
+      this.applyEdit(text, result, cx);
+    }
+  },
+
+  // Replaces only the changed span (one undo step), then sets the command's selection.
+  /** @param {string} before @param {{ text: string, start: number, end: number }} result @param {any} cx */
+  applyEdit(before, result, cx) {
+    const editor = this.editor;
+    if (!editor || editor.value() !== before) {
+      return;
+    }
+    if (result.text !== before) {
+      const span = diffSpan(before, result.text);
+      editor.set_selected_range({ start: span.start, end: span.end });
+      editor.replace(span.insert);
+    }
+    editor.set_selected_range({ start: result.start, end: result.end });
+    cx.notify();
+  },
+
+  // Format Document (⇧⌥F): runs the file's formatter and applies its output as one edit.
+  /** @param {any} cx */
+  formatDocument(cx) {
+    const file = this.file;
+    const text = this.editor?.value();
+    if (!file || text === undefined) {
+      return;
+    }
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const out = await formatText(file, text);
+      if (out.status !== "ok") {
+        formatToast(out, file.rel);
+        return;
+      }
+      const range = this.editor?.selected_range() ?? { start: 0, end: 0 };
+      const length = /** @type {string} */ (out.text).length;
+      this.applyEdit(text, { text: /** @type {string} */ (out.text), start: Math.min(range.start, length), end: Math.min(range.end, length) }, cx);
+    });
+  },
+
+  // files.formatOnSave: the text to write on ⌘S. Like VS Code, auto save (quiet) does not format.
+  // A missing formatter or an error keeps the text as it is.
+  /** @param {any} file @param {string} text @param {boolean} quiet */
+  async formatForSave(file, text, quiet) {
+    if (quiet || getSetting("files", "formatOnSave", false) !== true) {
+      return text;
+    }
+    const out = await formatText(file, text);
+    if (out.status === "ok") {
+      return /** @type {string} */ (out.text);
+    }
+    if (out.status === "error") {
+      formatToast(out, file.rel);
+    }
+    return text;
+  },
+};

@@ -231,6 +231,9 @@ export function deleteLines(/** @type {string} */ text, /** @type {Range} */ sel
   return finish(starts, sel, out, () => ({ line, col: 0 }));
 }
 
+// A line without its CR.
+const body = (/** @type {string} */ line) => (line.endsWith("\r") ? line.slice(0, -1) : line);
+
 /** Join Lines (⌃J): joins the selected lines (or the cursor's line and the next) with one space. */
 export function joinLines(/** @type {string} */ text, /** @type {Range} */ sel) {
   const { lines, starts } = layout(text);
@@ -239,7 +242,6 @@ export function joinLines(/** @type {string} */ text, /** @type {Range} */ sel) 
   if (last <= first) {
     return unchanged(text, sel);
   }
-  const body = (/** @type {string} */ line) => (line.endsWith("\r") ? line.slice(0, -1) : line);
   let merged = body(lines[first]);
   let joinCol = 0;
   for (let i = first + 1; i <= last; i++) {

@@ -625,7 +625,7 @@ export const previewMethods = /** @type {any} */ ({
     const colors = syntaxColors(/** @type {any} */ (theme()));
     this.editor = EditorState.new({
       language: editorLanguageOf(this.file.rel) ?? undefined, value: this.text, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(),
-      syntax: editorSyntax(colors),
+      tab_size: tabSpaces().length, syntax: editorSyntax(colors),
     });
     this.saved = this.text;
     this.editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
@@ -692,11 +692,17 @@ export const previewMethods = /** @type {any} */ ({
     this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        await writeTextFile(`${file.root}/${file.rel}`, text, this.saved);
+        const next = await this.formatForSave(file, text, quiet);
+        await writeTextFile(`${file.root}/${file.rel}`, next, this.saved);
         logInfo(MOD, quiet ? "auto saved" : "saved", `${file.root}/${file.rel}`);
-        this.saved = text;
-        this.text = text;
-        this.setDirty(false);
+        this.saved = next;
+        this.text = next;
+        // Format on save: show the formatted text, unless the user typed while the formatter ran.
+        if (next !== text && this.editor?.value() === text) {
+          const range = this.editor.selected_range();
+          this.applyEdit(text, { text: next, start: Math.min(range.start, next.length), end: Math.min(range.end, next.length) }, cx);
+        }
+        this.setDirty(Boolean(this.editor) && this.editor.value() !== next);
         bump(file.root);
         if (!quiet) {
           toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
