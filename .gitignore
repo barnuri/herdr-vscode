@@ -11,6 +11,7 @@ mods/*/actions.js
 mods/*/blame-core.js
 mods/*/ci-core.js
 mods/*/colors-core.js
+mods/*/conflict-core.js
 mods/*/context-menu.js
 mods/*/extensions-core.js
 mods/*/extensions.js

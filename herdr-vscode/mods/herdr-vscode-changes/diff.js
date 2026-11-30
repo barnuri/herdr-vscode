@@ -55,7 +55,7 @@ const RULER_ALPHA = "cc";
 /** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
-/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void}} DiffState */
+/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any) => void, untrackedLines: (target: DiffTarget) => Promise<string[]|null>, trackedLines: (target: DiffTarget) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>}} DiffState */
 
 /** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
 function diffArgs(target, context = null) {
@@ -360,6 +360,7 @@ export const diffMethods = /** @type {any} */ ({
           this.applyLines(lines);
         }
         await this.loadWorkingText(target, cx);
+        await this.loadConflicts(target);
       } finally {
         this.loadingDiff = false;
         cx.notify();
@@ -815,6 +816,10 @@ export const diffMethods = /** @type {any} */ ({
     }
     root.on_mouse_up("left", (_event, cx) => this.endSplitDrag(cx));
     root.child(this.diffHeader(colors, target));
+    const conflicts = this.diffConflictBar(colors);
+    if (conflicts) {
+      root.child(conflicts);
+    }
     if (this.problem) {
       return root.child(Message(this.problem));
     }

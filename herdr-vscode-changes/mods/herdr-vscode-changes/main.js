@@ -4,6 +4,7 @@ import { props, checking, nextCommand, window } from "herdr";
 import { PollPacer } from "./poll-core.js";
 import { panelMethods } from "./panel.js";
 import { diffMethods } from "./diff.js";
+import { diffConflictMethods } from "./diff-conflicts.js";
 import { sectionMethods } from "./sections.js";
 import { scmPopupMethods } from "./scm-popups.js";
 import { confirmMethods } from "./actions.js";
@@ -28,7 +29,7 @@ class HerdrVscodeChanges extends View {
   static CHANGES_PART = "changes";
 
   static {
-    Object.assign(this.prototype, panelMethods, diffMethods, sectionMethods, scmPopupMethods, confirmMethods);
+    Object.assign(this.prototype, panelMethods, diffMethods, diffConflictMethods, sectionMethods, scmPopupMethods, confirmMethods);
   }
 
   /** @type {Record<string, string>} */
