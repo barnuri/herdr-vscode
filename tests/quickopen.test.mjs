@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun } from "../shared/quickopen-core.js";
 
 test("matchPath: positions of the matched letters", () => {
   assert.deepEqual(matchPath("src/app/page.tsx", "page").at, [8, 9, 10, 11]);
@@ -35,6 +35,7 @@ test("parseQuery: prefixes and file:line", () => {
   assert.deepEqual(parseQuery(":12:5"), { mode: "line", text: "", line: 12, col: 5 });
   assert.deepEqual(parseQuery("page.tsx:30"), { mode: "files", text: "page.tsx", line: 30, col: null });
   assert.deepEqual(parseQuery("%TODO"), { mode: "text", text: "TODO" });
+  assert.deepEqual(parseQuery("# Store"), { mode: "workspaceSymbols", text: "Store" });
   assert.equal(parseQuery("?").mode, "help");
   assert.deepEqual(parseQuery("card"), { mode: "files", text: "card" });
 });
@@ -78,4 +79,16 @@ test("actionToRun names the argument from the command list", () => {
   assert.equal(actionToRun("pane.split", list), null);
   assert.deepEqual(actionToRun("tab.new", list), { name: "tab.new", args: undefined });
   assert.deepEqual(actionToRun("herdr-vscode-activity.search", list), { name: "herdr-vscode-activity.search", args: undefined });
+});
+
+test("workspaceSymbols: keeps definition lines whose name matches, best first", () => {
+  const hits = [
+    { rel: "a.ts", line: 3, text: "const store = makeStore();" },
+    { rel: "b.ts", line: 7, text: "export class StoreLoader {" },
+    { rel: "c.ts", line: 1, text: "export function store() {" },
+    { rel: "d.md", line: 2, text: "we use the store here" },
+  ];
+  const out = workspaceSymbols(hits, "store");
+  assert.deepEqual(out.map((s) => `${s.rel}:${s.name}:${s.kind}`), ["a.ts:store:variable", "c.ts:store:function", "b.ts:StoreLoader:class"]);
+  assert.deepEqual(workspaceSymbols(hits, "zzz"), []);
 });

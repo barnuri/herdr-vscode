@@ -19,6 +19,7 @@ export const LAYOUT_CARDS = {
       "layout:herdr-vscode": {
         "cmd-p": "herdr-vscode-titlebar.goto",
         "cmd-shift-o": "herdr-vscode-titlebar.symbols",
+        "cmd-t": "herdr-vscode-titlebar.workspaceSymbols",
         "cmd-shift-f": "herdr-vscode-activity.search",
         "cmd-shift-e": "herdr-vscode-activity.explorer",
         "cmd-shift-g": "herdr-vscode-activity.scm",
