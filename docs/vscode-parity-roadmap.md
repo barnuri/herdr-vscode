@@ -652,6 +652,21 @@ and Explorer logic gets unit tests that today need the app. W0 can start before 
 | W4 | Next views by value / logic size: Explorer (vm/explorer from workspace/*), Search, Quick Open, Graph, CI, Running, Status bar, Tabs and Files preview (read-only first; edit with Monaco or CodeMirror on web only) | 4-6 sessions | each view: vm tests, desktop unchanged, web view works |
 | W5 | Terminals: xterm.js panel attached to `hc`; layout shell (activity bar, side bar, panel) | 1-2 sessions | open, type in and kill a terminal from the browser |
 
+W3 numbers (2026-12-01, branch parity/w2-scm-web, before the w0-scm and w1-server merges; `wc -l`):
+
+| Code | Lines | Kind |
+| --- | --- | --- |
+| `shared/git-core.js` | 302 | shared: desktop mod and web vm both use it |
+| `shared/scm-core.js` | 257 | shared module, used by the desktop mod only so far |
+| `web/interim/vm-scm.js` | 135 | duplicated: status, stage, commit, push, diff logic that also lives in `mods/herdr-vscode-changes` |
+| `web/interim/{server.mjs,host-node.js,host-http.js}` | 120 | interim, replaced by w1-server |
+| `web/client/scm/{view-core,dom,boot}.js` + `scm.css` | 236 + 37 | web renderer only |
+| `mods/herdr-vscode-changes/*.js` | 3272 | desktop mod: renderer and most SCM logic (w0-scm moves it to `shared/vm/`) |
+
+Web SCM logic: 302 shared of 437 (69%). Desktop SCM: 559 shared of 3831 (15%). The 50% stop rule can
+only be judged after w0-scm lands: re-count with `shared/vm/scm.js` and `shared/vm/diff.js` once the
+web renderer runs on them and `web/interim/` is deleted.
+
 ### 4.4 Risks
 
 - **Remote code execution.** `host.exec` over a socket is a shell for anyone who reaches it. Bind
