@@ -1,5 +1,15 @@
 {
   "place": "none",
   "title": "Files",
-  "focusable": true
+  "focusable": true,
+  "palette": [
+    { "title": "Merge Conflict: Accept Current", "command": "herdr-vscode-files.mergeConflictAcceptCurrent", "args": {}, "words": "merge conflict accept current ours" },
+    { "title": "Merge Conflict: Accept Incoming", "command": "herdr-vscode-files.mergeConflictAcceptIncoming", "args": {}, "words": "merge conflict accept incoming theirs" },
+    { "title": "Merge Conflict: Accept Both", "command": "herdr-vscode-files.mergeConflictAcceptBoth", "args": {}, "words": "merge conflict accept both" },
+    { "title": "Merge Conflict: Accept All Current", "command": "herdr-vscode-files.mergeConflictAcceptAllCurrent", "args": {}, "words": "merge conflict accept all current ours" },
+    { "title": "Merge Conflict: Accept All Incoming", "command": "herdr-vscode-files.mergeConflictAcceptAllIncoming", "args": {}, "words": "merge conflict accept all incoming theirs" },
+    { "title": "Merge Conflict: Accept All Both", "command": "herdr-vscode-files.mergeConflictAcceptAllBoth", "args": {}, "words": "merge conflict accept all both" },
+    { "title": "Merge Conflict: Next Conflict", "command": "herdr-vscode-files.mergeConflictNext", "args": {}, "words": "merge conflict next" },
+    { "title": "Merge Conflict: Previous Conflict", "command": "herdr-vscode-files.mergeConflictPrevious", "args": {}, "words": "merge conflict previous" }
+  ]
 }

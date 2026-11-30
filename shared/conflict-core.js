@@ -12,7 +12,9 @@ export const INCOMING = "incoming";
 export const BOTH = "both";
 
 // VS Code's code lens labels and command titles (category "Merge Conflict").
+/** @type {Record<string, string>} */
 export const ACCEPT_LABELS = { [CURRENT]: "Accept Current Change", [INCOMING]: "Accept Incoming Change", [BOTH]: "Accept Both Changes" };
+/** @type {Record<string, string>} */
 export const ACCEPT_ALL_LABELS = { [CURRENT]: "Accept All Current", [INCOMING]: "Accept All Incoming", [BOTH]: "Accept All Both" };
 
 /** @typedef {{ start: number, end: number, line: number, header: string, content: string }} Section */
@@ -105,6 +107,7 @@ export const hasConflicts = (text) => parseConflicts(text).length > 0;
 // keeps the file without a trailing line break.
 /** @param {string} text @param {Conflict} conflict @param {string} choice */
 export function resolution(text, conflict, choice) {
+  /** @type {Record<string, string>} */
   const parts = { [CURRENT]: conflict.current.content, [INCOMING]: conflict.incoming.content, [BOTH]: conflict.current.content + conflict.incoming.content };
   const out = parts[choice];
   if (out === undefined) {
@@ -125,8 +128,9 @@ export function resolveConflict(text, conflict, choice) {
 export function resolveAll(text, choice) {
   const conflicts = parseConflicts(text);
   let out = text;
-  for (const conflict of [...conflicts].reverse()) {
-    out = resolveConflict(out, conflict, choice);
+  // From the last block back, so earlier offsets stay valid.
+  for (let i = conflicts.length - 1; i >= 0; i--) {
+    out = resolveConflict(out, conflicts[i], choice);
   }
   return { text: out, count: conflicts.length };
 }

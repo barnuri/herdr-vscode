@@ -838,6 +838,10 @@ export const previewMethods = /** @type {any} */ ({
     if (selectedBlame) {
       root.child(this.selectedBlameBar(t, file, selectedBlame));
     }
+    const conflicts = !isMarkdown || this.mdCode ? this.conflictBar(t) : null;
+    if (conflicts) {
+      root.child(conflicts);
+    }
     const body = this.previewBody(t, file, isMarkdown);
     if (body) {
       return root.child(body);
