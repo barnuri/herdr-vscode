@@ -51,11 +51,20 @@ export function pastePlan(clip, folder, names) {
   return { source, target, move: Boolean(clip.cut), conflict: taken.has(name) };
 }
 
-// The paths to trash: no duplicates, and none inside another path in the list.
+// The paths to trash: no duplicates, and none inside another path in the list. Each path checks
+// its own parent folders against a set, so the cost is linear in the total path length.
 /** @param {string[] | null | undefined} paths */
 export function trashTargets(paths) {
   const unique = [...new Set((paths ?? []).filter(Boolean))].sort();
-  return unique.filter((path) => !unique.some((other) => other !== path && path.startsWith(`${other}/`)));
+  const listed = new Set(unique);
+  return unique.filter((path) => {
+    for (let cut = path.lastIndexOf("/"); cut > 0; cut = path.lastIndexOf("/", cut - 1)) {
+      if (listed.has(path.slice(0, cut))) {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 // What a drop of `sources` on `targetDir` does (names = what is in it now). Nested and duplicate
