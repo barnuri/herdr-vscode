@@ -209,13 +209,8 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   return {
     token,
     port: address.port,
-<<<<<<< HEAD
     origin,
     url: noToken ? `${origin}/` : `${origin}/?token=${encodeURIComponent(token)}`,
-=======
-    origin,
-    url: noToken ? `${origin}/` : `${origin}/?token=${encodeURIComponent(token)}`,
->>>>>>> web5/b4
     host: nodeHost,
     close: async () => {
       for (const client of clients) {
