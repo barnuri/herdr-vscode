@@ -25,6 +25,7 @@ import {
   staticFile,
   tokenCookie,
 } from "../../shared/web-rpc-core.js";
+import { handleBrowserRequest } from "./browser-proxy.js";
 import { createNodeHost } from "./host-node.js";
 import { createTerminalService } from "./terminal-service.mjs";
 
@@ -94,6 +95,9 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
       response.writeHead(303, { "set-cookie": tokenCookie(token), location: `${url.pathname}${url.search}` }).end();
       return;
     }
+    if (await handleBrowserRequest(request, response)) {
+      return;
+    }
     const target = request.method === "GET" || request.method === "HEAD" ? staticFile(url.pathname) : null;
     if (!target) {
       response.writeHead(404).end();
@@ -155,7 +159,7 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
       }
     });
     void nodeHost.refreshTerminals().then((terminals) => {
-      reply(rpcNotification("hello", { capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals }));
+      reply(rpcNotification("hello", { capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals, app: { cwd: root } }));
     });
   }
 

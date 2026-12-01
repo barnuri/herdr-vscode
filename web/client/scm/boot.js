@@ -1,12 +1,12 @@
 // Builds the host and the Source Control vm, then mounts the view.
-// The two imports below point at web/interim/ stand-ins until the w0-scm (shared/vm/scm.js) and
-// w1-server (web/client/host-ws.js) branches are merged; then switch them to the real modules.
-import { createHttpHost, rpc } from "../../interim/host-http.js";
-import { createVm } from "../../interim/vm-scm.js";
+import { connectWsHost } from "../host-ws.js";
+import { createVm } from "/shared/vm-scm-web.js";
 import { mountScm } from "./dom.js";
 
-const { repo } = await rpc("config");
-const vm = createVm(/** @type {any} */ (createHttpHost()), { repo });
+const host = await connectWsHost(`ws://${location.host}/rpc`);
+const repoResult = await host.exec("git", ["rev-parse", "--show-toplevel"]);
+const repo = repoResult.stdout.trim();
+const vm = createVm(host, { repo });
 mountScm(/** @type {HTMLElement} */ (document.getElementById("scm")), vm, [
   { id: "refresh", title: "Refresh", icon: "⟳" },
   { id: "pull", title: "Pull", icon: "↓" },

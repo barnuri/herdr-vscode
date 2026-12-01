@@ -10,8 +10,16 @@ export const ACTIVITY_VIEWS = Object.freeze([
   { id: "explorer", title: "Explorer", icon: "📄" },
   { id: "search", title: "Search", icon: "🔍" },
   { id: "scm", title: "Source Control", icon: "⑂" },
+  { id: "graph", title: "Git History", icon: "⎇" },
+  { id: "ci", title: "CI / CD", icon: "◉" },
   { id: "debug", title: "Run and Debug", icon: "▷" },
+  { id: "browser", title: "Browser", icon: "◎" },
   { id: "chat", title: "Chat", icon: "✦" },
+  { id: "running", title: "Running", icon: "▶" },
+  { id: "scripts", title: "NPM Scripts", icon: "npm" },
+  { id: "projects", title: "Projects", icon: "P" },
+  { id: "pending", title: "Pending Repos", icon: "!" },
+  { id: "updates", title: "Updates", icon: "↑" },
   { id: "extensions", title: "Extensions", icon: "⊞" },
 ]);
 

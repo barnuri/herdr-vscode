@@ -1,0 +1,260 @@
+import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
+import { allScripts, pmOf } from "./scripts-core.js";
+import { fuzzyFilter, sortProjects, parseConfigText, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CONFIG_FILE, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
+import { parseAudit, summaryText } from "./pending-web-core.js";
+import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, withUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
+
+function baseState() {
+  return { busy: false, error: null, updatedAt: 0 };
+}
+
+function messageOf(error) {
+  return String(error instanceof Error ? error.message : error);
+}
+
+export function createRunningVm(host) {
+  const state = { ...baseState(), prefs: { ...DEFAULT_PREFS }, folders: [], tree: [] };
+  const listeners = new Set();
+  const emit = () => listeners.forEach((listener) => listener(state));
+  const panes = () => host.terminals.list().filter((terminal) => terminal.live).map((terminal) => ({
+    pane: terminal.address,
+    terminal: terminal.address,
+    tab: null,
+    space: null,
+    cwd: terminal.cwd,
+    title: terminal.name ?? "",
+    status: terminal.status,
+    program: terminal.agent ? { name: terminal.name ?? "agent", shell: false } : null,
+    branch: null,
+    focused: false,
+  }));
+  return {
+    state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async refresh() {
+      state.busy = true;
+      state.error = null;
+      emit();
+      try {
+        const rows = filterRunningPanes(panes(), state.prefs.hideOrchTerminals);
+        state.folders = sortFolders(groupRunning({ panes: rows }), state.prefs.sort);
+        state.tree = state.prefs.grouping === "tree" ? buildTree(state.folders) : [];
+        state.updatedAt = Date.now();
+      } catch (error) {
+        state.error = messageOf(error);
+      } finally {
+        state.busy = false;
+        emit();
+      }
+    },
+    setPref(patch) {
+      state.prefs = { ...state.prefs, ...patch };
+      emit();
+    },
+    cycleSort() { this.setPref({ sort: SORTS[(SORTS.indexOf(state.prefs.sort) + 1) % SORTS.length] }); },
+    cycleGrouping() { this.setPref({ grouping: GROUPINGS[(GROUPINGS.indexOf(state.prefs.grouping) + 1) % GROUPINGS.length] }); },
+    close(mode) {
+      if (!CLOSE_MODES.includes(mode)) {
+        throw new Error(`unknown close mode ${mode}`);
+      }
+      for (const row of planClose(state.folders, mode)) {
+        if (row.terminal) host.terminals.kill(row.terminal);
+      }
+      void this.refresh();
+    },
+    open(row) {
+      host.terminals.open({ folder: row.cwd });
+    },
+  };
+}
+
+function scriptStore(host) {
+  return host.shared.get("herdr-vscode.scripts") ?? { chosen: {}, recent: {}, pm: {} };
+}
+
+export function createScriptsVm(host) {
+  const state = { ...baseState(), project: null, query: "", pm: "npm" };
+  const listeners = new Set();
+  const emit = () => listeners.forEach((listener) => listener(state));
+  return {
+    state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async refresh(root) {
+      state.busy = true;
+      state.error = null;
+      emit();
+      try {
+        const terminal = host.terminals.list().find((candidate) => candidate.live && candidate.cwd);
+        const start = root ?? terminal?.cwd ?? host.shared.get("herdr-vscode.active")?.root;
+        state.project = start ? await loadScriptsProject(host, start) : null;
+        state.pm = state.project ? pmOf(state.project) : "npm";
+        state.updatedAt = Date.now();
+      } catch (error) {
+        state.error = messageOf(error);
+      } finally {
+        state.busy = false;
+        emit();
+      }
+    },
+    setQuery(query) { state.query = query; emit(); },
+    entries() {
+      const query = state.query.trim().toLowerCase();
+      return state.project ? allScripts(state.project).filter((entry) => [entry.s.name, entry.s.cmd, entry.g.rel ?? ""].some((text) => text.toLowerCase().includes(query))) : [];
+    },
+    choosePm(pm) {
+      if (!state.project || !state.project.installed.includes(pm)) return;
+      const saved = scriptStore(host);
+      host.shared.set("herdr-vscode.scripts", { ...saved, pm: { ...saved.pm, [state.project.root]: pm } });
+      state.pm = pm;
+      emit();
+    },
+    run(entry, beside = false) {
+      if (!state.project) return;
+      const saved = scriptStore(host);
+      host.shared.set("herdr-vscode.scripts", { ...saved, chosen: { ...saved.chosen, [state.project.root]: entry.key }, recent: { ...saved.recent, [state.project.root]: [entry.key, ...(saved.recent?.[state.project.root] ?? []).filter((key) => key !== entry.key)].slice(0, 3) } });
+      host.terminals.open({ folder: entry.g.dir, argv: [state.pm, "run", entry.s.name], place: beside ? "right" : "tab" });
+    },
+  };
+}
+
+async function loadScriptsProject(host, start) {
+  let dir = start;
+  for (let level = 0; dir && level <= 6; level++) {
+    const text = await host.fs.read(`${dir}/package.json`).catch(() => null);
+    let pkg = null;
+    try { pkg = text ? JSON.parse(text) : null; } catch { pkg = null; }
+    if (pkg && pkg.scripts && Object.keys(pkg.scripts).length) {
+      const groups = [{ name: pkg.name ?? baseName(dir), dir, scripts: Object.entries(pkg.scripts).map(([name, cmd]) => ({ name, cmd: String(cmd) })) }];
+      return { root: dir, name: groups[0].name, detected: "npm", declared: false, installed: ["npm", "pnpm", "bun", "yarn"], groups };
+    }
+    if (dir === "/") break;
+    dir = dir.replace(/\/[^/]+\/?$/, "") || "/";
+  }
+  return null;
+}
+
+export function createProjectsVm(host) {
+  const state = { ...baseState(), projects: [], query: "" };
+  const listeners = new Set();
+  const emit = () => listeners.forEach((listener) => listener(state));
+  const home = host.shared.get("herdr-vscode.home");
+  return {
+    state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    shown() { return fuzzyFilter(sortProjects(state.projects), state.query); },
+    setQuery(query) { state.query = query; emit(); },
+    async refresh() {
+      state.busy = true;
+      state.error = null;
+      emit();
+      try {
+        const cached = pickCache(JSON.parse(await host.fs.read(`${home}/${CACHE_FILE}`) ?? "null"));
+        if (!state.projects.length && cached.length) state.projects = cached;
+        const configText = await host.fs.read(`${home}/${CONFIG_FILE}`);
+        const parsed = parseConfigText(configText);
+        if (parsed.error) throw new Error(`projects.json: ${parsed.error}`);
+        const config = normalizeConfig(parsed.raw, home);
+        const plan = discoveryPlan(config.globs, config.excludes, home);
+        const matches = (await Promise.all(plan.finds.map(async (find) => findMatches((await host.exec("find", findArgs(find.root, plan.prunes))).stdout, find.glob)))).flat();
+        const shell = (await Promise.all(plan.shell.map((glob) => host.exec("zsh", ["-fc", "setopt null_glob extended_glob; print -rl -- ${~1}", "projects", glob])))).flatMap((result) => result.stdout.split("\n").filter(Boolean));
+        state.projects = mergeProjects(config.projects, discovered([...matches, ...shell], config.excludes, home));
+        state.updatedAt = Date.now();
+      } catch (error) {
+        state.error = messageOf(error);
+      } finally {
+        state.busy = false;
+        emit();
+      }
+    },
+    async edit(path, remove = false) {
+      const file = `${home}/${CONFIG_FILE}`;
+      const text = await host.fs.read(file);
+      const parsed = parseConfigText(text);
+      if (parsed.error) throw new Error(parsed.error);
+      const raw = remove ? removeManualProject(parsed.raw, path) : addManualProject(parsed.raw, path, baseName(path));
+      await host.fs.write(file, `${JSON.stringify(raw, null, 2)}\n`, text);
+      await this.refresh();
+    },
+    open(project) {
+      host.terminals.open({ folder: project.path });
+    },
+  };
+}
+
+export function createPendingVm(host) {
+  const state = { ...baseState(), result: { repos: [], scanned: 0 }, root: "~/code" };
+  const listeners = new Set();
+  const emit = () => listeners.forEach((listener) => listener(state));
+  return {
+    state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async refresh() {
+      state.busy = true;
+      state.error = null;
+      emit();
+      try {
+        const root = String(host.settings.get("pending", "root", "~/code"));
+        const script = String(host.settings.get("pending", "auditScript", ""));
+        if (!script) throw new Error("Set pending.auditScript to the repo audit script.");
+        state.root = root;
+        const result = await host.exec("python3", ["-I", script, "--json", "--root", root], { timeout: 60000 });
+        const parsed = result.code === 0 ? parseAudit(result.stdout) : { repos: [], error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
+        state.error = parsed.error ?? null;
+        if (!parsed.error) { state.result = parsed; state.updatedAt = Date.now(); }
+      } catch (error) {
+        state.error = messageOf(error);
+      } finally {
+        state.busy = false;
+        emit();
+      }
+    },
+    summary() { return summaryText(state.result); },
+    open(repo) { host.terminals.open({ folder: repo.path }); },
+    async copy(repo) { await host.clipboard.write(repo.path); host.notify({ title: "Path copied", body: repo.path }); },
+    async sync(repo) {
+      if (repo.sync === "pull") await host.exec("git", ["pull"], { cwd: repo.path });
+      await host.exec("git", ["push"], { cwd: repo.path });
+      await this.refresh();
+    },
+  };
+}
+
+export function createUpdatesVm(host) {
+  const state = { ...baseState(), config: readUpdateConfig(null), info: {} };
+  const listeners = new Set();
+  const emit = () => listeners.forEach((listener) => listener(state));
+  const home = host.shared.get("herdr-vscode.home");
+  return {
+    state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async refresh() {
+      state.busy = true;
+      state.error = null;
+      emit();
+      try {
+        const text = await host.fs.read(`${home}/${UPDATE_CONFIG_FILE}`);
+        state.config = readUpdateConfig(text);
+        state.info = host.shared.get("herdr-vscode.updates.info") ?? {};
+        state.updatedAt = Date.now();
+      } catch (error) {
+        state.error = messageOf(error);
+      } finally {
+        state.busy = false;
+        emit();
+      }
+    },
+    plans() {
+      const agents = Array.from(host.shared.get("herdr-vscode.agents") ?? []);
+      return { app: appPlan(state.info, state.config.config, agents), core: corePlan(state.info, state.config.config), busy: busyAgents(agents).length, notes: waitingNotes(state.info) };
+    },
+    async toggle(key) {
+      if (!UPDATE_TOGGLES.includes(key)) return;
+      const file = `${home}/${UPDATE_CONFIG_FILE}`;
+      const text = await host.fs.read(file);
+      const next = withUpdateConfig(readUpdateConfig(text).raw, { [key]: !state.config.config[key] });
+      await host.fs.write(file, `${JSON.stringify(next, null, 2)}\n`, text);
+      await this.refresh();
+    },
+    async action(action) { await host.exec("herdr-app", ["do", action]); },
+  };
+}

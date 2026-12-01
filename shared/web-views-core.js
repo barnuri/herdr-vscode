@@ -1,0 +1,210 @@
+import { grepArgs, parseGrep } from "./search-core.js";
+import { FIND_FILES_SCRIPT, parseFindFiles, rankFiles } from "./quickopen-core.js";
+
+const WORKSPACE_KEY = "herdr-vscode.workspace";
+const ACTIVE_KEY = "herdr-vscode.active";
+const TABS_KEY = "herdr-vscode.web.tabs";
+const FILES_MOD = "herdr-vscode-files";
+const MAX_RESULTS = 300;
+
+function joinPath(root, rel = "") {
+  return rel ? `${root.replace(/\/$/, "")}/${rel.replace(/^\//, "")}` : root;
+}
+
+function rootName(path) {
+  return path.split("/").filter(Boolean).pop() || path;
+}
+
+function rootsFromHost(host) {
+  const workspace = host.shared.get(WORKSPACE_KEY);
+  if (workspace?.roots?.length) {
+    return workspace.roots;
+  }
+  const active = host.shared.get(ACTIVE_KEY);
+  if (active?.root) {
+    return [{ name: active.name || rootName(active.root), path: active.root, on: active.on ?? null }];
+  }
+  const cwd = host.terminals.list().find((terminal) => terminal.state === "live")?.cwd || host.app?.cwd;
+  return cwd ? [{ name: rootName(cwd), path: cwd, on: null }] : [];
+}
+
+function emit(state, listeners) {
+  for (const listener of listeners) {
+    listener(state);
+  }
+}
+
+function createModel(initialState) {
+  const listeners = new Set();
+  let state = initialState;
+  const model = {
+    subscribe(listener) {
+      listeners.add(listener);
+      listener(state);
+      return () => listeners.delete(listener);
+    },
+    set(patch) {
+      state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+      emit(state, listeners);
+    },
+  };
+  Object.defineProperty(model, "state", { get: () => state, enumerable: true });
+  return model;
+}
+
+export function createWorkspaceVm(host) {
+  const model = createModel({ roots: rootsFromHost(host), entries: new Map(), expanded: new Set(), selected: null, error: "" });
+
+  async function load(root, rel = "") {
+    const absolute = joinPath(root.path, rel);
+    const entries = await host.fs.list(absolute, { on: root.on ?? null });
+    model.set((state) => ({ entries: new Map(state.entries).set(`${root.path}:${rel}`, entries) }));
+    return entries;
+  }
+
+  async function refresh() {
+    const roots = rootsFromHost(host);
+    model.set({ roots, error: "", entries: new Map(), selected: null });
+    await Promise.all(roots.map((root) => load(root).catch((error) => model.set({ error: String(error?.message || error) }))));
+  }
+
+  async function toggle(root, rel) {
+    const id = `${root.path}:${rel}`;
+    const expanded = new Set(model.state.expanded);
+    if (expanded.has(id)) {
+      expanded.delete(id);
+      model.set({ expanded });
+      return;
+    }
+    await load(root, rel);
+    expanded.add(id);
+    model.set({ expanded });
+  }
+
+  function select(root, rel, dir) {
+    const file = { root, rel, path: joinPath(root.path, rel), dir };
+    model.set({ selected: file });
+    return file;
+  }
+
+  return Object.assign(model, { refresh, load, toggle, select });
+}
+
+export function createFilesVm(host) {
+  const model = createModel({ file: null, text: "", line: 1, column: 1, error: "", loading: false });
+
+  async function open(file) {
+    const rel = file.rel || file.path;
+    const root = file.root || { name: rootName(file.path || ""), path: file.path || "", on: file.on ?? null };
+    const path = file.path || joinPath(root.path, rel);
+    model.set({ loading: true, error: "", file: { ...file, root, rel, path } });
+    try {
+      const text = await host.fs.read(path, { on: root.on ?? null });
+      if (text === null) {
+        model.set({ error: `File not found: ${path}`, text: "", loading: false });
+        return;
+      }
+      model.set({ text, loading: false, line: file.line || 1, column: file.column || 1 });
+    } catch (error) {
+      model.set({ error: String(error?.message || error), text: "", loading: false });
+    }
+  }
+
+  return Object.assign(model, { open });
+}
+
+export function createSearchVm(host) {
+  const model = createModel({ query: "", results: [], files: [], busy: false, error: "", options: {} });
+  let generation = 0;
+
+  async function search(query, options = {}) {
+    const current = ++generation;
+    model.set({ query, options, busy: true, error: "" });
+    if (!String(query).trim()) {
+      model.set({ results: [], files: [], busy: false });
+      return;
+    }
+    const roots = rootsFromHost(host);
+    try {
+      const groups = await Promise.all(roots.map(async (root) => {
+        const result = await host.exec("git", grepArgs(query, options), { cwd: root.path, on: root.on ?? null });
+        if (result.code > 1) {
+          return [];
+        }
+        return parseGrep(result.stdout, { maxMatches: MAX_RESULTS }).files.map((file) => ({ ...file, root }));
+      }));
+      if (current !== generation) {
+        return;
+      }
+      const files = groups.flat().slice(0, MAX_RESULTS);
+      const results = files.flatMap((file) => file.matches.map((match) => ({ ...match, path: file.rel, root: file.root })));
+      model.set({ results, files, busy: false });
+    } catch (error) {
+      if (current === generation) {
+        model.set({ error: String(error?.message || error), busy: false });
+      }
+    }
+  }
+
+  return Object.assign(model, { search });
+}
+
+export function createQuickOpenVm(host) {
+  const model = createModel({ query: "", files: [], results: [], loading: false, error: "" });
+
+  async function load() {
+    model.set({ loading: true, error: "" });
+    const roots = rootsFromHost(host);
+    try {
+      const lists = await Promise.all(roots.map(async (root) => {
+        const result = await host.exec("sh", ["-c", FIND_FILES_SCRIPT, "herdr-vscode-web", root.path], { on: root.on ?? null });
+        return result.code === 0 ? parseFindFiles(result.stdout).map((rel) => ({ root, rel, path: joinPath(root.path, rel) })) : [];
+      }));
+      const files = lists.flat();
+      model.set({ files, loading: false, results: rankFiles(files, model.state.query, MAX_RESULTS) });
+    } catch (error) {
+      model.set({ loading: false, error: String(error?.message || error) });
+    }
+  }
+
+  function search(query) {
+    model.set({ query, results: rankFiles(model.state.files, query, MAX_RESULTS) });
+  }
+
+  return Object.assign(model, { load, search });
+}
+
+export function createTabsVm(host, key = TABS_KEY) {
+  const stored = host.shared.get(key);
+  const model = createModel({ tabs: Array.isArray(stored?.tabs) ? stored.tabs : [], active: stored?.active || null });
+
+  function persist(patch) {
+    model.set(patch);
+    host.shared.set(key, { tabs: model.state.tabs, active: model.state.active });
+  }
+
+  function open(file) {
+    const id = file.id || `${file.root?.path || ""}:${file.rel || file.path}`;
+    const tab = { id, root: file.root, rel: file.rel, path: file.path || joinPath(file.root.path, file.rel), title: file.title || file.rel?.split("/").pop() || rootName(file.path), line: file.line || 1 };
+    persist({ tabs: [...model.state.tabs.filter((candidate) => candidate.id !== id), tab], active: id });
+    return tab;
+  }
+
+  function close(id) {
+    const tabs = model.state.tabs.filter((tab) => tab.id !== id);
+    const active = model.state.active === id ? tabs.at(-1)?.id || null : model.state.active;
+    persist({ tabs, active });
+  }
+
+  function activate(id) {
+    if (model.state.tabs.some((tab) => tab.id === id)) {
+      persist({ active: id });
+    }
+  }
+
+  return Object.assign(model, { open, close, activate });
+}
+
+export function fileViewValue(host, spaceId = "web") {
+  return host.shared.get(`${FILES_MOD}.view`)?.[spaceId] || null;
+}

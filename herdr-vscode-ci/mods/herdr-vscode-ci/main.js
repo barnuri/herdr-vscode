@@ -3,7 +3,8 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, closeOverlay, layout, run, checking, setShared, shared, readTextFile, exec, home, window } from "herdr";
 import { ctx, contextKey, repoTop, changedAt, workspace, baseName, git } from "./ws.js";
 import { parseLog, LOG_FORMAT } from "./git-core.js";
-import { byStage, duration, since, isDone, gitlabVariables, headStatus, headPollDue, branchOf } from "./ci-core.js";
+import { duration, since, isDone, gitlabVariables, headStatus, headPollDue, branchOf } from "./ci-core.js";
+import { elapsedCiSeconds, groupCiJobs, matchesCiFilter } from "./vm-ci.js";
 import { ciListDue } from "./perf-core.js";
 import { findNode } from "./layout-core.js";
 import { resolveProject } from "./providers.js";
@@ -57,22 +58,12 @@ export default class HerdrVscodeCi extends View {
 
   /** @param {CiRun} ciRun @param {string} filter */
   static matchesFilter(ciRun, filter) {
-    if (filter === HerdrVscodeCi.ALL) {
-      return true;
-    }
-    if (filter === "failure") {
-      return HerdrVscodeCi.FAILED_KINDS.includes(ciRun.kind);
-    }
-    return ciRun.kind === filter;
+    return matchesCiFilter(ciRun, filter);
   }
 
   /** @param {CiRun} ciRun */
   static elapsedSeconds(ciRun) {
-    if (!ciRun.started) {
-      return null;
-    }
-    const end = ciRun.finished ? Date.parse(ciRun.finished) : Date.now();
-    return (end - Date.parse(ciRun.started)) / 1000;
+    return elapsedCiSeconds(ciRun);
   }
 
   /** @param {string} text */
@@ -631,7 +622,7 @@ export default class HerdrVscodeCi extends View {
 
   /** @param {any} t @param {any} list @param {CiDetail} detail */
   fillJobs(t, list, detail) {
-    const stages = /** @type {{ stage: string, jobs: CiJob[] }[]} */ (/** @type {unknown} */ (byStage(/** @type {any} */ (detail.jobs))));
+    const stages = /** @type {{ stage: string, jobs: CiJob[] }[]} */ (/** @type {unknown} */ (groupCiJobs(/** @type {any} */ (detail.jobs))));
     for (const { stage, jobs } of stages) {
       list.child(this.sectionTitle(t, stage.toUpperCase()));
       list.children(jobs.map((job) => this.jobRow(t, detail.run, job)));

@@ -29,7 +29,7 @@ const BROWSER_CAPABILITIES = ["clipboard", "openUrl"];
 export async function connectWsHost(url, hooks = {}) {
   const socket = new WebSocket(url);
   let nextId = 1;
-  /** @type {Map<number, { resolve: (value: any) => void, reject: (error: Error) => void }>} */
+  /** @type {Map<number, { resolve: (value: any) => void, reject: (error: Error) => void, timer: ReturnType<typeof setTimeout> | null }>} */
   const pending = new Map();
   /** @type {Map<string, unknown>} */
   const sharedValues = new Map();
@@ -38,6 +38,7 @@ export async function connectWsHost(url, hooks = {}) {
   let settings = {};
   /** @type {TerminalInfo[]} */
   let terminals = [];
+  let app = {};
   /** @type {Set<string>} */
   let serverCapabilities = new Set();
   let nextNotificationId = 1;
@@ -58,6 +59,7 @@ export async function connectWsHost(url, hooks = {}) {
       serverCapabilities = new Set(params.capabilities ?? []);
       settings = params.settings ?? {};
       terminals = params.terminals ?? [];
+      app = params.app ?? {};
       for (const [key, value] of Object.entries(params.shared ?? {})) {
         sharedValues.set(key, value);
       }
@@ -90,6 +92,9 @@ export async function connectWsHost(url, hooks = {}) {
       return;
     }
     pending.delete(message.id);
+    if (waiter.timer) {
+      clearTimeout(waiter.timer);
+    }
     if (message.error) {
       waiter.reject(new Error(message.error.message));
     } else {
@@ -101,6 +106,9 @@ export async function connectWsHost(url, hooks = {}) {
     const error = new Error(reason);
     helloReject(error);
     for (const waiter of pending.values()) {
+      if (waiter.timer) {
+        clearTimeout(waiter.timer);
+      }
       waiter.reject(error);
     }
     pending.clear();
@@ -116,7 +124,11 @@ export async function connectWsHost(url, hooks = {}) {
         reject(new Error("web host: not connected"));
         return;
       }
-      pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`web host: ${method} timed out`));
+      }, 15_000);
+      pending.set(id, { resolve, reject, timer });
       socket.send(JSON.stringify(rpcRequest(id, method, params)));
     });
     return { id, promise };
@@ -137,6 +149,7 @@ export async function connectWsHost(url, hooks = {}) {
   await hello;
 
   return {
+    app,
     exec: (command, args = [], options = {}) => call("exec", command, args, options),
     fs: {
       read: (path, options = {}) => call("fs.read", path, options),

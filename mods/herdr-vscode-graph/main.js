@@ -3,8 +3,9 @@ import { v_flex, h_flex, v_virtual_list, Scrollbar, Input, InputState } from "gp
 import { theme, props, checking, openOverlay, closeOverlay, hc, run } from "herdr";
 import { git, changedAt, baseName, ctx, contextKey, repoTop } from "./ws.js";
 import { RepoButton, RepoMenu } from "./repo-picker.js";
-import { parseGraphLog, layoutGraph, refLabels, GRAPH_FORMAT } from "./graph-core.js";
-import { timeAgo, parseNameStatus } from "./git-core.js";
+import { parseGraphLog, refLabels, GRAPH_FORMAT } from "./graph-core.js";
+import { timeAgo } from "./git-core.js";
+import { graphSelection, graphSnapshot } from "./vm-graph.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, markColor, codeFont, Button, ConfirmView } from "./ui.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { badBranchName } from "./scm-core.js";
@@ -177,12 +178,11 @@ class HerdrVscodeGraph extends View {
         if (result.code !== 0) {
           throw new Error(result.stderr.trim() || "git log failed");
         }
-        const commits = parseGraphLog(result.stdout);
-        const { rows, width } = layoutGraph(commits);
+        const snapshot = graphSnapshot(parseGraphLog(result.stdout));
         this.repo = repo;
-        this.commits = commits;
-        this.rows = rows;
-        this.width = Math.min(width, HerdrVscodeGraph.MAX_LANES);
+        this.commits = snapshot.commits;
+        this.rows = snapshot.rows;
+        this.width = Math.min(snapshot.width, HerdrVscodeGraph.MAX_LANES);
         this.error = null;
       } catch (/** @type {unknown} */ error) {
         logError("herdr-vscode-graph", "graph load failed", String((/** @type {{message?: string}} */ (error))?.message ?? error));
@@ -211,9 +211,9 @@ class HerdrVscodeGraph extends View {
       if (this.selected?.commit.hash !== hash) {
         return;
       }
-      const [message, author, date] = body.stdout.split("\0");
-      this.selected.files = parseNameStatus(files.stdout);
-      this.selected.body = { msg: message.trim(), author, date: (date ?? "").trim() };
+      const selection = graphSelection(commit, files.stdout, body.stdout);
+      this.selected.files = selection.files;
+      this.selected.body = { msg: selection.body.message, author: selection.body.author, date: selection.body.date };
       cx.notify();
     });
   }

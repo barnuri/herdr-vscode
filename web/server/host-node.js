@@ -28,16 +28,21 @@ function localOnly(what, on) {
 
 /** @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} options @returns {Promise<ExecResult>} */
 function run(command, args, { cwd, timeout } = {}) {
-  return new Promise((resolve, reject) => {
-    execFile(command, args, { cwd, timeout: Math.min(timeout ?? MAX_TIMEOUT, MAX_TIMEOUT), maxBuffer: MAX_BUFFER, encoding: "utf8" }, (error, stdout, stderr) => {
+  const execute = (executable) => new Promise((resolve, reject) => {
+    execFile(executable, args, { cwd, timeout: Math.min(timeout ?? MAX_TIMEOUT, MAX_TIMEOUT), maxBuffer: MAX_BUFFER, encoding: "utf8" }, (error, stdout, stderr) => {
       const code = /** @type {any} */ (error)?.code;
       if (error && typeof code !== "number") {
-        // ENOENT, EACCES, a timeout kill: the program did not run to an exit code.
         reject(error);
         return;
       }
       resolve({ code: code ?? 0, stdout, stderr });
     });
+  });
+  return execute(command).catch((error) => {
+    if (command !== "hc" || /** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") {
+      throw error;
+    }
+    return execute(path.join(homedir(), ".local/bin/hc"));
   });
 }
 

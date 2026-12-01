@@ -4,7 +4,7 @@ import { exec, hc, home, window } from "herdr";
 import { gitStatus } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer, stalest } from "./poll-core.js";
-import { gitCounts, formatGitLine, parseActivity, parseOrchJobs, orchLookup, terminalAddress, attachTargetOf } from "./running-core.js";
+import { gitCounts, formatGitLine, parseActivity, parseOrchJobs, orchLookup, terminalAddress, attachTargetOf } from "./running-web-core.js";
 import { featureEnabled } from "./settings.js";
 
 class RunningProbe {
@@ -103,7 +103,7 @@ class RunningProbe {
     }
   }
 
-  /** @returns {(pane: import("./running-core.js").RunningPane) => (string|null)} */
+  /** @returns {(pane: import("./running-web-core.js").RunningPane) => (string|null)} */
   orchOf() {
     return orchLookup({ activity: this.activity, jobs: this.jobs });
   }

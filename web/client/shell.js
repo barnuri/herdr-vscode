@@ -1,271 +1,335 @@
-// Web workbench shell: activity bar, side bar, editor tabs area, panel with an xterm.js terminal
-// attached to hc terminals (hc read polling, hc send / hc keys input). Logic lives in
-// shared/web-shell-core.js and shared/web-terminal-core.js; this file only renders and wires.
-import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar, togglePanel, toggleTerminal, showPanelView, commandForKey } from "/shared/web-shell-core.js";
+import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
+import { clickActivity, commandForKey, initialShell, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
-import { agentSessions, agentLaunchArgs, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
+import { createTabsVm } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
+import { viewById } from "./views/index.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
-const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
-
+const setViewportHeight = () => document.documentElement.style.setProperty("--vh", `${(window.visualViewport?.height ?? window.innerHeight) * 0.01}px`);
+const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+setViewportHeight();
+window.visualViewport?.addEventListener("resize", setViewportHeight);
+window.addEventListener("resize", setViewportHeight);
 const host = await connectWsHost(`ws://${location.host}/rpc`, { notify: (note) => console.log(note) });
-
-// Calls the server's web terminal methods (`webterm.*`, web/server/terminal-service.mjs).
-/** @param {string} method @param {Record<string, unknown>} [params] */
 const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
-
 let shell = initialShell();
-/** @type {{ address: string, name: string | null, cwd: string | null, live: boolean }[]} */
 let terminals = [];
-/** @type {string | null} */
 let active = null;
 let line = emptyLine();
-/** @type {string | null} */
 let lastScreen = null;
 let status = "";
 let inputChain = Promise.resolve();
+let sidebarDispose = null;
+let panelDispose = null;
+let editorDispose = null;
+let tabsDispose = null;
+let titlebarDispose = null;
+let statusDispose = null;
+let mountVersion = 0;
+let root = null;
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
 const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: { background: "#1f1f1f" } });
-term.open($("terminal-host"));
+const terminalElement = element("terminal-host");
+const terminalList = element("terminal-list");
+const editorBody = element("editor-body");
+term.open(terminalElement);
 
-function setStatus(/** @type {string} */ text) {
-  status = text;
-  renderStatus();
+const tabs = createTabsVm(host);
+const files = {};
+
+function createElement(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) { node.className = className; }
+  if (text) { node.textContent = text; }
+  return node;
 }
 
-function renderStatus() {
-  const bar = $("statusbar");
-  bar.replaceChildren();
-  const where = document.createElement("span");
-  where.textContent = active ? `Terminal ${active}` : "No terminal";
-  bar.append(where);
-  if (shell.view === "chat") {
-    for (const [command, label] of [["model", "Model"], ["sessions", "Sessions"], ["tools", "Tools / MCP"], ["review", "Review edits"]]) {
-      const action = document.createElement("button");
-      action.dataset.command = command;
-      action.textContent = label;
-      bar.append(action);
-    }
-  }
-  if (status) {
-    const error = document.createElement("span");
-    error.className = "error";
-    error.textContent = status;
-    bar.append(error);
-  }
+function dispose(callback) {
+  if (typeof callback === "function") { callback(); }
+  return null;
 }
 
-function renderLayout() {
-  const bar = $("activitybar");
-  bar.replaceChildren(
-    ...ACTIVITY_VIEWS.map((view) => {
-      const button = document.createElement("button");
-      button.textContent = view.icon;
-      button.title = view.title;
-      button.className = shell.sidebar && shell.view === view.id ? "active" : "";
-      button.onclick = () => update(clickActivity(shell, view.id));
-      return button;
-    }),
-  );
-  $("sidebar").classList.toggle("hidden", !shell.sidebar);
-  const view = ACTIVITY_VIEWS.find((entry) => entry.id === shell.view);
-  $("sidebar-title").textContent = view?.title ?? "";
-  renderSidebar(view?.id ?? "");
-  $("panel").classList.toggle("hidden", !shell.panel);
-  $("panel-tabs").replaceChildren(
-    ...PANEL_VIEWS.map((panelView) => {
-      const button = document.createElement("button");
-      button.textContent = panelView.title;
-      button.className = shell.panelView === panelView.id ? "active" : "";
-      button.onclick = () => update(showPanelView(shell, panelView.id));
-      return button;
-    }),
-  );
-  const onTerminal = shell.panelView === "terminal";
-  $("term-new").hidden = !onTerminal;
-  $("term-kill").hidden = !onTerminal || !active;
-  const body = $("panel").querySelector(".panel-body");
-  body?.classList.toggle("empty", !onTerminal || !active);
-  $("panel-empty").textContent = onTerminal ? "No terminal. Press + or ⌃⇧` to open one." : `${PANEL_VIEWS.find((entry) => entry.id === shell.panelView)?.title} is not in the web version yet.`;
-  const tabs = document.createElement("div");
-  tabs.className = "tab active";
-  tabs.textContent = "Welcome";
-  $("tabs").replaceChildren(tabs);
-  $("editor-body").textContent = shell.view === "chat"
-    ? active ? "Loading agent session…" : "Select an agent session, or double-click here to start one."
-    : "Open a view from the activity bar. Terminals are in the panel (⌃`).";
-  if (shell.view === "chat" && active) {
-    void pollScreen();
-  }
+function currentRoot() {
+  if (root) { return root; }
+  const terminal = terminals.find((entry) => entry.address === active && entry.cwd) ?? terminals.find((entry) => entry.cwd);
+  if (terminal?.cwd) { return { name: terminal.cwd.split("/").pop(), path: terminal.cwd, on: null }; }
+  const workspace = host.shared.get("herdr-vscode.workspace");
+  return workspace?.roots?.[0] ?? null;
 }
 
-function renderSidebar(view) {
-  const body = $("sidebar-body");
-  body.replaceChildren();
-  if (view !== "chat") {
-    body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
+async function resolveRepo() {
+  const selected = currentRoot();
+  if (!selected?.path) { return ""; }
+  const result = await host.exec("git", ["rev-parse", "--show-toplevel"], { cwd: selected.path, on: selected.on ?? null }).catch(() => null);
+  return result?.code === 0 ? result.stdout.trim() : selected.path;
+}
+
+function routeView() {
+  const match = location.hash.match(/(?:^|#|&)view=([^&]+)/u);
+  if (!match) { return null; }
+  try { return decodeURIComponent(match[1]); } catch { return null; }
+}
+
+function setRoute(id) {
+  const next = `#view=${encodeURIComponent(id)}`;
+  if (location.hash !== next) { history.replaceState(null, "", next); }
+}
+
+function openView(id) {
+  const view = viewById(id);
+  if (!view) { return; }
+  if (view.area === "panel") {
+    update(showPanelView(shell, id));
     return;
   }
-  const sessions = agentSessions(terminals);
-  for (const session of sessions) {
-    const row = document.createElement("button");
-    row.className = `chat-session${session.address === active ? " active" : ""}`;
-    row.textContent = session.title;
-    row.onclick = () => select(session.address);
-    body.append(row);
+  if (view.area === "editor") {
+    openEditor(view);
+    return;
   }
-  if (!sessions.length) {
-    const empty = document.createElement("p");
-    empty.textContent = "No agent sessions.";
-    body.append(empty);
+  update({ ...clickActivity(shell, id), view: id, sidebar: true });
+  setRoute(id);
+}
+
+function openEditor(view, tab = null) {
+  shell = { ...shell, sidebar: false };
+  const key = tab?.id ?? `view:${view.id}`;
+  const opened = tabs.open({ ...tab, id: key, title: tab?.title ?? view.title, view: view.id });
+  void renderEditor(opened);
+  void renderActivity();
+  setRoute(view.id);
+}
+
+function openFile(file) {
+  const tab = tabs.open(file);
+  void renderEditor(tab);
+}
+
+function context(extra = {}) {
+  return {
+    host,
+    shell,
+    el: createElement,
+    tabs,
+    files,
+    openFile,
+    openView,
+    openEditor: (id, tab) => {
+      const view = viewById(id);
+      if (view) { openEditor(view, tab); }
+    },
+    openTerminal: async (options = {}) => {
+      const terminal = await rpc("terminals.open", options);
+      showPanel("terminal");
+      await refreshList();
+      select(terminal.address);
+      return terminal;
+    },
+    showPanel,
+    toggleSidebar: () => update(toggleSidebar(shell)),
+    togglePanel: () => update(togglePanel(shell)),
+    command,
+    root: currentRoot()?.path ?? "",
+    setRoot: (path) => { root = { name: path.split("/").pop(), path, on: null }; void render(); },
+    status,
+    terminalElement,
+    terminalList,
+    ...extra,
+  };
+}
+
+async function mountView(id, target, extra = {}) {
+  const view = viewById(id);
+  if (!view) { return null; }
+  target.replaceChildren();
+  const ctx = context(extra);
+  if (id === "changes" || id === "scm" || id === "graph" || id === "ci") {
+    ctx.repo = await resolveRepo();
+  }
+  return view.mount(target, ctx);
+}
+
+function renderActivity() {
+  const activity = element("activitybar");
+  const entries = ["explorer", "search", "changes", "graph", "ci", "running", "scripts", "projects", "pending", "updates"]
+    .map((id) => viewById(id));
+  activity.replaceChildren(...entries.filter(Boolean).map((view) => {
+    const button = createElement("button", shell.view === view.id && shell.sidebar ? "active" : "", view.icon);
+    button.title = view.title;
+    button.setAttribute("aria-label", view.title);
+    button.addEventListener("click", () => openView(view.id));
+    return button;
+  }));
+}
+
+async function renderSidebar() {
+  sidebarDispose = dispose(sidebarDispose);
+  const sidebar = element("sidebar");
+  sidebar.classList.toggle("hidden", !shell.sidebar);
+  const view = viewById(shell.view);
+  element("sidebar-title").textContent = view?.title ?? "";
+  if (shell.sidebar && view?.area === "activity") {
+    const version = ++mountVersion;
+    const cleanup = await mountView(view.id, element("sidebar-body"));
+    if (version === mountVersion) { sidebarDispose = cleanup; }
+    else { dispose(cleanup); }
+  } else {
+    element("sidebar-body").replaceChildren();
   }
 }
 
-async function openAgent() {
-  const terminal = await rpc("terminals.open", {
-    argv: agentLaunchArgs({
-      harness: host.settings.get("ai", "harness", "opencode"),
-      model: host.settings.get("ai", "model", ""),
-    }),
+async function renderPanel() {
+  panelDispose = dispose(panelDispose);
+  const panel = element("panel");
+  panel.classList.toggle("hidden", !shell.panel);
+  if (!shell.panel) { return; }
+  panelDispose = await mountView("panel", element("panel-host"), {
+    onSelectTerminal: select,
   });
-  update(showPanelView(shell, "terminal"));
-  await refreshList();
-  select(terminal.address);
+  terminalElement.hidden = shell.panelView !== "terminal";
+  terminalList.hidden = shell.panelView !== "terminal" || terminals.length < 2;
+  element("term-new").hidden = shell.panelView !== "terminal";
+  element("term-kill").hidden = shell.panelView !== "terminal" || !active;
 }
 
-/** @param {"model" | "sessions" | "tools" | "review"} command */
-async function agentCommand(command) {
-  const session = agentSessions(terminals).find((entry) => entry.address === active);
-  if (!session) {
+async function renderEditor(tab = tabs.state.tabs.find((entry) => entry.id === tabs.state.active) ?? null) {
+  editorDispose = dispose(editorDispose);
+  tabsDispose = dispose(tabsDispose);
+  element("tabs").replaceChildren();
+  tabsDispose = await mountView("tabs", element("tabs"));
+  if (tab) {
+    const view = viewById(tab.view || "files");
+    editorDispose = view ? await mountView(view.id, editorBody, { onTitle: (title) => { tab.title = title; } }) : null;
+    if (view?.id === "files") {
+      await Promise.resolve(files.mount?.(tab));
+    }
     return;
   }
-  const text = command === "review"
-    ? aiReviewPrompt({ root: session.cwd ?? "" })
-    : agentSlashCommand({ harness: session.harness, command });
-  await rpc("terminals.input", { address: session.address, ops: [{ type: "send", text }] });
+  editorDispose = await mountView("empty", editorBody);
+}
+
+async function renderChrome() {
+  titlebarDispose = dispose(titlebarDispose);
+  statusDispose = dispose(statusDispose);
+  titlebarDispose = await mountView("titlebar", element("editor-titlebar"));
+  statusDispose = await mountView("status", element("statusbar"));
+}
+
+async function render() {
+  renderActivity();
+  await Promise.all([renderSidebar(), renderPanel(), renderChrome()]);
+  await renderEditor();
+}
+
+function update(next) {
+  shell = next;
+  void render();
+  if (shell.panel && shell.panelView === "terminal" && active) { term.focus(); }
+}
+
+function showPanel(view) {
+  update(showPanelView(shell, view));
+}
+
+async function command(action) {
+  if (action === "newterm") { return newTerminal(); }
+  if (action === "goto") { openView("quick-open"); return; }
+  if (action === "projects") { openView("projects"); return; }
+  if (action === "untitled") { status = "Untitled files are not available in this web build."; await renderChrome(); }
 }
 
 function renderTerminalList() {
-  $("terminal-list").replaceChildren(
-    ...terminals.map((terminal) => {
-      const item = document.createElement("li");
-      item.textContent = `${terminal.name ?? terminal.address}${terminal.cwd ? ` · ${terminal.cwd.split("/").pop()}` : ""}`;
-      item.title = `${terminal.address} ${terminal.cwd ?? ""}`;
-      item.className = terminal.address === active ? "active" : "";
-      item.onclick = () => select(terminal.address);
-      return item;
-    }),
-  );
+  terminalList.replaceChildren(...terminals.map((terminal) => {
+    const item = createElement("li", terminal.address === active ? "active" : "", `${terminal.name ?? terminal.address}${terminal.cwd ? ` · ${terminal.cwd.split("/").pop()}` : ""}`);
+    item.addEventListener("click", () => select(terminal.address));
+    return item;
+  }));
 }
 
-/** @param {ReturnType<typeof initialShell>} next */
-function update(next) {
-  shell = next;
-  renderLayout();
-  if (shell.panel && shell.panelView === "terminal" && active) {
-    term.focus();
-  }
-}
-
-/** @param {string | null} address */
 function select(address) {
   active = address;
   line = emptyLine();
   lastScreen = null;
   term.reset();
   renderTerminalList();
-  renderLayout();
-  renderStatus();
-  if (address) {
-    void pollScreen();
-    term.focus();
-  }
+  void renderPanel();
+  if (address) { void pollScreen(); term.focus(); }
 }
 
 async function refreshList() {
   try {
-    terminals = (await rpc("terminals.list")).filter((/** @type {{ live: boolean }} */ terminal) => terminal.live);
-    if (active && !terminals.some((terminal) => terminal.address === active)) {
-      select(null);
-    }
+    terminals = (await rpc("terminals.list")).filter((terminal) => terminal.live);
+    status = "";
+    if (active && !terminals.some((terminal) => terminal.address === active)) { select(null); }
     renderTerminalList();
-    renderSidebar(shell.view);
+    await renderChrome();
   } catch (error) {
-    setStatus(String(error instanceof Error ? error.message : error));
+    status = String(error instanceof Error ? error.message : error);
+    await renderChrome();
   }
 }
 
 async function pollScreen() {
   const address = active;
-  if (!address || !shell.panel || shell.panelView !== "terminal") {
-    return;
-  }
+  if (!address || !shell.panel || shell.panelView !== "terminal") { return; }
   try {
     const screen = await rpc("terminals.read", { address });
-    if (shell.view === "chat") {
-      $("editor-body").textContent = sessionHistory(screen).join("\n");
-    }
+    if (shell.view === "agents") { editorBody.textContent = sessionHistory(screen).join("\n"); }
     const frame = address === active ? screenFrame(lastScreen, screen) : null;
-    if (frame !== null) {
-      lastScreen = screen;
-      term.write(frame + line.line);
-    }
+    if (frame !== null) { lastScreen = screen; term.write(frame + line.line); }
   } catch (error) {
-    setStatus(String(error instanceof Error ? error.message : error));
+    status = String(error instanceof Error ? error.message : error);
+    await renderChrome();
   }
 }
 
 async function newTerminal() {
   try {
-    const terminal = await rpc("terminals.open", {});
-    update(showPanelView(shell, "terminal"));
+    const terminal = await rpc("terminals.open", { argv: ["/bin/zsh"] });
+    showPanel("terminal");
     await refreshList();
     select(terminal.address);
-    setStatus("");
   } catch (error) {
-    setStatus(String(error instanceof Error ? error.message : error));
+    status = String(error instanceof Error ? error.message : error);
+    await renderChrome();
   }
 }
 
 async function killTerminal() {
-  if (!active) {
-    return;
-  }
-  const address = active;
-  try {
-    await rpc("terminals.kill", { address });
-    terminals = terminals.filter((terminal) => terminal.address !== address);
-    select(null);
-    await refreshList();
-  } catch (error) {
-    setStatus(String(error instanceof Error ? error.message : error));
-  }
+  if (!active) { return; }
+  await rpc("terminals.kill", { address: active });
+  terminals = terminals.filter((terminal) => terminal.address !== active);
+  select(null);
+  await refreshList();
 }
 
-term.onData((/** @type {string} */ data) => {
-  if (!active) {
-    return;
-  }
+async function openAgent() {
+  const terminal = await rpc("terminals.open", { argv: agentLaunchArgs({ harness: host.settings.get("ai", "harness", "opencode"), model: host.settings.get("ai", "model", "") }) });
+  showPanel("terminal");
+  await refreshList();
+  select(terminal.address);
+}
+
+async function agentCommand(name) {
+  const session = agentSessions(terminals).find((entry) => entry.address === active);
+  if (!session) { return; }
+  const text = name === "review" ? aiReviewPrompt({ root: session.cwd ?? "" }) : agentSlashCommand({ harness: session.harness, command: name });
+  await rpc("terminals.input", { address: session.address, ops: [{ type: "send", text }] });
+}
+
+term.onData((data) => {
+  if (!active) { return; }
   const result = applyInput(line, data);
   line = result.state;
-  if (result.echo) {
-    term.write(result.echo);
-  }
-  if (!result.ops.length) {
-    return;
-  }
+  if (result.echo) { term.write(result.echo); }
+  if (!result.ops.length) { return; }
   const address = active;
-  inputChain = inputChain
-    .then(() => rpc("terminals.input", { address, ops: result.ops }))
-    .then(() => pollScreen())
-    .catch((error) => setStatus(String(error instanceof Error ? error.message : error)));
+  inputChain = inputChain.then(() => rpc("terminals.input", { address, ops: result.ops })).then(() => pollScreen()).catch((error) => { status = String(error instanceof Error ? error.message : error); });
 });
 
-/** @type {Record<string, () => void>} */
 const commands = {
   "workbench.action.toggleSidebarVisibility": () => update(toggleSidebar(shell)),
   "workbench.action.togglePanel": () => update(togglePanel(shell)),
@@ -274,39 +338,35 @@ const commands = {
   "workbench.action.terminal.kill": () => void killTerminal(),
 };
 
-window.addEventListener(
-  "keydown",
-  (event) => {
-    const command = commandForKey(event, mac);
-    if (command) {
-      event.preventDefault();
-      event.stopPropagation();
-      commands[command]();
-    }
-  },
-  true,
-);
-$("term-new").onclick = commands["workbench.action.terminal.new"];
-$("term-kill").onclick = commands["workbench.action.terminal.kill"];
-$("panel-close").onclick = commands["workbench.action.togglePanel"];
-$("editor-body").ondblclick = () => {
-  if (shell.view === "chat") {
-    void openAgent();
-  }
-};
-$("statusbar").onclick = (event) => {
-  if (shell.view !== "chat" || !(event.target instanceof HTMLElement)) {
+window.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p") {
+    event.preventDefault();
+    openView("quick-open");
     return;
   }
-  const command = event.target.dataset.command;
-  if (command === "model" || command === "sessions" || command === "tools" || command === "review") {
-    void agentCommand(command);
+  const action = commandForKey(event, mac);
+  if (action && commands[action]) {
+    event.preventDefault();
+    event.stopPropagation();
+    commands[action]();
   }
-};
+}, true);
+window.addEventListener("hashchange", () => {
+  const id = routeView();
+  if (id) { openView(id); }
+});
+element("term-new").addEventListener("click", commands["workbench.action.terminal.new"]);
+element("term-kill").addEventListener("click", commands["workbench.action.terminal.kill"]);
+element("panel-close").addEventListener("click", commands["workbench.action.togglePanel"]);
+element("editor-body").addEventListener("dblclick", () => { if (shell.view === "agents") { void openAgent(); } });
+element("statusbar").addEventListener("click", (event) => {
+  const action = event.target instanceof HTMLElement ? event.target.dataset.command : null;
+  if (action === "model" || action === "sessions" || action === "tools" || action === "review") { void agentCommand(action); }
+});
 
-renderLayout();
-renderStatus();
-// No terminal is picked at start: typing must never land in an agent terminal by accident.
+const initialView = routeView();
+if (initialView && viewById(initialView)) { openView(initialView); }
 await refreshList();
+await render();
 setInterval(() => void pollScreen(), POLL_SCREEN_MS);
 setInterval(() => void refreshList(), POLL_LIST_MS);
