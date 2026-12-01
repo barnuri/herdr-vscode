@@ -51,3 +51,44 @@ export function activeGuideLevel(rowPath, selectedDir, selectedDepth) {
   }
   return selectedDepth;
 }
+
+// Keyboard reach in a tree (AC-01, VS Code list navigation): what a key does to the row `selected`.
+// order: the shown row keys, top to bottom; isDir / isOpen describe a key; parentOf gives its folder
+// key (null at the top). -> { select?: key, toggle?: key, open?: key } or null for keys it ignores.
+/**
+ * @param {{ key: string, order: string[], selected: string | null | undefined,
+ *   isDir: (key: string) => boolean, isOpen: (key: string) => boolean, parentOf: (key: string) => string | null }} args
+ * @returns {{ select?: string, toggle?: string, open?: string } | null}
+ */
+export function treeKey({ key, order, selected, isDir, isOpen, parentOf }) {
+  if (!order.length) {
+    return null;
+  }
+  const at = selected ? order.indexOf(selected) : -1;
+  const current = at >= 0 ? order[at] : null;
+  const moves = { down: at + 1, up: at - 1, home: 0, end: order.length - 1, pagedown: at + 10, pageup: at - 10 };
+  if (key in moves) {
+    const index = current === null ? 0 : Math.max(0, Math.min(order.length - 1, moves[/** @type {keyof typeof moves} */ (key)]));
+    return order[index] === current ? null : { select: order[index] };
+  }
+  if (current === null) {
+    return null;
+  }
+  if (key === "right") {
+    if (!isDir(current)) {
+      return null;
+    }
+    return isOpen(current) ? (order[at + 1] && parentOf(order[at + 1]) === current ? { select: order[at + 1] } : null) : { toggle: current };
+  }
+  if (key === "left") {
+    if (isDir(current) && isOpen(current)) {
+      return { toggle: current };
+    }
+    const parent = parentOf(current);
+    return parent && order.includes(parent) ? { select: parent } : null;
+  }
+  if (key === "enter" || key === "space") {
+    return isDir(current) ? { toggle: current } : { open: current };
+  }
+  return null;
+}

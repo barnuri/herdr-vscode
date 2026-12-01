@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine } from "../shared/terminal-core.js";
+import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine, parseShellHistory, newTerminalCwd } from "../shared/terminal-core.js";
 
 const SPACE_LABEL = "herdr-vscode.space";
 const spaces = [
@@ -73,4 +73,21 @@ test("runFileLine quotes the active file's path for the shell", () => {
   assert.equal(shellQuote("/r/it's here.py"), "'/r/it'\\''s here.py'");
   assert.equal(runFileLine({ root: "/r", rel: "bin/run me.sh" }), "'/r/bin/run me.sh'");
   assert.equal(runFileLine(null), null);
+});
+
+test("TM-12 parseShellHistory: zsh extended lines, continuations, newest first, cd dirs", () => {
+  const zsh = [": 1700000000:0;npm test", ": 1700000001:0;cd ~/code/app", ": 1700000002:0;git status", ": 1700000003:0;echo a \\", "b", ": 1700000004:0;npm test", ": 1700000005:0;ls", ""].join("\n");
+  const { commands, dirs } = parseShellHistory(zsh);
+  assert.deepEqual(commands, ["npm test", "echo a \nb", "git status", "cd ~/code/app"]);
+  assert.deepEqual(dirs, ["~/code/app"]);
+  assert.deepEqual(parseShellHistory("make\nmake\ncd -\n", 5), { commands: ["cd -", "make"], dirs: [] });
+  assert.deepEqual(parseShellHistory(null), { commands: [], dirs: [] });
+  assert.equal(parseShellHistory("a\nb\nc", 2).commands.length, 2);
+});
+
+test("TM-13 newTerminalCwd: a split inherits the shown terminal's folder", () => {
+  assert.equal(newTerminalCwd({ split: true, shownCwd: "/r/sub", rootPath: "/r", home: "/h" }), "/r/sub");
+  assert.equal(newTerminalCwd({ split: false, shownCwd: "/r/sub", rootPath: "/r", home: "/h" }), "/r");
+  assert.equal(newTerminalCwd({ split: true, shownCwd: null, contextCwd: "/c", home: "/h" }), "/c");
+  assert.equal(newTerminalCwd({ home: "/h" }), "/h");
 });

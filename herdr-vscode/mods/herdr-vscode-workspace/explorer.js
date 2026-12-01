@@ -6,7 +6,7 @@ import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
-import { activeGuideLevel } from "./tree-core.js";
+import { activeGuideLevel, treeKey } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY } from "./fileops-core.js";
 
 const ROW = 22;
@@ -738,7 +738,70 @@ export const explorerMethods = {
     if (event.keystroke === "cmd-z" && shared(UNDO_DROP_KEY)) {
       cx.stop_propagation();
       this.command({ cmd: "undoDrop" });
+      return;
     }
+    this.treeNavKey(event, cx);
+  },
+
+  // AC-01: arrows, Home / End, Page Up / Down move the selection; Right / Left open and close
+  // folders; Enter or Space opens the file (or toggles the folder). Shift+F10 opens the row's menu.
+  /** @param {any} event @param {any} cx @this {any} */
+  treeNavKey(event, cx) {
+    const roots = this.ws?.roots ?? [];
+    /** @param {string} key */
+    const split = (key) => {
+      const [rootPath, rel] = key.split("\0");
+      return { root: roots.find((/** @type {ExplorerRoot} */ candidate) => candidate.path === rootPath), rootPath, rel };
+    };
+    /** @param {string} key */
+    const entryOf = (key) => {
+      const { rootPath, rel } = split(key);
+      const parent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+      const name = rel.slice(parent.length ? parent.length + 1 : 0);
+      return this.entries.get(entryKey(rootPath, parent))?.find((/** @type {ListingEntry} */ entry) => entry.name === name) ?? null;
+    };
+    if (event.keystroke === "shift-f10" && this.selected) {
+      const { root, rel } = split(this.selected);
+      const entry = entryOf(this.selected);
+      if (root && entry) {
+        cx.stop_propagation();
+        this.openMenu({ kind: "entry", root, rel, dir: entry.dir });
+      }
+      return;
+    }
+    const plan = treeKey({
+      key: String(event.keystroke ?? "").replace(/^page-?/, "page"),
+      order: this.rowOrder ?? [],
+      selected: this.selected,
+      isDir: (key) => Boolean(entryOf(key)?.dir),
+      isOpen: (key) => this.open.has(key),
+      parentOf: (key) => {
+        const { rootPath, rel } = split(key);
+        return rel.includes("/") ? entryKey(rootPath, rel.slice(0, rel.lastIndexOf("/"))) : null;
+      },
+    });
+    if (!plan) {
+      return;
+    }
+    cx.stop_propagation();
+    if (plan.select) {
+      this.selected = plan.select;
+      this.selection = new Set([plan.select]);
+      this.anchor = plan.select;
+      this.revealKey = plan.select;
+    }
+    if (plan.toggle) {
+      const { rootPath, rel } = split(plan.toggle);
+      this.toggle(rootPath, rel, cx);
+    }
+    if (plan.open) {
+      const { root, rel } = split(plan.open);
+      if (root) {
+        setActive(root, "pick");
+        showInViewer(VIEWER_MOD, { root: root.path, on: root.on ?? null, rel }, rel.split("/").pop());
+      }
+    }
+    cx.notify();
   },
 
   // After a drop or an undo: the items at `paths` become the selection, their folders open.

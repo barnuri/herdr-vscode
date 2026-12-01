@@ -11,6 +11,7 @@ import { findNode } from "./layout-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } from "./fileops-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { toast } from "./log.js";
+import { NOTIFY_KEY, noteState, clearNotes, markRead, toggleDnd, PROGRESS_KEY, runningTasks, progressText } from "./notify-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -30,6 +31,9 @@ class HerdrVscodeStatus extends View {
   static MENU_WIDTH = 270;
   static MENU_ROW_HEIGHT = 44;
   static MENU_PADDING = 12;
+  static NOTES_WIDTH = 420;
+  static NOTES_HEIGHT = 360;
+  static NOTE_BODY_MAX = 300;
   static COPY_TOAST_MS = 1500;
   static NO_UPSTREAM = "its upstream";
   static CI_WORDS = {
@@ -57,6 +61,11 @@ class HerdrVscodeStatus extends View {
     }
     if (options.menu) {
       this.menu = options.menu;
+      return;
+    }
+    if (options.notes) {
+      this.notes = true;
+      setShared(NOTIFY_KEY, markRead(shared(NOTIFY_KEY)));
       return;
     }
     this.style = options.style === "vscode" ? "vscode" : "pill";
@@ -226,6 +235,28 @@ class HerdrVscodeStatus extends View {
       .child(item("fetch", "Fetch…", "update ↑ ↓ from the remote", "fetch"));
   }
 
+  // Notification center (NT-02): the toasts herdr-vscode posted, Clear All, Do Not Disturb (NT-03).
+  renderNotes() {
+    const t = /** @type {Theme} */ (theme());
+    const state = noteState(shared(NOTIFY_KEY));
+    const color = (/** @type {string|undefined} */ level) => (level === "error" ? t.ansi1 : level === "warning" ? t.ansi3 : level === "success" ? t.ansi2 : t.accent);
+    const head = (/** @type {string} */ id, /** @type {string} */ label, /** @type {() => void} */ onClick) => div().id(id).px(6).py(2).rounded(4).cursor_pointer().text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { onClick(); cx.notify(); }).child(label);
+    return v_flex().id("herdr-vscode-status-notes").size_full().bg(t.popover ?? t.surface).text_size(12)
+      .child(h_flex().px(10).py(6).gap(4).items_center().border_b(1).border_color(t.border)
+        .child(div().flex_1().text_color(t.foreground).font_semibold().child(state.dnd ? "NOTIFICATIONS · DO NOT DISTURB" : "NOTIFICATIONS"))
+        .child(head("notes-dnd", state.dnd ? "Turn Off Do Not Disturb" : "Do Not Disturb", () => setShared(NOTIFY_KEY, toggleDnd(shared(NOTIFY_KEY)))))
+        .child(head("notes-clear", "Clear All", () => setShared(NOTIFY_KEY, clearNotes(shared(NOTIFY_KEY))))))
+      .child(v_flex().id("notes-list").flex_1().min_h(0).overflow_y_scroll().p(6).gap(2)
+        .when(!state.list.length, (el) => el.child(div().p(10).text_color(t.dim).child("No new notifications")))
+        .children(state.list.map((note, index) => v_flex().id(`note-${index}`).px(8).py(5).gap(1).rounded(5).hover((s) => s.bg(t.hover))
+          .child(h_flex().gap(6).items_center()
+            .child(div().size(7).flex_none().rounded(4).bg(color(note.level)))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(note.title))
+            .child(div().flex_none().text_size(10.5).text_color(t.dim).child(new Date(note.at).toLocaleTimeString())))
+          .when(Boolean(note.body), (el) => el.child(div().pl(13).text_size(11).text_color(t.dim).child(String(note.body).slice(0, HerdrVscodeStatus.NOTE_BODY_MAX)))))));
+  }
+
   /** @param {any} context */
   folderName(context) {
     if (this.repo?.top) {
@@ -327,6 +358,16 @@ class HerdrVscodeStatus extends View {
     if (ws?.name && mid) {
       right.push(this.chip(t, "st-wsname", { icon: "layers", color: t.muted, tip: ws.file ?? ws.name }, ws.name));
     }
+    const tasks = runningTasks(shared(PROGRESS_KEY), Date.now());
+    if (tasks.length) {
+      right.push(this.chip(t, "st-progress", { icon: "spinner", color: t.muted, tip: tasks.map((task) => task.label).join("\n") }, div().child(progressText(tasks))));
+    }
+    const notes = noteState(shared(NOTIFY_KEY));
+    right.push(this.chip(t, "st-notes", {
+      icon: "bell", color: notes.unread ? t.foreground : t.muted,
+      tip: `${notes.dnd ? "Do Not Disturb is on · " : ""}${notes.unread ? HerdrVscodeStatus.plural(notes.unread, "new notification") : "No new notifications"} · click to show`,
+      onClick: () => openOverlay({ mod: HerdrVscodeStatus.MOD, kind: "popup", width: HerdrVscodeStatus.NOTES_WIDTH, height: HerdrVscodeStatus.NOTES_HEIGHT, props: { notes: true } }),
+    }, div().child(notes.dnd ? "DND" : notes.unread ? String(notes.unread) : "")));
     const autoSaveOn = autoSaveMode(getSetting("files", "autoSave", AUTOSAVE_DEFAULT)) !== AUTOSAVE_OFF;
     right.push(this.chip(t, "st-autosave", {
       icon: "check", color: autoSaveOn ? t.muted : t.dim, tip: autoSaveOn ? "Auto Save after a 1 s pause · click to turn off" : "Auto Save is off (⌘S saves) · click to turn on",
@@ -340,6 +381,9 @@ class HerdrVscodeStatus extends View {
     }
     if (this.menu) {
       return this.renderMenu();
+    }
+    if (this.notes) {
+      return this.renderNotes();
     }
     const vs = this.style === "vscode";
     const t = /** @type {Theme} */ (theme());

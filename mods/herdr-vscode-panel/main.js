@@ -1,14 +1,14 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay } from "herdr";
+import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile } from "herdr";
 import { ctx, baseName, workspace, rootFor, setActive, repoTop } from "./ws.js";
 import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
-import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine } from "./terminal-core.js";
+import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
-import { TEXT, Icon, ConfirmView, FileIcon, RootIcon } from "./ui.js";
+import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
 import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
@@ -59,6 +59,10 @@ export default class HerdrVscodePanel extends View {
   static NAMES_KEY = "herdr-vscode.panel.names";
   static MENU_WIDTH = 200;
   static MENU_ROW_PX = 26;
+  static HISTORY_FILES = [".zsh_history", ".bash_history"];
+  static RECENT_MAX = 30;
+  static RECENT_ROWS = 14;
+  static RECENT_WIDTH = 520;
   static MENU_PAD_PX = 8;
   static PORT_COUNT_MS = 10000;
   static CHECK_TIMEOUT_MS = 600000;
@@ -201,6 +205,15 @@ export default class HerdrVscodePanel extends View {
       this.menuOverlay = initProps.overlay;
       return;
     }
+    if (initProps.recent) {
+      this.recent = initProps.recent;
+      this.menuOverlay = initProps.overlay;
+      /** @type {number} */
+      this.recentAt = 0;
+      this.recentFocus = cx.focus_handle();
+      this.recentFocus.focus();
+      return;
+    }
     if (initProps.list) {
       this.listView = true;
       if (!checking()) {
@@ -265,6 +278,9 @@ export default class HerdrVscodePanel extends View {
     }
     if (command === "runFile") {
       await this.runActiveFile();
+    }
+    if (command === "recent" || command === "recentDir") {
+      await this.openRecent(command === "recent" ? "commands" : "dirs");
     }
     if (HerdrVscodePanel.VIEWS.some(([id]) => id === command)) {
       this.pick(command);
@@ -546,9 +562,12 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
-  async start() {
+  /** @param {{ split?: boolean }} [options] */
+  async start({ split = false } = {}) {
     const context = ctx();
-    const cwd = context.root?.path ?? context.cwd ?? home();
+    const state = HerdrVscodePanel.state();
+    const shownCwd = HerdrVscodePanel.entries(state).find((entry) => entry.address === state.shown)?.cwd ?? null;
+    const cwd = newTerminalCwd({ split, shownCwd, rootPath: context.root?.path ?? null, contextCwd: context.cwd ?? null, home: home() });
     const args = ["run", "--bg", "--json", "--keep", "--no-parent", "--outlive-parent", "--no-notify", "--label", HerdrVscodePanel.TERMINAL_LABEL, "--cwd", cwd];
     const space = HerdrVscodePanel.activeSpace()?.id;
     if (space) {
@@ -569,8 +588,8 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
-  async add(/** @type {any} */ _cx) {
-    const address = await this.start();
+  async add(/** @type {any} */ _cx, split = false) {
+    const address = await this.start({ split });
     if (!address) {
       return;
     }
@@ -583,7 +602,7 @@ export default class HerdrVscodePanel extends View {
   /** @param {any} cx */
   async split(cx) {
     const before = HerdrVscodePanel.state().shown;
-    await this.add(cx);
+    await this.add(cx, true);
     const state = HerdrVscodePanel.state();
     if (before && state.shown !== before) {
       this.commit({ ...state, shown: before, split: state.shown });
@@ -612,6 +631,56 @@ export default class HerdrVscodePanel extends View {
     if (result.code !== 0) {
       toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't run the file", body: (result.stderr || result.stdout).trim(), level: "error" }));
     }
+  }
+
+  // Terminal: Run Recent Command / Go to Recent Directory (TM-12): a picker over the shell history.
+  /** @param {"commands" | "dirs"} kind */
+  async openRecent(kind) {
+    const address = HerdrVscodePanel.state().shown;
+    if (!address) {
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "No terminal in the panel", level: "warning" }));
+      return;
+    }
+    const texts = await Promise.all(HerdrVscodePanel.HISTORY_FILES.map((file) => readTextFile(`${home()}/${file}`).catch(() => /** @type {string | null} */ (null))));
+    const items = parseShellHistory(texts.find(Boolean) ?? "", HerdrVscodePanel.RECENT_MAX)[kind];
+    if (!items.length) {
+      toast("herdr-vscode-panel", /** @type {any} */ ({ title: kind === "commands" ? "No shell history" : "No recent directories", body: `Read ${HerdrVscodePanel.HISTORY_FILES.join(", ")} in your home folder.`, level: "warning" }));
+      return;
+    }
+    const height = Math.min(items.length, HerdrVscodePanel.RECENT_ROWS) * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
+    openOverlay({ mod: HerdrVscodePanel.MOD, kind: "dialog", width: HerdrVscodePanel.RECENT_WIDTH, height, props: { recent: { address, kind, items } } });
+  }
+
+  /** @param {Theme} t @returns {any} */
+  renderRecent(t) {
+    const { address, kind, items } = this.recent;
+    const send = async (/** @type {string} */ item) => {
+      closeOverlay(this.menuOverlay);
+      const result = await hc(["send", address, kind === "dirs" ? `cd ${shellQuote(item)}` : item]);
+      if (result.code !== 0) {
+        toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't send to the terminal", body: (result.stderr || result.stdout).trim(), level: "error" }));
+      }
+    };
+    const pick = (/** @type {number} */ index) => send(items[index]);
+    return v_flex().id("vp-recent").size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(/** @type {any} */ (t.popover) ?? /** @type {any} */ (t.surface))
+      .text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground)).overflow_y_scrollbar()
+      .track_focus(this.recentFocus)
+      .on_key_down((event, cx) => {
+        const at = /** @type {number} */ (this.recentAt ?? 0);
+        if (event.key === "down" || event.key === "up") {
+          this.recentAt = Math.max(0, Math.min(items.length - 1, at + (event.key === "down" ? 1 : -1)));
+        } else if (event.key === "enter") {
+          pick(at);
+        } else if (event.key === "escape") {
+          closeOverlay(this.menuOverlay);
+        }
+        cx.stop_propagation();
+        cx.notify();
+      })
+      .children(items.map((/** @type {string} */ item, /** @type {number} */ index) => h_flex().id(`vp-r-${index}`).h(HerdrVscodePanel.MENU_ROW_PX).px(8).gap(8).flex_none().items_center().rounded(4).cursor_pointer()
+        .bg(index === (this.recentAt ?? 0) ? /** @type {any} */ (t.selected) : HerdrVscodePanel.TRANSPARENT)
+        .hover((style) => style.bg(/** @type {any} */ (t.hover))).on_click(() => pick(index))
+        .child(Icon(kind === "dirs" ? "folder" : "terminal", 14)).child(div().flex_1().min_w(0).truncate().font_family(codeFont()).child(item))));
   }
 
   /** @param {string|null|undefined} address */
@@ -1111,6 +1180,9 @@ export default class HerdrVscodePanel extends View {
     }
     if (this.shellMenu) {
       return this.renderShellMenu(t);
+    }
+    if (this.recent) {
+      return this.renderRecent(t);
     }
     if (this.view === HerdrVscodePanel.PORTS) {
       return this.renderPorts(t);

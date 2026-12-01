@@ -383,3 +383,25 @@ export function actionToRun(action, list = []) {
   }
   return { name, args: { [target.name]: /^-?\d+$/.test(arg) ? Number(arg) : arg } };
 }
+
+// Breadcrumbs (WB-17): the last symbol that starts at or above `line`, or null.
+/** @param {{name: string, kind: string, line: number}[]} symbols @param {number | null | undefined} line */
+export function enclosingSymbol(symbols, line) {
+  if (!line) {
+    return null;
+  }
+  let found = null;
+  for (const symbol of symbols) {
+    if (symbol.line > line) {
+      break;
+    }
+    found = symbol;
+  }
+  return found;
+}
+
+// Command Palette "recently used" (QO-03): `action` first, no repeats, at most `max`.
+/** @param {string[]} recent @param {string} action @param {number} max */
+export function withRecent(recent, action, max) {
+  return [action, ...recent.filter((candidate) => candidate !== action)].slice(0, max);
+}

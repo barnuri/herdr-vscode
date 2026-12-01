@@ -4,7 +4,7 @@ import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFil
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords } from "./quickopen-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent } from "./quickopen-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
 
@@ -65,6 +65,24 @@ const VX_COMMANDS = [
   ["herdr-vscode-titlebar.workspaceSymbols", "Go to Symbol in Workspace…"],
   ["herdr-vscode-titlebar.line", "Go to Line…"],
   ["herdr-vscode-titlebar.back", "Go Back"],
+  ["herdr-vscode-activity.secondary", "View: Toggle Secondary Side Bar Visibility"],
+  ["herdr-vscode-activity.moveview", "View: Move View to Secondary Side Bar"],
+  ["herdr-vscode-activity.moveback", "View: Move View to Primary Side Bar"],
+  ["herdr-vscode-activity.panelleft", "View: Move Panel Left"],
+  ["herdr-vscode-activity.panelright", "View: Move Panel Right"],
+  ["herdr-vscode-activity.panelbottom", "View: Move Panel To Bottom"],
+  ["herdr-vscode-tabs.splitright", "View: Split Editor Right"],
+  ["herdr-vscode-tabs.splitdown", "View: Split Editor Down"],
+  ["pane.go:left", "View: Focus Left Editor Group"],
+  ["pane.go:right", "View: Focus Right Editor Group"],
+  ["pane.go:up", "View: Focus Editor Group Above"],
+  ["pane.go:down", "View: Focus Editor Group Below"],
+  ["pane.swap:left", "View: Move Editor Group Left"],
+  ["pane.swap:right", "View: Move Editor Group Right"],
+  ["pane.swap:up", "View: Move Editor Group Up"],
+  ["pane.swap:down", "View: Move Editor Group Down"],
+  ["pane.zoom", "View: Toggle Maximize Editor Group"],
+  ["pane.close", "View: Close Editor Group"],
   ["herdr-vscode-titlebar.forward", "Go Forward"],
 ];
 const HELP = [
@@ -396,7 +414,7 @@ export const quickMethods = {
       items.set(action, { action, label });
     }
     for (const command of list) {
-      if (!command.args.some((/** @type {any} */ arg) => arg.required)) {
+      if (!command.args.some((/** @type {any} */ arg) => arg.required) && !items.has(command.name)) {
         items.set(command.name, { action: command.name, label: commandLabel(command.name), about: command.about });
       }
     }
@@ -570,7 +588,7 @@ export const quickMethods = {
     if (row.kind !== "command") {
       return;
     }
-    setShared(CMD_RECENT_KEY, [row.action, ...(/** @type {any[]} */ (shared(CMD_RECENT_KEY) ?? [])).filter((/** @type {any} */ action) => action !== row.action)].slice(0, MAX_RECENT_COMMANDS));
+    setShared(CMD_RECENT_KEY, withRecent(/** @type {string[]} */ (shared(CMD_RECENT_KEY) ?? []), row.action, MAX_RECENT_COMMANDS));
     const target = actionToRun(row.action, commands() ?? []);
     if (target) {
       run(target.name, target.args);

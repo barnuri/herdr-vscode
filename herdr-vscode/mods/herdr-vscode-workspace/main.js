@@ -263,7 +263,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     };
     let layered = {};
     if (ws.file) {
-      const text = await readTextFile(ws.file).catch(() => null);
+      const text = await readTextFile(ws.file).catch(/** @returns {null} */ () => null);
       try {
         layered = sectionsOfFlat(/** @type {any} */ (text ? parseJsonc(text) : {})?.settings);
       } catch {
@@ -271,7 +271,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       }
     }
     for (const root of ws.roots ?? []) {
-      const text = await readTextFile(`${root.path}/.vscode/settings.json`, { on: root.on ?? null }).catch(() => null);
+      const text = await readTextFile(`${root.path}/.vscode/settings.json`, { on: root.on ?? null }).catch(/** @returns {null} */ () => null);
       layered = layerSettings(layered, parse(text));
     }
     return layered;

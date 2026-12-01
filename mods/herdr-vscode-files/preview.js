@@ -13,6 +13,7 @@ import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 
 const MOD = "herdr-vscode-files";
+const CURSOR_KEY = "herdr-vscode-files.cursor";
 const BLAME_W = 230;
 const POLL_MS = 2000;
 // The changed-lines gutter reads git (status + diff). Re-read it only when the file text or a repo
@@ -305,11 +306,21 @@ export const previewMethods = /** @type {any} */ ({
     }
   },
 
+  // The breadcrumbs (WB-17) show the symbol around the selected line of the space's file.
+  shareCursor() {
+    if (!this.file || !this.viewSpace) {
+      return;
+    }
+    const all = /** @type {Record<string, unknown>} */ (shared(CURSOR_KEY) ?? {});
+    setShared(CURSOR_KEY, { ...all, [this.viewSpace]: { root: this.file.root, rel: this.file.rel, line: this.selLine ?? null } });
+  },
+
   applyJump() {
     if (!this.jumpLine) {
       return;
     }
     this.selLine = Math.min(this.jumpLine, this.lines.length);
+    this.shareCursor();
     this.scroller.scroll_to_item(this.selLine - 1, "center");
     this.jumpLine = null;
   },
@@ -554,6 +565,7 @@ export const previewMethods = /** @type {any} */ ({
   clickLine(/** @type {any} */ key, /** @type {any} */ cx) {
     const lineNumber = Number(key.slice(1)) + 1;
     this.selLine = this.selLine === lineNumber ? null : lineNumber;
+    this.shareCursor();
     if (this.history?.kind === HISTORY_LINE && this.selLine) {
       this.openHistory(HISTORY_LINE, cx);
     }
