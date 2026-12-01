@@ -12,6 +12,7 @@ import { TEXT, Icon, IconButton, FileIcon, RootIcon, tint } from "./ui.js";
 import { toast } from "./log.js";
 import { loadIcons } from "./icons.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { normalizeSearchHistory, rememberSearch, stepSearchHistory } from "./search-history-core.js";
 
 /** @typedef {{caseSensitive: boolean, word: boolean, regex: boolean, ignoreFiles: boolean}} SearchOptions */
 /** @typedef {{path: string, name: string, on?: string | null}} SearchRoot */
@@ -91,7 +92,7 @@ export default class HerdrVscodeSearch extends View {
     this.collapsed = new Set();
     this.showInclude = false;
     this.showReplace = false;
-    this.history = /** @type {string[]} */ (Array.isArray(shared(HerdrVscodeSearch.HISTORY_KEY)) ? shared(HerdrVscodeSearch.HISTORY_KEY) : []);
+    this.history = normalizeSearchHistory(shared(HerdrVscodeSearch.HISTORY_KEY));
     this.historyIndex = -1;
     this.active = null;
     this.confirmAll = false;
@@ -201,7 +202,7 @@ export default class HerdrVscodeSearch extends View {
   runSearch(cx) {
     const query = this.query.value();
     if (query.trim()) {
-      this.history = [query, ...this.history.filter((candidate) => candidate !== query)].slice(0, HerdrVscodeSearch.MAX_HISTORY);
+      this.history = rememberSearch(this.history, query, HerdrVscodeSearch.MAX_HISTORY);
       this.historyIndex = -1;
       setShared(HerdrVscodeSearch.HISTORY_KEY, this.history);
     }
@@ -701,17 +702,29 @@ export default class HerdrVscodeSearch extends View {
       .child(Input.new(state).flex_1().h(height - 2).text_size(TEXT.small));
   }
 
-  // VS Code's arrow-key search history, shared with other Search copies.
   /** @param {any} event @param {any} cx */
   searchHistoryKey(event, cx) {
     if ((event.keystroke !== "up" && event.keystroke !== "down") || !this.history?.length) {
       return;
     }
     cx.stop_propagation();
-    const delta = event.keystroke === "up" ? 1 : -1;
-    this.historyIndex = Math.max(-1, Math.min(this.history.length - 1, this.historyIndex + delta));
-    this.query.set_value(this.historyIndex < 0 ? "" : this.history[this.historyIndex]);
+    const next = stepSearchHistory(this.history, this.historyIndex, event.keystroke);
+    this.historyIndex = next.index;
+    this.query.set_value(next.query);
     cx.notify();
+  }
+
+  /** @param {any} t @returns {any} */
+  historyButton(t) {
+    return div().id("s-history").size(22).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer()
+      .text_color(this.history?.length ? t.foreground : t.dim).hover((style) => style.bg(t.hover)).tooltip("Previous Searches")
+      .on_click((_event, cx) => {
+        if (this.history?.length) {
+          this.historyIndex = 0;
+          this.query.set_value(this.history[0]);
+          this.runSearch(cx);
+        }
+      }).child(Icon("history", 14));
   }
 
   /** @param {any} t @returns {any} */
@@ -734,6 +747,7 @@ export default class HerdrVscodeSearch extends View {
               .child(this.optionToggle(t, "caseSensitive", "Aa", "Match Case"))
               .child(this.optionToggle(t, "word", "ab", "Match Whole Word"))
               .child(this.optionToggle(t, "regex", ".*", "Use Regular Expression")))
+            .child(this.historyButton(t))
             .child(div().id("s-more").size(22).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer()
               .text_color(this.showInclude ? t.foreground : t.dim).hover((style) => style.bg(t.hover)).tooltip("Toggle Search Details (files to include and exclude)")
               .on_click((_e, cx) => {
