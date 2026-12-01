@@ -23,6 +23,9 @@ const ID_SUFFIX_START = 2;
 const ID_SUFFIX_END = 7;
 const ASK_BRANCH = "branch";
 const ASK_STASH = "stash";
+const ASK_RENAME = "rename";
+const ASK_WORKTREE = "worktree";
+const ASK_CLONE = "clone";
 
 /** @param {string} owner @param {Record<string, unknown>} cmd @returns {unknown} */
 export const postScm = (owner, cmd) => setShared(COMMAND_KEY, { ...cmd, owner, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(ID_SUFFIX_START, ID_SUFFIX_END)}` });
@@ -54,6 +57,15 @@ function askTitle(ask) {
   if (ask.kind === ASK_BRANCH) {
     return "New branch";
   }
+  if (ask.kind === ASK_RENAME) {
+    return `Rename ${ask.from}`;
+  }
+  if (ask.kind === ASK_WORKTREE) {
+    return "Create worktree";
+  }
+  if (ask.kind === ASK_CLONE) {
+    return "Clone repository";
+  }
   return ask.staged ? "Stash staged changes" : "Stash changes";
 }
 
@@ -65,11 +77,13 @@ export const scmPopupMethods = /** @type {any} */ ({
       return;
     }
     this.scmAsk = options.scmAsk;
-    const isBranch = this.scmAsk.kind === ASK_BRANCH;
-    this.askInput = InputState.new({ placeholder: isBranch ? "Branch name, e.g. feat/new-thing" : "Message (optional)" });
+    const isBranch = this.scmAsk.kind === ASK_BRANCH || this.scmAsk.kind === ASK_RENAME || this.scmAsk.kind === ASK_WORKTREE;
+    const isRename = this.scmAsk.kind === ASK_RENAME || this.scmAsk.kind === ASK_WORKTREE;
+    const placeholder = this.scmAsk.kind === ASK_CLONE ? "Repository URL, e.g. https://github.com/owner/repo.git" : isBranch ? "Branch name, e.g. feat/new-thing" : "Message (optional)";
+    this.askInput = InputState.new({ placeholder, ...(isRename ? { value: this.scmAsk.from } : {}) });
     this.askInput.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
     this.askInput.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.askSubmit(cx));
-    this.askToggles = isBranch ? { switch: true } : { untracked: true, staged: Boolean(this.scmAsk.staged) };
+    this.askToggles = isRename ? {} : isBranch ? { switch: true } : { untracked: true, staged: Boolean(this.scmAsk.staged) };
     this.askInput.focus();
     this.askFocus = cx.focus_handle();
   },
@@ -122,7 +136,24 @@ export const scmPopupMethods = /** @type {any} */ ({
   askSubmit(_cx) {
     const ask = this.scmAsk;
     const value = this.askInput.value().trim();
-    if (ask.kind === ASK_BRANCH && badBranchName(value)) {
+    if ((ask.kind === ASK_BRANCH || ask.kind === ASK_RENAME || ask.kind === ASK_WORKTREE) && badBranchName(value)) {
+      return;
+    }
+    if (ask.kind === ASK_CLONE) {
+      if (value) {
+        postScm(ask.owner, { cmd: "cloneRepo", value, from: ask.from });
+        this.closeScm();
+      }
+      return;
+    }
+    if (ask.kind === ASK_WORKTREE) {
+      postScm(ask.owner, { cmd: "worktreeAdd", value });
+      this.closeScm();
+      return;
+    }
+    if (ask.kind === ASK_RENAME) {
+      postScm(ask.owner, { cmd: "renameBranch", from: ask.from, value });
+      this.closeScm();
       return;
     }
     postScm(ask.owner, { cmd: ask.kind === ASK_BRANCH ? "createBranch" : "stashPush", value, ...this.askToggles, from: ask.from });
@@ -145,11 +176,13 @@ export const scmPopupMethods = /** @type {any} */ ({
   renderScmAsk() {
     const colors = /** @type {any} */ (theme());
     const ask = this.scmAsk;
-    const isBranch = ask.kind === ASK_BRANCH;
+    const isRename = ask.kind === ASK_RENAME || ask.kind === ASK_WORKTREE;
+    const isBranch = ask.kind === ASK_BRANCH || isRename;
     const isStash = ask.kind === ASK_STASH;
+    const isClone = ask.kind === ASK_CLONE;
     const value = this.askInput.value().trim();
     const problem = isBranch && value ? badBranchName(value) : null;
-    const ready = isBranch ? value && !problem : true;
+    const ready = isClone ? Boolean(value) : isBranch ? value && !problem : true;
     const kindColor = isBranch ? colors.ansi2 : colors.ansi5;
     return v_flex().id("scm-ask").size_full().p(18).gap(10).bg(colors.popover ?? colors.surface).text_color(colors.foreground)
       .on_key_down((event, cx) => {
@@ -164,16 +197,16 @@ export const scmPopupMethods = /** @type {any} */ ({
           .child(Icon(isBranch ? "branch" : "archive", 14).text_color(kindColor)))
         .child(div().text_size(TEXT.title).font_semibold().child(askTitle(ask)))
         .child(div().flex_1())
-        .when(isBranch && Boolean(ask.from), (el) => el.child(div().text_size(TEXT.caption).text_color(colors.dim).child(`from ${ask.from}`))))
+        .when(ask.kind === ASK_BRANCH && Boolean(ask.from), (el) => el.child(div().text_size(TEXT.caption).text_color(colors.dim).child(`from ${ask.from}`))))
       .child(h_flex().h(32).px(10).items_center().rounded(7).border_1().border_color(problem ? colors.ansi1 : colors.accent).bg(colors.input ?? colors.background)
         .child(Input.new(this.askInput).flex_1().h(30).text_size(TEXT.body)))
       .when(Boolean(problem), (el) => el.child(div().text_size(TEXT.caption).text_color(colors.ansi1).child(problem)))
-      .when(isBranch, (el) => el.child(this.toggleRow(colors, "switch", "Switch to it", "Off: create the branch and stay where you are")))
+      .when(ask.kind === ASK_BRANCH, (el) => el.child(this.toggleRow(colors, "switch", "Switch to it", "Off: create the branch and stay where you are")))
       .when(isStash && !ask.staged, (el) => el.child(this.toggleRow(colors, "untracked", "Include new files", "Also stash files git doesn't track yet (-u)")))
       .when(isStash, (el) => el.child(this.toggleRow(colors, "staged", "Only staged changes", "Stash what's staged, keep the rest (--staged)")))
       .child(div().flex_1())
       .child(h_flex().gap(8).justify_end()
         .child(Button({ id: "ask-no", label: "Cancel", onClick: () => this.closeScm() }))
-        .child(Button({ id: "ask-yes", label: isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
+        .child(Button({ id: "ask-yes", label: isClone ? "Clone" : ask.kind === ASK_WORKTREE ? "Create Worktree" : isRename ? "Rename" : isBranch ? "Create Branch" : "Stash", primary: true, disabled: !ready, onClick: (cx) => this.askSubmit(cx) })));
   },
 });

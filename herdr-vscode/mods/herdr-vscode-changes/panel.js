@@ -5,7 +5,8 @@ import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, 
 import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, hasConflictMarkers } from "./scm-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, tint as tintRaw, SPIN_MS } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, Button, tint as tintRaw, SPIN_MS } from "./ui.js";
+import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { isLight } from "./icons-core.js";
 import { workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
@@ -21,6 +22,7 @@ const toast = /** @type {(...args: any[]) => any} */ (toastRaw);
 const askConfirm = /** @type {(...args: any[]) => any} */ (askConfirmRaw);
 
 const MOD = "herdr-vscode-changes";
+const MESSAGE_HISTORY_KEY = "commitMessageHistory";
 const HISTORY_PART = "history";
 const FILES_MOD = "herdr-vscode-files";
 const COMMAND_KEY = "herdr-vscode.changes.cmd";
@@ -244,6 +246,7 @@ export const panelMethods = /** @type {any} */ ({
       this.amend = false;
     }
     this.root = top;
+    this.noRepo = null;
     this.on = context.on;
     this.source = context.source;
     this.branch = parsed.detached ? null : parsed.branch;
@@ -267,6 +270,7 @@ export const panelMethods = /** @type {any} */ ({
     }
     if (!top) {
       this.root = null;
+      this.noRepo = { cwd: context.cwd, on: context.on ?? null };
       this.error = "Not a git repository. Pick a repo in Workspace.";
       return;
     }
@@ -372,6 +376,7 @@ export const panelMethods = /** @type {any} */ ({
       case "stashPush": return this.stashPush(command, cx);
       case "branchAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "branch", from: this.branch ?? this.head?.slice(0, SHORT_SHA) }));
       case "createBranch": return this.createBranch(command, cx);
+      case "cloneRepo": return this.cloneRepo(command);
       case "checkout": return this.branchMenu();
       default: return this.runSectionCmd(command, cx);
     }
@@ -799,6 +804,7 @@ export const panelMethods = /** @type {any} */ ({
       try {
         await this.runCommit({ mode, message, root, expectedHead, unstaged: groups.unstaged });
         committed = true;
+        this.rememberMessage(message);
       } catch (error) {
         logError("herdr-vscode-changes", "commit failed", String(/** @type {any} */ (error)?.message ?? error));
         this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${/** @type {any} */ (error).message}`;
@@ -811,6 +817,37 @@ export const panelMethods = /** @type {any} */ ({
       }
     });
     return undefined;
+  },
+
+  /** @returns {string[]} */
+  messageHistory() {
+    try {
+      const list = JSON.parse(localStorage.getItem(MESSAGE_HISTORY_KEY) ?? "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  },
+
+  /** @param {string} message */
+  rememberMessage(message) {
+    localStorage.setItem(MESSAGE_HISTORY_KEY, JSON.stringify(pushMessageHistory(this.messageHistory(), message)));
+    this.historyIndex = -1;
+  },
+
+  /** @param {number} step 1 = older, -1 = newer @returns {boolean} handled */
+  recallMessage(step) {
+    const list = this.messageHistory();
+    const index = this.historyIndex ?? -1;
+    const value = this.message.value();
+    const browsing = index >= 0 && value === list[index];
+    if (!list.length || (value && !browsing)) {
+      return false;
+    }
+    const next = stepHistory(index, step, list.length);
+    this.historyIndex = next;
+    this.message.set_value(next < 0 ? "" : list[next]);
+    return true;
   },
 
   toggleGroup(/** @type {any} */ id, /** @type {any} */ cx) {
@@ -1112,6 +1149,12 @@ export const panelMethods = /** @type {any} */ ({
     const infoColor = info.level === "over" ? colors.ansi1 : info.level === "long" ? colors.ansi3 : colors.dim;
     return v_flex().id("c-card").flex_none().rounded(2).border_1().border_color(this.amend ? colors.ansi3 : colors.border).bg(colors.input ?? colors.background)
       .on_key_down((event, cx) => {
+        // S-G11: ↑ / ↓ recall earlier commit messages while the box is empty or shows one.
+        if ((event.key === "up" || event.key === "down") && this.recallMessage(event.key === "up" ? 1 : -1)) {
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
         // Enter and Alt+Enter run the primary action, like the button below.
         const modifiers = /** @type {any} */ (event.modifiers ?? {});
         if (event.key !== "enter" || modifiers.platform || modifiers.control || modifiers.shift) {
@@ -1177,6 +1220,26 @@ export const panelMethods = /** @type {any} */ ({
       .child(IconButton({ id: "c-more", icon: "more", label: "More Actions… (View as Tree/List, Pull, Push, Checkout, Stash)", size: 22, onClick: () => this.moreMenu() }));
   },
 
+  // SC-17: VS Code's empty Source Control view offers Initialize Repository and Clone Repository.
+  noRepoActions() {
+    const cwd = this.noRepo.cwd;
+    return v_flex().mx(10).my(6).gap(6)
+      .child(Button({ id: "scm-init", label: "Initialize Repository", primary: true, onClick: () => askConfirmRaw(MOD, /** @type {any} */ ({ title: `Initialize a repository in ${baseName(cwd)}?`, detail: `git init ${cwd}`, label: "Initialize",
+        action: { cmd: "git", args: ["init"], cwd, on: this.noRepo.on, doing: "Initializing", done: "Repository initialized", root: cwd } })) }))
+      .child(Button({ id: "scm-clone", label: "Clone Repository…", onClick: () => openScmAsk(this.uid, /** @type {any} */ ({ kind: "clone", from: cwd })) }));
+  },
+
+  /** @param {any} command */
+  cloneRepo(command) {
+    const name = cloneFolderName(command.value);
+    const into = command.from ?? this.noRepo?.cwd;
+    if (!name || !into) {
+      return;
+    }
+    askConfirmRaw(MOD, /** @type {any} */ ({ title: `Clone ${name}?`, detail: `git clone ${command.value} ${into}/${name}`, label: "Clone",
+      action: { cmd: "git", args: ["clone", "--", command.value, `${into}/${name}`], cwd: into, on: this.noRepo?.on ?? null, timeout: 600000, doing: "Cloning", done: `Cloned into ${into}/${name}`, root: null } }));
+  },
+
   cleanTree(/** @type {any} */ colors) {
     return h_flex().mx(10).my(4).px(10).py(8).gap(8).items_center().rounded(6).bg(tint(colors.ansi2, "14"))
       .child(Icon("check", 13).text_color(colors.ansi2)).child(div().text_size(TEXT.small).text_color(colors.muted).child("Working tree clean"));
@@ -1187,7 +1250,8 @@ export const panelMethods = /** @type {any} */ ({
     const groups = this.groups();
     const panel = v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (colors).background).text_color(/** @type {any} */ (colors).foreground).child(this.panelHead());
     if (!this.root) {
-      return panel.child(Message(this.error ?? "Pick a repo in Workspace, or focus a terminal inside one."));
+      return panel.child(Message(this.error ?? "Pick a repo in Workspace, or focus a terminal inside one."))
+        .when(Boolean(this.noRepo?.cwd), (el) => el.child(this.noRepoActions()));
     }
     const body = v_flex().id("c-body").flex_1().min_h(0).overflow_y_scrollbar().pb(8).gap(1)
       .on_hover((hovered, cx) => {
