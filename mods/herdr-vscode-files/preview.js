@@ -15,6 +15,8 @@ import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 import { editorModeMethods } from "./editor-mode.js";
 import { recordSave } from "./local-history.js";
+import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
+import { conflictChoice } from "./explorer-core.js";
 
 const MOD = "herdr-vscode-files";
 const CURSOR_KEY = "herdr-vscode-files.cursor";
@@ -723,11 +725,28 @@ export const previewMethods = /** @type {any} */ ({
       syntax: editorSyntax(colors),
     });
     this.saved = this.text;
+    const recoveryEditor = this.editor;
+    loadRecovery(`${this.file.root}/${this.file.rel}`).then((recovery) => {
+      if (!recovery || this.editor !== recoveryEditor || this.editor.value() !== this.saved) {
+        return;
+      }
+      if (recovery.diskChanged) {
+        this.conflict = { key: this.fileKey, recovery: true };
+      } else {
+        this.editor.set_value(recovery.text);
+        this.setDirty(true);
+        toast(MOD, { title: "Recovered unsaved edits", body: fileName(this.file.rel), level: "warning", timeout: UNSAVED_TOAST_MS });
+      }
+      cx.notify();
+    });
     this.editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       const dirty = this.editor.value() !== this.saved;
       this.editedAt = Date.now();
       if (dirty) {
         this.keepTab();
+        this.recoveryWrite = (this.recoveryWrite ?? Promise.resolve()).then(() => saveRecovery(`${this.file.root}/${this.file.rel}`, this.saved, this.editor.value()));
+      } else {
+        clearRecovery(`${this.file.root}/${this.file.rel}`);
       }
       this.setDirty(dirty);
       this.findRefresh(cx);
@@ -764,6 +783,7 @@ export const previewMethods = /** @type {any} */ ({
     if (!this.editor) {
       return;
     }
+    this.overwriteConfirmed = false;
     this.editor.set_value(this.saved);
     this.setDirty(false);
     cx.notify();
@@ -803,6 +823,7 @@ export const previewMethods = /** @type {any} */ ({
         this.saved = next;
         this.text = next;
         this.conflict = null;
+        clearRecovery(`${file.root}/${file.rel}`);
         // Format on save: show the formatted text, unless the user typed while the formatter ran.
         if (next !== text && this.editor?.value() === text) {
           const range = this.editor.selected_range();
@@ -857,22 +878,43 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   // Writes the editor text over the disk copy without the stale check.
-  overwriteConflict(/** @type {any} */ cx) {
+  async overwriteConflict(/** @type {any} */ cx) {
     const file = this.file;
     if (!this.editor || !file || this.saving) {
       return;
     }
     const text = this.editor.value();
+    const disk = await readTextFile(`${file.root}/${file.rel}`).catch(() => null);
+    const choice = conflictChoice(disk, text, this.saved);
+    if (choice.kind !== "choose") {
+      toast("herdr-vscode-files", { title: "Overwrite cancelled", body: choice.kind === "clear" ? "The file already matches the saved copy. Save normally." : "The file now matches your editor. Save normally.", level: "warning", timeout: UNSAVED_TOAST_MS });
+      return;
+    }
+    if (!this.overwriteConfirmed) {
+      this.overwriteConfirmed = true;
+      cx.notify();
+      return;
+    }
+    this.overwriteConfirmed = false;
     this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        await writeTextFile(`${file.root}/${file.rel}`, text, null);
+        const next = await this.formatForSave(file, text, false);
+        if (this.editor?.value() !== text) {
+          return;
+        }
+        await writeTextFile(`${file.root}/${file.rel}`, next, null);
         logInfo(MOD, "overwrote", `${file.root}/${file.rel}`);
-        this.saved = text;
-        this.text = text;
+        this.saved = next;
+        this.text = next;
         this.conflict = null;
+        clearRecovery(`${file.root}/${file.rel}`);
+        if (next !== text) {
+          this.editor.set_value(next);
+        }
         this.setDirty(false);
         bump(file.root);
+        recordSave(`${file.root}/${file.rel}`, text, "save").then((entry) => entry && bump(file.root));
         toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
       } catch (error) {
         logError(MOD, "overwrite failed", `${file.root}/${file.rel}: ${error}`);
@@ -887,9 +929,9 @@ export const previewMethods = /** @type {any} */ ({
   conflictBar(/** @type {any} */ t, /** @type {any} */ file) {
     return h_flex().h(30).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).bg(/** @type {any} */ (tint(t.ansi3, "22"))).text_size(TEXT.caption)
       .child(Icon("alert", 12).text_color(t.ansi3))
-      .child(div().flex_1().min_w(0).truncate().child("The file changed on disk. Your changes are not saved."))
+      .child(div().flex_1().min_w(0).truncate().child(this.overwriteConfirmed ? "Click Confirm overwrite to replace the disk copy." : "The file changed on disk. Your changes are not saved."))
       .when(!file.on, (el) => el.child(toolbarLink(t, "pv-conflict-compare", "Compare", (/** @type {any} */ cx) => this.compareConflict(cx), false)))
-      .child(toolbarLink(t, "pv-conflict-overwrite", "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true));
+      .child(toolbarLink(t, "pv-conflict-overwrite", this.overwriteConfirmed ? "Confirm overwrite" : "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true));
   },
 
   setMdCode(/** @type {any} */ on, /** @type {any} */ cx) {
@@ -1018,10 +1060,6 @@ export const previewMethods = /** @type {any} */ ({
     const selectedBlame = this.blameOn && this.selLine ? this.blame?.[this.selLine - 1] : null;
     if (selectedBlame) {
       root.child(this.selectedBlameBar(t, file, selectedBlame));
-    }
-    const conflicts = !isMarkdown || this.mdCode ? this.conflictBar(t) : null;
-    if (conflicts) {
-      root.child(conflicts);
     }
     const body = this.previewBody(t, file, isMarkdown);
     if (body) {

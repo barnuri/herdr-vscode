@@ -1,0 +1,64 @@
+const LEVEL_RANK = { warning: 1, error: 2 };
+
+/** @param {unknown} problems @param {unknown} lsp */
+export function mergeProblemChecks(problems, lsp) {
+  const checks = problems && typeof problems === "object" ? /** @type {Record<string, any>} */ (problems) : {};
+  const diagnostics = lsp && typeof lsp === "object" ? /** @type {Record<string, Record<string, any[]>>} */ (lsp) : {};
+  const merged = {};
+  for (const [root, check] of Object.entries(checks)) {
+    merged[root] = { ...check, items: Array.isArray(check?.items) ? [...check.items] : [] };
+  }
+  for (const [root, files] of Object.entries(diagnostics)) {
+    const items = Object.values(files ?? {}).flat();
+    if (!items.length) {
+      continue;
+    }
+    merged[root] = { ...merged[root], items: [...(merged[root]?.items ?? []), ...items] };
+  }
+  return merged;
+}
+
+/** @param {any} current @param {string} text @param {string|null} saved */
+export function conflictChoice(current, text, saved) {
+  if (current === saved) {
+    return { kind: "clear" };
+  }
+  if (typeof current !== "string" || typeof saved !== "string") {
+    return { kind: "stale" };
+  }
+  return { kind: current === text ? "retry" : "choose" };
+}
+
+/** @param {Array<{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any}>} items */
+export function accessibleDiffText(items) {
+  const lines = [];
+  for (const item of items ?? []) {
+    if (item.kind === "@") {
+      lines.push(item.text ?? "");
+      continue;
+    }
+    const oldText = item.kind === "pair" ? item.left?.text : item.text;
+    const newText = item.kind === "pair" ? item.right?.text : item.text;
+    if (item.kind === "-") {
+      lines.push(`- ${item.text ?? ""}`);
+    } else if (item.kind === "+") {
+      lines.push(`+ ${item.text ?? ""}`);
+    } else if (item.kind === "pair") {
+      if (item.left) {
+        lines.push(`- ${oldText ?? ""}`);
+      }
+      if (item.right) {
+        lines.push(`+ ${newText ?? ""}`);
+      }
+    } else {
+      lines.push(`  ${item.text ?? ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+/** @param {Map<string, {level: string, count: number}>} marks @param {string} path */
+export function markPriority(marks, path) {
+  const mark = marks.get(path);
+  return mark ? LEVEL_RANK[mark.level] ?? 0 : 0;
+}

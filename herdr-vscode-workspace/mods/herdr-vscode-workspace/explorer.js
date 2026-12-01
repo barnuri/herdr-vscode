@@ -9,6 +9,7 @@ import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { activeGuideLevel, excludeMatcher, treeKeyAction, compactChain, problemMarks } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
+import { mergeProblemChecks } from "./explorer-core.js";
 
 const ROW = 22;
 const MAX_ROWS = 2500;
@@ -626,7 +627,7 @@ export const explorerMethods = {
     this.rowOrder = [];
     this.keyRows = [];
     this.keyEntries = new Map();
-    this.problems = problemMarks(shared(CHECKS_KEY));
+    this.problems = problemMarks(mergeProblemChecks(shared(CHECKS_KEY), shared("herdr-vscode.lsp.diagnostics")));
     const roots = this.ws?.roots ?? [];
     // One folder: like VS Code, its contents sit at the top level with no folder row.
     if (roots.length === 1) {
