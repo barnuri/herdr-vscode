@@ -9,6 +9,7 @@ import {
 import { parseJsonc, stripJsonc } from "./jsonc.js";
 import { READ } from "./git-core.js";
 import { isGitStatePath, snapshotKey, isFreshSnapshot, pruneEntries, capEntries } from "./perf-core.js";
+import { featureEnabled } from "./settings.js";
 
 export { contextKey, rootFor, baseName };
 
@@ -113,6 +114,9 @@ export const isGitWatched = (root) => Boolean(root) && /** @type {any} */ (share
 // commit in a terminal shows at once. Returns a stop function. Remote repos are not watched.
 /** @param {string} root @param {any} cx @param {{ on?: string | null }} [options] */
 export function watchGitDir(root, cx, { on = null } = {}) {
+  if (!featureEnabled("sourceControl")) {
+    return () => {};
+  }
   let stopped = false;
   /** @type {any} */
   let watcher = null;
@@ -126,7 +130,7 @@ export function watchGitDir(root, cx, { on = null } = {}) {
       return;
     }
     setShared(WATCHED_KEY, { root, at: Date.now() });
-    while (!stopped) {
+    while (!stopped && featureEnabled("sourceControl")) {
       let paths;
       try {
         watcher = watchFolder(gitdir);

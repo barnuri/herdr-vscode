@@ -5,6 +5,7 @@ import { TEXT, Icon, Button, Badge, SectionHead } from "./ui.js";
 import { timeAgo } from "./git-core.js";
 import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
 import UpdatesWorker from "./updates-worker.js";
+import { featureEnabled } from "./settings.js";
 
 class HerdrVscodeUpdates extends View {
   static MOD = "herdr-vscode-updates";
@@ -34,9 +35,15 @@ class HerdrVscodeUpdates extends View {
       return;
     }
     this.worker = new UpdatesWorker();
-    this.worker.start(cx);
-    this.reload(cx);
-    cx.timer.every(HerdrVscodeUpdates.REFRESH_MS, (/** @type {any} */ cx) => this.reload(cx));
+    if (featureEnabled("updates")) {
+      this.worker.start(cx);
+      this.reload(cx);
+    }
+    cx.timer.every(HerdrVscodeUpdates.REFRESH_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("updates")) {
+        this.reload(cx);
+      }
+    });
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();

@@ -10,7 +10,7 @@ import { confirmMethods, runAction } from "./actions.js";
 import { TEXT, Icon, ConfirmView, stateLook } from "./ui.js";
 import { findNode } from "./layout-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } from "./fileops-core.js";
-import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { featureEnabled, getSetting, pollInterval, setSetting, whenSettings } from "./settings.js";
 import { toast } from "./log.js";
 import { pickerMethods, activeEditor, openEditorPick, runIndentCommand } from "./picker.js";
 import { indentLabel } from "./editor-status-core.js";
@@ -88,8 +88,12 @@ class HerdrVscodeStatus extends View {
     if (checking()) {
       return;
     }
-    this.pacer = new PollPacer({ baseMs: HerdrVscodeStatus.GIT_MS, maxMs: HerdrVscodeStatus.GIT_MAX_MS });
-    cx.timer.every(HerdrVscodeStatus.FOLLOW_MS, (/** @type {HostContext} */ cx) => this.follow(cx));
+    this.pacer = new PollPacer({ baseMs: pollInterval("statusMs", HerdrVscodeStatus.GIT_MS, 1000), maxMs: HerdrVscodeStatus.GIT_MAX_MS });
+    cx.timer.every(HerdrVscodeStatus.FOLLOW_MS, (/** @type {HostContext} */ cx) => {
+      if (featureEnabled("statusBar")) {
+        this.follow(cx);
+      }
+    });
     this.scheduleGit(cx);
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       for (;;) {
@@ -131,10 +135,11 @@ class HerdrVscodeStatus extends View {
   // hidden window reads nothing.
   /** @param {HostContext} cx */
   scheduleGit(cx) {
-    this.pacer.baseMs = isGitWatched(this.repo?.top) ? HerdrVscodeStatus.WATCHED_GIT_MS : HerdrVscodeStatus.GIT_MS;
+    const configured = pollInterval("statusMs", HerdrVscodeStatus.GIT_MS, 1000);
+    this.pacer.baseMs = isGitWatched(this.repo?.top) ? HerdrVscodeStatus.WATCHED_GIT_MS : configured;
     this.pacer.maxMs = Math.max(this.pacer.baseMs, HerdrVscodeStatus.GIT_MAX_MS);
     cx.timer.after(this.pacer.nextMs(), (/** @type {HostContext} */ cx) => {
-      if (window()?.visible !== false) {
+      if (featureEnabled("statusBar") && window()?.visible !== false) {
         this.refresh(cx);
       }
       this.scheduleGit(cx);

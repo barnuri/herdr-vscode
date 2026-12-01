@@ -57,6 +57,7 @@ mods/*/scripts.js
 mods/*/search-core.js
 mods/*/settings-core.js
 mods/*/settings-editor-core.js
+mods/*/settings-runtime-core.js
 mods/*/settings-schema.js
 mods/*/settings.js
 mods/*/side-sections.js

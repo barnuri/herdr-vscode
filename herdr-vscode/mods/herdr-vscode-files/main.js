@@ -14,7 +14,7 @@ import { conflictMethods } from "./conflicts.js";
 import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
 import { lspMethods } from "./lsp.js";
-import { whenSettings } from "./settings.js";
+import { featureEnabled, whenSettings } from "./settings.js";
 
 class HerdrVscodeFiles extends View {
   static FOLLOW_MS = 400;
@@ -115,7 +115,11 @@ class HerdrVscodeFiles extends View {
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeFiles.FOLLOW_MS, (/** @type {any} */ cx) => /** @type {any} */ (this).followTree(cx));
+    cx.timer.every(HerdrVscodeFiles.FOLLOW_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("explorer")) {
+        /** @type {any} */ (this).followTree(cx);
+      }
+    });
     this.reloadPacer = new PollPacer({ baseMs: HerdrVscodeFiles.REFRESH_MS, maxMs: HerdrVscodeFiles.REFRESH_MAX_MS });
     this.scheduleReload(cx);
   }
@@ -125,7 +129,7 @@ class HerdrVscodeFiles extends View {
   /** @param {any} cx */
   scheduleReload(cx) {
     cx.timer.after(this.reloadPacer.nextMs(), (/** @type {any} */ cx) => {
-      if (window()?.visible !== false) {
+      if (featureEnabled("explorer") && window()?.visible !== false) {
         /** @type {any} */ (this).reload(cx, true);
       }
       this.scheduleReload(cx);

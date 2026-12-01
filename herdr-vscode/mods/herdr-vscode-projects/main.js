@@ -11,6 +11,7 @@ import {
   CONFIG_FILE, CACHE_FILE, DEFAULT_CONFIG, MANUAL, normalizeConfig, addManualProject, removeManualProject, pickCache, discovered, mergeProjects,
   sortProjects, parseConfigText, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, baseName,
 } from "./projects-core.js";
+import { featureEnabled, livePoll } from "./settings.js";
 
 /** @typedef {import("./projects-core.js").Project} Project */
 
@@ -72,9 +73,15 @@ class HerdrVscodeProjects extends View {
     if (checking()) {
       return;
     }
-    this.load(cx);
-    cx.timer.every(HerdrVscodeProjects.REFRESH_MS, (/** @type {any} */ cx) => this.discover(cx));
-    cx.timer.every(HerdrVscodeProjects.OPEN_REFRESH_MS, (/** @type {any} */ cx) => cx.notify());
+    if (featureEnabled("projects")) {
+      this.load(cx);
+    }
+    livePoll(cx, "projects", "projectsMs", HerdrVscodeProjects.REFRESH_MS, (/** @type {any} */ timerCx) => this.discover(timerCx));
+    cx.timer.every(HerdrVscodeProjects.OPEN_REFRESH_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("projects")) {
+        cx.notify();
+      }
+    });
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -120,7 +127,7 @@ class HerdrVscodeProjects extends View {
 
   /** @param {any} cx */
   discover(cx) {
-    if (this.scanning) {
+    if (!featureEnabled("projects") || this.scanning) {
       return;
     }
     this.scanning = true;

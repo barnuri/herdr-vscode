@@ -13,7 +13,7 @@ import {
   CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlans, trashTargets, dropPlan, undoDropSteps, clipPaths, journalPush, journalTop, journalPop, parseTrashMoves, renameSteps,
 } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
-import { getSetting, loadSettings, setWorkspaceSettings } from "./settings.js";
+import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings } from "./settings.js";
 import { sectionsOfFlat, layerSettings } from "./settings-core.js";
 import { parseJsonc } from "./jsonc.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
@@ -191,7 +191,11 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     setShared(HerdrVscodeWorkspace.SHARED_RECENT, this.recent);
     this.cmdSeen = /** @type {any} */ (shared(HerdrVscodeWorkspace.SHARED_COMMAND))?.id ?? null;
     cx.spawn(async (/** @type {any} */ cx) => this.restoreWorkspace(cx));
-    cx.timer.every(HerdrVscodeWorkspace.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
+    cx.timer.every(HerdrVscodeWorkspace.FOLLOW_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("explorer")) {
+        this.follow(cx);
+      }
+    });
     this.statusPacer = new PollPacer({ baseMs: HerdrVscodeWorkspace.STATUS_MS, maxMs: HerdrVscodeWorkspace.STATUS_MAX_MS });
     this.scheduleStatus(cx);
     cx.spawn(async (/** @type {any} */ cx) => {
@@ -893,12 +897,15 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   watch(/** @type {any} */ root, /** @type {any} */ cx) {
     this.watcher?.cancel?.();
     this.watching = root;
+    if (!featureEnabled("explorer")) {
+      return;
+    }
     // watchFolder sees this Mac only; a folder on another machine refreshes on the timer.
     if (!root || this.onFor(root)) {
       return;
     }
     cx.spawn(async (/** @type {any} */ cx) => {
-      while (this.watching === root) {
+      while (this.watching === root && featureEnabled("explorer")) {
         let paths;
         try {
           this.watcher = watchFolder(root);
@@ -925,7 +932,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   // One timer chain: the next pass backs off while no repo changed. A hidden window reads nothing.
   scheduleStatus(/** @type {any} */ cx) {
     cx.timer.after(this.statusPacer.nextMs(), (/** @type {any} */ cx) => {
-      if (window()?.visible !== false) {
+      if (featureEnabled("explorer") && window()?.visible !== false) {
         this.statusPacer.note({ changed: Boolean(this.statusChanged), tookMs: 0 });
         this.statusChanged = false;
         this.refreshStale(cx);

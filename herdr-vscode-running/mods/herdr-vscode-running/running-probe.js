@@ -5,6 +5,7 @@ import { gitStatus } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer, stalest } from "./poll-core.js";
 import { gitCounts, formatGitLine, parseActivity, parseOrchJobs, orchLookup, terminalAddress, attachTargetOf } from "./running-core.js";
+import { featureEnabled } from "./settings.js";
 
 class RunningProbe {
   static GIT_REFRESH_MS = 4000;
@@ -46,7 +47,11 @@ class RunningProbe {
   /** @param {any} cx @returns {void} */
   start(cx) {
     this.scheduleGit(cx, RunningProbe.GIT_REFRESH_MS);
-    this.refreshOrch(cx, () => this.scheduleOrch(cx, this.orchPacer.nextMs()));
+    if (featureEnabled("ai")) {
+      this.refreshOrch(cx, () => this.scheduleOrch(cx, this.orchPacer.nextMs()));
+    } else {
+      this.scheduleOrch(cx, this.orchPacer.nextMs());
+    }
   }
 
   // The repo folders on screen: [{ path, on }], set while rendering.
@@ -118,6 +123,10 @@ class RunningProbe {
 
   /** @param {any} cx @param {() => void} done @returns {void} */
   refreshGit(cx, done = () => {}) {
+    if (!featureEnabled("running")) {
+      done();
+      return;
+    }
     if (this.busy || this.wanted.length === 0) {
       done();
       return;
@@ -161,6 +170,10 @@ class RunningProbe {
 
   /** @param {any} cx @param {() => void} done @returns {void} */
   refreshOrch(cx, done = () => {}) {
+    if (!featureEnabled("ai") || !featureEnabled("running")) {
+      done();
+      return;
+    }
     const startedAt = Date.now();
     cx.spawn(async (/** @type {any} */ cx) => {
       let changed = false;

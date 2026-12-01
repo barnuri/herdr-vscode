@@ -12,7 +12,7 @@ import { findNode, tabSizing, tabDropSide } from "./layout-core.js";
 import { logInfo, toast } from "./log.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
-import { whenSettings, terminalsInPanel, getSetting } from "./settings.js";
+import { featureEnabled, whenSettings, terminalsInPanel, getSetting } from "./settings.js";
 import { editorTabs } from "./terminal-core.js";
 import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, NAV_KEY, NAV_LINE_KEY, CLOSED_KEY } from "./nav-core.js";
 import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
@@ -225,7 +225,12 @@ class HerdrVscodeTabs extends View {
     }
     /** @type {any} */ (this).cmdSeen = /** @type {any} */ (/** @type {{ id?: string } | null} */ (shared(HerdrVscodeTabs.KEY_CMD))?.id ?? null);
     cx.timer.every(HerdrVscodeTabs.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
-    cx.timer.every(HerdrVscodeTabs.SCRIPTS_RESCAN_MS, (/** @type {any} */ cx) => { /** @type {any} */ (this).scriptsKey = /** @type {any} */ (null); this.detectScripts(cx); });
+    cx.timer.every(HerdrVscodeTabs.SCRIPTS_RESCAN_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("scripts")) {
+        /** @type {any} */ (this).scriptsKey = /** @type {any} */ (null);
+        this.detectScripts(cx);
+      }
+    });
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
