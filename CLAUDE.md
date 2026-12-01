@@ -117,6 +117,13 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
 | `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
 | `features.markdownDiff` | `true` | Show rendered before and after previews for Markdown diffs |
+| `features.blockedEditorDecorations` | `true` | Enable editor decorations when Herdr exposes the capability |
+| `features.blockedMergeEditor` | `true` | Enable prepared merge-editor features when Herdr exposes editor groups and scroll sync |
+| `features.blockedTerminalEvents` | `true` | Enable terminal marks, sticky scroll, IntelliSense and quick fixes when Herdr exposes terminal events |
+| `features.blockedExtensionLifecycle` | `true` | Enable extension marketplace, lifecycle and package features when Herdr exposes extension APIs |
+| `features.blockedWorkbenchLayout` | `true` | Enable floating windows and shared editor groups when Herdr exposes layout APIs |
+| `features.blockedAccessibility` | `true` | Enable screen-reader and renderer accessibility features when Herdr exposes accessibility APIs |
+| `features.blockedProductIcons` | `true` | Enable product icon themes when Herdr exposes an icon-theme API |
 | `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |
 | `polling.ciMs` | `30000` | CI / CD list refresh interval in milliseconds |
 | `polling.sourceControlMs` | `10000` | Source Control refresh interval in milliseconds |
