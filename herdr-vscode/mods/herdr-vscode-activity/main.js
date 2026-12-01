@@ -9,7 +9,7 @@ import { findNode, zenToggle, withPanelAt, withViewMoved, stackOf, SECONDARY } f
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
-import { loadSettings, getSetting, setSetting, setSettings, watchSettings } from "./settings.js";
+import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
 import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile } from "./settings-editor.js";
 import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
 
@@ -115,14 +115,28 @@ class HerdrVscodeActivity extends View {
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeActivity.BADGE_REFRESH_MS, (/** @type {HostContext} */ cx) => cx.notify());
+    let lastBadgeAt = 0;
+    cx.timer.every(250, (/** @type {HostContext} */ cx) => {
+      const now = Date.now();
+      if ((featureEnabled("activityBar") || featureEnabled("notifications")) && now - lastBadgeAt >= pollInterval("activityMs", HerdrVscodeActivity.BADGE_REFRESH_MS, 250)) {
+        lastBadgeAt = now;
+        cx.notify();
+      }
+    });
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       await HerdrVscodeActivity.loadConfig();
       cx.notify();
     });
     this.watchExtensions(cx);
     watchSettings(cx);
-    cx.timer.every(HerdrVscodeActivity.OS_THEME_MS, () => HerdrVscodeActivity.followOsTheme());
+    let lastThemeAt = 0;
+    cx.timer.every(500, () => {
+      const now = Date.now();
+      if (getSetting("window", "autoDetectColorScheme", false) && now - lastThemeAt >= pollInterval("appearanceMs", HerdrVscodeActivity.OS_THEME_MS, 500)) {
+        lastThemeAt = now;
+        HerdrVscodeActivity.followOsTheme();
+      }
+    });
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -153,7 +167,11 @@ class HerdrVscodeActivity extends View {
   /** @param {HostContext} cx */
   watchExtensions(cx) {
     this.rescanExtensions(cx);
-    cx.timer.every(HerdrVscodeActivity.EXTENSIONS_RESCAN_MS, (/** @type {HostContext} */ cx) => this.rescanExtensions(cx));
+    cx.timer.every(HerdrVscodeActivity.EXTENSIONS_RESCAN_MS, (/** @type {HostContext} */ cx) => {
+      if (featureEnabled("extensions")) {
+        this.rescanExtensions(cx);
+      }
+    });
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       for (;;) {
         try {
@@ -161,7 +179,9 @@ class HerdrVscodeActivity extends View {
         } catch {
           return;
         }
-        this.rescanExtensions(cx);
+        if (featureEnabled("extensions")) {
+          this.rescanExtensions(cx);
+        }
       }
     });
   }

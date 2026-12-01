@@ -7,6 +7,7 @@ import { SectionHead, sectionOpen } from "./side-sections.js";
 import { PM_ICON, store, save, findProject, pmOf, keyOf, allScripts, chosenOf, runScript } from "./scripts.js";
 import { TaskCommands, TasksPicker } from "./tasks-picker.js";
 import { PollPacer } from "./poll-core.js";
+import { featureEnabled, livePoll } from "./settings.js";
 
 /** @typedef {{root: string, name: string, on?: string|null, detected?: string, declared?: boolean, installed: string[], groups: ScriptGroup[], pm?: string, chosen?: Record<string, string>, recent?: Record<string, string[]>}} ScriptProject */
 /** @typedef {{dir: string, name: string, rel?: string|null, scripts: ScriptInfo[]}} ScriptGroup */
@@ -64,9 +65,9 @@ export default class HerdrVscodeScripts extends View {
     });
     this.detectPacer = new PollPacer({ baseMs: HerdrVscodeScripts.DETECT_MS, maxMs: HerdrVscodeScripts.DETECT_MAX_MS });
     this.scheduleDetect(cx);
-    cx.timer.every(HerdrVscodeScripts.REDETECT_MS, (/** @type {any} */ cx) => {
+    livePoll(cx, "scripts", "scriptsMs", HerdrVscodeScripts.REDETECT_MS, (/** @type {any} */ timerCx) => {
       this.key = null;
-      this.detect(cx);
+      this.detect(timerCx);
     });
   }
 
@@ -74,7 +75,13 @@ export default class HerdrVscodeScripts extends View {
   // stays the same, and snaps back to DETECT_MS when it changes.
   /** @param {any} cx @returns {void} */
   scheduleDetect(cx) {
-    cx.timer.after(this.detectPacer.nextMs(), (/** @type {any} */ cx) => this.detect(cx, false, () => this.scheduleDetect(cx)));
+    cx.timer.after(this.detectPacer.nextMs(), (/** @type {any} */ cx) => {
+      if (featureEnabled("scripts")) {
+        this.detect(cx, false, () => this.scheduleDetect(cx));
+      } else {
+        this.scheduleDetect(cx);
+      }
+    });
   }
 
   // The list opens from the control (props.menu) or straight from mod.open.

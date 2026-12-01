@@ -12,7 +12,7 @@ import { TEXT, Icon, IconButton, Badge, Button, Message, ConfirmView, stateLook,
 import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { loadIcons } from "./icons.js";
 import { toast, logError } from "./log.js";
-import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { featureEnabled, getSetting, livePoll, setSetting, whenSettings } from "./settings.js";
 import { logViewMethods, showJobLog } from "./log-view.js";
 
 /** @typedef {{ id: string|number, kind: string, label: string, title?: string, sha?: string, ref?: string, number: number, url: string, created: string, started?: string, finished?: string, actor?: string, event?: string }} CiRun */
@@ -135,11 +135,27 @@ export default class HerdrVscodeCi extends View {
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeCi.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
-    cx.timer.every(HerdrVscodeCi.LIST_MS, (/** @type {any} */ cx) => this.pollRuns(cx));
-    cx.timer.every(HerdrVscodeCi.LIVE_MS, (/** @type {any} */ cx) => this.live(cx));
-    cx.timer.every(HerdrVscodeCi.SUMMARY_MS, (/** @type {any} */ cx) => this.summarize(cx));
-    cx.timer.after(HerdrVscodeCi.FIRST_SUMMARY_MS, (/** @type {any} */ cx) => this.summarize(cx));
+    cx.timer.every(HerdrVscodeCi.FOLLOW_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("ci")) {
+        this.follow(cx);
+      }
+    });
+    livePoll(cx, "ci", "ciMs", HerdrVscodeCi.LIST_MS, (/** @type {any} */ timerCx) => this.pollRuns(timerCx));
+    cx.timer.every(HerdrVscodeCi.LIVE_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("ci")) {
+        this.live(cx);
+      }
+    });
+    cx.timer.every(HerdrVscodeCi.SUMMARY_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("ci")) {
+        this.summarize(cx);
+      }
+    });
+    cx.timer.after(HerdrVscodeCi.FIRST_SUMMARY_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("ci")) {
+        this.summarize(cx);
+      }
+    });
   }
 
   /** @param {any} overlay */

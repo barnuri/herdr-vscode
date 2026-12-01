@@ -4,6 +4,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { exec, readTextFile, shared, setShared, playSound, watchFolder } from "herdr";
+import { featureEnabled } from "./settings.js";
 import { ctx, baseName, repoTop } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { TEXT, Icon } from "./ui.js";
@@ -106,7 +107,7 @@ export const testingMethods = {
   /** @param {any} cx */
   watchTests(cx) {
     const self = /** @type {any} */ (this);
-    if (self.testingWatch) {
+    if (!featureEnabled("testing") || self.testingWatch) {
       return;
     }
     self.testingWatch = true;
@@ -119,7 +120,9 @@ export const testingMethods = {
         }
         const top = (await repoTop(self.tops ?? new Map(), context.cwd, context.on)) ?? context.cwd;
         await watchFolder(top).catch(() => null);
-        await self.testRepo(top, context.on, false);
+        if (featureEnabled("testing")) {
+          await self.testRepo(top, context.on, false);
+        }
       }
     });
   },

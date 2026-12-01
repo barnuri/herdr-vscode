@@ -90,6 +90,39 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `languages.typescript` | `{}` | Language-specific overrides for TypeScript files |
 | `languages.python` | `{}` | Language-specific overrides for Python files |
 | `extensions.ignoredRecommendations` | `[]` | Recommended extension ids hidden from extension recommendations |
+| `features.activityBar` | `true` | Show and update the Activity Bar |
+| `features.explorer` | `true` | Enable the Explorer view and its file, watcher and decoration updates |
+| `features.search` | `true` | Enable the Search view and file link checks |
+| `features.sourceControl` | `true` | Enable Source Control views, repository polling and SCM integrations |
+| `features.gitHistory` | `true` | Enable Git History views and refreshes |
+| `features.ci` | `true` | Enable CI / CD views and provider subprocess polling |
+| `features.running` | `true` | Enable the Running view, agent probes and repository status polling |
+| `features.projects` | `true` | Enable Projects discovery and refresh |
+| `features.pendingRepos` | `true` | Enable Pending Repos audits and badge updates |
+| `features.scripts` | `true` | Enable NPM Scripts, task detection and task integrations |
+| `features.testing` | `true` | Enable Testing view commands, runners and workspace watching |
+| `features.problems` | `true` | Enable Problems collection, task matchers and checks |
+| `features.ports` | `true` | Enable Ports collection and listening-process subprocesses |
+| `features.output` | `true` | Enable Output log reads and refresh |
+| `features.statusBar` | `true` | Enable status bar items and repository polling |
+| `features.updates` | `true` | Enable update checks and background update worker |
+| `features.extensions` | `true` | Enable extension discovery, recommendations and mod-folder watching |
+| `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
+| `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
+| `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
+| `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
+| `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |
+| `polling.ciMs` | `30000` | CI / CD list refresh interval in milliseconds |
+| `polling.sourceControlMs` | `10000` | Source Control refresh interval in milliseconds |
+| `polling.statusMs` | `8000` | Status bar Git refresh interval in milliseconds |
+| `polling.runningMs` | `2000` | Running view refresh interval in milliseconds |
+| `polling.projectsMs` | `300000` | Projects discovery interval in milliseconds |
+| `polling.pendingMs` | `300000` | Pending Repos audit interval in milliseconds |
+| `polling.scriptsMs` | `15000` | Script and task detection interval in milliseconds |
+| `polling.portsMs` | `3000` | Ports refresh interval in milliseconds |
+| `polling.outputMs` | `2000` | Output log refresh interval in milliseconds |
+| `polling.appearanceMs` | `3000` | macOS appearance detection interval in milliseconds |
+| `polling.linksMs` | `300` | File-link existence check interval in milliseconds |
 | `diffEditor.ignoreTrimWhitespace` | `false` | Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on |
 | `window.autoDetectColorScheme` | `false` | Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`) |
 | `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern`) | Theme for light appearance |

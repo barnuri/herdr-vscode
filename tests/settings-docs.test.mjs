@@ -57,3 +57,12 @@ test("settings-schema: lists every key the mods read or write", () => {
   assert.deepEqual(missing, []);
   assert.ok(used.size > 20);
 });
+
+test("settings-schema: feature toggles and background limits are searchable", () => {
+  for (const key of ["ci", "running", "pendingRepos", "ports", "lsp", "ai", "fileLinks", "notifications"]) {
+    assert.equal(findSetting(`features.${key}`)?.type, "boolean", `features.${key}`);
+  }
+  for (const key of ["ciMs", "runningMs", "pendingMs", "portsMs", "linksMs"]) {
+    assert.equal(findSetting(`polling.${key}`)?.type, "number", `polling.${key}`);
+  }
+});

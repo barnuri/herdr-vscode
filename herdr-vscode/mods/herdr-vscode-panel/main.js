@@ -18,7 +18,7 @@ import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
-import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
+import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -256,9 +256,19 @@ export default class HerdrVscodePanel extends View {
       this.redirect();
       this.restoreForEditor();
     });
-    cx.timer.every(HerdrVscodePanel.PORT_COUNT_MS, (/** @type {any} */ cx) => this.countPorts(cx));
-    cx.timer.every(HerdrVscodePanel.TASK_POLL_MS, (/** @type {any} */ cx) => this.pollTaskProblems(cx));
-    this.countPorts(cx);
+    cx.timer.every(HerdrVscodePanel.PORT_COUNT_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("ports")) {
+        this.countPorts(cx);
+      }
+    });
+    cx.timer.every(HerdrVscodePanel.TASK_POLL_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("problems")) {
+        this.pollTaskProblems(cx);
+      }
+    });
+    if (featureEnabled("ports")) {
+      this.countPorts(cx);
+    }
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         await this.handleCommand(await nextCommand(), cx);
@@ -276,15 +286,20 @@ export default class HerdrVscodePanel extends View {
     if (view === HerdrVscodePanel.PORTS) {
       this.cwds = new Map();
       this.portsPacer = new PollPacer({ baseMs: HerdrVscodePanel.PORTS_POLL_MS, maxMs: HerdrVscodePanel.PORTS_POLL_MAX_MS });
-      this.loadPorts(cx, () => this.schedulePorts(cx));
+      this.portsPacer.baseMs = pollInterval("portsMs", HerdrVscodePanel.PORTS_POLL_MS, 500);
+      if (featureEnabled("ports")) {
+        this.loadPorts(cx, () => this.schedulePorts(cx));
+      }
     }
     if (view === HerdrVscodePanel.OUTPUT) {
       this.outputChannel = "git";
       this.outputFollow = true;
       this.outputClearedAt = null;
       this.outputScroller = ScrollHandle.new();
-      this.loadOutput(cx);
-      cx.timer.every(HerdrVscodePanel.OUTPUT_POLL_MS, (/** @type {any} */ cx) => this.loadOutput(cx));
+      if (featureEnabled("output")) {
+        this.loadOutput(cx);
+      }
+      livePoll(cx, "output", "outputMs", HerdrVscodePanel.OUTPUT_POLL_MS, (/** @type {any} */ timerCx) => this.loadOutput(timerCx));
     }
     if (view === HerdrVscodePanel.PROBLEMS) {
       // The Problems filter box (PB-02): terms, !excludes, and the severity toggles.
@@ -292,11 +307,19 @@ export default class HerdrVscodePanel extends View {
       this.problemFilter.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
       this.problemLevels = { errors: true, warnings: true, infos: true };
       this.problemView = "tree";
-      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
+      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => {
+        if (featureEnabled("problems")) {
+          cx.notify();
+        }
+      });
     }
     if (view === HerdrVscodePanel.TESTS) {
       this.tops = new Map();
-      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
+      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => {
+        if (featureEnabled("testing")) {
+          cx.notify();
+        }
+      });
     }
   }
 

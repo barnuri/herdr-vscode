@@ -11,7 +11,7 @@ import ContextMenu from "./context-menu.js";
 import { parseAudit, summaryText } from "./pending-core.js";
 import { toast, logError } from "./log.js";
 import { runAction } from "./actions.js";
-import { loadSettings, getSetting } from "./settings.js";
+import { featureEnabled, loadSettings, getSetting, pollInterval } from "./settings.js";
 import { PollPacer } from "./poll-core.js";
 
 class HerdrVscodePending extends View {
@@ -125,9 +125,20 @@ class HerdrVscodePending extends View {
       return;
     }
     this.scanPacer = new PollPacer({ baseMs: HerdrVscodePending.REFRESH_MS, maxMs: HerdrVscodePending.REFRESH_MAX_MS });
-    this.scan(cx, () => this.scheduleScan(cx));
-    cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (/** @type {any} */ cx) => this.rescanWhenShown(cx));
-    cx.timer.every(HerdrVscodePending.AGO_TICK_MS, (/** @type {any} */ cx) => cx.notify());
+    this.scanPacer.baseMs = pollInterval("pendingMs", HerdrVscodePending.REFRESH_MS, 10000);
+    if (featureEnabled("pendingRepos")) {
+      this.scan(cx, () => this.scheduleScan(cx));
+    }
+    cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("pendingRepos")) {
+        this.rescanWhenShown(cx);
+      }
+    });
+    cx.timer.every(HerdrVscodePending.AGO_TICK_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("pendingRepos")) {
+        cx.notify();
+      }
+    });
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         if ((await nextCommand()) === "refresh") {
@@ -141,7 +152,13 @@ class HerdrVscodePending extends View {
   // off while no repo changes or the audit is slow.
   /** @param {any} cx @returns {void} */
   scheduleScan(cx) {
-    cx.timer.after(this.scanPacer.nextMs(), (/** @type {any} */ cx) => this.scan(cx, () => this.scheduleScan(cx)));
+    cx.timer.after(this.scanPacer.nextMs(), (/** @type {any} */ cx) => {
+      if (featureEnabled("pendingRepos")) {
+        this.scan(cx, () => this.scheduleScan(cx));
+      } else {
+        this.scheduleScan(cx);
+      }
+    });
   }
 
   // Each time the view comes into sight it scans again.
@@ -157,6 +174,10 @@ class HerdrVscodePending extends View {
 
   /** @param {any} cx @param {() => void} done @returns {void} */
   scan(cx, done = () => {}) {
+    if (!featureEnabled("pendingRepos")) {
+      done();
+      return;
+    }
     if (this.scanning) {
       done();
       return;

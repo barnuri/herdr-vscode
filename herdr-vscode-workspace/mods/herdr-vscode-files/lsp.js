@@ -6,6 +6,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, exec, appHome, shared, setShared, openOverlay, closeOverlay, readTextFile, writeTextFile } from "herdr";
+import { featureEnabled } from "./settings.js";
 import net from "net";
 import {
   serverFor, encodeMessage, FrameDecoder, initializeRequest, request, didOpen, didChange, positionParams,
@@ -49,6 +50,9 @@ function publishDiagnostics(root, key, files) {
 // The bridge's port: shared() first, then its port file, else start it in a hidden terminal.
 /** @param {string} key @param {string} root @param {any} server @param {any} cx */
 async function bridgePort(key, root, server, cx) {
+  if (!featureEnabled("lsp")) {
+    throw new Error("Language-server integration is disabled in Settings");
+  }
   const known = /** @type {Record<string, number>} */ (shared(PORTS_KEY) ?? {})[key];
   if (known) {
     return known;

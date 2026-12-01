@@ -94,6 +94,27 @@ export const setWorkspaceSettings = (values) => setShared(WORKSPACE_CACHE_KEY, v
 // terminal.inPanel: terminals show in the bottom panel, not in the editor tab bar.
 export const terminalsInPanel = () => getSetting("terminal", "inPanel", true) !== false;
 
+/** @param {string} key */
+export const featureEnabled = (key) => getSetting("features", key, true) !== false;
+
+/** @param {string} key @param {number} fallback @param {number} [minimum] */
+export const pollInterval = (key, fallback, minimum = 100) => {
+  const value = Number(getSetting("polling", key, fallback));
+  return Number.isFinite(value) ? Math.max(minimum, value) : fallback;
+};
+
+/** @param {any} cx @param {string} feature @param {string} setting @param {number} fallback @param {(cx: any) => void} callback @param {number} [tickMs] */
+export const livePoll = (cx, feature, setting, fallback, callback, tickMs = 250) => {
+  let lastRunAt = 0;
+  cx.timer.every(tickMs, (timerCx) => {
+    const now = Date.now();
+    if (featureEnabled(feature) && now - lastRunAt >= pollInterval(setting, fallback)) {
+      lastRunAt = now;
+      callback(timerCx);
+    }
+  });
+};
+
 // The write is refused when another mod changed the file since it was read; the next attempt
 // reads again and merges `values` onto the new content.
 /**

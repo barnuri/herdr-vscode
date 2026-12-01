@@ -10,6 +10,7 @@ import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
 import { hiddenSet, knownTitles, HIDDEN_KEY, TITLES_KEY } from "./hidden.js";
 import RunningProbe from "./running-probe.js";
+import { featureEnabled, pollInterval } from "./settings.js";
 
 class HerdrVscodeRunning extends View {
   static MOD = "herdr-vscode-running";
@@ -111,14 +112,24 @@ class HerdrVscodeRunning extends View {
     if (checking()) {
       return;
     }
-    this.probe.start(cx);
-    this.reloadPrefs(cx);
-    this.watchPrefs(cx);
-    this.refreshRoots(cx);
-    cx.timer.every(HerdrVscodeRunning.ROOTS_REFRESH_MS, (/** @type {any} */ cx) => {
+    if (featureEnabled("running")) {
+      this.probe.start(cx);
+      this.reloadPrefs(cx);
+      this.watchPrefs(cx);
       this.refreshRoots(cx);
-      this.probe.kick(cx);
-      this.pruneSharedMaps();
+    }
+    let lastPollAt = 0;
+    cx.timer.every(HerdrVscodeRunning.ROOTS_REFRESH_MS, (/** @type {any} */ cx) => {
+      const now = Date.now();
+      if (now - lastPollAt < pollInterval("runningMs", HerdrVscodeRunning.ROOTS_REFRESH_MS, 500)) {
+        return;
+      }
+      lastPollAt = now;
+      if (featureEnabled("running")) {
+        this.refreshRoots(cx);
+        this.probe.kick(cx);
+        this.pruneSharedMaps();
+      }
     });
   }
 

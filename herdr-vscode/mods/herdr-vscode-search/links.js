@@ -8,6 +8,7 @@ import { ctx, workspace, repoTop, setActive, baseName } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { findPathLinks, parseLinkTarget, pathCandidates, splitRoot, splitRunsAtLinks } from "./links-core.js";
 import { parentOf } from "./ws-core.js";
+import { featureEnabled, livePoll } from "./settings.js";
 
 export const REVEAL_KEY = "herdr-vscode.reveal";
 const FILES_MOD = "herdr-vscode-files";
@@ -52,6 +53,9 @@ function resolveExisting(path, where) {
 // `where`: { fileDir, root } to resolve relative paths.
 /** @param {unknown} text @param {{fileDir?: string|null, root?: string|null}} where */
 export function linksIn(text, where) {
+  if (!featureEnabled("fileLinks")) {
+    return [];
+  }
   return findPathLinks(text)
     .map((link) => ({ ...link, abs: resolveExisting(link.path, where) }))
     .filter((link) => link.abs);
@@ -59,7 +63,7 @@ export function linksIn(text, where) {
 
 // Checks the queued paths; true when something new is known (re-render then).
 export async function pumpLinks() {
-  if (pumping || !queue.size) {
+  if (!featureEnabled("fileLinks") || pumping || !queue.size) {
     return false;
   }
   pumping = true;
@@ -81,15 +85,15 @@ export async function pumpLinks() {
 // A timer that re-renders the view when newly checked paths turn into links.
 /** @param {{timer: {every: (ms: number, callback: (cx: any) => void) => void}, spawn: (callback: (cx: any) => void|Promise<void>) => void, notify: () => void}} cx @param {number} [everyMs] */
 export function watchLinks(cx, everyMs = 300) {
-  cx.timer.every(everyMs, (cx) => {
+  livePoll(cx, "fileLinks", "linksMs", everyMs, (timerCx) => {
     if (queue.size) {
-      cx.spawn(async (/** @type {{notify: () => void}} */ cx) => {
+      timerCx.spawn(async (/** @type {{notify: () => void}} */ spawnCx) => {
         if (await pumpLinks()) {
-          cx.notify();
+          spawnCx.notify();
         }
       });
     }
-  });
+  }, 100);
 }
 
 // Opens `abs` in the file editor at `line` and asks the Explorer to reveal it.

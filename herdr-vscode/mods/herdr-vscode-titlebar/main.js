@@ -7,7 +7,7 @@ import { TEXT, Icon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
 import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
-import { getSetting } from "./settings.js";
+import { featureEnabled, getSetting } from "./settings.js";
 import UpdatesWorker from "./updates-worker.js";
 
 class HerdrVscodeTitlebar extends View {
@@ -41,7 +41,9 @@ class HerdrVscodeTitlebar extends View {
       return;
     }
     this.updatesWorker = new UpdatesWorker();
-    this.updatesWorker.start(cx);
+    if (featureEnabled("updates")) {
+      this.updatesWorker.start(cx);
+    }
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -93,6 +95,9 @@ class HerdrVscodeTitlebar extends View {
 
   // Like herdr's auto-update status item: "app 1.2.3 · core 0.4.0", then "↑ 1.2.4" when one waits.
   versions(/** @type {any} */ t, /** @type {any} */ stop) {
+    if (!featureEnabled("updates")) {
+      return div();
+    }
     const label = versionsLabel(updates());
     if (!label) {
       return div();
