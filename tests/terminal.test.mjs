@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine, parseShellHistory, newTerminalCwd } from "../shared/terminal-core.js";
+import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine, parseShellHistory, newTerminalCwd, terminalKeyCommand, agentArgs } from "../shared/terminal-core.js";
 
 const SPACE_LABEL = "herdr-vscode.space";
 const spaces = [
@@ -90,4 +90,17 @@ test("TM-13 newTerminalCwd: a split inherits the shown terminal's folder", () =>
   assert.equal(newTerminalCwd({ split: false, shownCwd: "/r/sub", rootPath: "/r", home: "/h" }), "/r");
   assert.equal(newTerminalCwd({ split: true, shownCwd: null, contextCwd: "/c", home: "/h" }), "/c");
   assert.equal(newTerminalCwd({ home: "/h" }), "/h");
+});
+
+test("TM-18 terminal key commands target the shown terminal and reject unknown actions", () => {
+  assert.deepEqual(terminalKeyCommand("terminal.selectAll", "t1"), { name: "terminal.select_all", args: { terminal: "t1" } });
+  assert.deepEqual(terminalKeyCommand("terminal.scrollTop", "t2"), { name: "terminal.scroll", args: { to: "top", terminal: "t2" } });
+  assert.deepEqual(terminalKeyCommand("terminal.rightClickMenu", "t3"), { name: "terminal.right_click", args: { to: "menu", terminal: "t3" } });
+  assert.equal(terminalKeyCommand("terminal.unknown", "t1"), null);
+  assert.equal(terminalKeyCommand("terminal.copy", null), null);
+});
+
+test("AI-06 agent launch arguments stay explicit", () => {
+  assert.deepEqual(agentArgs({ harness: "claude" }), ["claude"]);
+  assert.deepEqual(agentArgs({}), ["opencode"]);
 });

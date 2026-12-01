@@ -150,3 +150,28 @@ export function newTerminalCwd({ split = false, shownCwd = null, rootPath = null
   }
   return rootPath ?? contextCwd ?? home;
 }
+
+/** @type {Map<string, {name:string, args?:Record<string, unknown>}>} */
+const TERMINAL_KEY_COMMANDS = new Map([
+  ["terminal.selectAll", { name: "terminal.select_all" }],
+  ["terminal.copy", { name: "terminal.copy" }],
+  ["terminal.clearSelection", { name: "terminal.clear_selection" }],
+  ["terminal.rightClickProgram", { name: "terminal.right_click", args: { to: "program" } }],
+  ["terminal.rightClickMenu", { name: "terminal.right_click", args: { to: "menu" } }],
+  ["terminal.scrollTop", { name: "terminal.scroll", args: { to: "top" } }],
+  ["terminal.scrollBottom", { name: "terminal.scroll", args: { to: "bottom" } }],
+]);
+
+/** @param {string} id @param {string|null|undefined} address */
+export function terminalKeyCommand(id, address) {
+  const command = TERMINAL_KEY_COMMANDS.get(id);
+  if (!command || !address) {
+    return null;
+  }
+  return { name: command.name, args: { ...command.args, terminal: address } };
+}
+
+/** @param {{harness?:string|null}} args */
+export function agentArgs({ harness = "opencode" } = {}) {
+  return [String(harness || "opencode").trim()];
+}
