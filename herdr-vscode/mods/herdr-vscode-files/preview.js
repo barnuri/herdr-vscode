@@ -145,6 +145,8 @@ export const previewMethods = /** @type {any} */ ({
       this.takeFileMenuCommand(cx);
       this.takeEditorCommand(cx);
       this.publishEditorStatus();
+      this.lspTick(cx);
+      this.takeLspRename(cx);
     });
     this.syncPreview(cx);
   },

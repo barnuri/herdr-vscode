@@ -5,6 +5,7 @@ import { ctx, contextKey, git, gitStatus, repoTop, changedAt, baseName, workspac
 import { parseStatus } from "./git-core.js";
 import { PollPacer } from "./poll-core.js";
 import { workspaceProblems, countProblems } from "./panel-core.js";
+import { mergeLspChecks } from "./lsp-core.js";
 import { confirmMethods, runAction } from "./actions.js";
 import { TEXT, Icon, ConfirmView, stateLook } from "./ui.js";
 import { findNode } from "./layout-core.js";
@@ -393,7 +394,7 @@ class HerdrVscodeStatus extends View {
   // The VS Code style adds problems and ports on the left, the repo's pipeline and the workspace on the right.
   /** @param {Theme} t @param {boolean} mid @param {unknown[]} left @param {unknown[]} right */
   addVscodeChips(t, mid, left, right) {
-    const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), /** @type {any} */ (shared("herdr-vscode.checks") ?? {}));
+    const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), mergeLspChecks(/** @type {any} */ (shared("herdr-vscode.checks") ?? {}), /** @type {any} */ (shared("herdr-vscode.lsp.diagnostics") ?? {})));
     /** @param {string} view */
     const openPanel = (view) => {
       setShared("herdr-vscode.panel", { .../** @type {any} */ (shared("herdr-vscode.panel")), view });

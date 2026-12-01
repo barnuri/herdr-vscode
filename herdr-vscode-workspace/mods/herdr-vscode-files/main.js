@@ -13,6 +13,7 @@ import { fileMenuMethods } from "./file-menu.js";
 import { conflictMethods } from "./conflicts.js";
 import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
+import { lspMethods } from "./lsp.js";
 import { whenSettings } from "./settings.js";
 
 class HerdrVscodeFiles extends View {
@@ -33,6 +34,9 @@ class HerdrVscodeFiles extends View {
     }
     if (initProps.menu) {
       this.menu = initProps.menu;
+      return;
+    }
+    if (/** @type {any} */ (this).initLspPopup(initProps)) {
       return;
     }
     if (initProps.saveAs) {
@@ -87,6 +91,9 @@ class HerdrVscodeFiles extends View {
     if (command === "edit") {
       /** @type {any} */ (this).toggleEdit(cx);
     }
+    if (this.mode === HerdrVscodeFiles.MODE_VIEW && /** @type {any} */ (this).isLspCommand(command)) {
+      /** @type {any} */ (this).lspCommand(command, cx);
+    }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "find" || command === "replace")) {
       /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });
     }
@@ -122,6 +129,9 @@ class HerdrVscodeFiles extends View {
   }
 
   render() {
+    if (/** @type {any} */ (this).lspList || /** @type {any} */ (this).lspRename) {
+      return /** @type {any} */ (this).renderLspPopup();
+    }
     if (this.saveAs) {
       return this.saveAs.render();
     }
@@ -144,5 +154,5 @@ class HerdrVscodeFiles extends View {
   }
 }
 
-Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods);
+Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods, lspMethods);
 export default HerdrVscodeFiles;

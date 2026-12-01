@@ -6,6 +6,7 @@ import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
+import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
 import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
@@ -141,13 +142,14 @@ export default class HerdrVscodePanel extends View {
   }
 
   /** @returns {Record<string, any>} */
+  // Check runs plus the language servers' diagnostics (herdr-vscode-files lsp.js).
   static checks() {
-    return shared(HerdrVscodePanel.CHECKS_KEY) ?? {};
+    return mergeLspChecks(/** @type {any} */ (shared(HerdrVscodePanel.CHECKS_KEY) ?? {}), /** @type {any} */ (shared("herdr-vscode.lsp.diagnostics") ?? {}));
   }
 
   /** @param {string} top @param {Record<string, any>|any} entry */
   static setChecks(top, entry) {
-    setShared(HerdrVscodePanel.CHECKS_KEY, { ...HerdrVscodePanel.checks(), [top]: entry });
+    setShared(HerdrVscodePanel.CHECKS_KEY, { .../** @type {any} */ (shared(HerdrVscodePanel.CHECKS_KEY)), [top]: entry });
   }
 
   // Only the maximize button makes the panel "maximized"; a panel dragged taller is a normal size.

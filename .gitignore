@@ -34,6 +34,7 @@ mods/*/layout-core.js
 mods/*/links-core.js
 mods/*/links.js
 mods/*/log.js
+mods/*/lsp-core.js
 mods/*/nav-core.js
 mods/*/notify-core.js
 mods/*/output-core.js
