@@ -250,7 +250,7 @@ class HerdrVscodeTabs extends View {
   }
 
   applyPostedCommand() {
-    const posted = /** @type {{ id?: string, cmd?: "keep" | "pin" | "unpin", tab?: string } | null} */ (shared(HerdrVscodeTabs.KEY_CMD));
+    const posted = /** @type {{ id?: string, cmd?: "keep" | "pin" | "unpin" | "close", tab?: string } | null} */ (shared(HerdrVscodeTabs.KEY_CMD));
     if (!posted?.id || posted.id === /** @type {any} */ (this).cmdSeen) {
       return;
     }
@@ -263,6 +263,13 @@ class HerdrVscodeTabs extends View {
     }
     if (posted.cmd === "unpin") {
       this.pin(posted.tab, false);
+    }
+    // Open Editors (herdr-vscode-files) closes a tab through the same unsaved-file check.
+    if (posted.cmd === "close") {
+      const tab = HerdrVscodeTabs.activeSpace()?.tabs?.find((candidate) => candidate.id === posted.tab);
+      if (tab) {
+        HerdrVscodeTabs.closeTab(tab, "open editors");
+      }
     }
   }
 

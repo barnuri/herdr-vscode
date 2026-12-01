@@ -5,6 +5,7 @@ import { PollPacer } from "./poll-core.js";
 import { treeMethods } from "./tree.js";
 import { previewMethods } from "./preview.js";
 import { timelineMethods } from "./timeline.js";
+import { openEditorsMethods } from "./open-editors.js";
 import { loadIcons } from "./icons.js";
 import { findMethods } from "./find.js";
 import { untitledMethods } from "./untitled.js";
@@ -18,6 +19,7 @@ class HerdrVscodeFiles extends View {
   static REFRESH_MAX_MS = 60000;
   static MODE_VIEW = "view";
   static MODE_TIMELINE = "timeline";
+  static MODE_OPEN_EDITORS = "openEditors";
 
   /** @param {any} given @param {any} cx */
   init(given, cx) {
@@ -36,6 +38,11 @@ class HerdrVscodeFiles extends View {
       return;
     }
     loadIcons(/** @type {any} */ (this), cx);
+    if (initProps.section === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
+      this.mode = HerdrVscodeFiles.MODE_OPEN_EDITORS;
+      /** @type {any} */ (this).initOpenEditors(initProps, cx);
+      return;
+    }
     if (initProps.section === HerdrVscodeFiles.MODE_TIMELINE) {
       this.initTimelineMode(initProps, cx);
       return;
@@ -120,6 +127,9 @@ class HerdrVscodeFiles extends View {
     if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
       return /** @type {any} */ (this).renderPreview();
     }
+    if (this.mode === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
+      return /** @type {any} */ (this).renderOpenEditors();
+    }
     if (this.mode === HerdrVscodeFiles.MODE_TIMELINE) {
       return /** @type {any} */ (this).renderTimeline();
     }
@@ -127,5 +137,5 @@ class HerdrVscodeFiles extends View {
   }
 }
 
-Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, untitledMethods, fileMenuMethods);
+Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods);
 export default HerdrVscodeFiles;

@@ -109,3 +109,86 @@ export function matchSnippet(text, col, length, { before = DEFAULT_SNIPPET_BEFOR
   // Text offsets of the parts, to colour them with the line's syntax runs.
   return { head, hit, tail, ellipsis: from > 0, headFrom: from + lead, start, end: start + length, tailEnd: start + length + width };
 }
+
+// SR-08 multiline search: git grep matches one line at a time, so a query with a newline (or a
+// regex with \n) runs through ripgrep with -U instead.
+/** @param {string} query @param {boolean} regex */
+export const isMultiline = (query, regex) => query.includes("\n") || (regex && /\\n/.test(query));
+
+/** @param {string} pattern @param {boolean} exclude */
+function rgGlobs(pattern, exclude) {
+  const clean = pattern.replace(/^\.\//, "").replace(/\/+$/, "");
+  if (!clean) {
+    return [];
+  }
+  const anchored = clean.startsWith("**/") || clean.startsWith("/") ? clean.replace(/^\//, "") : clean.includes("/") ? clean : `**/${clean}`;
+  const bang = exclude ? "!" : "";
+  return ["-g", `${bang}${anchored}`, "-g", `${bang}${anchored}/**`];
+}
+
+// ripgrep arguments for the same options as grepArgs; it searches "." in the repo folder.
+/**
+ * @param {string} query
+ * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean}} options
+ */
+export function rgArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true } = {}) {
+  const args = ["--json", "-U", "--hidden", "-g", "!.git", caseSensitive ? "-s" : "-i"];
+  if (word) {
+    args.push("-w");
+  }
+  if (!regex) {
+    args.push("-F");
+  }
+  if (!ignoreFiles) {
+    args.push("--no-ignore");
+  }
+  args.push(...splitPatterns(include).flatMap((pattern) => rgGlobs(pattern, false)));
+  args.push(...splitPatterns(exclude).flatMap((pattern) => rgGlobs(pattern, true)));
+  return [...args, "-e", query, "--", "."];
+}
+
+// `rg --json` output -> the same shape as parseGrep. A match that spans lines is listed at its
+// first line; `len` is the part of it on that line.
+/**
+ * @param {unknown} stdout @param {{maxMatches?: number}} options
+ * @returns {{files: {rel: string, matches: {line: number, col: number, text: string, len: number}[]}[], total: number, truncated: boolean}}
+ */
+export function parseRgJson(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
+  /** @type {Map<string, {rel: string, matches: {line: number, col: number, text: string, len: number}[]}>} */
+  const files = new Map();
+  let total = 0;
+  for (const row of String(stdout ?? "").split("\n")) {
+    let event;
+    try {
+      event = JSON.parse(row);
+    } catch {
+      continue;
+    }
+    const data = event?.type === "match" ? event.data : null;
+    const lines = data?.lines?.text;
+    const path = data?.path?.text;
+    if (typeof lines !== "string" || typeof path !== "string") {
+      continue;
+    }
+    const rel = path.replace(/^\.\//, "");
+    const file = files.get(rel) ?? { rel, matches: [] };
+    for (const sub of data.submatches ?? []) {
+      if (total >= maxMatches) {
+        files.set(rel, file);
+        return { files: [...files.values()], total, truncated: true };
+      }
+      const start = byteToIndex(lines, sub.start);
+      const end = byteToIndex(lines, sub.end);
+      const lineStart = lines.lastIndexOf("\n", start - 1) + 1;
+      const newline = lines.indexOf("\n", start);
+      const lineEnd = newline < 0 ? lines.length : newline;
+      const before = lines.slice(0, start).split("\n").length - 1;
+      file.matches.push({ line: data.line_number + before, col: start - lineStart + 1, text: lines.slice(lineStart, lineEnd), len: Math.max(1, Math.min(end, lineEnd) - start) });
+      total++;
+    }
+    if (file.matches.length) {
+      files.set(rel, file);
+    }
+  }
+  return { files: [...files.values()], total, truncated: false };
+}

@@ -30,6 +30,7 @@ class HerdrVscodeActivity extends View {
   static WAITING_STATUSES = ["blocked", "done"];
   static WORKING_STATUS = "working";
   static EXPLORER_SECTIONS = [
+    { id: "open-editors", icon: "layers", name: "Explorer: Open Editors" },
     { id: "timeline", icon: "history", name: "Explorer: Timeline" },
     { id: "npm", icon: "play", name: "Explorer: NPM Scripts" },
   ];

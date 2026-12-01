@@ -182,3 +182,33 @@ export function autoSaveDue({ mode, dirty, writable, editedAt, now, blurred = fa
   }
   return blurred || now - editedAt >= delay;
 }
+
+// N-G4 Files tree ops: the Files tree's right-click menu uses the Explorer's file operations. Each
+// item either posts a command to the workspace mod (`cmd`) or opens one of its dialogs (`dialog`).
+// A file on another machine gets none (the workspace commands run on this Mac's paths).
+/**
+ * @param {{root: string, rel: string, dir?: boolean, on?: string|null}} menu
+ * @param {{path?: string}|null|undefined} clip
+ * @returns {{id: string, icon: string, label: string, cmd?: Record<string, unknown>, dialog?: Record<string, unknown>}[]}
+ */
+export function treeOpItems(menu, clip) {
+  if (menu.on) {
+    return [];
+  }
+  const abs = menu.rel ? `${menu.root}/${menu.rel}` : menu.root;
+  const folder = menu.dir ? abs : abs.slice(0, abs.lastIndexOf("/"));
+  /** @type {{id: string, icon: string, label: string, cmd?: Record<string, unknown>, dialog?: Record<string, unknown>}[]} */
+  const items = [
+    { id: "newfile", icon: "plus", label: "New File…", dialog: { kind: "newFile", dir: folder } },
+    { id: "cut", icon: "minus", label: "Cut", cmd: { cmd: "clip", path: abs, cut: true } },
+    { id: "copyfile", icon: "copy", label: "Copy", cmd: { cmd: "clip", path: abs, cut: false } },
+  ];
+  if (clip?.path) {
+    items.push({ id: "paste", icon: "download", label: `Paste ${nameOf(clip.path)}`, cmd: { cmd: "paste", folder } });
+  }
+  if (menu.rel) {
+    items.push({ id: "rename", icon: "pencil", label: "Rename…", dialog: { kind: "renameFile", path: abs, name: nameOf(abs) } });
+    items.push({ id: "delete", icon: "trash", label: "Delete", cmd: { cmd: "delete", paths: [abs] } });
+  }
+  return items;
+}

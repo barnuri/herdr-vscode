@@ -146,6 +146,33 @@ export function excludeMatcher(map) {
   return (/** @type {string} */ rel) => regexes.some((regex) => regex.test(rel));
 }
 
+// VS Code's problem decorations: shared("herdr-vscode.checks") ({ [repoTop]: { items: [{ rel,
+// level }] } }) as a map of absolute path -> { level, count }. A file gets its own count; each
+// folder above it gets the worst level and the sum. "error" beats "warning".
+/** @param {unknown} checks @returns {Map<string, {level: string, count: number}>} */
+export function problemMarks(checks) {
+  /** @type {Map<string, {level: string, count: number}>} */
+  const marks = new Map();
+  /** @param {string} path @param {string} level */
+  const add = (path, level) => {
+    const mark = marks.get(path);
+    marks.set(path, { level: mark?.level === "error" || level === "error" ? "error" : "warning", count: (mark?.count ?? 0) + 1 });
+  };
+  for (const [top, check] of Object.entries(checks && typeof checks === "object" ? /** @type {Record<string, any>} */ (checks) : {})) {
+    for (const item of Array.isArray(check?.items) ? check.items : []) {
+      if (typeof item?.rel !== "string" || !item.rel) {
+        continue;
+      }
+      const level = item.level === "error" ? "error" : "warning";
+      const abs = item.rel.startsWith("/") ? item.rel : `${top.replace(/\/+$/, "")}/${item.rel}`;
+      for (let path = abs; path && path !== "/"; path = path.slice(0, path.lastIndexOf("/"))) {
+        add(path, level);
+      }
+    }
+  }
+  return marks;
+}
+
 // The guide level that is bright for a row: the level of the selected folder when the row is
 // inside it, else null.
 /** @param {unknown} rowPath @param {string|null} selectedDir @param {number} selectedDepth */

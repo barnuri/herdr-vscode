@@ -1,8 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared } from "herdr";
+import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec } from "herdr";
 import { workspace, git, ctx, baseName } from "./ws.js";
-import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
+import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson } from "./search-core.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
@@ -14,7 +14,7 @@ import { getSetting, setSetting, whenSettings } from "./settings.js";
 
 /** @typedef {{caseSensitive: boolean, word: boolean, regex: boolean, ignoreFiles: boolean}} SearchOptions */
 /** @typedef {{path: string, name: string}} SearchRoot */
-/** @typedef {{line: number, col: number, text: string}} SearchMatch */
+/** @typedef {{line: number, col: number, text: string, len?: number}} SearchMatch */
 /** @typedef {{rel: string, matches: SearchMatch[]}} SearchFile */
 /** @typedef {{root: SearchRoot, files: SearchFile[], total: number, truncated: boolean}} SearchGroup */
 /** @typedef {{groups: SearchGroup[], total: number, files: number, truncated: boolean, q: string, opts: SearchOptions}} SearchResult */
@@ -229,6 +229,13 @@ export default class HerdrVscodeSearch extends View {
   async searchRoot(root, query, include, exclude) {
     /** @param {string[]} args @returns {Promise<any>} */
     const grep = (/** @type {string[]} */ args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
+    // SR-08: a match across lines needs ripgrep (-U); rg exits 1 when nothing matched.
+    if (isMultiline(query, this.opts.regex)) {
+      const rg = await exec("rg", rgArgs(query, { ...this.opts, include, exclude }), { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
+      if (rg && (rg.code === 0 || rg.code === 1)) {
+        return { root, ...parseRgJson(rg.code === 0 ? rg.stdout : "", { maxMatches: HerdrVscodeSearch.MAX_MATCHES_PER_REPO }) };
+      }
+    }
     let result = await grep(grepArgs(query, { ...this.opts, include, exclude }));
     // A git without PCRE gets the same search with POSIX extended regexes.
     if (result?.code === HerdrVscodeSearch.GIT_USAGE_ERROR && /perl|pcre/i.test(result.stderr ?? "")) {
@@ -302,8 +309,11 @@ export default class HerdrVscodeSearch extends View {
     return rows;
   }
 
-  /** @param {string} text @param {number} col @returns {number} */
-  matchLength(text, col) {
+  /** @param {string} text @param {number} col @param {number} [len] the length rg reported (multiline) @returns {number} */
+  matchLength(text, col, len = 0) {
+    if (len) {
+      return len;
+    }
     /** @type {SearchResult} */
     const result = this.result;
     try {
@@ -371,7 +381,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} t @param {SearchRow} row @param {number} pad @returns {any} */
   drawMatchRow(t, row, pad) {
     const match = row.m;
-    const snippet = matchSnippet(match.text, match.col, this.matchLength(match.text, match.col), { before: HerdrVscodeSearch.SNIPPET_CONTEXT });
+    const snippet = matchSnippet(match.text, match.col, this.matchLength(match.text, match.col, match.len), { before: HerdrVscodeSearch.SNIPPET_CONTEXT });
     const part = () => div().flex_none().whitespace_nowrap();
     const runs = lexCached(match.text, languageOf(row.f.rel));
     const syntax = syntaxColors(t);

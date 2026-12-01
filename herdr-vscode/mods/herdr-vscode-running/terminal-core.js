@@ -94,3 +94,17 @@ export function panelTerminals({ spaces = [], panes = [], owned = [], order = []
 export function pickShown(current, entries) {
   return entries.some((entry) => entry.address === current) ? current : entries[entries.length - 1]?.address ?? null;
 }
+
+// EX-05 Open Editors: the active space's tabs in tab order, without put-away ones and, when
+// terminals live in the panel, without terminal tabs (the editor tab bar shows the same set).
+/**
+ * @template {{ id: string, settled?: boolean, index?: number }} T
+ * @param {{ tabs?: T[] } | null | undefined} space
+ * @param {TermPane[] | null | undefined} panes @param {boolean} hideTerminals
+ * @returns {T[]}
+ */
+export function openEditorTabs(space, panes, hideTerminals) {
+  return (space?.tabs ?? [])
+    .filter((tab) => !tab.settled && !(hideTerminals && isTerminalTab(tab.id, panes)))
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+}

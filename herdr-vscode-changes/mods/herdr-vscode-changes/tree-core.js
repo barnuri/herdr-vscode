@@ -42,6 +42,137 @@ export function guideLevels(depth, firstLevel = 0) {
   return levels;
 }
 
+// VS Code's list keys (listFocusNext, list.expand, list.collapse ...) on a tree's visible rows.
+// `rows`: the visible rows in order, each {key, dir, open, parent} (parent: the key of the row's
+// folder row, or null). Returns {select} (the row to select), {toggle} (the folder to open or
+// close), {open} (the file to open), or null for a key the tree does not handle.
+/**
+ * @param {{key: string, dir: boolean, open: boolean, parent: string|null}[]} rows
+ * @param {string|null} selected @param {string} keystroke
+ * @returns {{select: string}|{toggle: string}|{open: string}|null}
+ */
+export function treeKeyAction(rows, selected, keystroke) {
+  if (!rows.length) {
+    return null;
+  }
+  const index = rows.findIndex((row) => row.key === selected);
+  const row = index >= 0 ? rows[index] : null;
+  const at = (/** @type {number} */ i) => ({ select: rows[Math.max(0, Math.min(rows.length - 1, i))].key });
+  switch (keystroke) {
+    case "down":
+      return at(index + 1);
+    case "up":
+      return at(index < 0 ? rows.length - 1 : index - 1);
+    case "home":
+      return at(0);
+    case "end":
+      return at(rows.length - 1);
+    case "right":
+      if (!row?.dir) {
+        return row ? null : at(0);
+      }
+      return row.open ? (rows[index + 1]?.parent === row.key ? at(index + 1) : null) : { toggle: row.key };
+    case "left":
+      if (row?.dir && row.open) {
+        return { toggle: row.key };
+      }
+      return row?.parent && rows.some((candidate) => candidate.key === row.parent) ? { select: row.parent } : null;
+    case "enter":
+    case "space":
+      if (!row) {
+        return null;
+      }
+      return row.dir ? { toggle: row.key } : { open: row.key };
+    default:
+      return null;
+  }
+}
+
+// VS Code's explorer.compactFolders: a chain of folders that each hold only one folder shows as
+// one row "a/b/c". `listing(rel)` returns a folder's loaded entries or undefined. Returns the
+// rel of the last folder in the chain (rel itself when there is nothing to compact).
+/**
+ * @param {string} rel @param {(rel: string) => {name: string, dir: boolean}[]|undefined} listing
+ * @param {number} [maxDepth]
+ */
+export function compactChain(rel, listing, maxDepth = 32) {
+  let current = rel;
+  for (let depth = 0; depth < maxDepth; depth++) {
+    const children = listing(current);
+    if (!children || children.length !== 1 || !children[0].dir) {
+      return current;
+    }
+    current = current ? `${current}/${children[0].name}` : children[0].name;
+  }
+  return current;
+}
+
+// VS Code's files.exclude: {"**/node_modules": true, "*.log": false}. Glob syntax: "*", "**",
+// "?", "{a,b}". A pattern without "/" matches the name at any depth (VS Code needs "**/" for
+// that, but its defaults all start with it, so the result is the same).
+/** @param {string} glob */
+export function globToRegExp(glob) {
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const char = glob[i];
+    if (char === "*" && glob[i + 1] === "*") {
+      const slash = glob[i + 2] === "/";
+      out += slash ? "(?:.*/)?" : ".*";
+      i += slash ? 2 : 1;
+    } else if (char === "*") {
+      out += "[^/]*";
+    } else if (char === "?") {
+      out += "[^/]";
+    } else if (char === "{") {
+      const end = glob.indexOf("}", i);
+      if (end < 0) {
+        out += "\\{";
+        continue;
+      }
+      out += `(?:${glob.slice(i + 1, end).split(",").map((part) => part.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")).join("|")})`;
+      i = end;
+    } else {
+      out += char.replace(/[.+^$()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${out}$`);
+}
+
+// A matcher for a files.exclude map: (rel) => true when the path is excluded.
+/** @param {unknown} map */
+export function excludeMatcher(map) {
+  const patterns = map && typeof map === "object" ? Object.entries(/** @type {Record<string, unknown>} */ (map)).filter(([, on]) => on === true).map(([glob]) => glob.replace(/^\.\//, "").replace(/\/+$/, "")) : [];
+  const regexes = patterns.filter(Boolean).map((glob) => (glob.includes("/") ? globToRegExp(glob) : globToRegExp(`**/${glob}`)));
+  return (/** @type {string} */ rel) => regexes.some((regex) => regex.test(rel));
+}
+
+// VS Code's problem decorations: shared("herdr-vscode.checks") ({ [repoTop]: { items: [{ rel,
+// level }] } }) as a map of absolute path -> { level, count }. A file gets its own count; each
+// folder above it gets the worst level and the sum. "error" beats "warning".
+/** @param {unknown} checks @returns {Map<string, {level: string, count: number}>} */
+export function problemMarks(checks) {
+  /** @type {Map<string, {level: string, count: number}>} */
+  const marks = new Map();
+  /** @param {string} path @param {string} level */
+  const add = (path, level) => {
+    const mark = marks.get(path);
+    marks.set(path, { level: mark?.level === "error" || level === "error" ? "error" : "warning", count: (mark?.count ?? 0) + 1 });
+  };
+  for (const [top, check] of Object.entries(checks && typeof checks === "object" ? /** @type {Record<string, any>} */ (checks) : {})) {
+    for (const item of Array.isArray(check?.items) ? check.items : []) {
+      if (typeof item?.rel !== "string" || !item.rel) {
+        continue;
+      }
+      const level = item.level === "error" ? "error" : "warning";
+      const abs = item.rel.startsWith("/") ? item.rel : `${top.replace(/\/+$/, "")}/${item.rel}`;
+      for (let path = abs; path && path !== "/"; path = path.slice(0, path.lastIndexOf("/"))) {
+        add(path, level);
+      }
+    }
+  }
+  return marks;
+}
+
 // The guide level that is bright for a row: the level of the selected folder when the row is
 // inside it, else null.
 /** @param {unknown} rowPath @param {string|null} selectedDir @param {number} selectedDepth */
