@@ -34,6 +34,7 @@ test("parse tasks.json with variables, groups and matchers", () => {
   assert.deepEqual(npmTest.presentation, { reveal: "silent", panel: "dedicated" });
   assert.equal(npmTest.runOptions.runOn, "folderOpen");
   assert.deepEqual(all.dependsOn, ["lint", "build"]);
+  assert.equal(all.dependsOrder, "sequence");
   assert.deepEqual(mac.argv, ["sh", "-c", "echo mac"]);
   assert.deepEqual(parseTasksJson("{ bad", { root: "/w" }), []);
 });

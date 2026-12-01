@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupOf, parseMakeTargets, parseJustRecipes, npmTasks, makeTasks, justTasks, cargoTasks, goTasks, detectTasks, pickGroupTask, filterTasks, taskSections, withRecent, searchDirs, taskPresentation, tasksOnOpen, taskReuse } from "../shared/tasks-core.js";
+import { groupOf, parseMakeTargets, parseJustRecipes, npmTasks, makeTasks, justTasks, cargoTasks, goTasks, detectTasks, pickGroupTask, filterTasks, taskSections, withRecent, searchDirs, taskPresentation, taskCommandLine, tasksOnOpen, taskReuse } from "../shared/tasks-core.js";
 
 test("groupOf follows the npm extension: build / compile / watch build, exactly test tests", () => {
   assert.equal(groupOf("build"), "build");
@@ -133,6 +133,7 @@ test("pickGroupTask runs the only task, asks for several, reports none", () => {
   const test1 = { id: "c", group: "test" };
   assert.deepEqual(pickGroupTask(/** @type {any} */ ([build, test1]), "build"), { run: build });
   assert.deepEqual(pickGroupTask(/** @type {any} */ ([build, build2, test1]), "build"), { choose: [build, build2] });
+  assert.deepEqual(pickGroupTask(/** @type {any} */ ([build, { ...build2, isDefault: true }, test1]), "build"), { run: { ...build2, isDefault: true } });
   assert.deepEqual(pickGroupTask(/** @type {any} */ ([build]), "test"), { none: true });
 });
 
@@ -164,11 +165,13 @@ test("searchDirs walks from the start folder up to the repo top", () => {
 
 test("task presentation normalizes reveal, panel and reuse policies", () => {
   assert.deepEqual(taskPresentation({ reveal: "silent", panel: "dedicated", clear: 1, focus: 1 }), {
-    reveal: "silent", panel: "dedicated", clear: true, focus: true, showReuseMessage: true,
+    reveal: "silent", panel: "dedicated", clear: true, echo: true, focus: true, showReuseMessage: true,
   });
   assert.equal(taskPresentation({ reveal: "invalid", panel: "invalid" }).reveal, "always");
   assert.equal(taskReuse([{ id: "a" }], { id: "a" }).reuse, true);
   assert.equal(taskReuse([{ id: "a" }], { id: "a", presentation: { panel: "new" } }).reuse, false);
+  assert.equal(taskCommandLine("npm test", taskPresentation({ clear: true, echo: false })), "clear; npm test");
+  assert.equal(taskCommandLine("npm test", taskPresentation({ clear: false, echo: false })), "npm test");
 });
 
 test("tasksOnOpen keeps only folderOpen tasks", () => {

@@ -3,7 +3,7 @@
 
 /**
  * @typedef {"build" | "test" | null} TaskGroup
- * @typedef {{ id: string, source: string, name: string, label: string, detail: string, argv: string[], cwd: string, group: TaskGroup, rel?: string | null, script?: { key: string, g: any, s: any } }} Task
+ * @typedef {{ id: string, source: string, name: string, label: string, detail: string, argv: string[], cwd: string, group: TaskGroup, isDefault?: boolean, dependsOn?: string[], dependsOrder?: "parallel" | "sequence", rel?: string | null, script?: { key: string, g: any, s: any } }} Task
  */
 
 export const MAKEFILES = ["GNUmakefile", "makefile", "Makefile"];
@@ -213,6 +213,10 @@ export function pickGroupTask(tasks, group) {
   if (!inGroup.length) {
     return { none: true };
   }
+  const preferred = inGroup.find((task) => task.isDefault);
+  if (preferred) {
+    return { run: preferred };
+  }
   return inGroup.length === 1 ? { run: inGroup[0] } : { choose: inGroup };
 }
 
@@ -256,9 +260,17 @@ export function taskPresentation(value = {}) {
     reveal,
     panel,
     clear: Boolean(value.clear),
+    echo: value.echo !== false,
     focus: Boolean(value.focus),
     showReuseMessage: value.showReuseMessage !== false,
   };
+}
+
+/** @param {string} command @param {ReturnType<typeof taskPresentation>} presentation @returns {string} */
+export function taskCommandLine(command, presentation) {
+  const displayed = presentation.echo ? `printf '\\n$ %s\\n' ${JSON.stringify(command)}; ` : "";
+  const cleared = presentation.clear ? "clear; " : "";
+  return `${displayed}${cleared}${command}`;
 }
 
 /** @param {{ runOptions?: { runOn?: string }, presentation?: Record<string, unknown> }[]} tasks */

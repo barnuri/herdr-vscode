@@ -159,7 +159,7 @@ export class TasksPicker {
       .child(Icon("play", 11).text_color(t.ansi2))
       .child(v_flex().flex_1().min_w(0)
         .child(div().truncate().text_size(TEXT.small).text_color(t.foreground).child(task.label))
-        .child(div().truncate().text_size(TEXT.caption).font_family(codeFont()).text_color(t.dim).child(task.detail)))
+        .child(div().truncate().text_size(TEXT.caption).font_family(codeFont()).text_color(t.dim).child(task.dependsOn?.length ? `depends on ${task.dependsOn.join(task.dependsOrder === "parallel" ? " + " : " → ")}` : task.detail)))
       .when(Boolean(task.group), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(task.group)));
   }
 

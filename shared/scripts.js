@@ -2,7 +2,7 @@
 // (packageManager, else the lockfile, else npm; switchable per project), and running a script.
 import { readTextFile, exec, run, shared, setShared, home, spaces } from "herdr";
 import { baseName } from "./ws.js";
-import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent, taskPresentation, taskReuse, tasksOnOpen } from "./tasks-core.js";
+import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent, taskPresentation, taskCommandLine, taskReuse, tasksOnOpen } from "./tasks-core.js";
 import { TASKS_FILE, parseTasksJson, taskShellLine } from "./tasksjson-core.js";
 
 const MOD = "herdr-vscode-scripts";
@@ -230,7 +230,7 @@ export function runTask(found, task) {
     const workspaceTask = /** @type {any} */ (task);
     const log = workspaceTask.matchers?.length && !found.on ? `/tmp/herdr-vscode-task-${entry.at}.log` : "";
     rememberRun({ ...entry, log, cwd: task.cwd, matchers: workspaceTask.matchers ?? [], isBackground: Boolean(workspaceTask.isBackground), presentation });
-    const line = taskShellLine(found.workspaceTasks ?? [task], task.label, { log });
+    const line = taskCommandLine(taskShellLine(found.workspaceTasks ?? [task], task.label, { log }), presentation);
     if (presentation.reveal !== "never") {
       run("tab.new", { name: task.label, folder: task.cwd, argv: ["sh", "-c", line], space: spaces().find((/** @type {any} */ space) => space.active)?.id, focus });
     }
@@ -242,7 +242,8 @@ export function runTask(found, task) {
     return;
   }
   if (presentation.reveal !== "never") {
-    run("tab.new", { name: task.label, folder: task.cwd, argv: task.argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id, focus });
+    const argv = presentation.clear || presentation.echo ? ["sh", "-c", taskCommandLine(task.argv.map((arg) => JSON.stringify(arg)).join(" "), presentation)] : task.argv;
+    run("tab.new", { name: task.label, folder: task.cwd, argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id, focus });
   }
 }
 

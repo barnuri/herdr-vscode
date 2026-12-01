@@ -141,7 +141,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | SR-06 | Find in Folder | Should | Done | Find in Folder sets the Search include glob from the Explorer menu; evidence: `mods/herdr-vscode-workspace/menus.js:35` | - |
 | SR-07 | Search only open editors | Nice | Done | Search Only Open Editors scopes the query to active editor paths; evidence: `mods/herdr-vscode-search/main.js:225` | - |
 | SR-08 | Multiline search | Should | Done | multiline matches use ripgrep multiline mode and result offsets are translated; evidence: `mods/herdr-vscode-search/main.js:312` | - |
-| SR-09 | Search history | Should | Partial | recent searches are retained in runtime shared state; a full history picker is not exposed; evidence: `mods/herdr-vscode-search/main.js:5` | P2a |
+| SR-09 | Search history | Should | Done | recent searches are retained, recalled with arrow keys and reopened from the Search history button; evidence: `mods/herdr-vscode-search/main.js:702` | - |
 | SR-10 | Search Editor | Nice | Done | search results can be opened as a persistent `.code-search` editor document; evidence: `mods/herdr-vscode-search/main.js:660` | - |
 | SR-11 | Quick text search | Nice | Done | `%` in Quick Open; evidence: `mods/herdr-vscode-search/main.js:5` | - |
 
@@ -261,13 +261,13 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TK-03 | Task auto-detection | Must | Done | task auto-detection covers npm, pnpm, yarn, bun, make, cargo, just and Go; evidence: `shared/tasks-core.js:1` | - |
 | TK-04 | NPM scripts view | Should | Done | shared/side-sections.js; evidence: `mods/herdr-vscode-scripts/main.js:7` | - |
 | TK-05 | tasks.json | Should | Done | JSONC `tasks.json` parsing and task execution are implemented; evidence: `shared/tasksjson-core.js:1` | - |
-| TK-06 | Compound tasks | Should | Partial | dependency ordering from `dependsOn` is parsed and run; full compound-task presentation is incomplete; evidence: `shared/tasksjson-core.js:1` | Later |
+| TK-06 | Compound tasks | Should | Done | sequence and parallel dependency graphs are parsed, displayed and executed in stage order; evidence: `shared/tasksjson-core.js:299` | - |
 | TK-07 | Problem matchers | Should | Done | problem matchers parse task output into Problems rows; evidence: `shared/tasksjson-core.js:1` | - |
 | TK-08 | Background / watch tasks | Should | Done | background/watch tasks expose watch cycles and task lifecycle state; evidence: `shared/tasksjson-core.js:1` | - |
-| TK-09 | Output presentation | Nice | Partial | tasks run in the terminal/output surfaces; per-task reveal/reuse policies are not complete; evidence: `mods/herdr-vscode-scripts/main.js:58` | Later |
+| TK-09 | Output presentation | Nice | Done | task reveal, clear, echo, focus and panel reuse policies apply to workspace and detected tasks; evidence: `shared/tasks-core.js:253` | - |
 | TK-10 | Terminate / restart task | Should | Done | Running tasks can be killed/restarted through the task manager; evidence: `mods/herdr-vscode-scripts/main.js:58` | - |
 | TK-11 | Variable substitution | Should | Done | VS Code task variables are expanded by `shared/tasksjson-core.js`; evidence: `shared/tasksjson-core.js:1` | - |
-| TK-12 | Run on open, task keys | Nice | Missing | after TK-05; evidence: `mods/herdr-vscode-scripts/main.js:11` | Later |
+| TK-12 | Run on open, task keys | Nice | Done | folder-open tasks run once per opened root; task commands and the default build key honor explicit default groups; evidence: `shared/scripts.js:171` | - |
 
 ### DB - Debugging
 
@@ -333,7 +333,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
 | RM-01 | Ports view | Should | Partial | lsof list, open, stop (panel/main.js); no forwarding; evidence: `mods/herdr-vscode-panel/main.js:11` | Later |
-| RM-02 | Port settings | Nice | Missing | low value; evidence: `mods/herdr-vscode-panel/main.js:21` | Later |
+| RM-02 | Port settings | Nice | Done | `ports.visible` filters the Ports view by port, range or process name; evidence: `shared/ports-core.js:1` | - |
 | RM-03 | Remote - SSH | Should | Done | remote machines are available in Explorer, file operations and repository targeting; evidence: `shared/ws.js:2` | - |
 | RM-04 | Dev Containers | Should | Missing | low value now; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
 | RM-05 | WSL | Nice | Missing | macOS only; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |

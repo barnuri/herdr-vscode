@@ -4,6 +4,7 @@ import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShar
 import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
+import { portVisible } from "./ports-core.js";
 import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
 import { showInViewer, viewerValue } from "./tabs.js";
@@ -1113,7 +1114,7 @@ export default class HerdrVscodePanel extends View {
   /** @param {Theme} t @returns {any} */
   renderPorts(t) {
     const roots = /** @type {{name:string,path:string}[]} */ (/** @type {any} */ (workspace())?.roots ?? []);
-    const list = this.ports;
+    const list = this.ports?.filter((port) => portVisible(getSetting("ports", "visible", []), port));
     const body = v_flex().id("vp-ports").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
       .child(h_flex().h(24).flex_none().px(12).gap(8).items_center().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).border_b(1).border_color(/** @type {any} */ (t.border))
         .child(div().w(70).child("PORT")).child(div().w(150).child("ADDRESS")).child(div().w(180).child("PROCESS")).child(div().flex_1().child("FOLDER")));
@@ -1121,7 +1122,8 @@ export default class HerdrVscodePanel extends View {
       return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child("Looking for listening ports…"));
     }
     if (!list.length) {
-      return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child("Nothing is listening on a TCP port here."));
+      const filtered = Boolean(this.ports?.length);
+      return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(filtered ? "No listening ports match ports.visible." : "Nothing is listening on a TCP port here."));
     }
     return body.child(v_flex().id("vp-port-rows").flex_1().min_h(0).overflow_y_scrollbar()
       .children(list.map((port) => this.portRow(t, port, roots))));
