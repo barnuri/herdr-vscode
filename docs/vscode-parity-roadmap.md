@@ -33,9 +33,9 @@ gives the feature, not our mods.
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| ED-01 | Multi-cursor | Must | Blocked | `EditorState` has one `selected_range` (kit:21578); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
-| ED-02 | Add next / all occurrences | Must | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
-| ED-03 | Column (box) selection | Should | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| ED-01 | Multi-cursor | Must | Blocked | `EditorState` has one `selected_range` (kit:21578); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1398) |
+| ED-02 | Add next / all occurrences | Must | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1398) |
+| ED-03 | Column (box) selection | Should | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1398) |
 | ED-04 | Expand / shrink selection | Should | Done | edit selection levels in `edit.js` / `shared/edit-core.js`; evidence: `mods/herdr-vscode-files/edit.js:6` | - |
 | ED-05 | Undo / redo, cursor undo | Must | Done | editor undo and redo work; all file-editor programmatic changes now use one `replace` span so the native history remains intact; evidence: `mods/herdr-vscode-files/edit.js:123` | - |
 | ED-06 | Line operations | Must | Done | line move/copy/delete/join implemented in `edit.js` and `shared/edit-core.js`; evidence: `mods/herdr-vscode-files/edit.js:6` | - |
@@ -43,12 +43,12 @@ gives the feature, not our mods.
 | ED-08 | Indent / outdent | Must | Done | indent/outdent selection is implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:63` | - |
 | ED-09 | Indentation detection and conversion | Must | Done | indent detection and conversion are implemented in `shared/editor-status-core.js` and wired in `files/preview.js`; evidence: `shared/editor-status-core.js:57` | - |
 | ED-10 | Auto-closing pairs | Must | Done | matching brackets and braces close from the editor change event; live toggle: `features.autoClosingPairs`; evidence: `shared/edit-core.js:442` | - |
-| ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239, #1411) |
-| ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
-| ED-13 | Indent guides | Should | Blocked | no editor drawing hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
-| ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1315, #1239) |
+| ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1239, #1411) |
+| ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1239) |
+| ED-13 | Indent guides | Should | Blocked | no editor drawing hook; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1239) |
+| ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1315, #1239) |
 | ED-15 | Code folding | Must | Done | native brace folding is enabled in the editor and applies live through `features.editorFolding`; evidence: `mods/herdr-vscode-files/preview.js:769` | - |
-| ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 |
 | ED-17 | Overview ruler | Should | Partial | diff view has one; the file editor still lacks a decoration or scroll-position drawing API for an overview ruler; evidence: `mods/herdr-vscode-changes/diff.js:1` | P4 (#1239) |
 | ED-18 | Word wrap | Must | Done | `editor.wordWrap` is applied with `set_soft_wrap` in `files/preview.js`; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | ED-19 | Find widget | Must | Done | files/find.js, shared/find-core.js; no find-in-selection; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
@@ -59,20 +59,20 @@ gives the feature, not our mods.
 | ED-24 | Whitespace on save | Should | Done | trim trailing whitespace and final-newline options are applied in the save path; evidence: `mods/herdr-vscode-files/preview.js:785` | - |
 | ED-25 | Auto Save and Hot Exit | Must | Done | auto save and local buffer recovery preserve dirty edits across restarts; evidence: `mods/herdr-vscode-files/preview.js:399` | - |
 | ED-26 | Encoding and line endings | Should | Done | EOL display and conversion are implemented in `shared/text-core.js` and the file save path; evidence: `shared/text-core.js:78` | - |
-| ED-27 | Overtype mode | Nice | Blocked | no editor mode API; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-27 | Overtype mode | Nice | Blocked | no editor mode API; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 |
 | ED-28 | Diff editor | Must | Done | changes/diff.js, split / inline, editable right side; evidence: `mods/herdr-vscode-files/preview.js:2` | - |
 | ED-29 | Diff navigation and options | Should | Done | next/previous hunks and ignore-trim-whitespace are implemented in `changes/diff.js` and settings; evidence: `mods/herdr-vscode-changes/diff.js:196` | - |
 | ED-30 | Compare files | Should | Done | compare files is implemented through `git diff --no-index` and the diff tab; evidence: `tools/hv:3` | - |
-| ED-31 | Snippets | Must | Blocked | needs a popup at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411, #1583) |
-| ED-32 | Emmet | Should | Blocked | same as ED-31; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
-| ED-33 | Render whitespace, rulers | Nice | Blocked | no editor option; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-31 | Snippets | Must | Blocked | needs a popup at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1411, #1583) |
+| ED-32 | Emmet | Should | Blocked | same as ED-31; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1583) |
+| ED-33 | Render whitespace, rulers | Nice | Blocked | no editor option; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 |
 | ED-34 | Line number modes | Should | Done | line-number modes are applied in the file view; relative mode remains unavailable on the editor API; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
-| ED-35 | Occurrence highlight | Must | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| ED-35 | Occurrence highlight | Must | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1239) |
 | ED-36 | Navigation history | Must | Done | line-aware navigation history is implemented in `shared/nav-core.js` and wired by files/tabs; evidence: `shared/nav-core.js:29` | - |
 | ED-37 | Transform and sort | Nice | Done | selection case, sort and transform commands are implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:1` | - |
-| ED-38 | Linked editing | Nice | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| ED-39 | Unicode highlight | Nice | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
-| ED-40 | Copy with formatting, drop into editor | Nice | Blocked | no HTML clipboard (#1585); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1585) |
+| ED-38 | Linked editing | Nice | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 |
+| ED-39 | Unicode highlight | Nice | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1239) |
+| ED-40 | Copy with formatting, drop into editor | Nice | Blocked | no HTML clipboard (#1585); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/clipboard-render-core.js` | P4 (#1585) |
 
 ### LI - Language intelligence
 
@@ -423,9 +423,9 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | MD-02 | Preview locking | Nice | Done | Markdown preview exposes Lock/Unlock Preview for a stable target; evidence: `mods/herdr-vscode-files/preview.js:190` | - |
 | MD-03 | Outline, header navigation | Should | Done | Markdown headings are exposed through symbol navigation and outline breadcrumbs; evidence: `shared/quickopen-core.js:27` | - |
 | MD-04 | Path completion, link check | Should | Partial | link checking is implemented for previews; path completion still lacks an editor text-at-caret or completion-provider API; evidence: `shared/links.js:1` | P4 (#1583) |
-| MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1386) |
+| MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/clipboard-render-core.js` | P4 (#1386) |
 | MD-06 | Rename headers, update links | Nice | Done | renaming a Markdown heading updates same-file fragment links; evidence: `shared/text-core.js:10` | - |
-| MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1082) |
+| MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/clipboard-render-core.js` | P4 (#1082) |
 | MD-08 | Markdown in diff | Nice | Done | Markdown diffs render complete before and after previews behind the live `features.markdownDiff` toggle; evidence: `mods/herdr-vscode-changes/diff.js:800` | - |
 
 ### NB - Notebooks

@@ -18,6 +18,7 @@ import { editorModeMethods } from "./editor-mode.js";
 import { recordSave } from "./local-history.js";
 import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
 import { conflictChoice } from "./explorer-core.js";
+import { activeEditorCapability } from "./editor-capability-runtime.js";
 
 const MOD = "herdr-vscode-files";
 const CURSOR_KEY = "herdr-vscode-files.cursor";
@@ -121,6 +122,16 @@ export const previewMethods = /** @type {any} */ ({
     this.fixed = Boolean(initProps.fixed && this.propsFile);
     this.previewLocked = this.fixed;
     this.mdCode = false;
+    this.editorCapabilities = {
+      selections: activeEditorCapability("editorSelections", featureEnabled),
+      decorations: activeEditorCapability("editorDecorations", featureEnabled),
+      viewport: activeEditorCapability("editorViewport", featureEnabled),
+      options: activeEditorCapability("editorOptions", featureEnabled),
+      caret: activeEditorCapability("editorCaret", featureEnabled),
+      clipboardImage: activeEditorCapability("clipboardImage", featureEnabled),
+      clipboardRich: activeEditorCapability("clipboardRich", featureEnabled),
+      webview: activeEditorCapability("webview", featureEnabled),
+    };
     this.blameOn = initProps.blame === true || getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true;
     whenSettings(cx, (cx) => {
       const folding = featureEnabled("editorFolding");
@@ -174,6 +185,10 @@ export const previewMethods = /** @type {any} */ ({
       this.takeLspRename(cx);
     });
     this.syncPreview(cx);
+  },
+
+  hasEditorCapability(/** @type {keyof NonNullable<any>} */ name) {
+    return this.editorCapabilities?.[name] ?? null;
   },
 
   // Once the space's reused preview tab is kept, it shows its own file and the next preview opens a new tab.
