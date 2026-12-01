@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isGitStatePath, snapshotKey, isFreshSnapshot, pruneEntries, capEntries, ciListDue, topK } from "../shared/perf-core.js";
 import { prepareFiles, scoreSlice, queryWords, topFiles } from "../shared/quickopen-core.js";
+import { ignoredPath } from "../shared/tree-core.js";
 
 const GITDIR = "/r/.git";
 
@@ -67,6 +68,18 @@ test("topFiles keeps the same order with the bounded selection", () => {
   const scored = scoreSlice(prepared, queryWords("file1"), 0, prepared.length, []);
   const expected = [...scored].sort((a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length).slice(0, 20).map(([, i]) => prepared[i].it.rel);
   assert.deepEqual(topFiles(prepared, scored, "file1", 20).map((item) => item.rel), expected);
+});
+
+test("ignored prefix checks stay bounded for a full virtual tree", () => {
+  const ignored = new Set(Array.from({ length: 5000 }, (_, i) => `vendor/pkg${i}`));
+  const paths = Array.from({ length: 8000 }, (_, i) => `src/dir${i}/file${i}.js`);
+  const start = performance.now();
+  for (const path of paths) {
+    ignoredPath(ignored, path);
+  }
+  assert.ok(performance.now() - start < 100, "8,000 tree rows exceeded 100ms");
+  assert.equal(ignoredPath(ignored, "vendor/pkg42/file.js"), true);
+  assert.equal(ignoredPath(ignored, "src/pkg42/file.js"), false);
 });
 
 // W-F4 and C-F13: the id-keyed shared maps go through pruneShared (shared/ws.js) on a timer.

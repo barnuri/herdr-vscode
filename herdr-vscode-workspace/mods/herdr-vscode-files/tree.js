@@ -11,7 +11,7 @@ import { showInViewer } from "./tabs.js";
 import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
-import { activeGuideLevel, problemMarks, treeKeyAction } from "./tree-core.js";
+import { activeGuideLevel, ignoredPath, problemMarks, treeKeyAction } from "./tree-core.js";
 import { mergeProblemChecks } from "./explorer-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { compareFilesTarget } from "./text-core.js";
@@ -496,7 +496,7 @@ export const treeMethods = {
   /** @param {string} rel */
   isIgnoredPath(rel) {
   /** @param {any} rel */
-    return this.ignored.has(rel) || [...this.ignored].some((ignoredPath) => rel.startsWith(`${ignoredPath}/`));
+    return ignoredPath(this.ignored, rel);
   },
 
   /** @param {any} t @param {string|null} mark @param {boolean} below @param {boolean} ignored */

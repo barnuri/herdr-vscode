@@ -24,6 +24,22 @@ export function clampIndent(value) {
 /** @param {unknown} value */
 export const guideMode = (value) => (GUIDE_MODES.includes(/** @type {string} */ (value)) ? /** @type {string} */ (value) : GUIDES_ALWAYS);
 
+/** @param {Set<string>} ignored @param {string} rel */
+export function ignoredPath(ignored, rel) {
+  if (!ignored.size) {
+    return false;
+  }
+  if (ignored.has(rel)) {
+    return true;
+  }
+  for (let i = rel.indexOf("/"); i > 0; i = rel.indexOf("/", i + 1)) {
+    if (ignored.has(rel.slice(0, i))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Left padding of a row at `depth` (0 = top level).
 /** @param {number} depth @param {number} indent */
 export const rowPadding = (depth, indent) => TREE_START_PX + depth * indent;
