@@ -4,7 +4,7 @@
 
 // VS Code's Problems filter box: comma-separated terms, "!term" excludes, and the severity toggles
 // (Show Errors / Show Warnings / Show Infos). A term matches the file, message or rule (code).
-/** @template {Problem} T @param {T[]} problems @param {{ text?: string, errors?: boolean, warnings?: boolean, infos?: boolean }} filter @returns {T[]} */
+/** @template {{ rel?: string, file?: string, message: string, rule?: string, level: string }} T @param {T[]} problems @param {{ text?: string, errors?: boolean, warnings?: boolean, infos?: boolean }} filter @returns {T[]} */
 export function filterProblems(problems, { text = "", errors = true, warnings = true, infos = true } = {}) {
   const terms = text.split(",").map((term) => term.trim().toLowerCase()).filter(Boolean);
   const include = terms.filter((term) => !term.startsWith("!"));
@@ -20,6 +20,29 @@ export function filterProblems(problems, { text = "", errors = true, warnings = 
     }
     return !include.length || include.some((term) => haystack.includes(term));
   });
+}
+
+/** @typedef {{ key: string, rootPath: string, title: string, rel: string, items: T[] }} ProblemFileGroup */
+
+/** @template T @param {{ rel: string, rootPath: string, source: string, title: string } & T} item @returns {string} */
+const problemGroupKey = (item) => `${item.rootPath}\0${item.source}\0${item.rel}`;
+
+/** @template T @param {T[]} problems @param {(problem: T) => { rel: string, rootPath: string, source: string, title: string }} meta @returns {Map<string, ProblemFileGroup<T>>} */
+export function problemFileGroups(problems, meta) {
+  const groups = new Map();
+  for (const problem of problems) {
+    const info = meta(problem);
+    const key = problemGroupKey(info);
+    const group = groups.get(key) ?? { key, rootPath: info.rootPath, title: info.title, rel: info.rel, items: [] };
+    group.items.push(problem);
+    groups.set(key, group);
+  }
+  return groups;
+}
+
+/** @template T @param {T[]} items @param {"tree" | "table"} layout */
+export function problemLayout(items, layout) {
+  return items.map((item) => ({ ...item, compact: layout === "table" }));
 }
 
 /** @typedef {{ name: string, kind: string, file: string, line: number, text: string }} WorkspaceSymbol */

@@ -11,6 +11,16 @@ export const JUSTFILES = ["justfile", "Justfile", ".justfile"];
 export const CARGO_FILE = "Cargo.toml";
 export const GO_FILE = "go.mod";
 export const SOURCE_ORDER = ["workspace", "npm", "make", "just", "rust", "go"];
+export const TASK_REVEAL_VALUES = ["always", "silent", "never"];
+export const TASK_PANEL_VALUES = ["shared", "dedicated", "new"];
+export const TASK_RUN_ON_VALUES = ["default", "folderOpen"];
+export const TASK_PRESENTATION = {
+  reveal: "always",
+  panel: "shared",
+  clear: false,
+  focus: false,
+  showReuseMessage: true,
+};
 
 // The npm extension's rule (extensions/npm/src/tasks.ts): a name with build / compile / watch is a
 // build task, a name equal to "test" is a test task.
@@ -235,6 +245,36 @@ export function taskSections(tasks, recentIds) {
 
 /** @param {string[]} recentIds @param {string} id @param {number} max @returns {string[]} */
 export const withRecent = (recentIds, id, max) => [id, ...recentIds.filter((other) => other !== id)].slice(0, max);
+
+/** @param {Record<string, unknown> | undefined} value */
+export function taskPresentation(value = {}) {
+  const reveal = TASK_REVEAL_VALUES.includes(/** @type {string} */ (value.reveal)) ? value.reveal : TASK_PRESENTATION.reveal;
+  const panel = TASK_PANEL_VALUES.includes(/** @type {string} */ (value.panel)) ? value.panel : TASK_PRESENTATION.panel;
+  return {
+    ...TASK_PRESENTATION,
+    ...value,
+    reveal,
+    panel,
+    clear: Boolean(value.clear),
+    focus: Boolean(value.focus),
+    showReuseMessage: value.showReuseMessage !== false,
+  };
+}
+
+/** @param {{ runOptions?: { runOn?: string }, presentation?: Record<string, unknown> }[]} tasks */
+export function tasksOnOpen(tasks) {
+  return tasks.filter((task) => task.runOptions?.runOn === TASK_RUN_ON_VALUES[1]);
+}
+
+/** @param {{ id: string, active?: boolean }[]} running @param {{ id: string, presentation?: Record<string, unknown> }} task */
+export function taskReuse(running, task) {
+  const presentation = taskPresentation(task.presentation);
+  const existing = running.find((entry) => entry.id === task.id && entry.active !== false);
+  if (!existing || presentation.panel === "new") {
+    return { reuse: false, entry: null };
+  }
+  return { reuse: presentation.panel !== "dedicated", entry: existing };
+}
 
 // The folders to search for a Makefile / justfile / Cargo.toml / go.mod: from `start` up to `top`.
 /** @param {string} start @param {string | null | undefined} top @param {number} maxLevels @returns {string[]} */

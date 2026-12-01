@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BUILTIN_MATCHERS, lastWatchCycle, matchProblems, parseTasksJson, runOrder, substitute, taskShellLine, taskProblems } from "../shared/tasksjson-core.js";
+import { BUILTIN_MATCHERS, lastWatchCycle, matchProblems, parseTasksJson, runOrder, taskGraph, substitute, taskShellLine, taskProblems } from "../shared/tasksjson-core.js";
 
 const TASKS = `{
   // comments and trailing commas are fine
@@ -10,7 +10,7 @@ const TASKS = `{
     { "label": "build", "type": "shell", "command": "tsc", "args": ["-p", "\${workspaceFolder}/tsconfig.json"], "group": { "kind": "build", "isDefault": true }, "problemMatcher": "$tsc" },
     { "label": "watch", "type": "shell", "command": "tsc -w", "isBackground": true, "problemMatcher": ["$tsc-watch"] },
     { "label": "lint", "type": "process", "command": "eslint", "args": ["\${relativeFile}"], "options": { "cwd": "\${workspaceFolder}/web" }, "problemMatcher": { "base": "$eslint-stylish" } },
-    { "label": "test", "type": "npm", "script": "test", "group": "test" },
+    { "label": "test", "type": "npm", "script": "test", "group": "test", "presentation": { "reveal": "silent", "panel": "dedicated" }, "runOptions": { "runOn": "folderOpen" } },
     { "label": "all", "dependsOn": ["lint", "build"] },
     { "label": "mac", "command": "echo linux", "osx": { "command": "echo mac" } },
   ],
@@ -31,6 +31,8 @@ test("parse tasks.json with variables, groups and matchers", () => {
   assert.equal(lint.matchers[0].owner, "eslint");
   assert.deepEqual(npmTest.argv, ["npm", "run", "test"]);
   assert.equal(npmTest.group, "test");
+  assert.deepEqual(npmTest.presentation, { reveal: "silent", panel: "dedicated" });
+  assert.equal(npmTest.runOptions.runOn, "folderOpen");
   assert.deepEqual(all.dependsOn, ["lint", "build"]);
   assert.deepEqual(mac.argv, ["sh", "-c", "echo mac"]);
   assert.deepEqual(parseTasksJson("{ bad", { root: "/w" }), []);
@@ -67,6 +69,9 @@ test("restart order runs dependencies first", () => {
   const tasks = parseTasksJson(TASKS, { root: "/w" });
   assert.deepEqual(runOrder(tasks, "all").map((task) => task.label), ["lint", "build", "all"]);
   assert.deepEqual(runOrder(tasks, "nope"), []);
+  const parallel = [...tasks, task("parallel", { dependsOn: ["lint", "build"], dependsOrder: "parallel" })];
+  assert.deepEqual(taskGraph(parallel, "parallel").map((stage) => stage.map((item) => item.label)), [["lint", "build"], ["parallel"]]);
+  assert.doesNotThrow(() => taskShellLine([task("cycle", { dependsOn: ["cycle"] })], "cycle"));
 });
 
 const task = (label, extra = {}) => ({ id: label, source: "workspace", name: label, label, detail: "", argv: ["sh", "-c", `echo ${label}`], cwd: "/r", group: null, isDefault: false, isBackground: false, matchers: [], dependsOn: [], env: {}, ...extra });

@@ -224,6 +224,23 @@ export function summarize(results) {
 /** @param {TestResult[]} results */
 export const failedTests = (results) => results.filter((test) => test.status === "failed");
 
+/** @template T @param {T[]} results @param {{ text?: string, status?: TestStatus | "all" }} filter */
+export function filterTests(results, { text = "", status = "all" } = {}) {
+  const query = text.trim().toLowerCase();
+  return /** @type {T[]} */ (results.filter((test) => {
+    const item = /** @type {TestResult} */ (test);
+    const matchesStatus = status === "all" || item.status === status;
+    const matchesText = !query || `${item.file} ${item.suite.join(" ")} ${item.name} ${item.message}`.toLowerCase().includes(query);
+    return matchesStatus && matchesText;
+  }));
+}
+
+/** @param {TestResult[]} before @param {TestResult[]} after */
+export function continuousChanges(before, after) {
+  const previous = new Map(before.map((test) => [test.id, test.status]));
+  return after.filter((test) => previous.has(test.id) && previous.get(test.id) !== test.status);
+}
+
 // Merge a partial run (Run Failed, Run Test) into the last full results: same id replaces.
 /** @param {TestResult[]} previous @param {TestResult[]} next */
 export function mergeResults(previous, next) {

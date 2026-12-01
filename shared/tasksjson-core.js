@@ -33,7 +33,7 @@ export const BUILTIN_MATCHERS = {
 };
 
 /**
- * @typedef {{ id: string, source: string, name: string, label: string, detail: string, argv: string[], cwd: string, group: "build" | "test" | null, isDefault: boolean, isBackground: boolean, matchers: Matcher[], dependsOn: string[], env: Record<string, string> }} WorkspaceTask
+ * @typedef {{ id: string, source: string, name: string, label: string, detail: string, argv: string[], cwd: string, group: "build" | "test" | null, isDefault: boolean, isBackground: boolean, matchers: Matcher[], dependsOn: string[], dependsOrder?: string, env: Record<string, string>, presentation?: Record<string, unknown>, runOptions?: Record<string, unknown> }} WorkspaceTask
  */
 
 // Variables a task may use (TK-11): ${workspaceFolder}, ${file}, ${env:NAME}, ...
@@ -154,7 +154,10 @@ export function parseTasksJson(text, { root, platform = "osx", context = {} }) {
       isBackground: Boolean(entry.isBackground),
       matchers: matchersOf(entry.problemMatcher),
       dependsOn,
+      dependsOrder: entry.dependsOrder === "parallel" ? "parallel" : "sequence",
       env,
+      presentation: typeof entry.presentation === "object" && entry.presentation ? { ...entry.presentation } : {},
+      runOptions: typeof entry.runOptions === "object" && entry.runOptions ? { ...entry.runOptions } : {},
     });
   }
   return tasks;
@@ -276,18 +279,58 @@ export function runOrder(tasks, label) {
   /** @type {WorkspaceTask[]} */
   const order = [];
   const seen = new Set();
+  const visiting = new Set();
   /** @param {string} name */
   const visit = (name) => {
     const task = byLabel.get(name);
-    if (!task || seen.has(name)) {
+    if (!task || seen.has(name) || visiting.has(name)) {
       return;
     }
-    seen.add(name);
+    visiting.add(name);
     task.dependsOn.forEach(visit);
+    visiting.delete(name);
+    seen.add(name);
     order.push(task);
   };
   visit(label);
   return order;
+}
+
+/** @param {WorkspaceTask[]} tasks @param {string} label @returns {WorkspaceTask[][]} */
+export function taskGraph(tasks, label) {
+  const ordered = runOrder(tasks, label);
+  const target = ordered.at(-1);
+  if (!target) {
+    return [];
+  }
+  if (target.dependsOrder !== "parallel") {
+    return ordered.map((task) => [task]);
+  }
+  const levels = new Map();
+  const emitted = new Set();
+  /** @param {WorkspaceTask} task @returns {number} */
+  const levelOf = (task) => {
+    if (levels.has(task.id)) {
+      return /** @type {number} */ (levels.get(task.id));
+    }
+    const level = task.dependsOn.reduce((max, name) => {
+      const dependency = ordered.find((item) => item.label === name);
+      return dependency ? Math.max(max, levelOf(dependency) + 1) : max;
+    }, 0);
+    levels.set(task.id, level);
+    return level;
+  };
+  const stages = [];
+  for (const task of ordered) {
+    if (emitted.has(task.id)) {
+      continue;
+    }
+    emitted.add(task.id);
+    const level = levelOf(task);
+    stages[level] ??= [];
+    stages[level].push(task);
+  }
+  return stages.filter(Boolean);
 }
 
 // The shell line that runs a workspace task the way VS Code does (TK-05, TK-10): its dependsOn
@@ -295,13 +338,22 @@ export function runOrder(tasks, label) {
 // the output also goes to that file, so the Problems view can match it (TK-07, PB-01).
 /** @param {WorkspaceTask[]} tasks @param {string} label @param {{ log?: string }} [options] @returns {string} */
 export function taskShellLine(tasks, label, { log = "" } = {}) {
-  const steps = runOrder(tasks, label)
-    .filter((task) => task.argv.length)
-    .map((task) => {
-      const env = Object.entries(task.env).map(([key, value]) => `${key}=${shellQuote(value)}`);
-      return `cd ${shellQuote(task.cwd)} && ${[...env, ...task.argv.map(shellQuote)].join(" ")}`;
-    });
-  const line = steps.length > 1 ? steps.map((step) => `(${step})`).join(" && ") : steps[0] ?? "true";
+  const graphs = taskGraph(tasks, label);
+  const commandOf = (/** @type {WorkspaceTask} */ task) => {
+    const env = Object.entries(task.env).map(([key, value]) => `${key}=${shellQuote(value)}`);
+    return `cd ${shellQuote(task.cwd)} && ${[...env, ...task.argv.map(shellQuote)].join(" ")}`;
+  };
+  const stages = graphs.map((tasksInStage) => {
+    const steps = tasksInStage.filter((task) => task.argv.length).map(commandOf);
+    if (!steps.length) {
+      return "true";
+    }
+    if (steps.length === 1) {
+      return steps[0];
+    }
+    return `{ pids=''; for command in ${steps.map(shellQuote).join(" ")}; do sh -c "$command" & pids="$pids $!"; done; status=0; for pid in $pids; do wait "$pid" || status=$?; done; exit "$status"; }`;
+  });
+  const line = stages.length > 1 ? stages.map((stage) => `(${stage})`).join(" && ") : stages[0] ?? "true";
   return log ? `{ ${line}; } 2>&1 | tee ${shellQuote(log)}` : line;
 }
 
