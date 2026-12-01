@@ -57,8 +57,8 @@ export function toggleTerminal(state) {
   return { ...state, panel: true, panelView: "terminal" };
 }
 
-/** @param {ShellState} state @param {string} panelView @returns {ShellState} */
-export const showPanelView = (state, panelView) => ({ ...state, panel: true, panelView });
+/** @param {ShellState} state @param {string} panelView @param {boolean} [compact] @returns {ShellState} */
+export const showPanelView = (state, panelView, compact = false) => ({ ...state, panel: true, panelView, sidebar: compact ? false : state.sidebar });
 
 /** @typedef {{ key: string, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, altKey?: boolean, code?: string }} KeyLike */
 

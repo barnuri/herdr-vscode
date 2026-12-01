@@ -33,6 +33,14 @@ const ESCAPE_SEQUENCES = Object.keys(ESCAPE_KEYS).sort((left, right) => right.le
 /** @returns {LineState} */
 export const emptyLine = () => ({ line: "" });
 
+/** @param {number} width @param {number} height @returns {{ cols: number, rows: number }} */
+export function terminalSize(width, height) {
+  return {
+    cols: Math.max(2, Math.floor((width - 16) / 8)),
+    rows: Math.max(2, Math.floor((height - 8) / 17)),
+  };
+}
+
 // The hc key name of one control character, or null for a printable one.
 /** @param {string} char @returns {string | null} */
 export function controlKey(char) {
@@ -90,6 +98,7 @@ export function applyInput(state, data) {
     } else if (key === "enter") {
       if (line) {
         ops.push({ type: "send", text: line });
+        pushKey(ops, "enter");
         echo += "\r\n";
         line = "";
       } else {

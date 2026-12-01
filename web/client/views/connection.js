@@ -13,7 +13,7 @@ export function mountConnection(root, context) {
     const banner = document.createElement("div");
     banner.className = "connection-banner";
     banner.setAttribute("role", "status");
-    banner.append(document.createTextNode(state.state === "retrying" ? `Reconnecting (attempt ${state.attempt})…` : "Connection lost. "));
+    banner.append(document.createTextNode(state.state === "retry" ? `Reconnecting (attempt ${state.attempt})…` : "Connection lost. "));
     const retry = document.createElement("button");
     retry.type = "button";
     retry.textContent = "Reconnect";

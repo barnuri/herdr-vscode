@@ -296,6 +296,14 @@ export async function connectWsHost(url, hooks = {}) {
     },
     pickFolder: async () => null,
     can: (capability) => serverCapabilities.has(capability) || (BROWSER_CAPABILITIES.includes(capability) && (capability !== "clipboard" || Boolean(clipboard))),
+    reconnect: () => {
+      clearTimeout(reconnectTimer);
+      socketGeneration++;
+      socket?.close();
+      connection = connectionState(connection, "retry");
+      note(connection);
+      openSocket();
+    },
     close: () => {
       closed = true;
       socketGeneration++;
