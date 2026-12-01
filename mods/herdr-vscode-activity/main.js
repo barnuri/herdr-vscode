@@ -10,7 +10,8 @@ import { extensions, scanExtensions, publishExtensions, modsDir } from "./extens
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
-import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile } from "./settings-editor.js";
+import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull } from "./settings-editor.js";
+import { extensionBisectSteps } from "./parity-workarounds.js";
 import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
 
 /** @typedef {any} HostContext */
@@ -203,8 +204,27 @@ class HerdrVscodeActivity extends View {
     if (command === "settingsImport") {
       importSettingsJson();
     }
+    if (command === "settingsSyncPush") {
+      syncSettingsPush();
+    }
+    if (command === "settingsSyncPull") {
+      syncSettingsPull();
+    }
     if (command === "profileDefault") {
       switchProfile("");
+    }
+    if (command === "extensionDetails") {
+      const details = extensions().map((extension) => `${extension.title ?? extension.name}\n${extension.description ?? "No description"}\n${extension.publisher ?? "Unknown publisher"}\n${extension.homepage ?? `${modsDir()}/${extension.folder}`}`);
+      showInViewer("herdr-vscode-files", { root: modsDir(), rel: "", text: details.join("\n\n") }, "Installed Extensions");
+    }
+    if (command === "extensionBisect" && featureEnabled("extensionBisect")) {
+      const installed = extensions().map((extension) => extension.id);
+      const previous = getSetting("extensions", "disabled", []);
+      const candidates = installed.filter((id) => !previous.includes(id));
+      const steps = extensionBisectSteps(candidates.length > 1 ? candidates : installed);
+      const disabled = steps[0]?.disabled ?? [];
+      setSetting("extensions", "disabled", disabled);
+      toast("herdr-vscode-activity", { title: "Extension bisect prepared", body: disabled.length ? `${disabled.join(", ")} marked disabled. Restart Herdr to test this half.` : "No extension group was disabled.", level: "info" });
     }
     if (command === "keybindingsJson") {
       openKeybindingsJson();

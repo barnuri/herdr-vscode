@@ -13,7 +13,7 @@ import {
   CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlans, trashTargets, dropPlan, undoDropSteps, clipPaths, journalPush, journalTop, journalPop, parseTrashMoves, renameSteps,
 } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
-import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings } from "./settings.js";
+import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings, setSetting } from "./settings.js";
 import { sectionsOfFlat, layerSettings } from "./settings-core.js";
 import { parseJsonc } from "./jsonc.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
@@ -97,6 +97,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     newUntitled: "commandNewUntitled",
     drop: "commandDrop",
     undoDrop: "commandUndoDrop",
+    trust: "commandTrust",
+    untrust: "commandUntrust",
   };
   static KEY_COMMANDS = { undoDrop: "commandUndoDrop" };
   static UNDO_TOAST_MS = 6000;
@@ -553,6 +555,20 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (folder) {
       setShared(HerdrVscodeWorkspace.SHARED_REPLY, { id: command.id, dialog: command.dialog, folder });
     }
+  }
+
+  commandTrust() {
+    const roots = (this.ws?.roots ?? []).map((/** @type {any} */ root) => root.path);
+    const trusted = getSetting("security", "trustedFolders", []);
+    setSetting("security", "trustedFolders", [...new Set([.../** @type {string[]} */ (trusted), ...roots])]);
+    toast("herdr-vscode-workspace", { title: "Workspace trusted", body: roots.join("\n"), level: "success" });
+  }
+
+  commandUntrust() {
+    const roots = new Set((this.ws?.roots ?? []).map((/** @type {any} */ root) => root.path));
+    const trusted = /** @type {string[]} */ (getSetting("security", "trustedFolders", []));
+    setSetting("security", "trustedFolders", trusted.filter((root) => !roots.has(root)));
+    toast("herdr-vscode-workspace", { title: "Workspace marked untrusted", level: "warning" });
   }
 
   commandTerminal(/** @type {any} */ command) {

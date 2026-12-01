@@ -4,6 +4,8 @@ import { readTextFile, exec, run, shared, setShared, home, spaces } from "herdr"
 import { baseName } from "./ws.js";
 import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent, taskPresentation, taskCommandLine, taskReuse, tasksOnOpen } from "./tasks-core.js";
 import { TASKS_FILE, parseTasksJson, taskShellLine } from "./tasksjson-core.js";
+import { getSetting, featureEnabled } from "./settings.js";
+import { workspaceTrusted } from "./parity-workarounds.js";
 
 const MOD = "herdr-vscode-scripts";
 const STORE_KEY = "herdr-vscode.scripts";
@@ -214,6 +216,10 @@ export const recentTasks = (root) => /** @type {Record<string, string[]>} */ (sh
 
 /** @param {{ root: string, project: any, start?: string, on?: string | null, workspaceTasks?: any[] }} found @param {import("./tasks-core.js").Task} task */
 export function runTask(found, task) {
+  if (featureEnabled("workspaceTrust") && !workspaceTrusted(getSetting("security", "trustedFolders", []), found.root)) {
+    setShared("herdr-vscode.workspace.trust", { root: found.root, at: Date.now() });
+    return;
+  }
   const saved = /** @type {Record<string, string[]>} */ (shared(TASK_STORE_KEY) ?? {});
   setShared(TASK_STORE_KEY, { ...saved, [found.root]: withRecent(recentTasks(found.root), task.id, MAX_RECENT_TASKS) });
   const presentation = taskPresentation(/** @type {any} */ (task).presentation);

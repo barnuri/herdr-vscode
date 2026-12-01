@@ -217,6 +217,9 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `languages.typescript` | `{}` | Language-specific overrides for TypeScript files |
 | `languages.python` | `{}` | Language-specific overrides for Python files |
 | `extensions.ignoredRecommendations` | `[]` | Recommended extension ids hidden from extension recommendations |
+| `extensions.disabled` | `[]` | Extension ids disabled for the next restart by Extension Bisect |
+| `security.trustedFolders` | `[]` | Workspace roots that may run workspace-provided tasks and commands |
+| `settingsSync.repo` | `""` | Git repository path used for settings sync |
 | `features.activityBar` | `true` | Show and update the Activity Bar |
 | `features.explorer` | `true` | Enable the Explorer view and its file, watcher and decoration updates |
 | `features.search` | `true` | Enable the Search view and file link checks |
@@ -238,6 +241,10 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.statusBar` | `true` | Enable status bar items and repository polling |
 | `features.updates` | `true` | Enable update checks and background update worker |
 | `features.extensions` | `true` | Enable extension discovery, recommendations and mod-folder watching |
+| `features.workspaceTrust` | `true` | Require workspace trust before workspace-provided tasks run |
+| `features.settingsSync` | `true` | Enable explicit Git-backed settings sync commands |
+| `features.extensionBisect` | `true` | Enable extension bisect commands and restart preparation |
+| `features.portForwarding` | `true` | Enable SSH port-forwarding command actions |
 | `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |

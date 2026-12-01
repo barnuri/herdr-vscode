@@ -127,7 +127,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | EX-14 | Untitled files | Must | Done | files/untitled.js, shared/untitled-core.js; evidence: `mods/herdr-vscode-workspace/explorer.js:11` | - |
 | EX-15 | Image and binary preview | Should | Done | files/preview.js:48; evidence: `mods/herdr-vscode-workspace/explorer.js:13` | - |
 | EX-16 | Multi-root workspaces | Should | Done | `.code-workspace` roots (shared/ws.js); evidence: `mods/herdr-vscode-workspace/explorer.js:526` | - |
-| EX-17 | Workspace Trust | Should | Missing | low value for a single user; evidence: `mods/herdr-vscode-workspace/explorer.js:38` | Later |
+| EX-17 | Workspace Trust | Should | Done | trusted root settings gate workspace task execution; palette commands trust or untrust the active workspace; evidence: `shared/scripts.js:219`, `mods/herdr-vscode-workspace/main.js:559` | - |
 
 ### SR - Search
 
@@ -332,12 +332,12 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| RM-01 | Ports view | Should | Partial | lsof list, open, stop (panel/main.js); no forwarding; evidence: `mods/herdr-vscode-panel/main.js:11` | Later |
+| RM-01 | Ports view | Should | Done | lsof list, open, stop, and SSH forwarding command generation; evidence: `mods/herdr-vscode-panel/main.js:1035` | - |
 | RM-02 | Port settings | Nice | Done | `ports.visible` filters the Ports view by port, range or process name; evidence: `shared/ports-core.js:1` | - |
 | RM-03 | Remote - SSH | Should | Done | remote machines are available in Explorer, file operations and repository targeting; evidence: `shared/ws.js:2` | - |
-| RM-04 | Dev Containers | Should | Missing | low value now; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
-| RM-05 | WSL | Nice | Missing | macOS only; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
-| RM-06 | Remote tunnels and web | Nice | Missing | web version (section 4); evidence: `mods/herdr-vscode-panel/main.js:23` | P5 |
+| RM-04 | Dev Containers | Should | Blocked | Docker discovery cannot attach or target an existing terminal because Herdr exposes no Docker or remote command-target lifecycle API; a local `docker` CLI can list containers only, not reopen the workspace through that target; exact missing API: remote workspace target plus terminal attach/session creation; evidence: `shared/parity-workarounds.js:47` | Later |
+| RM-05 | WSL | Nice | Blocked | Herdr exposes no Windows/WSL machine target or interop command on this macOS host; exact missing API: remote machine selection and command/terminal attach for `wsl.exe`; evidence: `shared/parity-workarounds.js:52` | Later |
+| RM-06 | Remote tunnels and web | Nice | Done | SSH forwarding command support plus the authenticated tokenized web workbench, terminal host, and WebSocket RPC server cover remote web use; evidence: `mods/herdr-vscode-panel/main.js:1051`, `web/server/server.js:31`, `web/client/shell.js:13` | - |
 | RM-07 | Remote indicator | Nice | Done | machine name in status/main.js; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
 
 ### ST - Settings, profiles, keybindings
@@ -348,7 +348,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ST-02 | settings.json and scopes | Must | Done | user settings layer with workspace and folder settings from `.code-workspace`/`.vscode`; evidence: `shared/settings.js:54` | - |
 | ST-03 | Language-specific settings | Should | Done | language-specific settings are layered by the active editor language; evidence: `shared/settings.js:80` | - |
 | ST-04 | Modified indicators, reset | Should | Done | modified indicators and reset-to-default actions are implemented in the Settings editor; evidence: `mods/herdr-vscode-activity/settings-editor.js:110` | - |
-| ST-05 | Settings Sync | Should | Partial | local settings/profile export and import are implemented; cloud sync is blocked because Herdr exposes no authenticated settings-sync storage provider or conflict/merge service; evidence: `mods/herdr-vscode-activity/settings-editor.js:38` | Later |
+| ST-05 | Settings Sync | Should | Partial | profile export/import plus explicit Git pull/push sync through `settingsSync.repo`; provider-managed cloud sync and conflict merge remain blocked because no authenticated storage or merge API exists; evidence: `mods/herdr-vscode-activity/settings-editor.js:53` | P4 |
 | ST-06 | Profiles | Nice | Done | named settings profiles can be stored and selected at runtime; evidence: `shared/settings.js:80` | - |
 | ST-07 | Keyboard Shortcuts editor | Must | Done | Keyboard Shortcuts view is searchable and grouped from `keys.json`; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:38` | - |
 | ST-08 | keybindings.json | Must | Partial | Herdr reads `keys.json`, but exposes no keybinding `when` predicate evaluator and no command-argument binding for mod commands; evidence: `~/.config/herdr-app/herdr.d.ts:502` | P4 (#835) |
@@ -410,9 +410,9 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | --- | --- | --- | --- | --- | --- |
 | XT-01 | Marketplace | Must | Blocked | installed extension views are discovered from `herdr-vscode-extension.json`; marketplace search, feeds and acquisition are blocked because mods have no gallery catalog/query or install API; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | XT-02 | Manage extensions | Must | Blocked | mods can scan installed manifests, but cannot install, uninstall, enable or disable a mod at runtime because Herdr exposes no mod lifecycle commands; evidence: `~/.config/herdr-app/herdr.d.ts:55` | P4 |
-| XT-03 | Extension details | Nice | Partial | installed manifest metadata is available; gallery cards/screens are blocked because no gallery item-detail or metadata query API is exposed; evidence: `shared/extensions-core.js:18` | P4 |
+| XT-03 | Extension details | Nice | Partial | installed manifest details are shown from local extension metadata; Marketplace/gallery item details remain blocked by the missing extension gallery metadata query API; evidence: `mods/herdr-vscode-activity/main.js:218` | P4 |
 | XT-04 | VSIX, pre-release | Nice | Blocked | Herdr has a folder/mod package model, not a VSIX import/package query API, and exposes no pre-release channel metadata; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| XT-05 | Extension bisect | Nice | Partial | pure logic computes stable bisect halves, but an end-to-end workflow is blocked by the missing mod enable/disable/restart API; evidence: `shared/extensions-core.js:123` | P4 |
+| XT-05 | Extension bisect | Nice | Partial | command computes stable halves and persists the disabled complement for the next restart, but full automated bisect remains blocked because Herdr lacks a mod enable/disable/restart lifecycle API; evidence: `mods/herdr-vscode-activity/main.js:222`, `shared/parity-workarounds.js:20` | P4 |
 | XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, #1411) |
 
 ### MD - Markdown
