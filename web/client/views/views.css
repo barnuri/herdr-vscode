@@ -37,6 +37,7 @@
 .tab-select > span { overflow: hidden; text-overflow: ellipsis; }
 .tab-close { display: grid; place-items: center; width: 34px; min-height: 34px; padding: 0; }
 .sidebar-body:has(.scm), .sidebar-body:has(.graph-view), .sidebar-body:has(.ci-view) { padding: 0; overflow: hidden; flex: 1; min-height: 0; }
+.sidebar-body-mount { min-height: 100%; }
 .scm { min-height: 100%; height: 100%; }
 .scm-side { width: min(320px, 100%); }
 .view-header, .view-filters { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }

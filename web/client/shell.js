@@ -215,15 +215,21 @@ function renderActivity() {
 
 async function renderSidebar() {
   sidebarDispose = dispose(sidebarDispose);
+  const version = ++mountVersion;
   const sidebar = element("sidebar");
   sidebar.classList.toggle("hidden", !shell.sidebar);
   const view = viewById(shell.view);
   element("sidebar-title").textContent = view?.title ?? "";
   if (shell.sidebar && view?.area === "activity") {
-    const version = ++mountVersion;
-    const cleanup = await mountView(view.id, element("sidebar-body"));
-    if (version === mountVersion) { sidebarDispose = cleanup; }
-    else { dispose(cleanup); }
+    const target = document.createElement("div");
+    target.className = "sidebar-body-mount";
+    element("sidebar-body").replaceChildren(target);
+    const cleanup = await mountView(view.id, target);
+    if (version !== mountVersion) {
+      dispose(cleanup);
+      return;
+    }
+    sidebarDispose = cleanup;
   } else {
     element("sidebar-body").replaceChildren();
   }

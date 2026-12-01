@@ -25,15 +25,20 @@ export function mount(root, host) {
       header.append(button("+ Terminal", () => model.open(folder.rows[0] ?? { cwd: folder.path }), { title: `Open terminal in ${folder.path}` }));
       card.append(header);
       for (const row of folder.rows) {
-        const item = document.createElement("button");
-        item.type = "button";
+        const item = document.createElement("div");
         item.className = `running-row status-${row.status ?? "shell"}`;
         item.title = row.cwd ?? row.title;
-        item.append(text("span", row.title || row.label), text("small", row.orchSummary ?? row.status ?? "shell", "muted"));
+        const main = document.createElement("button");
+        main.type = "button";
+        main.className = "running-main";
+        main.append(text("span", row.title || row.label), text("small", row.orchSummary ?? row.status ?? "shell", "muted"));
+        const actions = document.createElement("div");
+        actions.className = "running-actions";
         if (row.status === "working") {
-          item.append(button("Interrupt", () => model.interrupt(row), { title: `Interrupt ${row.title || row.label}` }));
+          actions.append(button("Interrupt", () => model.interrupt(row), { title: `Interrupt ${row.title || row.label}` }));
         }
-        item.append(button("×", () => { host.terminals.kill(row.terminal); void model.refresh(); }, { title: `Close ${row.title || row.label}` }));
+        actions.append(button("×", () => { host.terminals.kill(row.terminal); void model.refresh(); }, { title: `Close ${row.title || row.label}` }));
+        item.append(main, actions);
         card.append(item);
       }
       list.append(card);
