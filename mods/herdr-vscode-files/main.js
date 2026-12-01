@@ -103,7 +103,7 @@ class HerdrVscodeFiles extends View {
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
       if (!/** @type {any} */ (this).conflictCommand(command, cx)) {
-        /** @type {any} */ (this).runEditCommand(command, cx);
+        /** @type {any} */ (this).runEditCommand(command, cx, {});
       }
     }
   }
