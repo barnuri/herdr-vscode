@@ -101,7 +101,6 @@ export default class HerdrVscodePanel extends View {
   static LOG_PATH = "Library/Logs/herdr-vscode/herdr-vscode.log";
   static TESTS = "tests";
   static EMPTY = "empty";
-  static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"], ["output", "Output"], ["tests", "Testing"]];
 
   static activeViews() {
     const debug = blockedOwnerRegistration("debug", herdr, featureEnabled);

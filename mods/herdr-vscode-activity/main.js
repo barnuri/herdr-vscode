@@ -19,7 +19,6 @@ import { blockedOwnerRegistration } from "./blocked-features.js";
 import { keybindingsEditorMethods, openKeybindingsJson, applyFutureKeybinding } from "./keybindings-editor.js";
 import { partialExtensions } from "./blocked-features.js";
 import { partialFeatureWiring } from "./partial-feature-core.js";
-import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
 import { ACTIVITY_ITEMS } from "./web-mods-core.js";
 
 /** @typedef {any} HostContext */
