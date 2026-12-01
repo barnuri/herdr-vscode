@@ -6,7 +6,7 @@ import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
-import { problemTargets, stepProblem } from "./problems-core.js";
+import { problemTargets, stepProblem } from "./problem-nav-core.js";
 import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";

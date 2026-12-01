@@ -45,6 +45,9 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `scm.editButton` | `true` | Split diff header Edit button: swaps the right side for the whole working file in an editor (not aligned with the left). Temporary until herdr-app#1239 lands; off hides the button |
 | `files.autoSave` | `"afterDelay"` | Auto Save: `"afterDelay"` or `"off"` |
 | `files.formatOnSave` | `false` | Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format |
+| `files.trimTrailingWhitespace` | `false` | Save: remove trailing whitespace at the end of each line in the file editor |
+| `files.insertFinalNewline` | `false` | Save: end the file with one newline in the file editor |
+| `files.trimFinalNewlines` | `false` | Save: remove extra blank lines at the end of the file in the file editor |
 | `files.blame` | `false` | Blame column in the file viewer |
 | `files.exclude` | `{}` | Glob patterns of files and folders the Explorer hides (VS Code `files.exclude`: `{ "**/node_modules": true }`) |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |

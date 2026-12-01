@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problemTargets, stepProblem } from "../mods/herdr-vscode-panel/problems-core.js";
+import { problemTargets, stepProblem } from "../mods/herdr-vscode-panel/problem-nav-core.js";
 
 const problems = [
   { id: "a-conflict", root: { path: "/a", name: "a" }, level: "error", text: "conflict", view: "scm" },
