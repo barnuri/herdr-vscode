@@ -12,6 +12,7 @@ import { parseAudit, summaryText } from "./pending-core.js";
 import { toast, logError } from "./log.js";
 import { runAction } from "./actions.js";
 import { loadSettings, getSetting } from "./settings.js";
+import { PollPacer } from "./poll-core.js";
 
 class HerdrVscodePending extends View {
   static MOD = "herdr-vscode-pending";
@@ -25,6 +26,7 @@ class HerdrVscodePending extends View {
   static COPIED_TOAST_MS = 1500;
   static SCAN_TIMEOUT_MS = 60000;
   static REFRESH_MS = 300000;
+  static REFRESH_MAX_MS = 1800000;
   static SHOWN_POLL_MS = 1500;
   static AGO_TICK_MS = 30000;
   static ROW_PX = 24;
@@ -122,8 +124,8 @@ class HerdrVscodePending extends View {
     if (checking()) {
       return;
     }
-    this.scan(cx);
-    cx.timer.every(HerdrVscodePending.REFRESH_MS, (/** @type {any} */ cx) => this.scan(cx));
+    this.scanPacer = new PollPacer({ baseMs: HerdrVscodePending.REFRESH_MS, maxMs: HerdrVscodePending.REFRESH_MAX_MS });
+    this.scan(cx, () => this.scheduleScan(cx));
     cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (/** @type {any} */ cx) => this.rescanWhenShown(cx));
     cx.timer.every(HerdrVscodePending.AGO_TICK_MS, (/** @type {any} */ cx) => cx.notify());
     cx.spawn(async (/** @type {any} */ cx) => {
@@ -135,22 +137,33 @@ class HerdrVscodePending extends View {
     });
   }
 
+  // One timer chain, not a fixed interval: the background scan waits for the last one and backs
+  // off while no repo changes or the audit is slow.
+  /** @param {any} cx @returns {void} */
+  scheduleScan(cx) {
+    cx.timer.after(this.scanPacer.nextMs(), (/** @type {any} */ cx) => this.scan(cx, () => this.scheduleScan(cx)));
+  }
+
   // Each time the view comes into sight it scans again.
   /** @param {any} cx @returns {void} */
   rescanWhenShown(cx) {
     const shown = /** @type {any} */ (findNode(/** @type {any} */ (layout()), HerdrVscodePending.STACK))?.active === HerdrVscodePending.VIEW_ID;
     if (shown && !this.wasShown) {
+      this.scanPacer?.reset();
       this.scan(cx);
     }
     this.wasShown = shown;
   }
 
-  /** @param {any} cx @returns {void} */
-  scan(cx) {
+  /** @param {any} cx @param {() => void} done @returns {void} */
+  scan(cx, done = () => {}) {
     if (this.scanning) {
+      done();
       return;
     }
     this.scanning = true;
+    const startedAt = Date.now();
+    const before = JSON.stringify(this.result);
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
       const { script, root } = await HerdrVscodePending.scanSettings();
@@ -168,6 +181,8 @@ class HerdrVscodePending extends View {
         setShared(HerdrVscodePending.BADGE_KEY, badge);
       }
       this.scanning = false;
+      this.scanPacer?.note({ changed: JSON.stringify(this.result) !== before, tookMs: Date.now() - startedAt });
+      done();
       cx.notify();
     });
   }

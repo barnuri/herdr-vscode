@@ -5,6 +5,7 @@ import { ctx, contextKey, repoTop } from "./ws.js";
 import { TEXT, Icon, IconButton, codeFont } from "./ui.js";
 import { SectionHead, sectionOpen } from "./side-sections.js";
 import { PM_ICON, store, save, findProject, pmOf, keyOf, allScripts, chosenOf, runScript } from "./scripts.js";
+import { PollPacer } from "./poll-core.js";
 
 /** @typedef {{root: string, name: string, on?: string|null, detected?: string, declared?: boolean, installed: string[], groups: ScriptGroup[], pm?: string, chosen?: Record<string, string>, recent?: Record<string, string[]>}} ScriptProject */
 /** @typedef {{dir: string, name: string, rel?: string|null, scripts: ScriptInfo[]}} ScriptGroup */
@@ -18,6 +19,7 @@ export default class HerdrVscodeScripts extends View {
 
   static MOD = "herdr-vscode-scripts";
   static DETECT_MS = 400;
+  static DETECT_MAX_MS = 2000;
   static REDETECT_MS = 15000;
   static TRANSPARENT = "#00000000";
   static MENU_WIDTH = 420;
@@ -48,11 +50,19 @@ export default class HerdrVscodeScripts extends View {
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeScripts.DETECT_MS, (/** @type {any} */ cx) => this.detect(cx));
+    this.detectPacer = new PollPacer({ baseMs: HerdrVscodeScripts.DETECT_MS, maxMs: HerdrVscodeScripts.DETECT_MAX_MS });
+    this.scheduleDetect(cx);
     cx.timer.every(HerdrVscodeScripts.REDETECT_MS, (/** @type {any} */ cx) => {
       this.key = null;
       this.detect(cx);
     });
+  }
+
+  // One timer chain, not a fixed interval: the context check backs off while the focused context
+  // stays the same, and snaps back to DETECT_MS when it changes.
+  /** @param {any} cx @returns {void} */
+  scheduleDetect(cx) {
+    cx.timer.after(this.detectPacer.nextMs(), (/** @type {any} */ cx) => this.detect(cx, false, () => this.scheduleDetect(cx)));
   }
 
   // The list opens from the control (props.menu) or straight from mod.open.
@@ -68,15 +78,22 @@ export default class HerdrVscodeScripts extends View {
     }
   }
 
-  /** @param {any} cx @param {boolean} once */
-  detect(cx, once = false) {
+  /** @param {any} cx @param {boolean} once @param {() => void} done */
+  detect(cx, once = false, done = () => {}) {
     const context = ctx();
     const key = contextKey(context);
-    if ((!once && key === this.key) || this.busy) {
+    if (this.busy) {
+      done();
+      return;
+    }
+    if (!once && key === this.key) {
+      this.detectPacer?.note({ changed: false, tookMs: 0 });
+      done();
       return;
     }
     this.key = key;
     this.busy = true;
+    const startedAt = Date.now();
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const top = context.cwd ? await repoTop(this.tops, context.cwd, context.on) : null;
@@ -92,6 +109,8 @@ export default class HerdrVscodeScripts extends View {
         cx.notify();
       } finally {
         this.busy = false;
+        this.detectPacer?.note({ changed: true, tookMs: Date.now() - startedAt });
+        done();
       }
     });
   }
