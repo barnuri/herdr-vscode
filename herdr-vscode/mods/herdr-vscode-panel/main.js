@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile } from "herdr";
-import { ctx, baseName, workspace, rootFor, setActive, repoTop } from "./ws.js";
+import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
@@ -14,7 +14,6 @@ import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines } from "./output-core.js";
 import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
-import { pruneByAddress } from "./prune-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -378,10 +377,7 @@ export default class HerdrVscodePanel extends View {
       ...(terminals() ?? []).filter((terminal) => terminal.state === "live").map((terminal) => terminal.address),
       ...(panes() ?? []).map((pane) => pane.terminal),
     ].filter(Boolean);
-    const names = pruneByAddress(/** @type {Record<string, string>|undefined} */ (shared(HerdrVscodePanel.NAMES_KEY)), live);
-    if (names) {
-      setShared(HerdrVscodePanel.NAMES_KEY, names);
-    }
+    pruneShared(HerdrVscodePanel.NAMES_KEY, live);
   }
 
   // Forgets shells that ended, and starts one when TERMINAL shows with none.
