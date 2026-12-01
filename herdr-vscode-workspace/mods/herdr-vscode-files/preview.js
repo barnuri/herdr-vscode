@@ -19,6 +19,7 @@ import { recordSave } from "./local-history.js";
 import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
 import { conflictChoice } from "./explorer-core.js";
 import { activeEditorCapability } from "./editor-capability-runtime.js";
+import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
 
 const MOD = "herdr-vscode-files";
 const CURSOR_KEY = "herdr-vscode-files.cursor";
@@ -132,6 +133,7 @@ export const previewMethods = /** @type {any} */ ({
       clipboardRich: activeEditorCapability("clipboardRich", featureEnabled),
       webview: activeEditorCapability("webview", featureEnabled),
     };
+    this.availableWiredCommands = editorCommandTitles(this.editorCapabilities);
     this.blameOn = initProps.blame === true || getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true;
     whenSettings(cx, (cx) => {
       const folding = featureEnabled("editorFolding");
@@ -770,6 +772,23 @@ export const previewMethods = /** @type {any} */ ({
     setShared(DIRTY_KEY, next);
   },
 
+  activateEditorCapabilities(/** @type {any} */ cx) {
+    if (!this.editor) {
+      return;
+    }
+    applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "bracketPairColorizer", { tabSize: this.fileIndent(this.text ?? "").tabSize });
+    applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "indentGuides", { tabSize: this.fileIndent(this.text ?? "").tabSize });
+    applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "renderWhitespace", { mode: getSetting("editor", "renderWhitespace", "selection") });
+    applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "toggleMinimap", { width: 64, height: 400, lineHeight: 2 });
+    if (this.editorCapabilities?.viewport && !this.viewportUnsubscribe) {
+      this.viewportUnsubscribe = this.editorCapabilities.viewport.onVisibleRangeChange(this.editor, () => {
+        applyEditorWiringCommand(this.editorCapabilities, this.editor, "stickyScroll");
+        cx.notify();
+      });
+      applyEditorWiringCommand(this.editorCapabilities, this.editor, "stickyScroll");
+    }
+  },
+
   startEdit(/** @type {any} */ cx, { auto = false } = {}) {
     if (!this.file || this.file.on || this.text === undefined || this.text === null) {
       return;
@@ -819,6 +838,7 @@ export const previewMethods = /** @type {any} */ ({
       cx.notify();
     });
     this.editor.on("blur", (/** @type {any} */ _event, /** @type {any} */ cx) => this.autoSaveTick(cx, true));
+    this.activateEditorCapabilities(cx);
     this.cursorToLine();
     if (!auto) {
       this.editor.focus();
@@ -831,6 +851,10 @@ export const previewMethods = /** @type {any} */ ({
       toast("herdr-vscode-files", /** @type {any} */ ({ title: "Unsaved changes", body: "Save (⌘S) or Revert first.", timeout: UNSAVED_TOAST_MS }));
       return;
     }
+    this.viewportUnsubscribe?.();
+    this.viewportUnsubscribe = null;
+    this.editorCapabilities?.caret?.closeCaretPopup(this.editor);
+    this.editorCapabilities?.decorations?.clearEditorDecorations(this.editor);
     this.editor?.release();
     this.editor = null;
     this.setDirty(false);
@@ -1085,9 +1109,15 @@ export const previewMethods = /** @type {any} */ ({
       return Message("Loading…");
     }
     if (isMarkdown && !this.mdCode) {
-      return div().id("pv-md-body").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18)
+      const body = div().id("pv-md-body").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18)
         .child(TextView.markdown(`md-${this.fileKey}`, this.text).w_full().text_size(TEXT.title).selectable(true).scrollable(false)
           .on_link_click((url) => openMarkdownLink(url, this.linkBase() ?? {})));
+      if (this.editorCapabilities?.webview) {
+        const embedded = div().id("pv-md-embedded").flex_none();
+        this.markdownExtendedRender = applyEditorWiringCommand(this.editorCapabilities, { value: () => this.text, selected_range: () => ({ start: 0, end: 0 }) }, "renderMarkdownExtensions", { container: embedded });
+        body.child(embedded);
+      }
+      return body;
     }
     if (this.editor && !this.blameOn) {
       const editor = div().id("pv-editor").flex_1().min_h(0).font_family(codeFont())

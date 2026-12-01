@@ -81,6 +81,9 @@ export function codeActions(result) {
     diagnostics: action.diagnostics ?? [],
     disabledReason: String(action.disabled?.reason ?? ""),
     edit: action.edit ?? null,
+    textEdit: action.textEdit ?? null,
+    insertText: action.insertText ?? null,
+    label: action.label ?? null,
     command: action.command ?? null,
     data: action.data,
   })).filter((action) => action.title && !action.disabledReason);

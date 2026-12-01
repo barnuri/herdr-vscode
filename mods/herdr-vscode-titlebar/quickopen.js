@@ -7,6 +7,10 @@ import { describeTab } from "./kinds.js";
 import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
+import * as blockedHost from "herdr";
+import { installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
+import { featureEnabled } from "./settings.js";
+import { filesPreparedCommands } from "./blocked-feature-palettes.js";
 
 // A typed path: absolute (/x), home (~/x), dot-relative (./x, ../x) or any path with a slash.
 const isPathQuery = (/** @type {any} */ text) => /^(~\/?|\/|\.{1,2}\/)/.test(text) || text.includes("/");
@@ -433,6 +437,11 @@ export const quickMethods = {
     const items = new Map();
     for (const [action, label] of VX_COMMANDS) {
       items.set(action, { action, label });
+    }
+    installBlockedFeatureToggle(featureEnabled);
+    installBlockedFeatureHost("languageIntelligence", blockedHost);
+    for (const command of filesPreparedCommands()) {
+      items.set(`herdr-vscode-files.${command.id}`, { action: `herdr-vscode-files.${command.id}`, label: command.title });
     }
     for (const command of list) {
       if (!command.args.some((/** @type {any} */ arg) => arg.required) && !items.has(command.name)) {

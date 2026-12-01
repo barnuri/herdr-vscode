@@ -7,6 +7,7 @@ import { TEXT, Icon } from "./ui.js";
 import { fileWebLinks } from "./remote-url.js";
 import { remoteLinkItems } from "./fileops-core.js";
 import { logInfo, logError } from "./log.js";
+import { editorCommandTitles } from "./editor-wiring-core.js";
 
 const MOD = "herdr-vscode-files";
 const COMMAND_KEY = "herdr-vscode.files.menuCmd";
@@ -18,9 +19,10 @@ const ID_RADIX = 36;
 const ID_SUFFIX_END = 7;
 const HISTORY_FILE = "file";
 const HISTORY_LINE = "line";
+const MARKDOWN = /\.(md|markdown|mdx)$/i;
 const COPY_SCRIPT = 'printf %s "$1" | pbcopy';
 
-/** @typedef {{ editing?: boolean, selected?: boolean, lines?: any, links?: any[], git?: boolean, target?: string }} FileMenu */
+/** @typedef {{ editing?: boolean, selected?: boolean, lines?: any, links?: any[], git?: boolean, target?: string, markdown?: boolean, capabilities?: Record<string, any> }} FileMenu */
 /** @typedef {{ target: string, id: string, cmd: string, link?: string, lines?: any, text?: string }} MenuCommand */
 /** @typedef {{ id: string, icon?: string, label?: string, cmd?: string, link?: string, sep?: boolean, off?: boolean }} MenuItem */
 
@@ -54,6 +56,12 @@ function menuItems(menu) {
       { sep: true, id: "s1" },
     );
   }
+  for (const command of editorCommandTitles(menu.capabilities ?? {})) {
+    if (["copyWithFormatting", "pasteMarkdownImage", "dropIntoEditor"].includes(command.command) && (!menu.editing || (command.command === "copyWithFormatting" && !menu.selected) || (command.command === "pasteMarkdownImage" && !menu.markdown))) {
+      continue;
+    }
+    items.push({ id: `cap-${command.command}`, icon: "sparkle", label: command.title, cmd: command.command });
+  }
   items.push(...remoteLinkItems(menu.links).map((item) => ({
     id: item.id,
     icon: item.kind === "open" ? "external" : "copy",
@@ -84,7 +92,7 @@ export const fileMenuMethods = {
     const selected = Boolean(range && range.end > range.start);
     this.menuTarget = newId();
     fileWebLinks(`${file.root}/${file.rel}`, { lines, on: file.on ?? null }).catch(/** @returns {any[]} */ () => []).then((/** @type {any[]} */ links) => {
-      const menu = { target: this.menuTarget, editing: Boolean(this.editor), selected, lines, links, git: true };
+      const menu = { target: this.menuTarget, editing: Boolean(this.editor), selected, lines, links, git: true, markdown: MARKDOWN.test(file.rel), capabilities: this.editorCapabilities };
       const items = /** @type {MenuItem[]} */ (menuItems(menu));
       const separators = items.filter((item) => item.sep).length;
       const height = (items.length - separators) * ITEM + separators * SEPARATOR_HEIGHT + PADDING;
@@ -109,6 +117,10 @@ export const fileMenuMethods = {
     const editor = this.editor;
     const range = editor?.selected_range();
     const selection = editor && range ? editor.value().slice(range.start, range.end) : "";
+    if (editorCommandTitles(this.editorCapabilities ?? {}).some((entry) => entry.command === posted.cmd)) {
+      this.runEditCommand(posted.cmd, cx, posted);
+      return;
+    }
     if (posted.cmd === "copy" || posted.cmd === "cut") {
       copyText(selection);
     }

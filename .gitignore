@@ -15,6 +15,8 @@ mods/*/blocked-accessibility-core.js
 mods/*/blocked-capabilities.js
 mods/*/blocked-editor-core.js
 mods/*/blocked-extension-core.js
+mods/*/blocked-feature-palettes.js
+mods/*/blocked-feature-wiring.js
 mods/*/blocked-features.js
 mods/*/blocked-icons-core.js
 mods/*/blocked-merge-core.js
@@ -41,6 +43,7 @@ mods/*/caps-editor-viewport.js
 mods/*/caps-language-service.js
 mods/*/caps-language-ui.js
 mods/*/caps-notebooks.js
+mods/*/caps-semantic-tokens.js
 mods/*/caps-webview.js
 mods/*/ci-core.js
 mods/*/clipboard-render-core.js
@@ -54,6 +57,7 @@ mods/*/editor-capabilities-core.js
 mods/*/editor-capability-core.js
 mods/*/editor-capability-runtime.js
 mods/*/editor-status-core.js
+mods/*/editor-wiring-core.js
 mods/*/explorer-core.js
 mods/*/extensions-core.js
 mods/*/extensions.js

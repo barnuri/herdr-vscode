@@ -9,6 +9,7 @@ import {
 import { tabSpaces } from "./ui.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import { logError, toast } from "./log.js";
+import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
 
 const MOD = "herdr-vscode-files";
 const TOAST_MS = 4000;
@@ -75,10 +76,35 @@ function formatToast(/** @type {any} */ out, /** @type {string} */ rel) {
 /** @type {Object<string, any>} */
 export const editMethods = {
   // A key or palette command for the open editor. Unknown commands and read-only views do nothing.
-  /** @param {string} command @param {any} cx */
-  runEditCommand(command, cx) {
+  availableEditorCommands() {
+    return editorCommandTitles(this.editorCapabilities ?? {});
+  },
+
+  /** @param {string} command @param {any} cx @param {any} [args] */
+  runEditCommand(command, cx, args = {}) {
     const editor = this.editor;
     if (!editor || !this.file) {
+      return;
+    }
+    const wired = applyEditorWiringCommand(this.editorCapabilities ?? {}, editor, command, args);
+    if (wired instanceof Promise) {
+      cx.spawn(async (/** @type {any} */ spawnCx) => {
+        const resolved = await wired;
+        if (resolved?.markdown && resolved.image) {
+          this.applyEdit(editor.value(), { text: resolved.markdown.markdown, start: editor.selected_range().start, end: editor.selected_range().end }, spawnCx);
+        }
+      });
+      return;
+    }
+    if (wired?.text !== undefined) {
+      this.applyEdit(editor.value(), wired, cx);
+      if (wired.selections && this.editorCapabilities?.selections) {
+        this.editorCapabilities.selections.setSelectedRanges(editor, wired.selections);
+      }
+      return;
+    }
+    if (wired) {
+      cx.notify();
       return;
     }
     if (command === "formatDocument") {
