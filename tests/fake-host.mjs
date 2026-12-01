@@ -19,6 +19,7 @@ const OK = Object.freeze({ code: 0, stdout: "", stderr: "" });
  *   capabilities?: string[],
  *   clipboard?: string | null,
  *   pickedFolder?: string | null,
+ *   app?: Record<string, unknown>,
  * }} [seed]
  */
 export function createFakeHost(seed = {}) {
@@ -67,6 +68,7 @@ export function createFakeHost(seed = {}) {
 
   /** @type {Host} */
   const host = {
+    app: seed.app ?? {},
     exec: async (command, args = [], options = {}) => {
       record("exec", command, args, options);
       return { ...OK, ...(await seed.exec?.(command, args, options)) };

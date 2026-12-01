@@ -24,7 +24,7 @@ function rootsFromHost(host) {
   if (active?.root) {
     return [{ name: active.name || rootName(active.root), path: active.root, on: active.on ?? null }];
   }
-  const cwd = host.terminals.list().find((terminal) => terminal.state === "live")?.cwd || host.app?.cwd;
+  const cwd = host.app?.cwd || host.terminals.list().find((terminal) => terminal.live && terminal.cwd)?.cwd;
   return cwd ? [{ name: rootName(cwd), path: cwd, on: null }] : [];
 }
 
@@ -91,26 +91,53 @@ export function createWorkspaceVm(host) {
 }
 
 export function createFilesVm(host) {
-  const model = createModel({ file: null, text: "", line: 1, column: 1, error: "", loading: false });
+  const model = createModel({ file: null, text: "", savedText: "", line: 1, column: 1, error: "", loading: false, saving: false, dirty: false });
+  let generation = 0;
 
   async function open(file) {
+    const current = ++generation;
     const rel = file.rel || file.path;
-    const root = file.root || { name: rootName(file.path || ""), path: file.path || "", on: file.on ?? null };
+    const root = file.root || { name: rootName(file.path || ""), path: file.path ? file.path.replace(/\/[^/]+$/, "") || "/" : "", on: file.on ?? null };
     const path = file.path || joinPath(root.path, rel);
-    model.set({ loading: true, error: "", file: { ...file, root, rel, path } });
+    model.set({ loading: true, saving: false, dirty: false, error: "", text: "", savedText: "", file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
     try {
       const text = await host.fs.read(path, { on: root.on ?? null });
-      if (text === null) {
-        model.set({ error: `File not found: ${path}`, text: "", loading: false });
+      if (current !== generation) {
         return;
       }
-      model.set({ text, loading: false, line: file.line || 1, column: file.column || 1 });
+      if (text === null) {
+        model.set({ error: `File not found: ${path}`, loading: false });
+        return;
+      }
+      model.set({ text, savedText: text, loading: false });
     } catch (error) {
-      model.set({ error: String(error?.message || error), text: "", loading: false });
+      if (current === generation) {
+        model.set({ error: String(error?.message || error), loading: false });
+      }
     }
   }
 
-  return Object.assign(model, { open });
+  function edit(text) {
+    model.set({ text, dirty: text !== model.state.savedText, error: "" });
+  }
+
+  async function save() {
+    if (!model.state.file || !model.state.dirty || model.state.saving) {
+      return false;
+    }
+    const { file, savedText, text } = model.state;
+    model.set({ saving: true, error: "" });
+    try {
+      await host.fs.write(file.path, text, savedText);
+      model.set({ savedText: text, dirty: false, saving: false });
+      return true;
+    } catch (error) {
+      model.set({ error: String(error?.message || error), saving: false });
+      return false;
+    }
+  }
+
+  return Object.assign(model, { open, edit, save });
 }
 
 export function createSearchVm(host) {
@@ -127,7 +154,7 @@ export function createSearchVm(host) {
     const roots = rootsFromHost(host);
     try {
       const groups = await Promise.all(roots.map(async (root) => {
-        const result = await host.exec("git", grepArgs(query, options), { cwd: root.path, on: root.on ?? null });
+        const result = await host.exec("git", grepArgs(query, options), { cwd: root.path, on: root.on ?? null, timeout: 15_000 });
         if (result.code > 1) {
           return [];
         }
@@ -185,7 +212,16 @@ export function createTabsVm(host, key = TABS_KEY) {
 
   function open(file) {
     const id = file.id || `${file.root?.path || ""}:${file.rel || file.path}`;
-    const tab = { id, root: file.root, rel: file.rel, path: file.path || joinPath(file.root.path, file.rel), title: file.title || file.rel?.split("/").pop() || rootName(file.path), line: file.line || 1 };
+    const previous = model.state.tabs.find((candidate) => candidate.id === id);
+    const tab = {
+      ...previous,
+      ...file,
+      id,
+      path: file.path || previous?.path || joinPath(file.root.path, file.rel),
+      title: file.title || previous?.title || file.rel?.split("/").pop() || rootName(file.path),
+      line: file.line || previous?.line || 1,
+      column: file.column || previous?.column || 1,
+    };
     persist({ tabs: [...model.state.tabs.filter((candidate) => candidate.id !== id), tab], active: id });
     return tab;
   }

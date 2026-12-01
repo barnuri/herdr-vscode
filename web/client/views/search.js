@@ -40,7 +40,9 @@ export function mountSearch(element, context) {
       for (const match of file.matches) {
         const row = document.createElement("button");
         row.className = "search-row";
+        row.type = "button";
         row.innerHTML = "";
+        row.setAttribute("aria-label", `${file.rel}, line ${match.line}`);
         const line = document.createElement("span");
         line.className = "search-line";
         line.textContent = String(match.line);

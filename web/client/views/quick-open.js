@@ -12,10 +12,27 @@ export function mountQuickOpen(element, context) {
   const results = document.createElement("div");
   results.className = "quick-open-results";
   element.append(input, results);
-  input.addEventListener("input", () => vm.search(input.value));
+  let selected = 0;
+  input.addEventListener("input", () => {
+    selected = 0;
+    vm.search(input.value);
+  });
   input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && vm.state.results[0]) {
-      context.openFile(vm.state.results[0]);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      selected = vm.state.results.length ? (selected + 1) % vm.state.results.length : 0;
+      render(vm.state);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      selected = vm.state.results.length ? (selected - 1 + vm.state.results.length) % vm.state.results.length : 0;
+      render(vm.state);
+      return;
+    }
+    if (event.key === "Enter" && vm.state.results[selected]) {
+      event.preventDefault();
+      context.openFile(vm.state.results[selected]);
     }
   });
 
@@ -31,9 +48,11 @@ export function mountQuickOpen(element, context) {
       return;
     }
     results.className = "quick-open-results";
-    for (const file of state.results) {
+    selected = Math.min(selected, Math.max(0, state.results.length - 1));
+    for (const [index, file] of state.results.entries()) {
       const row = document.createElement("button");
-      row.className = "quick-open-row";
+      row.className = `quick-open-row${index === selected ? " selected" : ""}`;
+      row.setAttribute("aria-selected", String(index === selected));
       row.addEventListener("click", () => context.openFile(file));
       const name = document.createElement("strong");
       name.textContent = file.rel.split("/").pop() || file.rel;
@@ -45,9 +64,16 @@ export function mountQuickOpen(element, context) {
       row.append(fileIcon(file.rel), copy);
       results.append(row);
     }
+    if (state.query && !state.results.length) {
+      const empty = document.createElement("p");
+      empty.className = "view-empty";
+      empty.textContent = "No files match.";
+      results.append(empty);
+    }
   };
 
   const unsubscribe = vm.subscribe(render);
-  void vm.load().then(() => input.focus());
+  input.focus();
+  void vm.load();
   return unsubscribe;
 }

@@ -15,18 +15,48 @@ test("workspace vm loads and expands folders through the host", async () => {
   assert.equal(vm.select(root, "src/a.js", false).path, "/repo/src/a.js");
 });
 
-test("files vm opens a read-only preview and reports missing files", async () => {
-  const vm = createFilesVm(createFakeHost(seed));
+test("files vm opens, edits, saves and reports missing files", async () => {
+  const host = createFakeHost(seed);
+  const vm = createFilesVm(host);
   await vm.open({ root, rel: "src/a.js" });
   assert.equal(vm.state.text, "one\ntwo");
+  vm.edit("one\ntwo\nthree");
+  assert.equal(vm.state.dirty, true);
+  assert.equal(await vm.save(), true);
+  assert.equal(host.files.get("/repo/src/a.js"), "one\ntwo\nthree");
+  assert.equal(vm.state.dirty, false);
+  host.files.set("/repo/src/a.js", "external");
+  vm.edit("local");
+  assert.equal(await vm.save(), false);
+  assert.match(vm.state.error, /changed since it was read/u);
+  assert.equal(vm.state.text, "local");
+  assert.equal(vm.state.dirty, true);
   await vm.open({ root, rel: "missing.js" });
-  assert.match(vm.state.error, /File not found/);
+  assert.match(vm.state.error, /File not found/u);
 });
 
-test("search vm groups git grep output by file", async () => {
-  const host = createFakeHost({ ...seed, exec: () => ({ stdout: "src/a.js:2:1:two\nsrc/b.md:1:1:beta\n" }) });
+test("files vm ignores a stale read from an earlier file", async () => {
+  const host = createFakeHost(seed);
+  const read = host.fs.read;
+  host.fs.read = async (path) => {
+    if (path.endsWith("a.js")) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return read(path);
+  };
+  const vm = createFilesVm(host);
+  const first = vm.open({ root, rel: "src/a.js" });
+  await vm.open({ root, rel: "src/b.md" });
+  await first;
+  assert.equal(vm.state.file.rel, "src/b.md");
+  assert.equal(vm.state.text, "beta");
+});
+
+test("search vm uses the server app root when no workspace is shared", async () => {
+  const host = createFakeHost({ app: { cwd: "/repo" }, terminals: [{ address: "t1", name: null, cwd: "/other", status: null, live: true, agent: false }], exec: () => ({ stdout: "src/a.js:2:1:two\nsrc/b.md:1:1:beta\n" }) });
   const vm = createSearchVm(host);
   await vm.search("t");
+  assert.equal(host.calls.at(0).args[2].cwd, "/repo");
   assert.equal(vm.state.results.length, 2);
   assert.deepEqual(vm.state.files.map((file) => file.rel), ["src/a.js", "src/b.md"]);
 });
@@ -39,12 +69,15 @@ test("quick open vm loads files and ranks the query", async () => {
   assert.equal(vm.state.results[0].rel, "src/a.js");
 });
 
-test("tabs vm opens, activates and closes persistent tabs", () => {
+test("tabs vm opens, preserves navigation, activates and closes persistent tabs", () => {
   const host = createFakeHost();
   const vm = createTabsVm(host);
-  const first = vm.open({ root, rel: "src/a.js" });
+  const first = vm.open({ root, rel: "src/a.js", line: 4, column: 7 });
   const second = vm.open({ root, rel: "src/b.md" });
   vm.activate(first.id);
+  const reopened = vm.open({ id: first.id, root, rel: "src/a.js" });
+  assert.equal(reopened.line, 4);
+  assert.equal(reopened.column, 7);
   assert.equal(vm.state.active, first.id);
   vm.close(second.id);
   assert.equal(vm.state.tabs.length, 1);

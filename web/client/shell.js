@@ -9,7 +9,7 @@ import { viewById } from "./views/index.js";
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
-const setViewportHeight = () => document.documentElement.style.setProperty("--vh", `${(window.visualViewport?.height ?? window.innerHeight) * 0.01}px`);
+const setViewportHeight = () => document.documentElement.style.setProperty("--vh", `${window.innerHeight * 0.01}px`);
 const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 setViewportHeight();
 window.visualViewport?.addEventListener("resize", setViewportHeight);
