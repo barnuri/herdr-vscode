@@ -13,7 +13,28 @@ const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
 setViewportHeight();
 window.visualViewport?.addEventListener("resize", setViewportHeight);
 window.addEventListener("resize", setViewportHeight);
-const host = await connectWsHost(`ws://${location.host}/rpc`, { notify: (note) => console.log(note) });
+const connectionListeners = new Set();
+let connection = { state: "connected", attempt: 0, delay: 0 };
+let reconnectHost = () => {};
+const publishConnection = (next) => {
+  connection = next;
+  for (const listener of connectionListeners) listener(connection);
+};
+const socketProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+const socketUrl = `${socketProtocol}//${location.host}/rpc`;
+const connectHost = () => connectWsHost(socketUrl, {
+  notify: (note) => {
+    if (note.action === "reload") {
+      status = note.body;
+      void renderChrome();
+    } else {
+      console.log(note);
+    }
+  },
+  connection: publishConnection,
+});
+const host = await connectHost();
+reconnectHost = () => { location.reload(); };
 const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
 let shell = initialShell();
 let terminals = [];
@@ -137,6 +158,20 @@ function context(extra = {}) {
     status,
     terminalElement,
     terminalList,
+    activeTerminal: active,
+    reconnectHost,
+    subscribeConnection: (listener) => {
+      connectionListeners.add(listener);
+      listener(connection);
+      return () => connectionListeners.delete(listener);
+    },
+    sendTerminalInput: async (ops) => {
+      if (!active) return false;
+      await rpc("terminals.input", { address: active, ops });
+      await pollScreen();
+      return true;
+    },
+    putTerminalFile: (params) => rpc("terminals.putFile", params),
     ...extra,
   };
 }
@@ -211,11 +246,18 @@ async function renderEditor(tab = tabs.state.tabs.find((entry) => entry.id === t
   editorDispose = await mountView("empty", editorBody);
 }
 
+let connectionDispose = null;
+let keyboardDispose = null;
+
 async function renderChrome() {
   titlebarDispose = dispose(titlebarDispose);
   statusDispose = dispose(statusDispose);
+  connectionDispose = dispose(connectionDispose);
+  keyboardDispose = dispose(keyboardDispose);
   titlebarDispose = await mountView("titlebar", element("editor-titlebar"));
   statusDispose = await mountView("status", element("statusbar"));
+  connectionDispose = await mountView("connection", element("connection-service"));
+  keyboardDispose = await mountView("keyboard", element("keyboard-service"));
 }
 
 async function render() {

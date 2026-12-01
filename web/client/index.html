@@ -9,9 +9,11 @@
   <link rel="stylesheet" href="/shell.css">
   <link rel="stylesheet" href="/scm/scm.css">
   <link rel="stylesheet" href="/views/views.css">
+  <link rel="stylesheet" href="/views/keyboard.css">
   <link rel="modulepreload" href="/host-ws.js">
 </head>
 <body>
+  <div id="connection-service" hidden></div>
   <div class="workbench" id="workbench">
     <nav class="activitybar" id="activitybar" aria-label="Activity Bar"></nav>
     <aside class="sidebar" id="sidebar">
@@ -36,6 +38,7 @@
         <div class="panel-host" id="panel-host"></div>
         <ul class="terminal-list" id="terminal-list" aria-label="Terminals" hidden></ul>
         <div class="terminal-host" id="terminal-host" hidden></div>
+        <div id="keyboard-service"></div>
       </section>
     </main>
   </div>

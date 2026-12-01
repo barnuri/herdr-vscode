@@ -1,10 +1,12 @@
 import activity from "./activity.js";
 import * as browser from "./browser.js";
+import connection from "./connection.js";
 import ci from "./ci.js";
 import empty from "./empty.js";
 import * as files from "./files.js";
 import graph from "./graph.js";
 import icons from "./icons.js";
+import keyboard from "./keyboard.js";
 import panel from "./panel.js";
 import pending from "./pending.js";
 import projects from "./projects.js";
@@ -61,6 +63,8 @@ export const views = Object.freeze([
   { id: "workspace", title: "Explorer", icon: "▤", area: "activity", mount: moduleMount(workspace.mountWorkspace) },
   { id: "explorer", title: "Explorer", icon: "▤", area: "activity", mount: moduleMount(workspace.mountWorkspace) },
   { id: "browser", title: "Browser", icon: "◎", area: "editor", mount: browserMount },
+  { id: "connection", title: "Connection", icon: "↻", area: "service", mount: moduleMount(connection.mount) },
+  { id: "keyboard", title: "Terminal Keys", icon: "⌨", area: "service", mount: moduleMount(keyboard.mount) },
 ]);
 
 export const viewById = (id) => views.find((view) => view.id === id) ?? null;

@@ -35,6 +35,10 @@ button:hover, button:focus-visible { background: #ffffff1a; outline: 1px solid v
 .web-panel-tab { border-radius: 0; min-height: 40px; white-space: nowrap; }
 .web-panel-tab.active { border-bottom: 2px solid var(--fg); color: var(--fg); }
 .web-panel-content { display: flex; flex: 1; min-height: 0; overflow: auto; }
+.output-channels { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.output-channel { min-height: 44px; white-space: nowrap; }
+.output-channel.active { border-bottom: 2px solid var(--fg); }
+.output-lines { flex: 1; min-height: 0; margin: 0; padding: 8px 10px; overflow: auto; color: var(--fg); white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .terminal-host { flex: 1; padding: 4px 8px; min-width: 0; }
 .terminal-list { width: 170px; margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--border); overflow: auto; }
 .terminal-list li { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

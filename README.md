@@ -200,7 +200,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `graph.allBranches` | `true` | Git History: all branches (`false`: current branch) |
 | `ci.filter` | `"all"` | CI / CD: run filter |
 | `ci.mine` | `true` | CI / CD: only my runs |
-| `panel.view` | `"terminal"` | Bottom panel tab: `"problems"`, `"terminal"` or `"ports"` |
+| `panel.view` | `"terminal"` | Bottom panel tab: `"problems"`, `"terminal"`, `"ports"` or `"output"` |
+| `panel.outputChannel` | `"git"` | Output tab channel: `"git"`, `"all"` or `"web"` |
 | `panel.visible` | `true` | Bottom panel shown (⌘J / ⌃` toggle it) |
 | `panel.height` | `260` | Bottom panel height in px (drag its top edge) |
 | `panel.position` | `"bottom"` | Last View: Move Panel Left / Right / To Bottom choice (`"bottom"`, `"left"`, `"right"`) |
@@ -213,6 +214,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `quickOpen.position` | `"top"` | Command palette position |
 | `workbench.layoutControl` | `true` | Show the title bar layout toolbar controls |
 | `workbench.colorCustomizations` | `{}` | Theme color overrides keyed by Herdr theme color name |
+| `web.url` | `""` (Tailscale DNS name) | Web base URL override for phone links; empty uses the current Tailscale DNS name |
 | `profiles.active` | `""` | Active settings profile name |
 | `profiles.items` | `{}` | Named settings profiles stored as section objects |
 | `languages.javascript` | `{}` | Language-specific overrides for JavaScript files |

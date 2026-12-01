@@ -1,4 +1,4 @@
-import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
+import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, interruptArgs, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
 import { allScripts, pmOf } from "./scripts-core.js";
 import { fuzzyFilter, sortProjects, parseConfigText, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CONFIG_FILE, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
 import { parseAudit, summaryText } from "./pending-web-core.js";
@@ -64,6 +64,13 @@ export function createRunningVm(host) {
     },
     open(row) {
       host.terminals.open({ folder: row.cwd });
+    },
+    async interrupt(row) {
+      const result = await host.exec("hc", interruptArgs(row));
+      if (result.code !== 0) {
+        throw new Error(result.stderr.trim() || result.stdout.trim() || `hc exited with code ${result.code}`);
+      }
+      await this.refresh();
     },
   };
 }

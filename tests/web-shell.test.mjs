@@ -128,6 +128,18 @@ test("terminal service lists, opens, reads, types and kills through hc", async (
   ]);
 });
 
+test("terminal service uploads one image to hc and rejects invalid uploads", async () => {
+  const { run, calls } = fakeHc({ put: { stdout: JSON.stringify({ path: "/tmp/landed.png" }) } });
+  const service = createTerminalService(run);
+  const result = await service["terminals.putFile"]({ address: "t2", name: "photo.png", mime: "image/png", base64: "iVBORw0KGgo=" });
+  assert.deepEqual(result, { path: "/tmp/landed.png", filename: "landed.png" });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 3), ["put", "t2", calls[0][2]]);
+  assert.equal(calls[0].at(-1), "--json");
+  await assert.rejects(service["terminals.putFile"]({ address: "t2", name: "x.txt", mime: "text/plain", base64: "eA==" }), /expected a PNG/u);
+  await assert.rejects(service["terminals.putFile"]({ address: "t2", name: "x.png", mime: "image/png", base64: "!" }), /invalid base64/u);
+});
+
 test("terminal service rejects bad addresses, bad input and hc errors", async () => {
   const { run, calls } = fakeHc({ kill: { code: 1, stdout: JSON.stringify({ error: { message: "no terminal \"t9\"" } }) } });
   const service = createTerminalService(run);

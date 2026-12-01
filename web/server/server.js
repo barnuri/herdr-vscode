@@ -3,6 +3,7 @@
 // endpoint (/rpc) that runs the Host calls of web/client/host-ws.js on host-node.js.
 // Every request needs the random token printed at start (kept in a cookie after the first visit),
 // a browser Origin must name this server, and it binds 127.0.0.1 unless --allow-remote is passed.
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -72,6 +73,12 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   const nodeHost = createNodeHost({ settingsPath, emit: broadcast });
   await nodeHost.settings.whenReady().catch((error) => console.error(`settings: ${error.message}`));
   const table = handlers(nodeHost);
+  let version = "";
+  try {
+    version = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  } catch {
+    version = "";
+  }
 
   /** @param {import("node:http").IncomingMessage} request */
   const authorized = (request) => {
@@ -159,7 +166,7 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
       }
     });
     void nodeHost.refreshTerminals().then((terminals) => {
-      reply(rpcNotification("hello", { capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals, app: { cwd: root } }));
+      reply(rpcNotification("hello", { version, capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals, app: { cwd: root } }));
     });
   }
 

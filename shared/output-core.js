@@ -1,6 +1,13 @@
 // Output panel channels read from the herdr-vscode log (pure, no herdr imports).
 
-export const OUTPUT_CHANNELS = [["git", "Git"], ["all", "Log (herdr-vscode)"]];
+export const OUTPUT_CHANNELS = [["git", "Git"], ["all", "Log (herdr-vscode)"], ["web", "Web server"]];
+export const OUTPUT_PATHS = Object.freeze({
+  git: "Library/Logs/herdr-vscode/herdr-vscode.log",
+  all: "Library/Logs/herdr-vscode/herdr-vscode.log",
+  web: "Library/Logs/herdr-vscode-web.log",
+});
+/** @param {keyof typeof OUTPUT_PATHS | string} channel */
+export const outputPath = (channel) => OUTPUT_PATHS[/** @type {keyof typeof OUTPUT_PATHS} */ (channel)] ?? OUTPUT_PATHS.all;
 export const OUTPUT_MAX_LINES = 500;
 
 /** A log line belongs to the Git channel when it ran git or gh. @param {string} line */

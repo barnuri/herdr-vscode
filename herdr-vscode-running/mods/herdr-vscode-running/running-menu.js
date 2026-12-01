@@ -8,7 +8,7 @@ import { setActive } from "./ws.js";
 import { askConfirm } from "./actions.js";
 import { terminalsInPanel } from "./settings.js";
 import { TEXT, Icon } from "./ui.js";
-import { findShownPane, terminalAddress } from "./running-web-core.js";
+import { findShownPane, interruptArgs, terminalAddress } from "./running-web-core.js";
 import { markHidden } from "./hidden.js";
 import { agentSlashCommand, aiReviewPrompt, harnessOf } from "./ai-core.js";
 import { featureEnabled } from "./settings.js";
@@ -138,6 +138,14 @@ class RunningMenu {
     ];
   }
 
+  /** @param {any} row */
+  static async interrupt(row) {
+    const result = await hc(interruptArgs(row));
+    if (result.code === 0) {
+      RunningMenu.focusRow(row);
+    }
+  }
+
   /** @param {string} path @param {string} name @returns {void} */
   static showChanges(path, name) {
     setActive({ path, name });
@@ -147,7 +155,7 @@ class RunningMenu {
 
 /** @param {any} row @returns {any} */
   static brief(row) {
-    return { pane: row.pane, terminal: row.terminal, tab: row.tab, space: row.space, label: row.label, title: row.title, attachOnly: row.attachOnly, cwd: row.cwd, app: row.app, program: row.program };
+    return { pane: row.pane, terminal: row.terminal, tab: row.tab, space: row.space, label: row.label, title: row.title, status: row.status, attachOnly: row.attachOnly, cwd: row.cwd, app: row.app, program: row.program };
   }
 
   /** @param {any} row @param {any} folder @returns {any[]} */
@@ -167,6 +175,9 @@ class RunningMenu {
     ]);
     if (folder.isRepo) {
       items.push({ label: "Show git changes", icon: "branch", act: { type: "scm", path: folder.path, name: folder.name } });
+    }
+    if (row.status === "working") {
+      items.push({ label: "Interrupt", icon: "stop", act: { type: "interrupt", row: RunningMenu.brief(row) } });
     }
     if (!row.attachOnly) {
       items.push({ label: "Close", icon: "x", danger: true, act: { type: "close", title: `Close ${row.label}?`, rows: [RunningMenu.brief(row)], confirmKill } });
@@ -204,6 +215,7 @@ class RunningMenu {
       newTab: () => RunningMenu.newTab(act.folder, act.space),
       scm: () => RunningMenu.showChanges(act.path, act.name),
       agentCommand: () => void RunningMenu.agentCommand(act.row, act.command),
+      interrupt: () => void RunningMenu.interrupt(act.row),
       close: () => RunningMenu.closeRows(act.title, act.rows, act.confirmKill, act.direct),
     });
     actions[act.type]?.();
