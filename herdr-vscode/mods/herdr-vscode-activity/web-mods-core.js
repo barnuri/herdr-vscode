@@ -1,5 +1,6 @@
 import { workspaceProblems, countProblems, parsePorts } from "./panel-core.js";
 import { portVisible } from "./ports-core.js";
+import { channelLines, outputPath, OUTPUT_MAX_LINES } from "./output-core.js";
 
 export const ACTIVITY_ITEMS = Object.freeze([
   { id: "explorer", icon: "files", title: "Explorer (⌘⇧E)", name: "Explorer" },
@@ -17,6 +18,7 @@ export const PANEL_ITEMS = Object.freeze([
   { id: "problems", title: "Problems" },
   { id: "terminal", title: "Terminal" },
   { id: "ports", title: "Ports" },
+  { id: "output", title: "Output" },
 ]);
 
 export const EMPTY_SHORTCUTS = Object.freeze([
@@ -103,9 +105,14 @@ export async function panelModel(host) {
   }
   const portResult = await host.exec("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"]).catch(() => null);
   const visible = host.settings.get("ports", "visible", []);
+  const home = String(host.shared.get("herdr-vscode.home") ?? "");
+  const outputChannel = String(host.settings.get("panel", "outputChannel", "git"));
+  const outputResult = await host.fs.read(`${home}/${outputPath(outputChannel)}`).catch(() => null);
   return {
     problems,
     ports: parsePorts(portResult?.stdout).filter((port) => portVisible(visible, { ...port, pid: port.pid ?? 0, cmd: port.cmd ?? "" })),
+    outputChannel,
+    output: channelLines(typeof outputResult === "string" ? outputResult : "", outputChannel, OUTPUT_MAX_LINES),
   };
 }
 

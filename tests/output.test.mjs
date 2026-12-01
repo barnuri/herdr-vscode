@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isGitLine, channelLines, linesAfterClear } from "../shared/output-core.js";
+import { isGitLine, channelLines, linesAfterClear, outputPath, OUTPUT_CHANNELS } from "../shared/output-core.js";
 import { markdownAnchor, renameMarkdownHeading } from "../shared/text-core.js";
 
 const LOG = [
@@ -10,6 +10,12 @@ const LOG = [
   "2026-12-01T00:00:03.000Z INFO [herdr-vscode-changes] git commit -m x",
   "",
 ].join("\n");
+
+test("output channels name their source files", () => {
+  assert.ok(OUTPUT_CHANNELS.some(([id, label]) => id === "web" && label === "Web server"));
+  assert.equal(outputPath("web"), "Library/Logs/herdr-vscode-web.log");
+  assert.equal(outputPath("git"), "Library/Logs/herdr-vscode/herdr-vscode.log");
+});
 
 test("isGitLine: git and gh calls, changes and graph mods", () => {
   assert.equal(isGitLine("2026 INFO [actions] Merging: git merge dev"), true);

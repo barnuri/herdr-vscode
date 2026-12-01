@@ -286,6 +286,12 @@ mods/*/vm-scm.js
 */mods/*/vm-scm.js
 mods/*/vscode-syntax-core.js
 */mods/*/vscode-syntax-core.js
+mods/*/web-connection-core.js
+*/mods/*/web-connection-core.js
+mods/*/web-keys-core.js
+*/mods/*/web-keys-core.js
+mods/*/web-link-core.js
+*/mods/*/web-link-core.js
 mods/*/web-mods-core.js
 */mods/*/web-mods-core.js
 mods/*/web-rpc-core.js

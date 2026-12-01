@@ -81,6 +81,11 @@ export function terminalAddress(value) {
   return String(value ?? "").split("/").pop();
 }
 
+/** @param {RunningRow} row */
+export function interruptArgs(row) {
+  return ["interrupt", terminalAddress(row.terminal)];
+}
+
 // The addresses (as terminalAddress gives them) of every terminal Herdr or `hc ls` lists. Null
 // until both lists have entries, so a startup with no data prunes nothing.
 /** @param {Array<Record<string, any>>} herdrTerminals @param {Array<Record<string, any>>} probeTerminals @returns {string[] | null} */

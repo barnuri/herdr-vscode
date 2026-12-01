@@ -29,7 +29,11 @@ export function mount(root, host) {
         item.type = "button";
         item.className = `running-row status-${row.status ?? "shell"}`;
         item.title = row.cwd ?? row.title;
-        item.append(text("span", row.title || row.label), text("small", row.orchSummary ?? row.status ?? "shell", "muted"), button("×", () => { host.terminals.kill(row.terminal); void model.refresh(); }, { title: `Close ${row.title || row.label}` }));
+        item.append(text("span", row.title || row.label), text("small", row.orchSummary ?? row.status ?? "shell", "muted"));
+        if (row.status === "working") {
+          item.append(button("Interrupt", () => model.interrupt(row), { title: `Interrupt ${row.title || row.label}` }));
+        }
+        item.append(button("×", () => { host.terminals.kill(row.terminal); void model.refresh(); }, { title: `Close ${row.title || row.label}` }));
         card.append(item);
       }
       list.append(card);

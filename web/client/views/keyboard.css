@@ -1,0 +1,7 @@
+.terminal-keybar { display: none; gap: 4px; padding: 4px; overflow-x: auto; border-top: 1px solid var(--border); background: var(--side); }
+@media (pointer: coarse) { .terminal-keybar { display: flex; } }
+.terminal-key { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); }
+.terminal-key.modifier { font-weight: 600; }
+.ctrl-active .terminal-key[data-key="ctrl"] { background: var(--selected); color: var(--fg); }
+.connection-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 10px; color: var(--fg); background: var(--selected); border-bottom: 1px solid var(--border); }
+.connection-banner button { min-width: 88px; min-height: 32px; background: var(--accent); }

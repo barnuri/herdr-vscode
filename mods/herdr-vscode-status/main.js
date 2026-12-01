@@ -18,6 +18,7 @@ import { indentLabel } from "./editor-status-core.js";
 import { NOTIFY_KEY, noteState, clearNotes, markRead, toggleDnd, PROGRESS_KEY, runningTasks, progressText } from "./notify-core.js";
 import { describeTab } from "./kinds.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
+import { webServerItem } from "./web-link-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -54,6 +55,8 @@ class HerdrVscodeStatus extends View {
   };
   static STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal"];
   static STASH_ARGS = ["rev-list", "--walk-reflogs", "--count", "refs/stash"];
+  static WEB_ROOT = ".local/share/herdr-vscode-web";
+  static WEB_STATUS_URL = "http://127.0.0.1:3333/";
 
   /** @param {number} count @param {string} word @param {string} [suffix] */
   static plural(count, word, suffix = "s") {
@@ -87,6 +90,7 @@ class HerdrVscodeStatus extends View {
     this.width = HerdrVscodeStatus.DEFAULT_WIDTH;
     this.tops = new Map();
     this.repo = null;
+    this.webItem = webServerItem({ up: false });
     if (checking()) {
       return;
     }
@@ -169,6 +173,7 @@ class HerdrVscodeStatus extends View {
 
   /** @param {HostContext} cx */
   refresh(cx) {
+    void this.refreshWeb();
     const context = ctx();
     if (!context.cwd) {
       this.repo = null;
@@ -197,6 +202,16 @@ class HerdrVscodeStatus extends View {
         cx.notify();
       }
     });
+  }
+
+  async refreshWeb() {
+    const webRoot = `${home()}/${HerdrVscodeStatus.WEB_ROOT}`;
+    const [http, deployed, master] = await Promise.all([
+      herdr.exec("curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", HerdrVscodeStatus.WEB_STATUS_URL]).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null)),
+      herdr.exec("git", ["-C", webRoot, "rev-parse", "HEAD"]).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null)),
+      herdr.exec("git", ["-C", webRoot, "rev-parse", "master"]).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null)),
+    ]);
+    this.webItem = webServerItem({ up: http?.code === 0 && /^[23]\d\d$/u.test(http.stdout.trim()), deployedSha: deployed?.stdout.trim(), masterSha: master?.stdout.trim() });
   }
 
   // The status bar is always shown, so it owns the one <gitdir> watch, for the repo it shows.
@@ -410,11 +425,18 @@ class HerdrVscodeStatus extends View {
     const problems = countProblems(workspaceProblems(workspace()?.roots ?? [], shared("herdr-vscode.git") ?? {}, shared("herdr-vscode.ci.summary") ?? {}), mergeLspChecks(/** @type {any} */ (shared("herdr-vscode.checks") ?? {}), /** @type {any} */ (shared("herdr-vscode.lsp.diagnostics") ?? {})));
     /** @param {string} view */
     const openPanel = (view) => {
-      setShared("herdr-vscode.panel", { .../** @type {any} */ (shared("herdr-vscode.panel")), view });
+      const [panelView, outputChannel] = String(view).split(":", 2);
+      setShared("herdr-vscode.panel", { .../** @type {any} */ (shared("herdr-vscode.panel")), view: panelView, ...(outputChannel ? { outputChannel } : {}) });
       run("layout.show", { id: "bottom" });
     };
     left.push(this.chip(t, "st-problems", { color: problems.errors ? t.ansi1 : t.muted, tip: `${problems.errors} errors, ${problems.warnings} warnings · open Problems`, onClick: () => openPanel("problems") },
       div().child(`✕ ${problems.errors}`), div().text_color(problems.warnings ? t.ansi3 : t.muted).child(`⚠ ${problems.warnings}`)));
+    const web = this.webItem ?? webServerItem({ up: false });
+    left.push(this.chip(t, "st-web", {
+      color: web.tone === "success" ? t.ansi2 : web.tone === "warning" ? t.ansi3 : t.muted,
+      tip: web.tip,
+      onClick: () => openPanel("output:web"),
+    }, web.label));
     const ports = /** @type {any} */ (shared("herdr-vscode.ports"));
     if (ports && mid) {
       left.push(this.chip(t, "st-ports", { icon: "plug", color: t.muted, tip: `${HerdrVscodeStatus.plural(ports, "listening port")} · open Ports`, onClick: () => openPanel("ports") }, String(ports)));

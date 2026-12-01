@@ -25,6 +25,7 @@ export const RPC_METHODS = Object.freeze([
   "webterm.open",
   "webterm.read",
   "webterm.input",
+  "webterm.putFile",
   "webterm.kill",
   "proxy.open",
   "proxy.list",

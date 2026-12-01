@@ -1,9 +1,5 @@
-// The browser's Host (shared/host.js): a proxy that sends each server-side call as a JSON-RPC
-// request over a WebSocket to web/server/server.js. Synchronous members (shared.get, settings.get,
-// terminals.list, can) read mirrors that the server fills with its "hello" message and keeps
-// current with pushes. UI members (notify, openFile, openUrl, clipboard) run in the page.
-// Runs in a browser and in node 22+ (global WebSocket), so tests use it too.
 import { createSharedHub } from "../../shared/host.js";
+import { connectionState, reconnectDelay } from "../../shared/web-connection-core.js";
 import { CANCEL_METHOD, rpcRequest } from "../../shared/web-rpc-core.js";
 
 /** @typedef {import("../../shared/host.js").Host} Host */
@@ -12,50 +8,79 @@ import { CANCEL_METHOD, rpcRequest } from "../../shared/web-rpc-core.js";
 
 /**
  * @typedef {object} PageHooks
- * @property {(notification: Notification & { id: string }) => void} [notify] Shows a toast.
- * @property {(path: string, line: number | null) => void} [openFile] Routes to the file view.
+ * @property {(notification: Notification & { id: string }) => void} [notify]
+ * @property {(path: string, line: number | null) => void} [openFile]
  * @property {(url: string) => void} [openUrl]
+ * @property {(state: { state: string, attempt: number, delay: number, version?: string }) => void} [connection]
  * @property {{ readText(): Promise<string>, writeText(text: string): Promise<void> } | null} [clipboard]
  */
 
 const BROWSER_CAPABILITIES = ["clipboard", "openUrl"];
 
-/**
- * Connects and resolves once the server's "hello" arrived.
- * @param {string} url `ws://127.0.0.1:7878/rpc` (a browser sends the cookie; node adds `?token=`).
- * @param {PageHooks} [hooks]
- * @returns {Promise<Host & { close(): void, call(method: string, ...params: unknown[]): Promise<any> }>}
- */
 export async function connectWsHost(url, hooks = {}) {
-  const socket = new WebSocket(url);
+  let socket;
   let nextId = 1;
+  let closed = false;
+  let greeted = false;
+  let reconnectTimer = 0;
+  let socketGeneration = 0;
+  let connection = { state: "connected", attempt: 0, delay: 0 };
   /** @type {Map<number, { resolve: (value: any) => void, reject: (error: Error) => void, timer: ReturnType<typeof setTimeout> | null }>} */
   const pending = new Map();
+  /** @type {Map<string, { resolve: (paths: string[]) => void, requestId: number, generation: number }>} */
+  const watches = new Map();
   /** @type {Map<string, unknown>} */
   const sharedValues = new Map();
   const hub = createSharedHub((key) => sharedValues.get(key));
-  /** @type {Record<string, any>} */
   let settings = {};
   /** @type {TerminalInfo[]} */
   let terminals = [];
   let app = {};
-  /** @type {Set<string>} */
+  let version = "";
   let serverCapabilities = new Set();
   let nextNotificationId = 1;
   const clipboard = hooks.clipboard ?? globalThis.navigator?.clipboard ?? null;
-
-  /** @type {(value?: unknown) => void} */
   let helloResolve = () => {};
-  /** @type {(error: Error) => void} */
   let helloReject = () => {};
   const hello = new Promise((resolve, reject) => {
     helloResolve = resolve;
     helloReject = reject;
   });
 
-  /** @param {string} method @param {any} params */
+  function note(next) {
+    connection = next;
+    hooks.connection?.({ ...connection, version });
+  }
+
+  function failAll(reason) {
+    const error = new Error(reason);
+    for (const waiter of pending.values()) {
+      if (waiter.timer) {
+        clearTimeout(waiter.timer);
+      }
+      waiter.reject(error);
+    }
+    pending.clear();
+  }
+
+  function restoreWatches() {
+    for (const [path, watcher] of watches) {
+      const generation = ++watcher.generation;
+      const { id, promise } = send("fs.watch", [path]);
+      watcher.requestId = id;
+      void promise.then((paths) => {
+        if (watches.get(path) === watcher && watcher.generation === generation) {
+          watcher.resolve(paths);
+        }
+      }, () => {});
+    }
+  }
+
   function onPush(method, params) {
     if (method === "hello") {
+      const nextVersion = String(params.version ?? "");
+      const changed = Boolean(version && nextVersion && version !== nextVersion);
+      version = nextVersion;
       serverCapabilities = new Set(params.capabilities ?? []);
       settings = params.settings ?? {};
       terminals = params.terminals ?? [];
@@ -64,7 +89,15 @@ export async function connectWsHost(url, hooks = {}) {
         sharedValues.set(key, value);
       }
       hub.sync();
-      helloResolve();
+      note(connectionState(connection, "connected"));
+      restoreWatches();
+      if (changed) {
+        hooks.notify?.({ id: `version-${Date.now()}`, title: "New version", body: "Reload to use the latest web build.", action: "reload" });
+      }
+      if (!greeted) {
+        greeted = true;
+        helloResolve();
+      }
     } else if (method === "shared") {
       sharedValues.set(params.key, params.value);
       hub.sync();
@@ -79,48 +112,74 @@ export async function connectWsHost(url, hooks = {}) {
     }
   }
 
-  socket.addEventListener("message", (event) => {
-    const message = JSON.parse(String(event.data));
-    if (message.id === undefined || message.id === null) {
-      if (message.method) {
-        onPush(message.method, message.params);
-      }
+  function scheduleReconnect() {
+    if (closed) {
       return;
     }
-    const waiter = pending.get(message.id);
-    if (!waiter) {
-      return;
-    }
-    pending.delete(message.id);
-    if (waiter.timer) {
-      clearTimeout(waiter.timer);
-    }
-    if (message.error) {
-      waiter.reject(new Error(message.error.message));
-    } else {
-      waiter.resolve(message.result);
-    }
-  });
+    failAll("web host: connection closed");
+    connection = connectionState(connection, connection.state === "connected" ? "lost" : "retry");
+    note(connection);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      connection = connectionState(connection, "retry");
+      note(connection);
+      openSocket();
+    }, reconnectDelay(connection.attempt));
+  }
 
-  const failAll = (/** @type {string} */ reason) => {
-    const error = new Error(reason);
-    helloReject(error);
-    for (const waiter of pending.values()) {
+  function openSocket() {
+    reconnectTimer = 0;
+    if (closed) {
+      return;
+    }
+    const generation = ++socketGeneration;
+    socket = new WebSocket(url);
+    socket.addEventListener("message", (event) => {
+      if (generation !== socketGeneration) {
+        return;
+      }
+      const message = JSON.parse(String(event.data));
+      if (message.id === undefined || message.id === null) {
+        if (message.method) {
+          onPush(message.method, message.params);
+        }
+        return;
+      }
+      const waiter = pending.get(message.id);
+      if (!waiter) {
+        return;
+      }
+      pending.delete(message.id);
       if (waiter.timer) {
         clearTimeout(waiter.timer);
       }
-      waiter.reject(error);
-    }
-    pending.clear();
-  };
-  socket.addEventListener("close", () => failAll("web host: connection closed"));
-  socket.addEventListener("error", () => failAll("web host: connection failed (wrong token or Origin?)"));
+      if (message.error) {
+        waiter.reject(new Error(message.error.message));
+      } else {
+        waiter.resolve(message.result);
+      }
+    });
+    socket.addEventListener("close", () => {
+      if (generation === socketGeneration) {
+        if (!greeted) {
+          helloReject(new Error("web host: connection failed (wrong token or Origin?)"));
+          closed = true;
+          return;
+        }
+        scheduleReconnect();
+      }
+    });
+    socket.addEventListener("error", () => {
+      if (generation === socketGeneration && !greeted) {
+        helloReject(new Error("web host: connection failed (wrong token or Origin?)"));
+      }
+    });
+  }
 
-  /** @param {string} method @param {unknown[]} params @returns {{ id: number, promise: Promise<any> }} */
   function send(method, params) {
     const id = nextId++;
     const promise = new Promise((resolve, reject) => {
-      if (socket.readyState !== WebSocket.OPEN) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
         reject(new Error("web host: not connected"));
         return;
       }
@@ -134,10 +193,8 @@ export async function connectWsHost(url, hooks = {}) {
     return { id, promise };
   }
 
-  /** @param {string} method @param {...unknown} params */
   const call = (method, ...params) => send(method, params).promise;
 
-  /** @param {string} link */
   function openUrlLocally(link) {
     if (hooks.openUrl) {
       hooks.openUrl(link);
@@ -146,7 +203,35 @@ export async function connectWsHost(url, hooks = {}) {
     }
   }
 
-  await hello;
+  function watch(path) {
+    const request = send("fs.watch", [path]);
+    let resolve = () => {};
+    const promise = new Promise((done) => {
+      resolve = done;
+    });
+    const watcher = { resolve, requestId: request.id, generation: 0 };
+    watches.set(path, watcher);
+    void request.promise.then(resolve, () => {});
+    return Object.assign(promise, {
+      cancel: () => {
+        if (watcher.requestId) {
+          void call(CANCEL_METHOD, watcher.requestId).catch(() => {});
+        }
+        watcher.generation++;
+        if (watches.get(path) === watcher) {
+          watches.delete(path);
+        }
+        resolve([]);
+      },
+    });
+  }
+
+  openSocket();
+  await hello.catch((error) => {
+    if (!greeted) {
+      throw error;
+    }
+  });
 
   return {
     app,
@@ -155,14 +240,7 @@ export async function connectWsHost(url, hooks = {}) {
       read: (path, options = {}) => call("fs.read", path, options),
       write: (path, text, expected) => call("fs.write", path, text, expected),
       list: (path, options = {}) => call("fs.list", path, options),
-      watch: (path) => {
-        const { id, promise } = send("fs.watch", [path]);
-        return Object.assign(promise, {
-          cancel: () => {
-            void call(CANCEL_METHOD, id).catch(() => {});
-          },
-        });
-      },
+      watch,
     },
     shared: {
       get: (key) => sharedValues.get(key),
@@ -179,26 +257,17 @@ export async function connectWsHost(url, hooks = {}) {
         await call("settings.set", section, key, value);
         settings = { ...settings, [section]: { ...settings[section], [key]: value } };
       },
-      whenReady: async () => {
-        await hello;
-      },
+      whenReady: async () => hello,
     },
     terminals: {
-      // The last known list; each call also asks the server for a fresh one.
       list: () => {
-        void call("terminals.refresh").then((fresh) => {
-          terminals = fresh;
-        }, () => {});
+        void call("terminals.refresh").then((fresh) => { terminals = fresh; }, () => {});
         return terminals;
       },
-      open: (options = {}) => {
-        void call("terminals.open", options).catch(() => {});
-      },
+      open: (options = {}) => { void call("terminals.open", options).catch(() => {}); },
       send: (address, text) => call("terminals.send", address, text),
       read: (address, options = {}) => call("terminals.read", address, options),
-      kill: (address) => {
-        void call("terminals.kill", address).catch(() => {});
-      },
+      kill: (address) => { void call("terminals.kill", address).catch(() => {}); },
     },
     notify: (notification) => {
       const id = `page-${nextNotificationId++}`;
@@ -227,7 +296,18 @@ export async function connectWsHost(url, hooks = {}) {
     },
     pickFolder: async () => null,
     can: (capability) => serverCapabilities.has(capability) || (BROWSER_CAPABILITIES.includes(capability) && (capability !== "clipboard" || Boolean(clipboard))),
-    close: () => socket.close(),
+    close: () => {
+      closed = true;
+      socketGeneration++;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = 0;
+      failAll("web host: closed");
+      for (const watcher of watches.values()) {
+        watcher.resolve([]);
+      }
+      watches.clear();
+      socket?.close();
+    },
     call,
   };
 }

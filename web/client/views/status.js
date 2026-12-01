@@ -15,9 +15,9 @@ export default function renderStatus(context) {
     bar.append(context.el("span", "status-item error", context.status));
   }
   const problems = context.el("button", "status-action", `× ${model.errors}  ⚠ ${model.warnings}`);
-  problems.onclick = () => context.showPanel("problems");
+  problems.addEventListener("click", () => context.showPanel("problems"));
   const ports = context.el("button", "status-action", `${model.ports} ports`);
-  ports.onclick = () => context.showPanel("ports");
+  ports.addEventListener("click", () => context.showPanel("ports"));
   bar.append(problems, ports);
   context.mount(bar);
 }

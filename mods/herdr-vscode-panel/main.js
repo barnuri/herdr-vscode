@@ -19,7 +19,7 @@ import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
-import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear } from "./output-core.js";
+import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear, outputPath } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
 import * as blockedHost from "herdr";
@@ -31,6 +31,7 @@ import { watchBlockedTerminal } from "./blocked-wiring-core.js";
 import { partialAccessibility } from "./blocked-features.js";
 import { accessibilitySignal } from "./partial-feature-core.js";
 import { PANEL_ITEMS } from "./web-mods-core.js";
+import { phoneLink, webBaseUrl } from "./web-link-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -320,7 +321,7 @@ export default class HerdrVscodePanel extends View {
       }
     }
     if (view === HerdrVscodePanel.OUTPUT) {
-      this.outputChannel = "git";
+      this.outputChannel = getSetting("panel", "outputChannel", "git");
       this.outputFollow = true;
       this.outputClearedAt = null;
       this.outputScroller = ScrollHandle.new();
@@ -1063,6 +1064,23 @@ export default class HerdrVscodePanel extends View {
     this.cwds.set(pid, nameLine?.slice(1) ?? null);
   }
 
+  /** @param {number} port @param {any} cx */
+  async copyPhoneLink(port, cx) {
+    let tailscale = null;
+    if (!this.tailscaleStatus) {
+      const result = await exec("tailscale", ["status", "--json"]).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null));
+      try { this.tailscaleStatus = result?.code === 0 ? JSON.parse(result.stdout) : null; } catch { this.tailscaleStatus = null; }
+    }
+    tailscale = this.tailscaleStatus;
+    const link = phoneLink(webBaseUrl(getSetting("web", "url", ""), tailscale), port);
+    if (!link) {
+      toast(HerdrVscodePanel.MOD, { title: "Phone link unavailable", body: "Set web.url or sign in to Tailscale.", level: "warning" });
+      return;
+    }
+    cx.write_to_clipboard(link);
+    toast(HerdrVscodePanel.MOD, { title: "Phone link copied", body: link });
+  }
+
   /** @param {string|null|undefined} cwd @param {{name:string,path:string}|null} root @returns {string} */
   static folderLabel(cwd, root) {
     if (root) {
@@ -1098,6 +1116,9 @@ export default class HerdrVscodePanel extends View {
       .child(action(`port-open-${port.port}`)
         .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Open ${url}`)
         .on_click(() => exec("open", [url]).catch(() => {})).child(Icon("globe", 13)))
+      .child(action(`port-phone-${port.port}`)
+        .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Copy phone link for ${port.port}`)
+        .on_click((_event, cx) => { void this.copyPhoneLink(port.port, cx); }).child(Icon("link", 13)))
       .child(action(`port-forward-${port.port}`)
         .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Show SSH forwarding command for ${port.port}`)
         .on_click(() => {
@@ -1119,7 +1140,8 @@ export default class HerdrVscodePanel extends View {
   /** @param {any} cx */
   loadOutput(cx) {
     cx.spawn(async (/** @type {any} */ cx) => {
-      const result = await exec("tail", ["-n", String(OUTPUT_MAX_LINES * 4), `${home()}/${HerdrVscodePanel.LOG_PATH}`], { timeout: 5000 }).catch(/** @returns {null} */ () => null);
+      const file = `${home()}/${outputPath(this.outputChannel ?? "git")}`;
+      const result = await exec("tail", ["-n", String(OUTPUT_MAX_LINES * 4), file], { timeout: 5000 }).catch(/** @returns {null} */ () => null);
       const text = result?.code === 0 ? result.stdout : "";
       if (text !== this.outputText) {
         this.outputText = text;
@@ -1142,6 +1164,8 @@ export default class HerdrVscodePanel extends View {
         .on_click((_e, cx) => {
           this.outputChannel = id;
           this.outputClearedAt = null;
+          setSetting("panel", "outputChannel", id);
+          this.loadOutput(cx);
           cx.notify();
         })
         .child(label)))
@@ -1162,7 +1186,7 @@ export default class HerdrVscodePanel extends View {
         })
         .child(this.outputFollow ? "Following" : "Follow"))
       .child(div().id("vo-open").px(6).cursor_pointer().text_color(/** @type {any} */ (t.dim)).hover((style) => style.text_color(/** @type {any} */ (t.foreground)))
-        .on_click(() => exec("open", [`${home()}/${HerdrVscodePanel.LOG_PATH}`]).catch(() => {}))
+        .on_click(() => exec("open", [`${home()}/${outputPath(this.outputChannel ?? "git")}`]).catch(() => {}))
         .child("Open Log File"));
     const body = v_flex().id("vp-output").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground)).child(bar);
     if (!lines.length) {

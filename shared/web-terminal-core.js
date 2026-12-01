@@ -1,3 +1,5 @@
+import { imageExtensionForType } from "./clipboard-render-core.js";
+
 // Pure logic for the web terminal panel: turns xterm.js input into hc operations and hc screens
 // into xterm output. No DOM, no node, no herdr imports, so node tests cover it.
 //
@@ -124,6 +126,19 @@ export function screenFrame(previous, screen) {
 }
 
 // The argv of `hc run` that opens a shell (or `argv`) in its own terminal, detached from the server.
+/** @param {unknown} mime @param {string} name */
+export function imageExtension(mime, name) {
+  const extension = imageExtensionForType(mime);
+  if (extension && ["png", "jpg", "webp", "gif"].includes(extension)) {
+    return extension;
+  }
+  const match = String(name).toLowerCase().match(/\.([a-z0-9]+)$/u);
+  return match && ["png", "jpg", "jpeg", "webp", "gif"].includes(match[1]) ? match[1] : null;
+}
+
+/** @param {string} address @param {string} file */
+export const putArgs = (address, file) => ["put", address, file];
+
 /** @param {{ argv?: string[], folder?: string | null, name?: string | null }} [options] @returns {string[]} */
 export function openArgs(options = {}) {
   const args = ["run", "--bg", "--no-parent", "--json"];
