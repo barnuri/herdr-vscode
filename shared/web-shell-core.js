@@ -11,6 +11,7 @@ export const ACTIVITY_VIEWS = Object.freeze([
   { id: "search", title: "Search", icon: "🔍" },
   { id: "scm", title: "Source Control", icon: "⑂" },
   { id: "debug", title: "Run and Debug", icon: "▷" },
+  { id: "browser", title: "Browser", icon: "◎" },
   { id: "chat", title: "Chat", icon: "✦" },
   { id: "extensions", title: "Extensions", icon: "⊞" },
 ]);

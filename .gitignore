@@ -20,6 +20,7 @@ mods/*/blocked-icons-core.js
 mods/*/blocked-merge-core.js
 mods/*/blocked-terminal-core.js
 mods/*/blocked-workbench-core.js
+mods/*/browser-core.js
 mods/*/buffer-recovery-core.js
 mods/*/caps-blocked-accessibility.js
 mods/*/caps-blocked-editor.js
@@ -129,3 +130,5 @@ mods/*/web-terminal-core.js
 mods/*/ws-core.js
 mods/*/ws.js
 # end shared copies
+
+.playwright-cli/
