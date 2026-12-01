@@ -67,6 +67,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `search.word` | `false` | Search: whole word |
 | `search.regex` | `false` | Search: regular expression |
 | `search.ignoreFiles` | `true` | Search: skip files git ignores (`.gitignore`) |
+| `ports.visible` | `[]` (all ports) | Ports: show ports matching these port numbers, ranges or process-name fragments |
 | `find.caseSensitive`, `find.word`, `find.regex` | `false` | File find bar (⌘F): match case, whole word, regular expression |
 | `graph.allBranches` | `true` | Git History: all branches (`false`: current branch) |
 | `ci.filter` | `"all"` | CI / CD: run filter |

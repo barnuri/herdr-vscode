@@ -49,6 +49,7 @@ mods/*/output-core.js
 mods/*/panel-core.js
 mods/*/perf-core.js
 mods/*/poll-core.js
+mods/*/ports-core.js
 mods/*/problem-filter-core.js
 mods/*/prune-core.js
 mods/*/quickopen-core.js
@@ -57,6 +58,7 @@ mods/*/repo-picker.js
 mods/*/scm-core.js
 mods/*/scripts.js
 mods/*/search-core.js
+mods/*/search-history-core.js
 mods/*/settings-core.js
 mods/*/settings-editor-core.js
 mods/*/settings-runtime-core.js
