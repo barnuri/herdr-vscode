@@ -117,6 +117,14 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
 | `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
 | `features.markdownDiff` | `true` | Show rendered before and after previews for Markdown diffs |
+| `features.multiCursor` | `true` | Enable multi-cursor, occurrence and column selection when Herdr exposes editor selections |
+| `features.editorDecorations` | `true` | Enable bracket, occurrence, whitespace, unicode and indent decorations when Herdr supports them |
+| `features.editorViewport` | `true` | Enable sticky scroll and viewport-driven editor features when Herdr exposes visible ranges |
+| `features.editorOptions` | `true` | Enable minimap, rulers, render whitespace and overtype options when Herdr exposes editor options |
+| `features.caretCompletions` | `true` | Enable snippets and Emmet insertion when Herdr exposes a caret popup |
+| `features.markdownPasteImages` | `true` | Enable Markdown image paste when Herdr exposes clipboard images |
+| `features.richCopyDrop` | `true` | Enable rich clipboard copy and editor drops when Herdr exposes them |
+| `features.markdownExtendedPreview` | `true` | Enable Mermaid and math rendering when Herdr exposes an embedded webview |
 | `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |
 | `polling.ciMs` | `30000` | CI / CD list refresh interval in milliseconds |
 | `polling.sourceControlMs` | `10000` | Source Control refresh interval in milliseconds |
