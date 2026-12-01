@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown } from "../shared/terminal-core.js";
+import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine } from "../shared/terminal-core.js";
 
 const SPACE_LABEL = "herdr-vscode.space";
 const spaces = [
@@ -66,4 +66,11 @@ test("pickShown: keeps a listed terminal, else the last one", () => {
   assert.equal(pickShown("t1", entries), "t1");
   assert.equal(pickShown("gone", entries), "t2");
   assert.equal(pickShown("t1", []), null);
+});
+
+test("runFileLine quotes the active file's path for the shell", () => {
+  assert.equal(shellQuote("/r/a.sh"), "/r/a.sh");
+  assert.equal(shellQuote("/r/it's here.py"), "'/r/it'\\''s here.py'");
+  assert.equal(runFileLine({ root: "/r", rel: "bin/run me.sh" }), "'/r/bin/run me.sh'");
+  assert.equal(runFileLine(null), null);
 });

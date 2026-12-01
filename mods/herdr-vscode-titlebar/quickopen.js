@@ -4,7 +4,7 @@ import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFil
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords } from "./quickopen-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords } from "./quickopen-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
 
@@ -35,7 +35,7 @@ const MIN_THUMB_HEIGHT = 18;
 /** @typedef {{ root: QuickRoot, rel: string, on?: any }} QuickFile */
 /** @typedef {{ text: string, hit: boolean }} TextRun */
 /** @typedef {{ text: string, file?: QuickFile, line?: number|null, col?: number|null, kind?: string, key?: string, group?: string|null, label?: TextRun[], desc?: TextRun[], icon?: any, right?: string, tip?: string, keys?: string, prefix?: string, action?: string, recent?: boolean }} QuickRow */
-/** @typedef {{ quick?: boolean, files?: QuickFile[]|null, cursor?: number, hovered?: string|null, focusHandle?: any, top?: number, wheel?: number, textGen?: number, rankGen?: number, pathGen?: number, pathHit?: {text: string, file: QuickFile|null}|null, prepared?: any|null, fileHits?: {text: string, list: any[]}|null, textHits?: any[]|null, rowsCache?: QuickRow[], query?: any, current?: QuickFile|null, currentText?: string|null, icons?: any }} QuickState */
+/** @typedef {{ quick?: boolean, files?: QuickFile[]|null, cursor?: number, hovered?: string|null, focusHandle?: any, top?: number, wheel?: number, textGen?: number, rankGen?: number, pathGen?: number, pathHit?: {text: string, file: QuickFile|null}|null, prepared?: any|null, fileHits?: {text: string, list: any[]}|null, textHits?: any[]|null, symbolHits?: any[]|null, rowsCache?: QuickRow[], query?: any, current?: QuickFile|null, currentText?: string|null, icons?: any }} QuickState */
 
 // herdr-vscode's own commands: mods' commands aren't in commands().
 const VX_COMMANDS = [
@@ -47,10 +47,13 @@ const VX_COMMANDS = [
   ["herdr-vscode-activity.spaces", "View: Show Spaces"],
   ["herdr-vscode-activity.agents", "View: Show Agents"],
   ["herdr-vscode-activity.panel", "View: Toggle Panel"],
+  ["herdr-vscode-activity.zen", "View: Toggle Zen Mode"],
   ["herdr-vscode-activity.problems", "View: Show Problems"],
   ["herdr-vscode-activity.terminal", "View: Show Terminal"],
   ["herdr-vscode-activity.ports", "View: Show Ports"],
   ["herdr-vscode-activity.newterm", "Terminal: Create New Terminal in the Panel"],
+  ["herdr-vscode-activity.clearterm", "Terminal: Clear"],
+  ["herdr-vscode-activity.runfile", "Terminal: Run Active File In Active Terminal"],
   ["herdr-vscode-activity.checks", "Problems: Run Checks (typecheck + lint)"],
   ["herdr-vscode-tabs.switch", "View: Quick Open Previous Tab"],
   ["herdr-vscode-tabs.list", "View: Show All Tabs"],
@@ -59,6 +62,7 @@ const VX_COMMANDS = [
   ["herdr-vscode-files.find", "File: Find"],
   ["herdr-vscode-files.replace", "File: Replace"],
   ["herdr-vscode-titlebar.symbols", "Go to Symbol in Editor…"],
+  ["herdr-vscode-titlebar.workspaceSymbols", "Go to Symbol in Workspace…"],
   ["herdr-vscode-titlebar.line", "Go to Line…"],
   ["herdr-vscode-titlebar.back", "Go Back"],
   ["herdr-vscode-titlebar.forward", "Go Forward"],
@@ -67,6 +71,7 @@ const HELP = [
   ["", "Go to File"],
   [":", "Go to Line"],
   ["@", "Go to Symbol in Editor"],
+  ["#", "Go to Symbol in Workspace"],
   [">", "Show and Run Commands"],
   ["%", "Search for Text"],
 ];
@@ -163,6 +168,9 @@ export const quickMethods = {
     }
     if (query.mode === "text") {
       this.searchText(query.text, cx);
+    }
+    if (query.mode === "workspaceSymbols") {
+      this.searchSymbols(query.text, cx);
     }
     if (query.mode === "files" && query.text && this.prepared) {
       this.rankAsync(query.text, cx);
@@ -290,8 +298,52 @@ export const quickMethods = {
     });
   },
 
-  async grepRoots(/** @type {any} */ text) {
-    const args = grepArgs(text, {});
+  // # prefix: grep the workspace for the name, keep lines that define a symbol (no language server).
+  searchSymbols(/** @type {any} */ text, /** @type {any} */ cx) {
+    const gen = ++this.textGen;
+    if (!text) {
+      this.symbolHits = [];
+      return;
+    }
+    this.symbolHits = null;
+    cx.timer.after(TEXT_SEARCH_DELAY_MS, (/** @type {any} */ cx) => {
+      if (gen !== this.textGen) {
+        return;
+      }
+      cx.spawn(async (/** @type {any} */ cx) => {
+        const hits = await this.grepRoots(text, { word: false });
+        if (gen !== this.textGen) {
+          return;
+        }
+        this.symbolHits = workspaceSymbols(hits, text, MAX_TEXT_HITS);
+        this.refresh(cx);
+      });
+    });
+  },
+
+  workspaceSymbolRows(/** @type {any} */ query) {
+    if (!query.text) {
+      return note("Type the name of a symbol to open it (searches every repo of the workspace).");
+    }
+    if (!this.symbolHits) {
+      return note("Searching…");
+    }
+    if (!this.symbolHits.length) {
+      return note("No matching workspace symbols.");
+    }
+    const multi = this.roots().length > 1;
+    return this.symbolHits.map((/** @type {any} */ hit, /** @type {any} */ index) => {
+      const [glyph, color] = /** @type {Record<string, any>} */ (SYMBOL_LOOK)[hit.kind] ?? DEFAULT_SYMBOL_LOOK;
+      return {
+        kind: "line", key: `w:${hit.root.path}:${hit.rel}:${hit.line}`, file: { root: hit.root, rel: hit.rel }, line: hit.line,
+        group: index === 0 ? `workspace symbols (${this.symbolHits.length})` : null, icon: { glyph, color },
+        label: runsOf(hit.name, hit.at), desc: plain(`${multi ? `${hit.root.name} • ` : ""}${hit.rel}:${hit.line}`),
+      };
+    });
+  },
+
+  async grepRoots(/** @type {any} */ text, /** @type {any} */ options = {}) {
+    const args = grepArgs(text, options);
     const groups = await Promise.all(this.roots().map(async (/** @type {any} */ root) => {
       const result = await git(args, { cwd: root.path, timeout: TEXT_SEARCH_TIMEOUT_MS }).catch(/** @returns {any} */ () => null);
       return { root, ...parseGrep(result?.code === 0 ? result.stdout : "", { maxMatches: MAX_TEXT_HITS }) };
@@ -317,6 +369,7 @@ export const quickMethods = {
       line: () => this.lineRows(query),
       symbols: () => this.symbolRows(query),
       text: () => this.textRows(query),
+      workspaceSymbols: () => this.workspaceSymbolRows(query),
     };
     return (builders[query.mode] ?? (() => this.fileRows(query)))();
   },

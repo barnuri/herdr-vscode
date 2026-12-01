@@ -94,3 +94,11 @@ export function panelTerminals({ spaces = [], panes = [], owned = [], order = []
 export function pickShown(current, entries) {
   return entries.some((entry) => entry.address === current) ? current : entries[entries.length - 1]?.address ?? null;
 }
+
+// POSIX single-quote a path for a shell command line ("a b's" -> 'a b'\''s').
+/** @param {string} text */
+export const shellQuote = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${String(text).replace(/'/g, "'\\''")}'`);
+
+// Terminal: Run Active File In Active Terminal (TM-10): the line VS Code sends, the file's path.
+/** @param {{ root: string, rel: string } | null | undefined} file */
+export const runFileLine = (file) => (file?.root && file.rel ? shellQuote(`${file.root}/${file.rel}`) : null);

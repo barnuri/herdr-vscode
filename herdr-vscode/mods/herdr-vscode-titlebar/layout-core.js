@@ -127,3 +127,37 @@ export function withChildFirst(tree, parentId, node) {
   };
   return walk(tree);
 }
+
+// Zen mode (WB-15, View: Toggle Zen Mode): hide the blocks around the editor, then show again only
+// the ones Zen hid. `saved` is the list Zen hid last time (null when Zen is off).
+// -> { hide: ids, show: ids, saved: ids|null }
+/**
+ * @param {LayoutNode | null | undefined} tree @param {string[] | null | undefined} saved @param {string[]} ids
+ * @returns {{ hide: string[], show: string[], saved: string[] | null }}
+ */
+export function zenToggle(tree, saved, ids) {
+  if (saved) {
+    /** @type {string[]} */
+    const none = [];
+    return { hide: none, show: saved.filter((id) => findNode(tree, id)), saved: null };
+  }
+  const hide = ids.filter((id) => {
+    const node = findNode(tree, id);
+    return node && !node.hidden;
+  });
+  return { hide, show: [], saved: hide };
+}
+
+// tabs.sizing (VS Code workbench.editor.tabSizing) -> how a tab's label is sized:
+// "fit" (default): label up to 170 px; "shrink": tabs shrink to 60 px when the bar is full;
+// "fixed": every tab the same width (VS Code's default fixed width, 160 px).
+/** @param {unknown} sizing @returns {{ labelMax: number, shrink: boolean, width: number | null }} */
+export function tabSizing(sizing) {
+  if (sizing === "shrink") {
+    return { labelMax: 170, shrink: true, width: null };
+  }
+  if (sizing === "fixed") {
+    return { labelMax: 110, shrink: false, width: 160 };
+  }
+  return { labelMax: 170, shrink: false, width: null };
+}

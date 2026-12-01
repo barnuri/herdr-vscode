@@ -68,3 +68,40 @@ export function mergeSettingsText(text, section, values) {
   const { settings, error } = parseSettings(text);
   return error ? { next: null, error } : { next: formatSettings(withSettings(settings, section, values)), error: null };
 }
+
+// Workspace settings (ST-02): VS Code's flat `.vscode/settings.json` ({ "editor.tabSize": 2 }) or a
+// workspace file's "settings" -> { editor: { tabSize: 2 } }. Keys without a section are dropped.
+/** @param {unknown} flat @returns {Record<string, Record<string, unknown>>} */
+export function sectionsOfFlat(flat) {
+  /** @type {Record<string, Record<string, unknown>>} */
+  const out = {};
+  if (!isObject(flat)) {
+    return out;
+  }
+  for (const [name, value] of Object.entries(flat)) {
+    const dot = name.indexOf(".");
+    if (dot <= 0 || dot === name.length - 1) {
+      continue;
+    }
+    const section = name.slice(0, dot);
+    out[section] = { ...out[section], [name.slice(dot + 1)]: value };
+  }
+  return out;
+}
+
+// The workspace layer wins over the user file, key by key (VS Code's scope order).
+/** @param {unknown} user @param {unknown} workspace */
+export function layerSettings(user, workspace) {
+  const base = isObject(user) ? user : {};
+  if (!isObject(workspace)) {
+    return base;
+  }
+  /** @type {Record<string, any>} */
+  const out = { ...base };
+  for (const [section, values] of Object.entries(workspace)) {
+    if (isObject(values)) {
+      out[section] = { ...(isObject(base[section]) ? base[section] : {}), ...values };
+    }
+  }
+  return out;
+}

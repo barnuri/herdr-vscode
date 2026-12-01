@@ -19,7 +19,7 @@ const DEFAULT_FILE_LIMIT = 60;
 const DEFAULT_SYMBOL_LIMIT = 2000;
 const NO_MATCH = -1;
 
-const QUERY_PREFIXES = { ">": "commands", "@": "symbols", "%": "text" };
+const QUERY_PREFIXES = { ">": "commands", "@": "symbols", "#": "workspaceSymbols", "%": "text" };
 
 // Symbols of a source file, the way an outline would list them.
 const SYMBOL_PATTERNS = [
@@ -247,7 +247,7 @@ export function runsOf(text, at = [], offset = 0) {
 /** @param {string|undefined} text */
 const optionalNumber = (text) => (text ? Number(text) : null);
 
-// Prefixes as in VS Code: > commands, @ symbols, : line, % text, ? help.
+// Prefixes as in VS Code: > commands, @ symbols, # workspace symbols, : line, % text, ? help.
 /** @param {unknown} raw */
 export function parseQuery(raw) {
   /** @type {Record<string, string>} */
@@ -284,6 +284,22 @@ function lineSymbol(line, lineNumber) {
     return { name: match[1], kind, line: lineNumber };
   }
   return null;
+}
+
+// Grep hits ({ root, rel, line, text }) -> workspace symbols whose name matches the query, best first:
+// [{ root, rel, line, name, kind, at }]. A hit line that defines no symbol is dropped.
+/** @param {{root?: any, rel: string, line: number, text: string}[]} hits @param {string} query @param {number} [max] */
+export function workspaceSymbols(hits, query, max = DEFAULT_FILE_LIMIT) {
+  const found = [];
+  for (const hit of hits) {
+    const symbol = lineSymbol(String(hit.text ?? ""), hit.line);
+    const match = symbol && matchPath(symbol.name, query);
+    if (symbol && match) {
+      found.push({ root: hit.root, rel: hit.rel, line: hit.line, name: symbol.name, kind: symbol.kind, at: match.at, score: match.score });
+    }
+  }
+  found.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
+  return found.slice(0, max).map(({ score: _score, ...rest }) => rest);
 }
 
 // -> [{ name, kind, line }]

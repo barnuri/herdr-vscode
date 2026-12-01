@@ -4,6 +4,10 @@
   "palette": [
     { "title": "Quick Open: Go to File", "command": "herdr-vscode-titlebar.goto", "args": {}, "words": "quick open file goto" },
     { "title": "Find in Files", "command": "herdr-vscode-activity.search", "args": {}, "words": "search find files text" },
-    { "title": "Open Settings", "command": "app.settings", "args": {}, "words": "preferences configuration options" }
+    { "title": "Open Settings", "command": "app.settings", "args": {}, "words": "preferences configuration options" },
+    { "title": "Go to Symbol in Workspace", "command": "herdr-vscode-titlebar.workspaceSymbols", "args": {}, "words": "symbol workspace # cmd-t" },
+    { "title": "View: Toggle Zen Mode", "command": "herdr-vscode-activity.zen", "args": {}, "words": "zen focus distraction hide" },
+    { "title": "Terminal: Clear", "command": "herdr-vscode-activity.clearterm", "args": {}, "words": "terminal clear screen" },
+    { "title": "Terminal: Run Active File In Active Terminal", "command": "herdr-vscode-activity.runfile", "args": {}, "words": "terminal run file execute" }
   ]
 }
