@@ -107,6 +107,8 @@ export const editMethods = {
     }
     if (wired) {
       cx.notify();
+      return;
+    }
     const formatting = partialFeatureWiring("ED-23", partialEditor());
     if (formatting.commands.includes(command)) {
       const result = formatEditCapability(partialEditor(), editor.value(), editor.selected_range());

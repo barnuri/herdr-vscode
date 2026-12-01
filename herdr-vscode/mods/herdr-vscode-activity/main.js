@@ -15,7 +15,6 @@ import { blockedAccessibilityView, runBlockedCommand } from "./blocked-wiring-co
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
 import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull, applyFutureSettingsSync } from "./settings-editor.js";
 import { extensionBisectSteps } from "./parity-workarounds.js";
-import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
 import { keybindingsEditorMethods, openKeybindingsJson, applyFutureKeybinding } from "./keybindings-editor.js";
 import { partialExtensions } from "./blocked-features.js";
