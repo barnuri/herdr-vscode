@@ -1,6 +1,6 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { clickActivity, commandForKey, initialShell, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
-import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
+import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon } from "./icons.js";
@@ -35,7 +35,7 @@ const connectHost = () => connectWsHost(socketUrl, {
   connection: publishConnection,
 });
 const host = await connectHost();
-reconnectHost = () => { location.reload(); };
+reconnectHost = () => host.reconnect();
 const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
 let shell = initialShell();
 let terminals = [];
@@ -59,6 +59,15 @@ const terminalElement = element("terminal-host");
 const terminalList = element("terminal-list");
 const editorBody = element("editor-body");
 term.open(terminalElement);
+
+function fitTerminal() {
+  if (terminalElement.hidden || !terminalElement.clientWidth || !terminalElement.clientHeight) { return; }
+  const { cols, rows } = terminalSize(terminalElement.clientWidth, terminalElement.clientHeight);
+  if (term.cols !== cols || term.rows !== rows) { term.resize(cols, rows); }
+}
+
+const terminalResizeObserver = new ResizeObserver(fitTerminal);
+terminalResizeObserver.observe(terminalElement);
 
 const tabs = createTabsVm(host);
 const files = {};
@@ -231,6 +240,8 @@ async function renderPanel() {
   terminalList.hidden = shell.panelView !== "terminal" || terminals.length < 2;
   element("term-new").hidden = shell.panelView !== "terminal";
   element("term-kill").hidden = shell.panelView !== "terminal" || !active;
+  element("keyboard-service").hidden = shell.panelView !== "terminal" || !active;
+  if (shell.panelView === "terminal") { requestAnimationFrame(fitTerminal); }
 }
 
 async function renderEditor(tab = tabs.state.tabs.find((entry) => entry.id === tabs.state.active) ?? null) {
@@ -276,7 +287,7 @@ function update(next) {
 }
 
 function showPanel(view) {
-  update(showPanelView(shell, view));
+  update(showPanelView(shell, view, matchMedia("(max-width: 720px)").matches));
 }
 
 async function command(action) {
@@ -308,7 +319,11 @@ async function refreshList() {
   try {
     terminals = (await rpc("terminals.list")).filter((terminal) => terminal.live);
     status = "";
-    if (active && !terminals.some((terminal) => terminal.address === active)) { select(null); }
+    if (!active && terminals.length) {
+      select(terminals[0].address);
+    } else if (active && !terminals.some((terminal) => terminal.address === active)) {
+      select(null);
+    }
     renderTerminalList();
     await renderChrome();
   } catch (error) {
@@ -403,6 +418,30 @@ window.addEventListener("hashchange", () => {
 element("term-new").append(icon("plus"));
 element("term-kill").append(icon("close"));
 element("panel-close").append(icon("chevron-down"));
+const panel = element("panel");
+const panelResize = createElement("div", "panel-resize-handle");
+panelResize.setAttribute("role", "separator");
+panelResize.setAttribute("aria-orientation", "horizontal");
+panelResize.setAttribute("aria-label", "Resize panel");
+panelResize.tabIndex = 0;
+panel.prepend(panelResize);
+let resizingPanel = false;
+const resizePanelTo = (clientY) => {
+  const nextHeight = Math.max(150, Math.min(window.innerHeight - 180, window.innerHeight - clientY - 22));
+  panel.style.height = `${nextHeight}px`;
+  fitTerminal();
+};
+panelResize.addEventListener("pointerdown", (event) => { resizingPanel = true; panelResize.setPointerCapture(event.pointerId); event.preventDefault(); });
+panelResize.addEventListener("pointermove", (event) => { if (resizingPanel) { resizePanelTo(event.clientY); } });
+panelResize.addEventListener("pointerup", () => { resizingPanel = false; });
+panelResize.addEventListener("pointercancel", () => { resizingPanel = false; });
+panelResize.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") { return; }
+  event.preventDefault();
+  const delta = event.key === "ArrowUp" ? 20 : -20;
+  panel.style.height = `${Math.max(150, Math.min(window.innerHeight - 180, panel.clientHeight + delta))}px`;
+  fitTerminal();
+});
 element("term-new").addEventListener("click", commands["workbench.action.terminal.new"]);
 element("term-kill").addEventListener("click", commands["workbench.action.terminal.kill"]);
 element("panel-close").addEventListener("click", commands["workbench.action.togglePanel"]);

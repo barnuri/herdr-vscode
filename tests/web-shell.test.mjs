@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame } from "../shared/web-terminal-core.js";
+import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
 import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
@@ -19,7 +19,7 @@ test("applyInput buffers text, echoes it, and sends the line on Enter", () => {
   assert.deepEqual(result.ops, []);
   assert.equal(result.echo, "echo \"hi\"!");
   result = applyInput(result.state, "\r");
-  assert.deepEqual(result.ops, [{ type: "send", text: "echo \"hi\"!" }]);
+  assert.deepEqual(result.ops, [{ type: "send", text: "echo \"hi\"!" }, { type: "keys", keys: ["enter"] }]);
   assert.equal(result.state.line, "");
   assert.equal(result.echo, "\r\n");
 });
@@ -37,8 +37,9 @@ test("applyInput keeps the order of sends and keys", () => {
   const result = applyInput(emptyLine(), "ls\r\u0003pwd\r");
   assert.deepEqual(result.ops, [
     { type: "send", text: "ls" },
-    { type: "keys", keys: ["ctrl+c"] },
+    { type: "keys", keys: ["enter", "ctrl+c"] },
     { type: "send", text: "pwd" },
+    { type: "keys", keys: ["enter"] },
   ]);
 });
 
@@ -52,6 +53,11 @@ test("opArgs and openArgs build hc argv", () => {
 test("screenFrame redraws only on change and trims padding", () => {
   assert.equal(screenFrame("a", "a"), null);
   assert.equal(screenFrame(null, "$ ls   \nfile  \n\n\n"), "\u001b[H\u001b[2J$ ls\r\nfile");
+});
+
+test("terminalSize fits content with a usable minimum", () => {
+  assert.deepEqual(terminalSize(800, 400), { cols: 98, rows: 23 });
+  assert.deepEqual(terminalSize(0, 0), { cols: 2, rows: 2 });
 });
 
 test("isAddress accepts hc addresses and names only", () => {
@@ -78,6 +84,7 @@ test("toggleTerminal hides only a panel that shows the terminal", () => {
   const problems = showPanelView(shell, "problems");
   assert.deepEqual(toggleTerminal(problems), { ...shell, panelView: "terminal" });
   assert.deepEqual(toggleTerminal(togglePanel(shell)), shell);
+  assert.deepEqual(showPanelView(shell, "ports", true), { ...shell, panelView: "ports", sidebar: false });
 });
 
 test("commandForKey maps VS Code workbench keybindings", () => {

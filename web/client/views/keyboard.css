@@ -1,5 +1,4 @@
-.terminal-keybar { display: none; gap: 4px; padding: 4px; overflow-x: auto; border-top: 1px solid var(--border); background: var(--side); }
-@media (pointer: coarse) { .terminal-keybar { display: flex; } }
+.terminal-keybar { display: flex; gap: 4px; padding: 4px; overflow-x: auto; border-top: 1px solid var(--border); background: var(--side); }
 .terminal-key { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); }
 .terminal-key.modifier { font-weight: 600; }
 .ctrl-active .terminal-key[data-key="ctrl"] { background: var(--selected); color: var(--fg); }

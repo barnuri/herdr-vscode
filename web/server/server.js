@@ -61,7 +61,8 @@ const webTerminalHandlers = Object.fromEntries(
  * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, noToken?: boolean, settingsPath?: string, root?: string, proxyPorts?: number[] }} [options]
  *   `port` 0 picks a free port.
  */
-export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token = randomBytes(24).toString("base64url"), noToken = false, settingsPath, root = repoRoot, proxyPorts = Array.from({ length: 20 }, (_, index) => 3340 + index) } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token, noToken = false, settingsPath, root = repoRoot, proxyPorts = Array.from({ length: 20 }, (_, index) => 3340 + index) } = {}) {
+  token = token || (noToken ? "" : randomBytes(24).toString("base64url"));
   const bind = resolveBindHost({ host, allowRemote });
   /** @type {Set<import("ws").WebSocket>} */
   const clients = new Set();
@@ -208,7 +209,7 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
     token,
     port: address.port,
     origin: `http://${urlHost}:${address.port}`,
-    url: `http://${urlHost}:${address.port}/?token=${encodeURIComponent(token)}`,
+    url: noToken ? `http://${urlHost}:${address.port}/` : `http://${urlHost}:${address.port}/?token=${encodeURIComponent(token)}`,
     host: nodeHost,
     close: async () => {
       for (const client of clients) {
