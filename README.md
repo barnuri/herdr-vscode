@@ -281,6 +281,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.blockedWorkbenchLayout` | `true` | Enable floating windows and shared editor groups when Herdr exposes layout APIs |
 | `features.blockedAccessibility` | `true` | Enable screen-reader and renderer accessibility features when Herdr exposes accessibility APIs |
 | `features.blockedProductIcons` | `true` | Enable product icon themes when Herdr exposes an icon-theme API |
+| `features.blockedModalInput` | `true` | Enable keymap extensions when Herdr exposes a modal editor input API |
 | `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |
 | `polling.ciMs` | `30000` | CI / CD list refresh interval in milliseconds |
 | `polling.sourceControlMs` | `10000` | Source Control refresh interval in milliseconds |

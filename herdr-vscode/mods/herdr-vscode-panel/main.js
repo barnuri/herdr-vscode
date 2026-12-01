@@ -26,6 +26,8 @@ import * as blockedHost from "herdr";
 import { blockedLanguageUi, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { preparedQuickFixRuntime } from "./blocked-feature-wiring.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
+import { blockedTerminalEvents } from "./blocked-features.js";
+import { watchBlockedTerminal } from "./blocked-wiring-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -263,6 +265,16 @@ export default class HerdrVscodePanel extends View {
     }
     this.tops = new Map();
     loadSettings();
+    const terminal = blockedTerminalEvents();
+    if (terminal) {
+      const shown = HerdrVscodePanel.state().shown;
+      if (shown) {
+        this.blockedTerminalSubscription = watchBlockedTerminal({ terminal }, shown, (event) => {
+          this.blockedTerminalEvent = event;
+          cx.notify();
+        });
+      }
+    }
     cx.timer.every(HerdrVscodePanel.TIDY_MS, (/** @type {any} */ cx) => this.tidy(cx));
     cx.timer.every(HerdrVscodePanel.REDIRECT_MS, () => {
       this.settleSize();

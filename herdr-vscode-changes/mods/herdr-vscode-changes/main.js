@@ -16,6 +16,8 @@ import { featureEnabled } from "./settings.js";
 import * as blockedHost from "herdr";
 import { blockedEditorNavigation, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { preparedReviewRuntime } from "./blocked-feature-wiring.js";
+import { blockedFeatureCapabilities } from "./blocked-features.js";
+import { runBlockedCommand } from "./blocked-wiring-core.js";
 
 /** @typedef {{repoMenu?: any, confirm?: any, overlay?: any, scmMenu?: any, scmAsk?: any, mode?: string, part?: string}} ViewOptions */
 
@@ -60,6 +62,10 @@ class HerdrVscodeChanges extends View {
     }
     if (options.mode === HerdrVscodeChanges.VIEW_MODE) {
       this.mode = HerdrVscodeChanges.VIEW_MODE;
+      const blocked = blockedFeatureCapabilities();
+      if (blocked.merge) {
+        runBlockedCommand(blocked, { command: "view.mergeEditor", groupId: options.groupId, layout: options.layout });
+      }
       if (!checking()) {
         /** @type {any} */ (this).initDiff(options, cx);
         installBlockedFeatureToggle(featureEnabled);

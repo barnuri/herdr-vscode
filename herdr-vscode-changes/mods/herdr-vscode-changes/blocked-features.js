@@ -17,6 +17,7 @@ import { semanticTokenCapability } from "./caps-semantic-tokens.js";
 /** @type {Record<string, object>} */
 const installed = {};
 let featureIsEnabled = () => false;
+import { modalInputCapability } from "./caps-blocked-modal-input.js";
 
 /** @param {string} feature @param {(host: object) => any} detect */
 function active(feature, detect) {
@@ -64,4 +65,17 @@ export function blockedFeatureRegistrations(host, enabled) {
 
 export function blockedOwnerRegistration(owner, host, enabled) {
   return registrationsForOwner(blockedFeatureRegistrations(host, enabled), owner);
+export const blockedModalInput = () => active("blockedModalInput", modalInputCapability);
+
+export function blockedFeatureCapabilities() {
+  return {
+    editor: blockedEditorDecorations(),
+    merge: blockedMergeEditor(),
+    terminal: blockedTerminalEvents(),
+    extensions: blockedExtensionLifecycle(),
+    workbench: blockedWorkbenchLayout(),
+    accessibility: blockedAccessibility(),
+    icons: blockedProductIcons(),
+    modalInput: blockedModalInput(),
+  };
 }

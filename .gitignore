@@ -21,6 +21,7 @@ mods/*/blocked-features.js
 mods/*/blocked-icons-core.js
 mods/*/blocked-merge-core.js
 mods/*/blocked-terminal-core.js
+mods/*/blocked-wiring-core.js
 mods/*/blocked-wiring.js
 mods/*/blocked-workbench-core.js
 mods/*/buffer-recovery-core.js
@@ -29,6 +30,7 @@ mods/*/caps-blocked-editor.js
 mods/*/caps-blocked-extensions.js
 mods/*/caps-blocked-icons.js
 mods/*/caps-blocked-merge.js
+mods/*/caps-blocked-modal-input.js
 mods/*/caps-blocked-terminal.js
 mods/*/caps-blocked-workbench.js
 mods/*/caps-clipboard-image.js
