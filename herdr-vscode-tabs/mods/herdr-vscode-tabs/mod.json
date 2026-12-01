@@ -1,1 +1,13 @@
-{ "place": "none", "title": "Tab bar", "overlay": { "kind": "dialog", "width": 520, "height": 420 } }
+{
+  "place": "none",
+  "title": "Tab bar",
+  "overlay": { "kind": "dialog", "width": 520, "height": 420 },
+  "palette": [
+    { "title": "View: Focus Editor Group Left", "command": "herdr-vscode-tabs.groupLeft" },
+    { "title": "View: Focus Editor Group Right", "command": "herdr-vscode-tabs.groupRight" },
+    { "title": "View: Focus Editor Group Above", "command": "herdr-vscode-tabs.groupUp" },
+    { "title": "View: Focus Editor Group Below", "command": "herdr-vscode-tabs.groupDown" },
+    { "title": "View: Swap Editor Group Left", "command": "herdr-vscode-tabs.swapGroupLeft" },
+    { "title": "View: Swap Editor Group Right", "command": "herdr-vscode-tabs.swapGroupRight" }
+  ]
+}

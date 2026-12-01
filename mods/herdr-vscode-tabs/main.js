@@ -171,6 +171,18 @@ class HerdrVscodeTabs extends View {
     run("pane.split", { direction });
   }
 
+  static moveEditorGroup(direction) {
+    const target = focused()?.pane;
+    if (!target) {
+      return;
+    }
+    if (direction === "swapLeft" || direction === "swapRight") {
+      run("pane.swap", { pane: target, direction: direction === "swapLeft" ? "left" : "right" });
+      return;
+    }
+    run("pane.go", { direction });
+  }
+
   static activeSpace() {
     return /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
   }
@@ -243,6 +255,10 @@ class HerdrVscodeTabs extends View {
         }
         if (command === "splitright" || command === "splitdown") {
           HerdrVscodeTabs.splitEditor(command === "splitright" ? "right" : "down");
+        }
+        const groupDirections = { groupLeft: "left", groupRight: "right", groupUp: "up", groupDown: "down", swapGroupLeft: "swapLeft", swapGroupRight: "swapRight" };
+        if (Object.hasOwn(groupDirections, command)) {
+          HerdrVscodeTabs.moveEditorGroup(groupDirections[command]);
         }
         if (command === "untitled") {
           HerdrVscodeTabs.openUntitled(HerdrVscodeTabs.activeSpace());

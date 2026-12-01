@@ -13,7 +13,7 @@ import { loadIcons } from "./icons.js";
 import { logError } from "./log.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { filterGraphCommits } from "./gitops-c3-core.js";
-import { rebaseTerminalArgs, shellWord, worktreePathFor } from "./gitops-graph-core.js";
+import { rebaseControlArgs, rebaseTodoArgs, shellWord, worktreePathFor } from "./gitops-graph-core.js";
 
 /** @typedef {{foreground?: string, accent?: string, ansi1?: string, ansi2?: string, ansi3?: string, ansi4?: string, ansi5?: string, ansi6?: string, selected?: string, muted?: string, dim?: string, background?: string, input?: string, border?: string, chrome?: string, hover?: string, raised?: string}} Theme */
 /** @typedef {{root: string, on?: string|null}} GraphRepo */
@@ -309,7 +309,32 @@ class HerdrVscodeGraph extends View {
       this.error = "Could not read interactive rebase terminal";
       return;
     }
-    const command = ["git", ...rebaseTerminalArgs(commit.hash)].map(shellWord).join(" ");
+    const command = ["git", ...rebaseTodoArgs(commit.hash)].map(shellWord).join(" ");
+    await hc(["send", address, command]);
+    run("pane.focus", { terminal: address });
+  }
+
+  async launchRebaseControl(action) {
+    if (!featureEnabled("graphTools") || !this.repo) {
+      return;
+    }
+    const args = rebaseControlArgs(action);
+    if (!args) {
+      return;
+    }
+    const result = await hc(["run", "--bg", "--json", "--keep", "--no-parent", "--outlive-parent", "--cwd", this.repo.root, ...(this.repo.on ? ["--on", this.repo.on] : [])]);
+    if (result.code !== 0) {
+      this.error = (result.stderr || result.stdout).trim() || `Could not start rebase ${action} terminal`;
+      return;
+    }
+    let address = "";
+    try {
+      address = JSON.parse(result.stdout).address ?? "";
+    } catch {
+      this.error = "Could not read rebase terminal";
+      return;
+    }
+    const command = ["git", ...args].map(shellWord).join(" ");
     await hc(["send", address, command]);
     run("pane.focus", { terminal: address });
   }
@@ -414,7 +439,10 @@ class HerdrVscodeGraph extends View {
       .when(featureEnabled("graphTools"), (el) => el.child(h_flex().gap(3)
         .child(action("compare", "compare", "Compare with HEAD", () => this.compareCommit(commit)))
         .child(action("rebase", "pipeline", "Interactive Rebase…", () => this.interactiveRebase(commit)))
-        .child(action("worktree", "folder", "Create Worktree…", () => this.commitWorktree(commit)))))
+        .child(action("worktree", "folder", "Create Worktree…", () => this.commitWorktree(commit)))
+        .child(action("rebase-todo", "file", "Edit Todo", () => this.launchRebaseControl("edit-todo")))
+        .child(action("rebase-continue", "play", "Continue Rebase", () => this.launchRebaseControl("continue")))
+        .child(action("rebase-abort", "discard", "Abort Rebase", () => this.launchRebaseControl("abort"), true))))
       .child(h_flex().gap(3).child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child("Reset:"))
         .child(action("soft", "arrow-left", "Soft", () => this.reset(commit, "soft"), true))
         .child(action("mixed", "arrow-left", "Mixed", () => this.reset(commit, "mixed"), true))

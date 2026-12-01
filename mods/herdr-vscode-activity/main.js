@@ -5,7 +5,7 @@ import { OS_SCHEME_ARGS, osScheme, themeForScheme, applyColorOverrides } from ".
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { IconAt } from "./ui.js";
-import { findNode, zenToggle, withPanelAt, withViewMoved, stackOf, SECONDARY } from "./layout-core.js";
+import { findNode, zenToggle, withPanelAt, withViewMoved, withViewMovedTo, stackOf, SECONDARY } from "./layout-core.js";
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
@@ -627,15 +627,29 @@ class HerdrVscodeActivity extends View {
         }
       })
       .on_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
-        const from = this.drag;
-        this.drag = null;
-        this.dropTarget = null;
-        if (from && from !== id) {
-          this.moveView(from, id);
-        }
-        cx.notify();
+        this.finishViewDrag(id, cx);
       })
       .when(target, (/** @type {any} */ item) => item.child(div().absolute().top(0).left(6).right(6).h(HerdrVscodeActivity.DROP_BAR_PX).bg(/** @type {`#${string}`} */ (t.accent))));
+  }
+
+  /** @param {string} id @param {HostContext} cx */
+  finishViewDrag(id, cx) {
+    const from = this.drag;
+    this.drag = null;
+    this.dropTarget = null;
+    if (!from || from === id) {
+      cx.notify();
+      return;
+    }
+    const targetStack = stackOf(/** @type {any} */ (layout()), id, HerdrVscodeActivity.STACK);
+    const moved = targetStack ? withViewMovedTo(/** @type {any} */ (layout()), from, { primaryStack: HerdrVscodeActivity.STACK, primaryColumn: HerdrVscodeActivity.SIDEBAR }, targetStack) : null;
+    if (moved) {
+      run("layout.set", { layout: moved });
+      run("layout.show", { id: targetStack === SECONDARY.stack ? SECONDARY.column : HerdrVscodeActivity.SIDEBAR });
+    } else {
+      this.moveView(from, id);
+    }
+    cx.notify();
   }
 
   /** @param {Theme} t @param {string} id @param {string} icon @param {string} title @param {boolean} on @param {(cx: HostContext) => void} onClick @param {string | null} badge */
@@ -684,7 +698,7 @@ class HerdrVscodeActivity extends View {
     const badges = this.badges(t);
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
     return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
-      .on_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
+      .on_window_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         if (this.drag) {
           this.drag = null;
           this.dropTarget = null;

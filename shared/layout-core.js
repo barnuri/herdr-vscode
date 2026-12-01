@@ -311,6 +311,15 @@ export function withViewMoved(tree, viewId, ids) {
   return moved;
 }
 
+/** @param {LayoutNode} tree @param {string} viewId @param {{ primaryStack: string, primaryColumn: string, body?: string }} ids @param {string} targetStack */
+export function withViewMovedTo(tree, viewId, ids, targetStack) {
+  const current = stackOf(tree, viewId, ids.primaryStack);
+  if (!current || ![ids.primaryStack, SECONDARY.stack].includes(targetStack) || current === targetStack) {
+    return current === targetStack ? tree : null;
+  }
+  return withViewMoved(tree, viewId, ids);
+}
+
 // Tab drag (WB-08): the target index and marker edge for a tab dropped over another tab.
 /** @param {number | null | undefined} from @param {number} over @param {"before" | "after"} [side] @returns {{ index: number, side: "before" | "after" } | null} */
 export function tabDropTarget(from, over, side = "before") {
