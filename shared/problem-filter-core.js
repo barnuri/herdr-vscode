@@ -22,7 +22,7 @@ export function filterProblems(problems, { text = "", errors = true, warnings = 
   });
 }
 
-/** @typedef {{ key: string, rootPath: string, title: string, rel: string, items: T[] }} ProblemFileGroup */
+/** @template T @typedef {{ key: string, rootPath: string, title: string, rel: string, items: T[] }} ProblemFileGroup */
 
 /** @template T @param {{ rel: string, rootPath: string, source: string, title: string } & T} item @returns {string} */
 const problemGroupKey = (item) => `${item.rootPath}\0${item.source}\0${item.rel}`;

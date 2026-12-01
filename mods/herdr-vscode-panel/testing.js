@@ -119,7 +119,7 @@ export const testingMethods = {
           continue;
         }
         const top = (await repoTop(self.tops ?? new Map(), context.cwd, context.on)) ?? context.cwd;
-        await watchFolder(top).catch(() => null);
+        await watchFolder(top).catch(/** @returns {null} */ () => null);
         if (featureEnabled("testing")) {
           await self.testRepo(top, context.on, false);
         }

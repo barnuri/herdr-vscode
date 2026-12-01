@@ -909,7 +909,7 @@ export const previewMethods = /** @type {any} */ ({
       return;
     }
     const text = this.editor.value();
-    const disk = await readTextFile(`${file.root}/${file.rel}`).catch(() => null);
+    const disk = await readTextFile(`${file.root}/${file.rel}`).catch(/** @returns {null} */ () => null);
     const choice = conflictChoice(disk, text, this.saved);
     if (choice.kind !== "choose") {
       toast("herdr-vscode-files", { title: "Overwrite cancelled", body: choice.kind === "clear" ? "The file already matches the saved copy. Save normally." : "The file now matches your editor. Save normally.", level: "warning", timeout: UNSAVED_TOAST_MS });

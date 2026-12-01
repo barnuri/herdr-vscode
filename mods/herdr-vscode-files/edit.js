@@ -53,7 +53,7 @@ async function formatText(/** @type {any} */ file, /** @type {string} */ text) {
   if (text.length > FORMAT_MAX_CHARS) {
     return { status: "error", error: `The file is too large to format here (over ${FORMAT_MAX_CHARS.toLocaleString()} characters).` };
   }
-  const result = await exec("sh", ["-c", formatter.script, "herdr-vscode-format", text, file.rel], { cwd: file.root }).catch(() => null);
+  const result = await exec("sh", ["-c", formatter.script, "herdr-vscode-format", text, file.rel], { cwd: file.root }).catch(/** @returns {null} */ () => null);
   const out = formatResult(result, text, formatter.name);
   if (out.status === "error") {
     logError(MOD, `${formatter.name} failed`, `${file.root}/${file.rel}: ${out.error}`);
@@ -135,8 +135,9 @@ export const editMethods = {
         return;
       }
       const range = this.editor?.selected_range() ?? { start: 0, end: 0 };
-      const length = /** @type {string} */ (out.text).length;
-      this.applyEdit(text, { text: /** @type {string} */ (out.text), start: Math.min(range.start, length), end: Math.min(range.end, length) }, cx);
+      const formatted = /** @type {{ status: "ok", text: string }} */ (out).text;
+      const length = formatted.length;
+      this.applyEdit(text, { text: formatted, start: Math.min(range.start, length), end: Math.min(range.end, length) }, cx);
     });
   },
 
@@ -149,7 +150,7 @@ export const editMethods = {
     }
     const out = await formatText(file, text);
     if (out.status === "ok") {
-      return /** @type {string} */ (out.text);
+      return /** @type {{ status: "ok", text: string }} */ (out).text;
     }
     if (out.status === "error") {
       formatToast(out, file.rel);
