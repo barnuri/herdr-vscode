@@ -207,3 +207,25 @@ Adapter: `shared/caps-blocked-editor.js` through the editor capability boundary.
 ## b4: activation rule
 
 Every prepared feature has a `features.*` setting that defaults to `true`. The wiring calls only the matching adapter. It performs no render, poll, process spawn or host call until both the setting and the complete capability are available.
+
+# Upstream issues (herdrdev/herdr-app)
+
+| Blocker | Issue |
+| --- | --- |
+| Editor options (minimap, overtype, whitespace, rulers) | #1668 (new) |
+| Multiple selections | #1669 (new) |
+| Extension management | #1670 (new) |
+| Editor groups, shared document, lock, floating windows | #1671 (new) |
+| Product icon themes | #1672 (new) |
+| Modal key input hook | #1673 (new) |
+| Inline widgets (peek, inlay, CodeLens) | #1674 (new) |
+| Whole-line decorations, scroll | #1358, PR #1239 |
+| Full editor umbrella (LSP, find, scroll, highlighting) | #1398 |
+| Ghost text, completion menus | #1583 |
+| Rich clipboard | #1585 |
+| Webview | #1082 |
+| Streaming stdin/stdout (LSP, DAP, notebook kernels) | #723 |
+| Terminal event stream | #1597 |
+| Port forwards | #1307 |
+| Accessibility tree | #1108 |
+| Undo/redo, selection, scroll on EditorState | #664 |
