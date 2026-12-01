@@ -19,6 +19,8 @@ import { recordSave } from "./local-history.js";
 import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
 import { conflictChoice } from "./explorer-core.js";
 import { activeEditorCapability } from "./editor-capability-runtime.js";
+import { partialEditor } from "./blocked-features.js";
+import { editorLinkDecorations, inlineBlameDecoration } from "./partial-feature-core.js";
 
 const MOD = "herdr-vscode-files";
 const CURSOR_KEY = "herdr-vscode-files.cursor";
@@ -1127,7 +1129,9 @@ export const previewMethods = /** @type {any} */ ({
     const selectedBlame = this.blameOn && this.selLine ? this.blame?.[this.selLine - 1] : null;
     if (selectedBlame && featureEnabled("statusBlame")) {
       root.child(this.selectedBlameBar(t, file, selectedBlame));
+      inlineBlameDecoration(partialEditor(), this.text ?? "", this.selLine);
     }
+    editorLinkDecorations(partialEditor(), this.text ?? "", file.rel);
     const body = this.previewBody(t, file, isMarkdown);
     if (body) {
       return root.child(body);

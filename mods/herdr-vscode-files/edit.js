@@ -9,6 +9,8 @@ import {
 import { tabSpaces } from "./ui.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import { logError, toast } from "./log.js";
+import { partialEditor, partialPathCompletion } from "./blocked-features.js";
+import { formatEditCapability, markdownPathCompletion, partialFeatureWiring } from "./partial-feature-core.js";
 
 const MOD = "herdr-vscode-files";
 const TOAST_MS = 4000;
@@ -79,6 +81,25 @@ export const editMethods = {
   runEditCommand(command, cx) {
     const editor = this.editor;
     if (!editor || !this.file) {
+      return;
+    }
+    const formatting = partialFeatureWiring("ED-23", partialEditor());
+    if (formatting.commands.includes(command)) {
+      const result = formatEditCapability(partialEditor(), editor.value(), editor.selected_range());
+      if (result) {
+        this.applyEdit(editor.value(), result, cx);
+      }
+      return;
+    }
+    if (command === "completeMarkdownPath") {
+      const completion = partialFeatureWiring("MD-04", partialPathCompletion());
+      if (completion.render) {
+        const items = markdownPathCompletion(partialPathCompletion(), editor.value(), editor.selected_range());
+        if (items.length > 0) {
+          this.pathCompletions = items;
+          cx.notify();
+        }
+      }
       return;
     }
     if (command === "formatDocument") {

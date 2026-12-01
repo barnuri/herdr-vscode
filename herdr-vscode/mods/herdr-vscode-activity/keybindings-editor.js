@@ -8,6 +8,13 @@ import { shortcutRows, filterShortcuts, parseManifests } from "./keybindings-cor
 import { keyLabel } from "./quickopen-core.js";
 import { showInViewer } from "./tabs.js";
 import { Icon, IconButton, TEXT } from "./ui.js";
+import { partialKeybindings } from "./blocked-features.js";
+import { partialFeatureWiring } from "./partial-feature-core.js";
+
+export function applyFutureKeybinding(command) {
+  const prepared = partialFeatureWiring("ST-08", partialKeybindings());
+  return prepared.apply ? prepared.apply({ command }) : false;
+}
 
 const ROW_HEIGHT = 26;
 const KEY_COLUMN = 170;

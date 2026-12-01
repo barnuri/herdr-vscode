@@ -10,9 +10,11 @@ import { extensions, scanExtensions, publishExtensions, modsDir } from "./extens
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
-import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull } from "./settings-editor.js";
+import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull, applyFutureSettingsSync } from "./settings-editor.js";
 import { extensionBisectSteps } from "./parity-workarounds.js";
-import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
+import { keybindingsEditorMethods, openKeybindingsJson, applyFutureKeybinding } from "./keybindings-editor.js";
+import { partialExtensions } from "./blocked-features.js";
+import { partialFeatureWiring } from "./partial-feature-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -205,15 +207,23 @@ class HerdrVscodeActivity extends View {
       importSettingsJson();
     }
     if (command === "settingsSyncPush") {
-      syncSettingsPush();
+      if (applyFutureSettingsSync("push") === false) {
+        syncSettingsPush();
+      }
     }
     if (command === "settingsSyncPull") {
-      syncSettingsPull();
+      if (applyFutureSettingsSync("pull") === false) {
+        syncSettingsPull();
+      }
     }
     if (command === "profileDefault") {
       switchProfile("");
     }
     if (command === "extensionDetails") {
+      const prepared = partialFeatureWiring("XT-03", partialExtensions());
+      if (prepared.render) {
+        return showInViewer("herdr-vscode-files", { root: modsDir(), rel: "", text: JSON.stringify(partialExtensions().details(), null, 2) }, "Extension Details");
+      }
       const details = extensions().map((extension) => `${extension.title ?? extension.name}\n${extension.description ?? "No description"}\n${extension.publisher ?? "Unknown publisher"}\n${extension.homepage ?? `${modsDir()}/${extension.folder}`}`);
       showInViewer("herdr-vscode-files", { root: modsDir(), rel: "", text: details.join("\n\n") }, "Installed Extensions");
     }
@@ -225,6 +235,9 @@ class HerdrVscodeActivity extends View {
       const disabled = steps[0]?.disabled ?? [];
       setSetting("extensions", "disabled", disabled);
       toast("herdr-vscode-activity", { title: "Extension bisect prepared", body: disabled.length ? `${disabled.join(", ")} marked disabled. Restart Herdr to test this half.` : "No extension group was disabled.", level: "info" });
+    }
+    if (command === "editKeybinding" || command === "resolveKeybindingConflict") {
+      applyFutureKeybinding(command);
     }
     if (command === "keybindingsJson") {
       openKeybindingsJson();

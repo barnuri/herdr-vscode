@@ -49,13 +49,13 @@ gives the feature, not our mods.
 | ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 (#1315, #1239) |
 | ED-15 | Code folding | Must | Done | native brace folding is enabled in the editor and applies live through `features.editorFolding`; evidence: `mods/herdr-vscode-files/preview.js:769` | - |
 | ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js` | P4 |
-| ED-17 | Overview ruler | Should | Partial | diff view has one; the file editor still lacks a decoration or scroll-position drawing API for an overview ruler; evidence: `mods/herdr-vscode-changes/diff.js:1` | P4 (#1239) |
+| ED-17 | Overview ruler | Should | Partial | diff view has one; the file editor still lacks a decoration or scroll-position drawing API for an overview ruler; evidence: `mods/herdr-vscode-changes/diff.js:1`; wired: `mods/herdr-vscode-changes/diff.js` | P4 (#1239) |
 | ED-18 | Word wrap | Must | Done | `editor.wordWrap` is applied with `set_soft_wrap` in `files/preview.js`; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | ED-19 | Find widget | Must | Done | files/find.js, shared/find-core.js; no find-in-selection; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
 | ED-20 | Replace in file | Must | Done | preserve case and case operators are implemented in `shared/text-core.js` and wired to find replace; evidence: `shared/text-core.js:40` | - |
 | ED-21 | Go to line | Must | Done | `:` and `name:42` in titlebar/quickopen.js; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
 | ED-22 | Format document / selection | Must | Done | formatter detection and document/selection formatting are implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:178` | - |
-| ED-23 | Format on save / paste / type | Must | Partial | format on save, Format Document, and one-step formatted edits are implemented; paste/type formatting remains blocked because `EditorState` change events identify neither input kind nor changed range; evidence: `mods/herdr-vscode-files/edit.js:144` | P4 (#1411) |
+| ED-23 | Format on save / paste / type | Must | Partial | format on save, Format Document, and one-step formatted edits are implemented; paste/type formatting remains blocked because `EditorState` change events identify neither input kind nor changed range; evidence: `mods/herdr-vscode-files/edit.js:144`; wired: `mods/herdr-vscode-files/edit.js` | P4 (#1411) |
 | ED-24 | Whitespace on save | Should | Done | trim trailing whitespace and final-newline options are applied in the save path; evidence: `mods/herdr-vscode-files/preview.js:785` | - |
 | ED-25 | Auto Save and Hot Exit | Must | Done | auto save and local buffer recovery preserve dirty edits across restarts; evidence: `mods/herdr-vscode-files/preview.js:399` | - |
 | ED-26 | Encoding and line endings | Should | Done | EOL display and conversion are implemented in `shared/text-core.js` and the file save path; evidence: `shared/text-core.js:78` | - |
@@ -103,7 +103,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | LI-20 | CodeLens | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | LI-21 | Call hierarchy | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
 | LI-22 | Type hierarchy | Nice | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
-| LI-23 | Document links | Should | Partial | preview links are clickable and validated; edit-mode links remain blocked because `EditorState` exposes no link hit-testing or decorations; evidence: `shared/links.js:1` | P4 (#1239) |
+| LI-23 | Document links | Should | Partial | preview links are clickable and validated; edit-mode links remain blocked because `EditorState` exposes no link hit-testing or decorations; evidence: `shared/links.js:1`; wired: `mods/herdr-vscode-files/preview.js` | P4 (#1239) |
 | LI-24 | Language mode | Must | Done | language-mode picker, overrides and 43 language ids are wired in the files/status mods; evidence: `shared/editor-status-core.js:1` | - |
 | LI-25 | Inline ghost text | Should | Blocked | no ghost text; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/editor-cap-core.js via shared/caps-language-ui.js | P4 (#1583) |
 
@@ -205,11 +205,11 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | GH-03 | Compare with branch or tag | Nice | Done | Compare With Selected works across branches, remotes, tags and commits; evidence: `mods/herdr-vscode-graph/main.js:16` | - |
 | GH-04 | Timeline view | Should | Done | Timeline includes file Git history and local save history; evidence: `mods/herdr-vscode-files/timeline.js:4` | - |
 | GH-05 | Local history restore | Should | Done | local history copies are saved and can be restored from Timeline; evidence: `shared/local-history.js:39` | - |
-| GH-06 | Inline and status bar blame | Should | Partial | blame column and current-line status summary work with live toggle `features.statusBlame`; attaching true inline blame to the edited line still needs editor decorations and caret-change APIs; evidence: `mods/herdr-vscode-files/preview.js:1012` | P4 (#1239, #1411) |
+| GH-06 | Inline and status bar blame | Should | Partial | blame column and current-line status summary work with live toggle `features.statusBlame`; attaching true inline blame to the edited line still needs editor decorations and caret-change APIs; evidence: `mods/herdr-vscode-files/preview.js:1012`; wired: `mods/herdr-vscode-files/preview.js` | P4 (#1239, #1411) |
 | GH-07 | Blame hover | Nice | Done | blame-column hover shows author, date, sha and message; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | GH-08 | File and line history | Nice | Done | files/preview.js, file-menu.js; evidence: `mods/herdr-vscode-graph/main.js:16` | - |
 | GH-09 | GitLens Commit Graph | Nice | Done | commit search, compare-with-HEAD, terminal interactive rebase controls, and detached worktree actions are implemented behind live toggle `features.graphTools`; evidence: `mods/herdr-vscode-graph/main.js:284` | - |
-| GH-10 | Launchpad, interactive rebase | Nice | Partial | selected commits start `git rebase -i --rebase-merges --update-refs`, and todo/continue/abort controls are exposed; a visual Launchpad and graphical todo editor still need a terminal process/address event stream plus editor orchestration and confirmation APIs; live toggle: `features.graphTools`; evidence: `mods/herdr-vscode-graph/main.js:297` | P4 |
+| GH-10 | Launchpad, interactive rebase | Nice | Partial | selected commits start `git rebase -i --rebase-merges --update-refs`, and todo/continue/abort controls are exposed; a visual Launchpad and graphical todo editor still need a terminal process/address event stream plus editor orchestration and confirmation APIs; live toggle: `features.graphTools`; evidence: `mods/herdr-vscode-graph/main.js:297`; wired: `mods/herdr-vscode-graph/main.js` | P4 |
 | GH-11 | Compare and worktree views | Nice | Done | Search & Compare exists, graph commits compare with HEAD, and selected commits create detached worktrees with a live `features.graphTools` toggle; evidence: `mods/herdr-vscode-graph/main.js:284` | - |
 | GH-12 | Open on remote | Should | Done | shared/remote-url.js; evidence: `mods/herdr-vscode-graph/main.js:65` | - |
 
@@ -348,10 +348,10 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ST-02 | settings.json and scopes | Must | Done | user settings layer with workspace and folder settings from `.code-workspace`/`.vscode`; evidence: `shared/settings.js:54` | - |
 | ST-03 | Language-specific settings | Should | Done | language-specific settings are layered by the active editor language; evidence: `shared/settings.js:80` | - |
 | ST-04 | Modified indicators, reset | Should | Done | modified indicators and reset-to-default actions are implemented in the Settings editor; evidence: `mods/herdr-vscode-activity/settings-editor.js:110` | - |
-| ST-05 | Settings Sync | Should | Partial | profile export/import plus explicit Git pull/push sync through `settingsSync.repo`; provider-managed cloud sync and conflict merge remain blocked because no authenticated storage or merge API exists; evidence: `mods/herdr-vscode-activity/settings-editor.js:53` | P4 |
+| ST-05 | Settings Sync | Should | Partial | profile export/import plus explicit Git pull/push sync through `settingsSync.repo`; provider-managed cloud sync and conflict merge remain blocked because no authenticated storage or merge API exists; evidence: `mods/herdr-vscode-activity/settings-editor.js:53`; wired: `mods/herdr-vscode-activity/settings-editor.js` | P4 |
 | ST-06 | Profiles | Nice | Done | named settings profiles can be stored and selected at runtime; evidence: `shared/settings.js:80` | - |
 | ST-07 | Keyboard Shortcuts editor | Must | Done | Keyboard Shortcuts view is searchable and grouped from `keys.json`; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:38` | - |
-| ST-08 | keybindings.json | Must | Partial | the shortcut viewer reads Herdr and mod bindings, displays object-form app-command arguments and readable section contexts; VS Code-compatible authoring still lacks a `when` predicate evaluator, mod-command argument dispatch, conflict resolution, and a keybinding mutation/write API; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:12` | P4 (#835) |
+| ST-08 | keybindings.json | Must | Partial | the shortcut viewer reads Herdr and mod bindings, displays object-form app-command arguments and readable section contexts; VS Code-compatible authoring still lacks a `when` predicate evaluator, mod-command argument dispatch, conflict resolution, and a keybinding mutation/write API; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:12`; wired: `mods/herdr-vscode-activity/keybindings-editor.js` | P4 (#835) |
 | ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | ST-10 | Command line | Must | Done | `hv` supports path:line, `--diff` and `--wait`; evidence: `tools/hv:3` | - |
 | ST-11 | Extension recommendations | Nice | Blocked | installed manifests can declare `recommended`, but Herdr exposes no catalog or recommendation-source API from which a mod can list uninstalled extensions; evidence: `shared/extensions.js:7`; prepared: shared/blocked-extension-core.js | Later |
@@ -377,7 +377,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | WB-03 | Secondary Side Bar | Should | Done | secondary side bar visibility and layout are implemented; evidence: `shared/layout-core.js:118` | - |
 | WB-04 | Panel | Must | Done | panel toggle, resize and bottom/left/right positions are implemented; evidence: `shared/layout-core.js:152` | - |
 | WB-05 | Drag views between bars | Should | Done | view icons reorder inside a bar and window-level mouse-up state moves a dragged view between primary and secondary side-bar stacks; evidence: `mods/herdr-vscode-activity/main.js:606` | - |
-| WB-06 | Editor groups and grid | Must | Partial | split, focus-neighbor, swap-left/right, and move-to-split commands work on Herdr panes; a persistent VS Code-style group grid still needs pane-to-group identity, group-specific mutation, close/resize, and layout-read APIs; evidence: `mods/herdr-vscode-tabs/main.js:171` | P4 |
+| WB-06 | Editor groups and grid | Must | Partial | split, focus-neighbor, swap-left/right, and move-to-split commands work on Herdr panes; a persistent VS Code-style group grid still needs pane-to-group identity, group-specific mutation, close/resize, and layout-read APIs; evidence: `mods/herdr-vscode-tabs/main.js:171`; wired: `mods/herdr-vscode-tabs/main.js` | P4 |
 | WB-07 | Tabs | Must | Done | tabs/main.js, popups.js; evidence: `shared/layout-core.js:1` | - |
 | WB-08 | Tab drag and drop | Must | Done | tabs reorder within the bar with live before/after drop markers and exact insertion indexes; pane split targets remain available through existing split actions; evidence: `mods/herdr-vscode-tabs/main.js:689` | - |
 | WB-09 | Pinned tabs | Should | Done | tabs/main.js; evidence: `shared/layout-core.js:1` | - |
@@ -410,9 +410,9 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | --- | --- | --- | --- | --- | --- |
 | XT-01 | Marketplace | Must | Blocked | installed extension views are discovered from `herdr-vscode-extension.json`; marketplace search, feeds and acquisition are blocked because mods have no gallery catalog/query or install API; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | XT-02 | Manage extensions | Must | Blocked | mods can scan installed manifests, but cannot install, uninstall, enable or disable a mod at runtime because Herdr exposes no mod lifecycle commands; evidence: `~/.config/herdr-app/herdr.d.ts:55` | P4 |
-| XT-03 | Extension details | Nice | Partial | installed manifest details are shown from local extension metadata; Marketplace/gallery item details remain blocked by the missing extension gallery metadata query API; evidence: `mods/herdr-vscode-activity/main.js:218` | P4 |
+| XT-03 | Extension details | Nice | Partial | installed manifest details are shown from local extension metadata; Marketplace/gallery item details remain blocked by the missing extension gallery metadata query API; evidence: `mods/herdr-vscode-activity/main.js:218`; wired: `mods/herdr-vscode-activity/main.js` | P4 |
 | XT-04 | VSIX, pre-release | Nice | Blocked | Herdr has a folder/mod package model, not a VSIX import/package query API, and exposes no pre-release channel metadata; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| XT-05 | Extension bisect | Nice | Partial | command computes stable halves and persists the disabled complement for the next restart, but full automated bisect remains blocked because Herdr lacks a mod enable/disable/restart lifecycle API; evidence: `mods/herdr-vscode-activity/main.js:222`, `shared/parity-workarounds.js:20` | P4 |
+| XT-05 | Extension bisect | Nice | Partial | command computes stable halves and persists the disabled complement for the next restart, but full automated bisect remains blocked because Herdr lacks a mod enable/disable/restart lifecycle API; evidence: `mods/herdr-vscode-activity/main.js:222`, `shared/parity-workarounds.js:20`; wired: `mods/herdr-vscode-activity/main.js` | P4 |
 | XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, #1411) |
 
 ### MD - Markdown
@@ -422,7 +422,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | MD-01 | Markdown preview | Must | Done | Markdown has rendered/code mode and a side preview with synchronization; evidence: `mods/herdr-vscode-files/preview.js:759` | - |
 | MD-02 | Preview locking | Nice | Done | Markdown preview exposes Lock/Unlock Preview for a stable target; evidence: `mods/herdr-vscode-files/preview.js:190` | - |
 | MD-03 | Outline, header navigation | Should | Done | Markdown headings are exposed through symbol navigation and outline breadcrumbs; evidence: `shared/quickopen-core.js:27` | - |
-| MD-04 | Path completion, link check | Should | Partial | link checking is implemented for previews; path completion still lacks an editor text-at-caret or completion-provider API; evidence: `shared/links.js:1` | P4 (#1583) |
+| MD-04 | Path completion, link check | Should | Partial | link checking is implemented for previews; path completion still lacks an editor text-at-caret or completion-provider API; evidence: `shared/links.js:1`; wired: `mods/herdr-vscode-files/edit.js` | P4 (#1583) |
 | MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/clipboard-render-core.js` | P4 (#1386) |
 | MD-06 | Rename headers, update links | Nice | Done | renaming a Markdown heading updates same-file fragment links; evidence: `shared/text-core.js:10` | - |
 | MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/clipboard-render-core.js` | P4 (#1082) |
@@ -444,7 +444,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | AC-01 | Keyboard-only operation | Must | Done | Explorer and SCM trees use shared tree-key navigation and row actions; evidence: `shared/tree-core.js:191` | - |
 | AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | AC-03 | Accessible View | Nice | Blocked | as AC-02; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| AC-04 | Accessibility signals | Nice | Partial | tracked non-background tasks play Herdr success and failure sounds at end; live toggle: `features.taskSounds`; other accessibility signals still need event hooks; evidence: `mods/herdr-vscode-panel/main.js:934` | Later |
+| AC-04 | Accessibility signals | Nice | Partial | tracked non-background tasks play Herdr success and failure sounds at end; live toggle: `features.taskSounds`; other accessibility signals still need event hooks; evidence: `mods/herdr-vscode-panel/main.js:934`; wired: `mods/herdr-vscode-panel/main.js` | Later |
 | AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | AC-06 | Accessible diff viewer | Nice | Done | the diff header copies a text-oriented unified form for assistive tools; evidence: `mods/herdr-vscode-changes/diff.js:687` | - |
 
