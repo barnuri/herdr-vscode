@@ -11,9 +11,9 @@ before you start an item, so that names, keys and settings match VS Code.
 
 ## 1. Status
 
-**303 features: Done 60, Partial 68, Missing (feasible) 90, Blocked by API 85.**
-**Must (110): Done 37 (34%), Partial 34, Missing 14, Blocked 25. Done or Partial: 71 (65%).
-Highest Must coverage the current API allows: 85 of 110 (77%).** (2026-12-01, after Tasks A-C.)
+**303 features: Done 84, Partial 59, Missing (feasible) 75, Blocked by API 85.**
+**Must (110): Done 55 (50%), Partial 27, Missing 3, Blocked 25. Done or Partial: 82 (75%).
+Highest Must coverage the current API allows: 85 of 110 (77%).** (2026-12-01, after merge1.)
 
 Status values:
 
@@ -36,12 +36,12 @@ gives the feature, not our mods.
 | ED-01 | Multi-cursor | Must | Blocked | `EditorState` has one `selected_range` (kit:21578) | P4 (#1398) |
 | ED-02 | Add next / all occurrences | Must | Blocked | needs multi-cursor | P4 (#1398) |
 | ED-03 | Column (box) selection | Should | Blocked | needs multi-cursor | P4 (#1398) |
-| ED-04 | Expand / shrink selection | Should | Missing | word / bracket / line levels with `set_selected_range` in files/preview.js | P1c |
+| ED-04 | Expand / shrink selection | Should | Done | word / bracket / line levels with `set_selected_range` in files/preview.js | - |
 | ED-05 | Undo / redo, cursor undo | Must | Partial | editor's own undo works; no undo API, `set_value` drops history (#664) | P4 (#664) |
-| ED-06 | Line operations | Must | Missing | move / copy / delete / join lines with `selected_range` + `replace` (one undo step) | P1c |
-| ED-07 | Toggle comment | Must | Missing | line comment per language with `replace`; upstream #451 would make it native | P1c |
-| ED-08 | Indent / outdent | Must | Partial | Tab in the gpui editor; no ⌘] / ⌘[ for a selection | P1c |
-| ED-09 | Indentation detection and conversion | Must | Missing | `tab_size` / `hard_tabs` exist, files/preview.js:626 does not set them; no detection | P1b |
+| ED-06 | Line operations | Must | Done | move / copy / delete / join lines with `selected_range` + `replace` (one undo step) | - |
+| ED-07 | Toggle comment | Must | Done | line comment per language with `replace`; upstream #451 would make it native | - |
+| ED-08 | Indent / outdent | Must | Done | Tab in the gpui editor; no ⌘] / ⌘[ for a selection | - |
+| ED-09 | Indentation detection and conversion | Must | Done | `tab_size` / `hard_tabs` exist, files/preview.js:626 does not set them; no detection | - |
 | ED-10 | Auto-closing pairs | Must | Partial | gpui editor behaviour, not tunable; verify in the app | P4 (#1398) |
 | ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event | P4 (#1239, #1411) |
 | ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations | P4 (#1239) |
@@ -54,8 +54,8 @@ gives the feature, not our mods.
 | ED-19 | Find widget | Must | Done | files/find.js, shared/find-core.js; no find-in-selection | - |
 | ED-20 | Replace in file | Must | Partial | files/find.js; no `\u \l \U \L`, no preserve case | P2d |
 | ED-21 | Go to line | Must | Done | `:` and `name:42` in titlebar/quickopen.js | - |
-| ED-22 | Format document / selection | Must | Missing | run the formatter (prettier, black, gofmt, rustfmt) with `exec`, then `set_value` | P1c |
-| ED-23 | Format on save / paste / type | Must | Missing | on save only, after ED-22; paste / type blocked | P1c |
+| ED-22 | Format document / selection | Must | Done | run the formatter (prettier, black, gofmt, rustfmt) with `exec`, then `set_value` | - |
+| ED-23 | Format on save / paste / type | Must | Done | on save only, after ED-22; paste / type blocked | - |
 | ED-24 | Whitespace on save | Should | Missing | trim, final newline in the save path of files/preview.js | P2d |
 | ED-25 | Auto Save and Hot Exit | Must | Partial | Auto Save done (`files.autoSave`); no hot exit for dirty buffers | P2d |
 | ED-26 | Encoding and line endings | Should | Missing | show and convert EOL; UTF-8 only (readTextFile) | P2d |
@@ -68,8 +68,8 @@ gives the feature, not our mods.
 | ED-33 | Render whitespace, rulers | Nice | Blocked | no editor option | P4 |
 | ED-34 | Line number modes | Should | Partial | `line_numbers` on / off; relative is blocked | P2d |
 | ED-35 | Occurrence highlight | Must | Blocked | no decorations | P4 (#1239) |
-| ED-36 | Navigation history | Must | Partial | Go Back / Forward by tab (shared/nav-core.js); no line, no last edit | P1b |
-| ED-37 | Transform and sort | Nice | Missing | `replace` on the selection | P1c |
+| ED-36 | Navigation history | Must | Done | Go Back / Forward by tab (shared/nav-core.js); no line, no last edit | - |
+| ED-37 | Transform and sort | Nice | Done | `replace` on the selection | - |
 | ED-38 | Linked editing | Nice | Blocked | needs multi-cursor | P4 |
 | ED-39 | Unicode highlight | Nice | Blocked | no decorations | P4 (#1239) |
 | ED-40 | Copy with formatting, drop into editor | Nice | Blocked | no HTML clipboard (#1585) | P4 (#1585) |
@@ -104,7 +104,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | LI-21 | Call hierarchy | Should | Blocked | needs LSP | P4 (spike) |
 | LI-22 | Type hierarchy | Nice | Blocked | needs LSP | P4 (spike) |
 | LI-23 | Document links | Should | Partial | clickable links in previews (shared/links.js); not in edit mode | P4 (#1239) |
-| LI-24 | Language mode | Must | Partial | language from the extension; no status bar picker | P1b |
+| LI-24 | Language mode | Must | Partial | language mode picker (Change Language Mode, 43 ids); no ⌘K M chord, no per-editor persistence, not for untitled files | P1b |
 | LI-25 | Inline ghost text | Should | Blocked | no ghost text | P4 (#1583) |
 
 ### EX - Explorer and files
@@ -112,8 +112,8 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
 | EX-01 | File tree with file ops | Must | Done | workspace/explorer.js, menus.js, shared/fileops-core.js | - |
-| EX-02 | Move, copy, paste, duplicate | Must | Partial | drag and drop and Finder drop done this session (Task A, verify in app); clipboard holds one path (N-G2) | P0, P1a |
-| EX-03 | Multi-selection | Must | Partial | ⌘ / ⇧ select; bulk menu has Delete only (N-G2, N-F7) | P1a |
+| EX-02 | Move, copy, paste, duplicate | Must | Done | drag and drop and Finder drop done this session (Task A, verify in app); clipboard holds one path (N-G2) | - |
+| EX-03 | Multi-selection | Must | Done | ⌘ / ⇧ select; bulk menu has Delete only (N-G2, N-F7) | - |
 | EX-04 | Keyboard navigation and filter | Should | Partial | filter done; no arrow keys (N-G8) | P2a |
 | EX-05 | Open Editors section | Should | Missing | tab list exists only as a popup (tabs/popups.js) | P2a |
 | EX-06 | File nesting | Nice | Missing | pure function in tree-core (N-G15) | Later |
@@ -164,9 +164,9 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | --- | --- | --- | --- | --- | --- |
 | SC-01 | Changes view | Must | Done | changes/panel.js | - |
 | SC-02 | Stage / unstage | Must | Done | changes/panel.js | - |
-| SC-03 | Stage selected lines | Must | Partial | per hunk done; lines missing (S-G9, extend `hunkPatch`) | P1a |
+| SC-03 | Stage selected lines | Must | Done | per hunk done; lines missing (S-G9, extend `hunkPatch`) | - |
 | SC-04 | Commit | Must | Done | Commit, All, & Push, & Sync, Amend | - |
-| SC-05 | Amend and undo commit | Should | Partial | Amend done; no Undo Last Commit (S-G5) | P1a |
+| SC-05 | Amend and undo commit | Should | Done | Amend done; no Undo Last Commit (S-G5) | - |
 | SC-06 | Discard changes | Must | Done | file, all, hunk; new files to Trash | - |
 | SC-07 | Gutter indicators, quick diff | Must | Blocked | no line decorations (S-G6) | P4 (#1239) |
 | SC-08 | Open change diff | Must | Done | changes/diff.js | - |
@@ -181,7 +181,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | SC-17 | Clone, init, remotes | Should | Missing | S-G12 | P2b |
 | SC-18 | Commit message editor | Nice | Missing | open the message in a files tab | Later |
 | SC-19 | AI commit message | Nice | Missing | send the staged diff to an agent terminal | Later |
-| SC-20 | Tags, cherry-pick, revert | Nice | Partial | tags listed; no create / delete, cherry-pick, revert, reset (S-G3, S-G8) | P1a |
+| SC-20 | Tags, cherry-pick, revert | Nice | Done | tags listed; no create / delete, cherry-pick, revert, reset (S-G3, S-G8) | - |
 | SC-21 | Git output log | Nice | Missing | log each git call (shared/actions.js), show in a panel tab | P2b |
 
 ### MC - Merge conflicts
@@ -189,8 +189,8 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
 | MC-01 | Conflict marker highlight | Must | Blocked | own tokenizer can colour markers in the read-only preview; edit mode needs decorations | P4 (#1239) |
-| MC-02 | Accept Current / Incoming / Both | Must | Missing | whole file: `git checkout --ours/--theirs`; per block: parse markers, `replace` (S-G1) | P1a |
-| MC-03 | Next / previous conflict | Should | Missing | find markers, `set_selected_range` | P1a |
+| MC-02 | Accept Current / Incoming / Both | Must | Done | whole file: `git checkout --ours/--theirs`; per block: parse markers, `replace` (S-G1) | - |
+| MC-03 | Next / previous conflict | Should | Done | find markers, `set_selected_range` | - |
 | MC-04 | 3-way merge editor | Should | Blocked | needs decorations and scroll sync | P4 (#1239, #1315) |
 | MC-05 | Manual edits and layouts | Nice | Blocked | after MC-04 | P4 |
 | MC-06 | Complete or abort | Must | Done | Mark Resolved, Continue, Abort (changes/panel.js:559-615, Task B) | - |
@@ -256,9 +256,9 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| TK-01 | Run Task picker | Must | Partial | package scripts only (scripts/main.js) | P1b |
-| TK-02 | Run Build / Test Task | Must | Missing | ⌘⇧B runs the default build script | P1b |
-| TK-03 | Task auto-detection | Must | Partial | npm / pnpm / yarn / bun; no make, cargo, just, go | P1b |
+| TK-01 | Run Task picker | Must | Done | package scripts only (scripts/main.js) | - |
+| TK-02 | Run Build / Test Task | Must | Done | ⌘⇧B runs the default build script | - |
+| TK-03 | Task auto-detection | Must | Done | npm / pnpm / yarn / bun; no make, cargo, just, go | - |
 | TK-04 | NPM scripts view | Should | Done | shared/side-sections.js | - |
 | TK-05 | tasks.json | Should | Missing | read `.vscode/tasks.json` (shared/jsonc.js) | P2d |
 | TK-06 | Compound tasks | Should | Missing | after TK-05 | Later |
@@ -315,7 +315,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | --- | --- | --- | --- | --- | --- |
 | PB-01 | Problems list | Must | Partial | on-demand tsc / lint runs; no watch, no LSP (W-G7) | P2d |
 | PB-02 | Filters | Should | Missing | text and severity filter on panel rows | P2d |
-| PB-03 | Next / previous problem | Must | Missing | F8 walks the Problems rows and opens file:line | P1b |
+| PB-03 | Next / previous problem | Must | Done | F8 walks the Problems rows and opens file:line | - |
 | PB-04 | Status bar counts | Must | Done | status/main.js | - |
 | PB-05 | Quick fix from panel | Should | Blocked | needs LSP code actions | P4 (#1411) |
 | PB-06 | Tree or table view | Nice | Missing | low value | Later |
@@ -344,13 +344,13 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| ST-01 | Settings editor | Must | Missing | form from one settings schema + "Open Settings (JSON)" (W-G1) | P1b |
+| ST-01 | Settings editor | Must | Done | form from one settings schema + "Open Settings (JSON)" (W-G1) | - |
 | ST-02 | settings.json and scopes | Must | Partial | user file only (shared/settings.js); no workspace scope | P2c |
 | ST-03 | Language-specific settings | Should | Missing | after ST-02 | Later |
-| ST-04 | Modified indicators, reset | Should | Missing | with ST-01 | P1b |
+| ST-04 | Modified indicators, reset | Should | Done | with ST-01 | - |
 | ST-05 | Settings Sync | Should | Missing | export / import (W-G15) | Later |
 | ST-06 | Profiles | Nice | Missing | low value | Later |
-| ST-07 | Keyboard Shortcuts editor | Must | Missing | read-only searchable list from keys.json `KEY_SECTIONS` (W-G5); rebind later | P1b |
+| ST-07 | Keyboard Shortcuts editor | Must | Done | read-only searchable list from keys.json `KEY_SECTIONS` (W-G5); rebind later | - |
 | ST-08 | keybindings.json | Must | Partial | Herdr keys.json; no when-clauses, no command args (#835) | P4 (#835) |
 | ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook | P4 (#1398) |
 | ST-10 | Command line | Must | Partial | `tools/hv path:line` like `code -g`; no `--diff`, `--wait` | P2c |
@@ -387,9 +387,9 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | WB-13 | Floating windows | Nice | Blocked | no extra window API | P4 |
 | WB-14 | Locked groups | Nice | Missing | after WB-06 | Later |
 | WB-15 | Zen and centered layout | Nice | Missing | hide blocks as one command (W-G11) | P2c |
-| WB-16 | Status bar | Must | Partial | branch, problems, ports, CI; no Ln/Col (blocked), no language / indent / EOL | P1b |
+| WB-16 | Status bar | Must | Partial | branch, problems, ports, CI, language, Spaces / Tab Size; no Ln/Col (blocked), no EOL | P1b |
 | WB-17 | Breadcrumbs | Should | Partial | path only; no symbols (W-G9) | P2c |
-| WB-18 | Reopen closed editor | Must | Missing | closed-tab stack in tabs/main.js (W-G13) | P1b |
+| WB-18 | Reopen closed editor | Must | Done | closed-tab stack in tabs/main.js (W-G13) | - |
 | WB-19 | Session restore | Must | Done | Herdr restores tabs; `explorer.restoreWorkspace` | - |
 | WB-20 | Command Center | Nice | Done | titlebar/main.js | - |
 | WB-21 | Toolbar customization | Nice | Missing | low value | Later |

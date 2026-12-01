@@ -48,6 +48,7 @@ export const SETTINGS = Object.freeze([
   { section: "scm", key: "splitRatio", type: "number", default: 0.5, min: 0.15, max: 0.85, step: 0.05, description: "Side by side: the left side's share of the width (0.15–0.85), set by dragging the divider" },
   { section: "scm", key: "editButton", type: "boolean", default: true, description: "Split diff header Edit button: swaps the right side for the whole working file in an editor (not aligned with the left). Temporary until herdr-app#1239 lands; off hides the button" },
   { section: "files", key: "autoSave", type: "enum", enum: ["afterDelay", "off"], default: "afterDelay", description: "Auto Save: `\"afterDelay\"` or `\"off\"`" },
+  { section: "files", key: "formatOnSave", type: "boolean", default: false, description: "Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format" },
   { section: "files", key: "blame", type: "boolean", default: false, description: "Blame column in the file viewer" },
   { section: "explorer", key: "showHidden", type: "boolean", default: true, description: "Show hidden (dot) files in the Explorer and Files trees" },
   { section: "explorer", key: "indent", type: "number", default: 16, min: 0, max: 40, description: "Tree indent per level in px (0–40), Explorer, Files and Source Control trees" },

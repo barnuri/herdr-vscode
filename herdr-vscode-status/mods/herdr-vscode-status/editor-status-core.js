@@ -183,7 +183,7 @@ export function detectIndent(text, { tabSize = DEFAULT_TAB_SIZE, insertSpaces = 
   let withSpaces = 0;
   let previousText = "";
   let previousIndent = 0;
-  const diffCount = new Array(MAX_ALLOWED_TAB_SIZE_GUESS + 1).fill(0);
+  const diffCount = Array.from({ length: MAX_ALLOWED_TAB_SIZE_GUESS + 1 }, () => 0);
   for (const raw of lines) {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
     if (line.length > MAX_GUESS_LINE_LENGTH) {

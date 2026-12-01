@@ -44,7 +44,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `scm.splitRatio` | `0.5` | Side by side: the left side's share of the width (0.15–0.85), set by dragging the divider |
 | `scm.editButton` | `true` | Split diff header Edit button: swaps the right side for the whole working file in an editor (not aligned with the left). Temporary until herdr-app#1239 lands; off hides the button |
 | `files.autoSave` | `"afterDelay"` | Auto Save: `"afterDelay"` or `"off"` |
-| `files.formatOnSave` | `false` | Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) first; auto save does not format |
+| `files.formatOnSave` | `false` | Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format |
 | `files.blame` | `false` | Blame column in the file viewer |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
