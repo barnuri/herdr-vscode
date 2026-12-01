@@ -117,3 +117,42 @@ export function layerSettings(user, workspace) {
   }
   return out;
 }
+
+/** @param {unknown} settings @param {string | null | undefined} language @returns {Record<string, any>} */
+export function languageSettings(settings, language) {
+  const base = isObject(settings) ? settings : {};
+  if (!language) {
+    return base;
+  }
+  const overrides = isObject(base.languages) && isObject(base.languages[language]) ? base.languages[language] : null;
+  return isObject(overrides) ? layerSettings(base, overrides) : base;
+}
+
+/** @param {unknown} settings @param {string} active @returns {Record<string, any>} */
+export function profileSettings(settings, active) {
+  const base = isObject(settings) ? settings : {};
+  const profiles = isObject(base.profiles) ? base.profiles.items : undefined;
+  const selected = isObject(profiles) && isObject(profiles[active]) ? profiles[active] : {};
+  return layerSettings(base, selected);
+}
+
+/** @param {unknown} settings @returns {{ version: 1, settings: Record<string, any> } | { error: string }} */
+export function exportSettings(settings) {
+  if (!isObject(settings)) {
+    return { error: "settings must be a JSON object" };
+  }
+  return { version: 1, settings };
+}
+
+/** @param {string | null | undefined} text @returns {{ settings: Record<string, any> | null, error: string | null }} */
+export function importSettings(text) {
+  const parsed = parseSettings(text);
+  if (parsed.error) {
+    return { settings: null, error: parsed.error };
+  }
+  const source = parsed.settings.version === 1 && isObject(parsed.settings.settings) ? parsed.settings.settings : parsed.settings;
+  if (!isObject(source)) {
+    return { settings: null, error: "settings import is not a JSON object" };
+  }
+  return { settings: source, error: null };
+}

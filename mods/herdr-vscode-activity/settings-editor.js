@@ -5,7 +5,7 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { theme, exec, readTextFile, writeTextFile, checking } from "herdr";
 import { SETTINGS, settingId } from "./settings-schema.js";
 import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, MODIFIED_FILTER } from "./settings-editor-core.js";
-import { allSettings, setSetting, setSettings, settingsDir, settingsPath, whenSettings } from "./settings.js";
+import { allSettings, exportUserSettings, importUserSettings, setSetting, setSettings, settingsDir, settingsPath, SETTINGS_BACKUP_FILE, whenSettings } from "./settings.js";
 import { showInViewer } from "./tabs.js";
 import { Icon, IconButton, TEXT } from "./ui.js";
 import { logError } from "./log.js";
@@ -33,6 +33,29 @@ export async function openSettingsJson() {
     }
   }
   showInViewer("herdr-vscode-files", { root: settingsDir(), on: null, rel: SETTINGS_FILE, edit: true }, SETTINGS_FILE);
+}
+
+export async function exportSettingsJson() {
+  const error = await exportUserSettings();
+  if (error) {
+    return logError("herdr-vscode-activity", "could not export settings", error);
+  }
+  showInViewer("herdr-vscode-files", { root: settingsDir(), on: null, rel: SETTINGS_BACKUP_FILE, edit: true }, SETTINGS_BACKUP_FILE);
+}
+
+export async function importSettingsJson() {
+  const error = await importUserSettings();
+  if (error) {
+    logError("herdr-vscode-activity", "could not import settings", error);
+  }
+}
+
+export function switchProfile(name) {
+  const profiles = allSettings().profiles?.items;
+  if (name && (!profiles || typeof profiles !== "object" || !profiles[name])) {
+    return logError("herdr-vscode-activity", "profile not found", name);
+  }
+  setSetting("profiles", "active", name);
 }
 
 /** @param {string} id */

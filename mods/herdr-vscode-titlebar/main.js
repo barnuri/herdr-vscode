@@ -7,6 +7,7 @@ import { TEXT, Icon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
 import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
+import { getSetting } from "./settings.js";
 import UpdatesWorker from "./updates-worker.js";
 
 class HerdrVscodeTitlebar extends View {
@@ -74,9 +75,11 @@ class HerdrVscodeTitlebar extends View {
   // Quick Open sits over the command center, like VS Code's.
   openGoto(query = "") {
     const width = Math.round(Math.min(HerdrVscodeTitlebar.QUICK_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.QUICK_MIN_WIDTH, /** @type {any} */ (this).width * HerdrVscodeTitlebar.QUICK_WIDTH_RATIO)));
+    const height = QO_HEAD + QO_ROWS * QO_ROW + HerdrVscodeTitlebar.QUICK_PADDING;
+    const center = getSetting("quickOpen", "position", "top") === "center";
     openOverlay({
-      mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height: QO_HEAD + QO_ROWS * QO_ROW + HerdrVscodeTitlebar.QUICK_PADDING,
-      at: { x: Math.round((this.width - width) / 2), y: HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query } },
+      mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height,
+      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round(window()?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query } },
     });
   }
 
@@ -142,8 +145,9 @@ class HerdrVscodeTitlebar extends View {
         .child(Icon("search", 12)).child(div().truncate().child(ws?.file ? `${label} (Workspace)` : label)))
       .child(h_flex().flex_1().min_w(0).h_full().pr(8).gap(2).items_center().justify_end()
         .when(this.width >= HerdrVscodeTitlebar.VERSIONS_MIN_WIDTH, (el) => el.child(this.versions(t, stop)))
-        .child(toggle("look", "layout", "Customize Layout (Settings › Look)", false, () => run("app.settings", { section: "look" })))
-        .when(Boolean(side), (el) => el.child(toggle("side", "sidebar", "Toggle Side Bar (⌘B)", !side.hidden, () => run("layout.toggle", { id: "sidebar" }))))
+        .when(getSetting("workbench", "layoutControl", true) !== false, (el) => el
+          .child(toggle("look", "layout", "Customize Layout (Settings › Look)", false, () => run("app.settings", { section: "look" }))))
+        .when(Boolean(side) && getSetting("workbench", "layoutControl", true) !== false, (el) => el.child(toggle("side", "sidebar", "Toggle Side Bar (⌘B)", !side.hidden, () => run("layout.toggle", { id: "sidebar" }))))
         .when(Boolean(bottom), (el) => el.child(toggle("bottom", "panel", "Toggle Panel (⌘J)", !bottom.hidden, () => run("herdr-vscode-activity.panel"))))
         .when(Boolean(right), (el) => el.child(toggle("right", "panel-right", "Toggle Right Panel", !right.hidden, () => run("layout.toggle", { id: "panel" }))))
         .when(Boolean(win?.buttons), (el) => el

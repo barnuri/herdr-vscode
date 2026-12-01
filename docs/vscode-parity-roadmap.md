@@ -156,7 +156,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | QO-05 | Open to the side | Should | Done | ⌘Enter | - |
 | QO-06 | Editor switcher | Must | Done | ⌘E in recent order (tabs/popups.js) | - |
 | QO-07 | Open Recent | Must | Done | recent workspaces (workspace/menus.js) | - |
-| QO-08 | Palette position | Nice | Missing | low value | Later |
+| QO-08 | Palette position | Nice | Done | `quickOpen.position` places the palette at the top or screen center | - |
 
 ### SC - Source Control
 
@@ -346,15 +346,15 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | --- | --- | --- | --- | --- | --- |
 | ST-01 | Settings editor | Must | Done | form from one settings schema + "Open Settings (JSON)" (W-G1) | - |
 | ST-02 | settings.json and scopes | Must | Partial | user file only (shared/settings.js); no workspace scope | P2c |
-| ST-03 | Language-specific settings | Should | Missing | after ST-02 | Later |
+| ST-03 | Language-specific settings | Should | Partial | language scopes in shared/settings.js; consumers must publish the active language | Later |
 | ST-04 | Modified indicators, reset | Should | Done | with ST-01 | - |
-| ST-05 | Settings Sync | Should | Missing | export / import (W-G15) | Later |
-| ST-06 | Profiles | Nice | Missing | low value | Later |
+| ST-05 | Settings Sync | Should | Partial | export/import a versioned backup in the settings folder; no account sync | Later |
+| ST-06 | Profiles | Nice | Partial | named profile overlays and default-profile command; profile picker is not yet in the UI | Later |
 | ST-07 | Keyboard Shortcuts editor | Must | Done | read-only searchable list from keys.json `KEY_SECTIONS` (W-G5); rebind later | - |
 | ST-08 | keybindings.json | Must | Partial | Herdr keys.json; no when-clauses, no command args (#835) | P4 (#835) |
 | ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook | P4 (#1398) |
 | ST-10 | Command line | Must | Partial | `tools/hv path:line` like `code -g`; no `--diff`, `--wait` | P2c |
-| ST-11 | Extension recommendations | Nice | Missing | low value | Later |
+| ST-11 | Extension recommendations | Nice | Partial | recommended manifest metadata and installed filtering; no gallery recommendation feed | Later |
 
 ### TH - Themes and icons
 
@@ -362,7 +362,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | --- | --- | --- | --- | --- | --- |
 | TH-01 | Color themes | Must | Done | themes/, Herdr `app.theme` picker | - |
 | TH-02 | Follow OS light / dark | Should | Missing | check whether Herdr exposes the OS scheme; else poll `defaults read` | P2c |
-| TH-03 | Color customization | Nice | Missing | low value | Later |
+| TH-03 | Color customization | Nice | Partial | validated color overrides apply to the activity mod; other mods still use Herdr themes directly | Later |
 | TH-04 | File icon themes | Should | Done | herdr-vscode-icons | - |
 | TH-05 | Product icon themes | Nice | Blocked | Herdr UI icons | Later |
 | TH-06 | Fonts | Must | Done | `editor.font*`, Herdr font settings | - |
@@ -392,7 +392,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | WB-18 | Reopen closed editor | Must | Done | closed-tab stack in tabs/main.js (W-G13) | - |
 | WB-19 | Session restore | Must | Done | Herdr restores tabs; `explorer.restoreWorkspace` | - |
 | WB-20 | Command Center | Nice | Done | titlebar/main.js | - |
-| WB-21 | Toolbar customization | Nice | Missing | low value | Later |
+| WB-21 | Toolbar customization | Nice | Partial | title bar layout controls share `workbench.layoutControl`; no per-control editor | Later |
 | WB-22 | Welcome page | Nice | Done | herdr-vscode-empty | - |
 
 ### NT - Notifications
@@ -408,11 +408,11 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| XT-01 | Marketplace | Must | Partial | Herdr mod gallery; extension views by `herdr-vscode-extension.json` | Later |
-| XT-02 | Manage extensions | Must | Partial | Herdr installs / removes mods | Later |
-| XT-03 | Extension details | Nice | Partial | Herdr gallery cards | Later |
-| XT-04 | VSIX, pre-release | Nice | Missing | not applicable to mods | Later |
-| XT-05 | Extension bisect | Nice | Missing | low value | Later |
+| XT-01 | Marketplace | Must | Partial | Herdr owns the mod gallery; manifests can mark extension recommendations | Later |
+| XT-02 | Manage extensions | Must | Partial | Herdr owns mod install/remove because mods have no gallery API | Later |
+| XT-03 | Extension details | Nice | Partial | manifests now expose publisher, description and homepage; Herdr still owns gallery cards | Later |
+| XT-04 | VSIX, pre-release | Nice | Blocked | Herdr mods are not VSIX packages and expose no pre-release channel | Later |
+| XT-05 | Extension bisect | Nice | Blocked | candidate splitting exists, but mods cannot be disabled or restarted through the API | Later |
 | XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport | P4 (#723, #1411) |
 
 ### MD - Markdown

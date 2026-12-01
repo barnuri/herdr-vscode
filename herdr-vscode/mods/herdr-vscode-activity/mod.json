@@ -4,6 +4,9 @@
   "palette": [
     { "title": "Preferences: Open Settings (UI)", "command": "herdr-vscode-activity.settings", "args": {}, "words": "settings preferences configuration options editor" },
     { "title": "Preferences: Open User Settings (JSON)", "command": "herdr-vscode-activity.settingsJson", "args": {}, "words": "settings json preferences configuration" },
+    { "title": "Preferences: Export Settings", "command": "herdr-vscode-activity.settingsExport", "args": {}, "words": "settings export backup sync" },
+    { "title": "Preferences: Import Settings", "command": "herdr-vscode-activity.settingsImport", "args": {}, "words": "settings import restore sync" },
+    { "title": "Profiles: Use Default Profile", "command": "herdr-vscode-activity.profileDefault", "args": {}, "words": "profile default settings" },
     { "title": "Preferences: Open Keyboard Shortcuts", "command": "herdr-vscode-activity.keybindings", "args": {}, "words": "keybindings keys shortcuts hotkeys" },
     { "title": "Preferences: Open Keyboard Shortcuts (JSON)", "command": "herdr-vscode-activity.keybindingsJson", "args": {}, "words": "keybindings keys json shortcuts" }
   ]
