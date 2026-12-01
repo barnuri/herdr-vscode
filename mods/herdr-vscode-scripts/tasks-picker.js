@@ -6,7 +6,7 @@ import { theme, openOverlay, closeOverlay, home } from "herdr";
 import { ctx, repoTop } from "./ws.js";
 import { TEXT, Icon, codeFont } from "./ui.js";
 import { toast } from "./log.js";
-import { findTasks, recentTasks, runTask } from "./scripts.js";
+import { findTasks, recentTasks, runTask, restartTask } from "./scripts.js";
 import { pickGroupTask, filterTasks, taskSections } from "./tasks-core.js";
 
 const MOD = "herdr-vscode-scripts";
@@ -45,6 +45,14 @@ export class TaskCommands {
   // Runs a palette / key command: "runTask", "buildTask" or "testTask".
   /** @param {string} command @param {any} cx */
   handle(command, cx) {
+    if (command === "restartTask") {
+      cx.spawn(async () => {
+        if (!(await restartTask())) {
+          toast(MOD, /** @type {any} */ ({ title: "No task to restart", body: "Run a task first (Tasks: Run Task)." }));
+        }
+      });
+      return;
+    }
     const mode = TASK_COMMANDS[command];
     if (!mode || this.busy) {
       return;

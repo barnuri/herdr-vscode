@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { filterProblems, filterSymbols, parseSymbols, SYMBOL_GREP } from "../shared/problems-core.js";
+import { filterProblems, filterSymbols, parseSymbols, SYMBOL_GREP } from "../shared/problem-filter-core.js";
 
 const PROBLEMS = [
   { rel: "src/a.ts", message: "Type mismatch", rule: "2322", level: "error" },
@@ -43,6 +43,6 @@ test("workspace symbols from git grep output", () => {
 });
 
 test("symbol grep runs on this repo", () => {
-  const output = execFileSync(SYMBOL_GREP[0], [...SYMBOL_GREP.slice(1), "--", "shared/problems-core.js"], { encoding: "utf8" });
+  const output = execFileSync(SYMBOL_GREP[0], [...SYMBOL_GREP.slice(1), "--", "shared/problem-filter-core.js"], { encoding: "utf8" });
   assert.ok(parseSymbols(output).some((s) => s.name === "filterProblems" && s.kind === "function"));
 });

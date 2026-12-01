@@ -207,6 +207,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
 | `pending.auditScript` | `""` (bundled script) | Pending Repos audit script; falls back to its mod.json `settings` |
 | `pending.root` | `""` (`~/code`) | Pending Repos folder to scan; falls back to its mod.json `settings` |
+| `diffEditor.ignoreTrimWhitespace` | `false` | Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on |
 | `window.autoDetectColorScheme` | `false` | Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`) |
 | `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern`) | Theme for light appearance |
 | `window.preferredDarkColorTheme` | `""` (`herdr-vscode-dark-modern`) | Theme for dark appearance |
@@ -218,6 +219,11 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
   prettier (the repo's `node_modules/.bin/prettier`, else the one on PATH), ruff or black, gofmt or
   rustfmt. Auto save after a delay does not format, like VS Code. Format Document (⇧⌥F) runs the
   same formatter by hand.
+- **Whitespace on save**: `files.trimTrailingWhitespace`, `files.insertFinalNewline` and
+  `files.trimFinalNewlines` (VS Code's names, off by default) fix the text when the file editor saves.
+- **Diff whitespace**: `diffEditor.ignoreTrimWhitespace` (off by default) hides leading and trailing
+  whitespace changes in diffs. Toggle it with the ¶ button in the diff header. While it is on, hunks
+  cannot be staged from the diff.
 - **Shared configs**: herdr-vscode reads the same files as the Herdr plugins, so one config drives
   both:
   - Running shares herdr-folders' `~/.local/state/herdr-folders/state.json` (view settings).

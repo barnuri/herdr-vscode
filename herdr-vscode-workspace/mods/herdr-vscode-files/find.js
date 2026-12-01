@@ -5,7 +5,7 @@ import { TEXT, Icon, IconButton, tint } from "./ui.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { toast } from "./log.js";
 
-const OPTION_KEYS = ["caseSensitive", "word", "regex"];
+const OPTION_KEYS = ["caseSensitive", "word", "regex", "preserveCase"];
 const OPTION_ALPHA = "33";
 const BAR_WIDTH = 440;
 const TOAST_MS = 2500;
@@ -30,7 +30,7 @@ function textButton(t, id, label, tip, onClick) {
 export const findMethods = {
   /** @param {any} cx */
   initFind(cx) {
-    this.findOpts = { caseSensitive: false, word: false, regex: false };
+    this.findOpts = { caseSensitive: false, word: false, regex: false, preserveCase: false };
     const fromSettings = () => OPTION_KEYS.forEach((/** @type {any} */ key) => {
       this.findOpts[key] = getSetting("find", key, this.findOpts[key]) === true;
     });
@@ -151,7 +151,7 @@ export const findMethods = {
     }
     const hit = this.findHits[index];
     const text = this.editor.value();
-    this.editor.replace(replacementAt(text, this.findPattern().pattern, hit.start, this.findWith.value(), this.findOpts.regex));
+    this.editor.replace(replacementAt(text, this.findPattern().pattern, hit.start, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase }));
     this.findRefresh(cx);
     this.findStep(cx);
   },
@@ -162,7 +162,7 @@ export const findMethods = {
       return;
     }
     const { pattern } = this.findPattern();
-    const result = replaceAll(this.editor.value(), pattern, this.findWith.value(), this.findOpts.regex);
+    const result = replaceAll(this.editor.value(), pattern, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase });
     if (result.count) {
       this.editor.set_value(result.text);
       toast("herdr-vscode-files", /** @type {any} */ ({ title: `Replaced ${result.count} ${result.count === 1 ? "occurrence" : "occurrences"}`, level: "success", timeout: TOAST_MS }));
@@ -229,7 +229,8 @@ export const findMethods = {
         .child(IconButton({ id: "pv-find-next", icon: "chevron-down", label: "Next Match (Enter)", size: 22, onClick: (/** @type {any} */ cx) => this.findStep(cx) }))
         .child(IconButton({ id: "pv-find-close", icon: "x", label: "Close (Escape)", size: 22, onClick: (/** @type {any} */ cx) => this.closeFind(cx) })))
       .when(this.findShowReplace, (/** @type {any} */ el) => el.child(h_flex().gap(4).items_center().pl(22)
-        .child(field(this.findWith))
+        .child(field(this.findWith)
+          .child(toggle(t, "pv-find-preserve", "AB", "Preserve Case", this.findOpts.preserveCase, (/** @type {any} */ cx) => this.setFindOption("preserveCase", cx))))
         .child(textButton(t, "pv-replace-one", "Replace", "Replace (Enter)", (/** @type {any} */ cx) => this.findReplaceOne(cx)))
         .child(textButton(t, "pv-replace-all", "All", "Replace All", (/** @type {any} */ cx) => this.findReplaceAll(cx)))));
   },

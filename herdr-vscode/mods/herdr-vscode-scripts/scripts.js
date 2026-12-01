@@ -3,6 +3,7 @@
 import { readTextFile, exec, run, shared, setShared, home, spaces } from "herdr";
 import { baseName } from "./ws.js";
 import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent } from "./tasks-core.js";
+import { TASKS_FILE, parseTasksJson, taskShellLine } from "./tasksjson-core.js";
 
 const MOD = "herdr-vscode-scripts";
 const STORE_KEY = "herdr-vscode.scripts";
@@ -178,19 +179,67 @@ export async function findTasks(start, top, on) {
     cargo: await nearestFile(dirs, [CARGO_FILE], on),
     go: await nearestFile(dirs, [GO_FILE], on),
   };
-  return { root: found.root, on, project, tasks: detectTasks(found) };
+  const tasksJson = await readTextFile(`${found.root}/${TASKS_FILE}`, { on }).catch(() => /** @type {any} */ (null));
+  const workspaceTasks = typeof tasksJson === "string" ? parseTasksJson(tasksJson, { root: found.root, context: { cwd: start } }) : [];
+  return { root: found.root, on, project, start, workspaceTasks, tasks: [.../** @type {any[]} */ (workspaceTasks), ...detectTasks(found)] };
+}
+
+// Tasks started from Run Task, newest last: { [task id]: { id, label, start, root, on, at, log?,
+// cwd, matchers, isBackground } }. Restart Running Task (TK-10) reruns the newest; the Problems
+// view reads the log of each one with problem matchers (TK-07, PB-01).
+export const TASKS_RUNNING_KEY = "herdr-vscode.tasks.running";
+const MAX_RUNNING = 5;
+
+/** @returns {Record<string, any>} */
+export const runningTasks = () => /** @type {Record<string, any>} */ (shared(TASKS_RUNNING_KEY) ?? {});
+
+/** @param {any} entry */
+function rememberRun(entry) {
+  const kept = Object.values(runningTasks()).filter((other) => other.id !== entry.id).sort((a, b) => a.at - b.at).slice(1 - MAX_RUNNING);
+  setShared(TASKS_RUNNING_KEY, Object.fromEntries([...kept, entry].map((item) => [item.id, item])));
 }
 
 /** @param {string} root @returns {string[]} */
 export const recentTasks = (root) => /** @type {Record<string, string[]>} */ (shared(TASK_STORE_KEY) ?? {})[root] ?? [];
 
-/** @param {{ root: string, project: any }} found @param {import("./tasks-core.js").Task} task */
+/** @param {{ root: string, project: any, start?: string, on?: string | null, workspaceTasks?: any[] }} found @param {import("./tasks-core.js").Task} task */
 export function runTask(found, task) {
   const saved = /** @type {Record<string, string[]>} */ (shared(TASK_STORE_KEY) ?? {});
   setShared(TASK_STORE_KEY, { ...saved, [found.root]: withRecent(recentTasks(found.root), task.id, MAX_RECENT_TASKS) });
+  const entry = { id: task.id, label: task.label, start: found.start ?? found.root, root: found.root, on: found.on ?? null, at: Date.now() };
+  if (task.source === "workspace") {
+    const workspaceTask = /** @type {any} */ (task);
+    const log = workspaceTask.matchers?.length && !found.on ? `/tmp/herdr-vscode-task-${entry.at}.log` : "";
+    rememberRun({ ...entry, log, cwd: task.cwd, matchers: workspaceTask.matchers ?? [], isBackground: Boolean(workspaceTask.isBackground) });
+    const line = taskShellLine(found.workspaceTasks ?? [task], task.label, { log });
+    run("tab.new", { name: task.label, folder: task.cwd, argv: ["sh", "-c", line], space: spaces().find((/** @type {any} */ space) => space.active)?.id });
+    return;
+  }
+  rememberRun(entry);
   if (task.script && found.project) {
     runScript(found.project, task.script);
     return;
   }
   run("tab.new", { name: task.label, folder: task.cwd, argv: task.argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id });
+}
+
+// Tasks: Restart Running Task (TK-10): closes the newest task's tab, then runs it again with the
+// tasks it depends on. Returns false when no task ran yet.
+export async function restartTask() {
+  const last = Object.values(runningTasks()).sort((a, b) => b.at - a.at)[0];
+  if (!last) {
+    return false;
+  }
+  const found = await findTasks(last.start, last.root, last.on);
+  const task = found.tasks.find((/** @type {any} */ item) => item.id === last.id);
+  if (!task) {
+    return false;
+  }
+  const space = spaces().find((/** @type {any} */ item) => item.active);
+  const tab = space?.tabs?.find((/** @type {any} */ item) => item.name === task.label);
+  if (tab) {
+    run("tab.close", { id: tab.id, confirmed: true });
+  }
+  runTask(found, task);
+  return true;
 }

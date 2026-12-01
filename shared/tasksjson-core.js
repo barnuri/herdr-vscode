@@ -289,3 +289,39 @@ export function runOrder(tasks, label) {
   visit(label);
   return order;
 }
+
+// The shell line that runs a workspace task the way VS Code does (TK-05, TK-10): its dependsOn
+// tasks first, each in its own folder with its env, stopping at the first failure. With `log`,
+// the output also goes to that file, so the Problems view can match it (TK-07, PB-01).
+/** @param {WorkspaceTask[]} tasks @param {string} label @param {{ log?: string }} [options] @returns {string} */
+export function taskShellLine(tasks, label, { log = "" } = {}) {
+  const steps = runOrder(tasks, label)
+    .filter((task) => task.argv.length)
+    .map((task) => {
+      const env = Object.entries(task.env).map(([key, value]) => `${key}=${shellQuote(value)}`);
+      return `cd ${shellQuote(task.cwd)} && ${[...env, ...task.argv.map(shellQuote)].join(" ")}`;
+    });
+  const line = steps.length > 1 ? steps.map((step) => `(${step})`).join(" && ") : steps[0] ?? "true";
+  return log ? `{ ${line}; } 2>&1 | tee ${shellQuote(log)}` : line;
+}
+
+// The problems a task's matchers find in its output so far, with paths relative to `root`.
+// A watch task (isBackground) reports its last finished cycle; null while the first cycle runs.
+/** @param {string} output @param {{ matchers: Matcher[], isBackground: boolean, cwd: string }} task @param {string} root */
+export function taskProblems(output, task, root) {
+  /** @type {{ rel: string, line: number, col: number, level: string, message: string, rule: string }[]} */
+  const items = [];
+  let anyCycle = !task.isBackground;
+  for (const matcher of task.matchers) {
+    const text = task.isBackground ? lastWatchCycle(output, matcher) : output;
+    if (text === null) {
+      continue;
+    }
+    anyCycle = true;
+    for (const problem of matchProblems(text, matcher, { cwd: task.cwd })) {
+      const rel = problem.file.startsWith(`${root}/`) ? problem.file.slice(root.length + 1) : problem.file;
+      items.push({ rel, line: problem.line, col: problem.col, level: problem.level, message: problem.message, rule: problem.rule });
+    }
+  }
+  return anyCycle ? items : null;
+}

@@ -94,6 +94,16 @@ export function diffOptionArgs({ ignoreTrimWhitespace = false, ignoreAllWhitespa
 /** @param {string} left @param {string} right @param {{ ignoreTrimWhitespace?: boolean, ignoreAllWhitespace?: boolean }} [options] */
 export const compareArgs = (left, right, options = {}) => ["git", "diff", "--no-index", "--no-color", "--no-ext-diff", ...diffOptionArgs(options), "--", left, right];
 
+// Explorer "Compare with Selected" (ED-30): the herdr-vscode-changes viewer target for two files,
+// the same shape hv --diff opens. Null when there is no selection or it is the same file.
+/** @param {string|null|undefined} left @param {string} root @param {string} rel */
+export function compareFilesTarget(left, root, rel) {
+  if (!left || !root || !rel || left === `${root}/${rel}`) {
+    return null;
+  }
+  return { scope: "files", left, root, path: rel };
+}
+
 export const LINE_NUMBER_MODES = ["on", "off", "relative", "interval"];
 
 // editor.lineNumbers -> the editor's boolean line_numbers option. gpui's editor has no relative or

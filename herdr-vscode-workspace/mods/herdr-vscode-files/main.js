@@ -1,9 +1,9 @@
 import { View } from "gpui-kit";
 import { InputState } from "gpui-base";
-import { props, checking, nextCommand, window } from "herdr";
+import { props, checking, nextCommand, window, shared } from "herdr";
 import { PollPacer } from "./poll-core.js";
 import { treeMethods } from "./tree.js";
-import { previewMethods } from "./preview.js";
+import { previewMethods, EOL_TARGET_KEY } from "./preview.js";
 import { timelineMethods } from "./timeline.js";
 import { openEditorsMethods } from "./open-editors.js";
 import { loadIcons } from "./icons.js";
@@ -93,6 +93,10 @@ class HerdrVscodeFiles extends View {
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && /** @type {any} */ (this).isLspCommand(command)) {
       /** @type {any} */ (this).lspCommand(command, cx);
+    }
+    const file = /** @type {any} */ (this).file;
+    if (command === "eol" && file && shared(EOL_TARGET_KEY) === `${file.root}/${file.rel}`) {
+      /** @type {any} */ (this).toggleEol(cx);
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "find" || command === "replace")) {
       /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });

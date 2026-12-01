@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, home, openOverlay, closeOverlay, props, run, layout, checking, shared, setShared, window, nextCommand } from "herdr";
+import { theme, home, openOverlay, closeOverlay, props, run, layout, checking, shared, setShared, window, nextCommand, spaces } from "herdr";
 import { ctx, contextKey, git, gitStatus, repoTop, changedAt, baseName, workspace, watchGitDir, isGitWatched } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer } from "./poll-core.js";
@@ -15,6 +15,7 @@ import { toast } from "./log.js";
 import { pickerMethods, activeEditor, openEditorPick, runIndentCommand } from "./picker.js";
 import { indentLabel } from "./editor-status-core.js";
 import { NOTIFY_KEY, noteState, clearNotes, markRead, toggleDnd, PROGRESS_KEY, runningTasks, progressText } from "./notify-core.js";
+import { describeTab } from "./kinds.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -23,6 +24,9 @@ import { NOTIFY_KEY, noteState, clearNotes, markRead, toggleDnd, PROGRESS_KEY, r
 
 class HerdrVscodeStatus extends View {
   static MOD = "herdr-vscode-status";
+  // Written by herdr-vscode-files (preview.js EOL_KEY, EOL_TARGET_KEY).
+  static EOL_KEY = "herdr-vscode-files.eol";
+  static EOL_TARGET_KEY = "herdr-vscode-files.eolTarget";
   static FOLLOW_MS = 400;
   static GIT_MS = 8000;
   // An unchanged repo backs off to this; a slow git call stretches it further.
@@ -428,11 +432,32 @@ class HerdrVscodeStatus extends View {
       tip: `${notes.dnd ? "Do Not Disturb is on · " : ""}${notes.unread ? HerdrVscodeStatus.plural(notes.unread, "new notification") : "No new notifications"} · click to show`,
       onClick: () => openOverlay({ mod: HerdrVscodeStatus.MOD, kind: "popup", width: HerdrVscodeStatus.NOTES_WIDTH, height: HerdrVscodeStatus.NOTES_HEIGHT, props: { notes: true } }),
     }, div().child(notes.dnd ? "DND" : notes.unread ? String(notes.unread) : "")));
+    const eolFile = HerdrVscodeStatus.activeFile();
+    const eol = eolFile ? /** @type {Record<string, string>} */ (shared(HerdrVscodeStatus.EOL_KEY) ?? {})[eolFile] : null;
+    if (eol) {
+      right.push(this.chip(t, "st-eol", {
+        color: t.muted, tip: `End of Line Sequence: ${eol} · click to change to ${eol === "LF" ? "CRLF" : "LF"}`,
+        onClick: () => {
+          setShared(HerdrVscodeStatus.EOL_TARGET_KEY, eolFile);
+          run("herdr-vscode-files.eol");
+        },
+      }, eol));
+    }
     const autoSaveOn = autoSaveMode(getSetting("files", "autoSave", AUTOSAVE_DEFAULT)) !== AUTOSAVE_OFF;
     right.push(this.chip(t, "st-autosave", {
       icon: "check", color: autoSaveOn ? t.muted : t.dim, tip: autoSaveOn ? "Auto Save after a 1 s pause · click to turn off" : "Auto Save is off (⌘S saves) · click to turn on",
       onClick: () => setSetting("files", "autoSave", autoSaveOn ? AUTOSAVE_OFF : AUTOSAVE_AFTER_DELAY),
     }, div().child(autoSaveOn ? "Auto Save" : "Auto Save: off")));
+  }
+
+  // The file shown in the active editor tab (a herdr-vscode-files preview), as an absolute path.
+  /** @returns {string|null} */
+  static activeFile() {
+    const space = (spaces() ?? []).find((s) => s.active);
+    const tab = space?.tabs?.find((/** @type {any} */ t) => t.active);
+    const value = tab ? describeTab(tab, space.id)?.value : null;
+    const rel = value?.rel ?? value?.path;
+    return value?.root && rel && !value.on ? `${value.root}/${rel}` : null;
   }
 
   render() {

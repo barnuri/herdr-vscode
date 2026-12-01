@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BUILTIN_MATCHERS, lastWatchCycle, matchProblems, parseTasksJson, runOrder, substitute } from "../shared/tasksjson-core.js";
+import { BUILTIN_MATCHERS, lastWatchCycle, matchProblems, parseTasksJson, runOrder, substitute, taskShellLine, taskProblems } from "../shared/tasksjson-core.js";
 
 const TASKS = `{
   // comments and trailing commas are fine
@@ -67,4 +67,23 @@ test("restart order runs dependencies first", () => {
   const tasks = parseTasksJson(TASKS, { root: "/w" });
   assert.deepEqual(runOrder(tasks, "all").map((task) => task.label), ["lint", "build", "all"]);
   assert.deepEqual(runOrder(tasks, "nope"), []);
+});
+
+const task = (label, extra = {}) => ({ id: label, source: "workspace", name: label, label, detail: "", argv: ["sh", "-c", `echo ${label}`], cwd: "/r", group: null, isDefault: false, isBackground: false, matchers: [], dependsOn: [], env: {}, ...extra });
+
+test("taskShellLine runs dependencies first and tees to the log (TK-05, TK-10)", () => {
+  const tasks = [task("build", { dependsOn: ["gen"], env: { MODE: "a b" } }), task("gen", { cwd: "/r/x" })];
+  assert.equal(taskShellLine(tasks, "gen"), "cd /r/x && sh -c 'echo gen'");
+  assert.equal(taskShellLine(tasks, "build"), "(cd /r/x && sh -c 'echo gen') && (cd /r && MODE='a b' sh -c 'echo build')");
+  assert.equal(taskShellLine(tasks, "gen", { log: "/tmp/l.log" }), "{ cd /r/x && sh -c 'echo gen'; } 2>&1 | tee /tmp/l.log");
+});
+
+test("taskProblems matches output, relative to the root; watch tasks wait for a cycle (TK-07, PB-01)", () => {
+  const tsc = task("tsc", { matchers: [BUILTIN_MATCHERS.$tsc] });
+  assert.deepEqual(taskProblems("src/a.ts(3,5): error TS2322: Bad type.", tsc, "/r"), [{ rel: "src/a.ts", line: 3, col: 5, level: "error", message: "Bad type.", rule: "2322" }]);
+  const watch = task("watch", { isBackground: true, matchers: [BUILTIN_MATCHERS["$tsc-watch"]] });
+  const start = "[10:00:00 AM] Starting compilation in watch mode...";
+  assert.equal(taskProblems(`${start}\nsrc/a.ts(1,1): error TS1: X.`, watch, "/r"), null);
+  const done = `${start}\nsrc/a.ts(1,1): error TS1: X.\n[10:00:01 AM] Found 1 error. Watching for file changes.`;
+  assert.equal(taskProblems(done, watch, "/r")?.length, 1);
 });

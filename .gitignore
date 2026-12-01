@@ -41,7 +41,7 @@ mods/*/output-core.js
 mods/*/panel-core.js
 mods/*/perf-core.js
 mods/*/poll-core.js
-mods/*/problems-core.js
+mods/*/problem-filter-core.js
 mods/*/prune-core.js
 mods/*/quickopen-core.js
 mods/*/remote-url.js

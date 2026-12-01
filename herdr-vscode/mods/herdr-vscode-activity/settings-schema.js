@@ -34,6 +34,7 @@ export const SECTION_TITLES = Object.freeze({
   terminal: "Terminal",
   pending: "Pending Repos",
   window: "Window",
+  diffEditor: "Diff Editor",
 });
 
 const IMPORTED = "Imported from VS Code; not applied (gpui's editor has no such options)";
@@ -94,6 +95,7 @@ export const SETTINGS = Object.freeze([
   { section: "terminal", key: "tabs.width", type: "number", default: 170, min: 40, max: 600, description: "Width of that list in px (drag its edge; narrow shows icons only)" },
   { section: "pending", key: "auditScript", type: "string", default: "", docDefault: "`\"\"` (bundled script)", description: "Pending Repos audit script; falls back to its mod.json `settings`" },
   { section: "pending", key: "root", type: "string", default: "", docDefault: "`\"\"` (`~/code`)", description: "Pending Repos folder to scan; falls back to its mod.json `settings`" },
+  { section: "diffEditor", key: "ignoreTrimWhitespace", type: "boolean", default: false, description: "Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on" },
   { section: "window", key: "autoDetectColorScheme", type: "boolean", default: false, description: "Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`)" },
   { section: "window", key: "preferredLightColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-light-modern`)", description: "Theme for light appearance" },
   { section: "window", key: "preferredDarkColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-dark-modern`)", description: "Theme for dark appearance" },

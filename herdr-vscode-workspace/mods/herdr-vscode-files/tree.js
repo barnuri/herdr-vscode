@@ -13,6 +13,10 @@ import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
 import { activeGuideLevel } from "./tree-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
+import { compareFilesTarget } from "./text-core.js";
+
+// Explorer "Select for Compare" (ED-30): the absolute path of the left file.
+const COMPARE_KEY = "herdr-vscode-files.compareLeft";
 
 const MOD = "herdr-vscode-files";
 const ROW = 24;
@@ -595,6 +599,14 @@ export const treeMethods = {
     if (!menu.on) {
       items.push({ id: "open", icon: "external", label: menu.dir ? "Open in Finder" : "Open in default app", run: () => exec("open", ["--", abs]).catch(/** @returns {void} */ () => {}) });
       items.push({ id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", abs]).catch(/** @returns {void} */ () => {}) });
+    }
+    if (!menu.dir && !menu.on) {
+      const left = /** @type {string|null} */ (shared(COMPARE_KEY) ?? null);
+      const target = compareFilesTarget(left, menu.root, menu.rel);
+      if (target && left) {
+        items.push({ id: "compare", icon: "compare", label: `Compare with Selected (${baseName(left)})`, run: () => showInViewer("herdr-vscode-changes", target, `${baseName(left)} ↔ ${baseName(menu.rel)}`) });
+      }
+      items.push({ id: "select-compare", icon: "compare", label: "Select for Compare", run: () => setShared(COMPARE_KEY, abs) });
     }
     items.push({ id: "rel", icon: "copy", label: "Copy relative path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(menu.rel) });
     items.push({ id: "abs", icon: "copy", label: "Copy full path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(abs) });
