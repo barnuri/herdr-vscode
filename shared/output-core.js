@@ -20,3 +20,12 @@ export function channelLines(text, channel, max = OUTPUT_MAX_LINES) {
   const picked = channel === "git" ? lines.filter(isGitLine) : lines;
   return picked.slice(-max);
 }
+
+/** @param {string[]} lines @param {string|null|undefined} clearedAfter */
+export function linesAfterClear(lines, clearedAfter) {
+  if (!clearedAfter) {
+    return lines;
+  }
+  const index = lines.lastIndexOf(clearedAfter);
+  return index >= 0 ? lines.slice(index + 1) : lines;
+}

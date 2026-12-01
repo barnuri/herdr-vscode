@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isGitLine, channelLines } from "../shared/output-core.js";
+import { isGitLine, channelLines, linesAfterClear } from "../shared/output-core.js";
+import { markdownAnchor, renameMarkdownHeading } from "../shared/text-core.js";
 
 const LOG = [
   "2026-12-01T00:00:00.000Z INFO [actions] Merging: git merge dev",
@@ -21,6 +22,26 @@ test("channelLines: git filter, all, max", () => {
   assert.equal(channelLines(LOG, "all").length, 4);
   assert.deepEqual(channelLines(LOG, "all", 1), [LOG.split("\n")[3]]);
   assert.deepEqual(channelLines("", "git"), []);
+});
+
+test("linesAfterClear hides the cleared snapshot and keeps new lines", () => {
+  assert.deepEqual(linesAfterClear(["old", "marker", "new"], "marker"), ["new"]);
+  assert.deepEqual(linesAfterClear(["same", "same", "new"], "same"), ["new"]);
+  assert.deepEqual(linesAfterClear(["new after tail rotation"], "rolled"), ["new after tail rotation"]);
+});
+
+test("Markdown anchors normalize punctuation and whitespace", () => {
+  assert.equal(markdownAnchor("  Héllo,   VS Code!  "), "héllo-vs-code");
+});
+
+test("renameMarkdownHeading updates matching headings and fragment links", () => {
+  const markdown = "# Old Heading\n\n[Jump](#old-heading)\n\n[Title](doc.md#old-heading \"Docs\")\n\n## Other";
+  assert.equal(renameMarkdownHeading(markdown, "Old Heading", "New Name"), "# New Name\n\n[Jump](#new-name)\n\n[Title](doc.md#new-name \"Docs\")\n\n## Other");
+});
+
+test("renameMarkdownHeading leaves other headings and anchors unchanged", () => {
+  const markdown = "# Old Heading!\n[Keep](#old-heading-extra)";
+  assert.equal(renameMarkdownHeading(markdown, "Old Heading", "New Heading"), markdown);
 });
 
 test("blameHover: committed and uncommitted", async () => {
