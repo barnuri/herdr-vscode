@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compactChain, problemMarks } from "../shared/tree-core.js";
-import { isMultiline, rgArgs, parseRgJson } from "../shared/search-core.js";
+import { isMultiline, rgArgs, parseRgJson, openEditorPaths, filePathspecs, dismissSearchResult, searchEditorText } from "../shared/search-core.js";
 
 test("compact folders: a chain stops at a folder that is not loaded, or holds more than one folder", () => {
   const loaded = {
@@ -77,6 +77,66 @@ test("multiline search: rg --json output becomes files and matches at their firs
   const capped = parseRgJson(RG_OUTPUT, { maxMatches: 2 });
   assert.equal(capped.total, 2);
   assert.equal(capped.truncated, true);
+});
+
+test("Search scopes: open editors map to their roots, dedupe, and literal git pathspecs", () => {
+  const roots = [{ path: "/r/a", name: "a" }, { path: "/r/b", name: "b" }];
+  const scopes = openEditorPaths(roots, [
+    { root: "/r/a", rel: "src/x.js" },
+    { root: "/r/a/", rel: "src/x.js" },
+    { root: "/r/a", rel: "literal[1].txt" },
+    { root: "/outside", rel: "skip.js" },
+  ]);
+  assert.deepEqual(scopes, [
+    { root: roots[0], paths: ["src/x.js", "literal[1].txt"] },
+    { root: roots[1], paths: [] },
+  ]);
+  assert.deepEqual(filePathspecs(scopes[0].paths), [":(literal)src/x.js", ":(literal)literal[1].txt"]);
+  assert.deepEqual(rgArgs("needle", { paths: scopes[0].paths }), [
+    "--json", "-U", "--hidden", "-g", "!.git", "-i", "-F", "-e", "needle", "--", "src/x.js", "literal[1].txt",
+  ]);
+});
+
+const SEARCH_RESULT = {
+  q: "needle",
+  opts: { caseSensitive: false, word: false, regex: false },
+  groups: [
+    { root: { path: "/r", name: "r" }, files: [
+      { rel: "a.js", matches: [{ line: 2, col: 1, text: "needle one" }, { line: 4, col: 3, text: "x needle" }] },
+      { rel: "b.js", matches: [{ line: 7, col: 1, text: "needle two" }] },
+    ], total: 3, truncated: false },
+  ],
+  total: 3,
+  files: 2,
+  truncated: false,
+};
+
+test("Search dismiss: removing a match, then its file, recalculates the result", () => {
+  const one = dismissSearchResult(SEARCH_RESULT, "/r", "a.js", 2, 1);
+  assert.equal(one.total, 2);
+  assert.equal(one.files, 2);
+  assert.deepEqual(one.groups[0].files[0].matches, [{ line: 4, col: 3, text: "x needle" }]);
+  const file = dismissSearchResult(one, "/r", "a.js");
+  assert.equal(file.total, 1);
+  assert.equal(file.files, 1);
+  assert.equal(file.groups[0].files[0].rel, "b.js");
+  assert.equal(SEARCH_RESULT.total, 3);
+});
+
+test("Search Editor: serializes the current result as a persistent text document", () => {
+  assert.equal(searchEditorText(SEARCH_RESULT), [
+    "Search: needle",
+    "",
+    "3 results in 2 files",
+    "",
+    "a.js:",
+    "  2:1  needle one",
+    "  4:3  x needle",
+    "",
+    "b.js:",
+    "  7:1  needle two",
+    "",
+  ].join("\n"));
 });
 
 test("Files tree ops: local entries get the Explorer's file commands, remote ones none", async () => {

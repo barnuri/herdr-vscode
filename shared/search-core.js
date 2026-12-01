@@ -129,9 +129,9 @@ function rgGlobs(pattern, exclude) {
 // ripgrep arguments for the same options as grepArgs; it searches "." in the repo folder.
 /**
  * @param {string} query
- * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean}} options
+ * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean, paths?: string[]}} options
  */
-export function rgArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true } = {}) {
+export function rgArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true, paths = [] } = {}) {
   const args = ["--json", "-U", "--hidden", "-g", "!.git", caseSensitive ? "-s" : "-i"];
   if (word) {
     args.push("-w");
@@ -144,7 +144,8 @@ export function rgArgs(query, { caseSensitive = false, word = false, regex = fal
   }
   args.push(...splitPatterns(include).flatMap((pattern) => rgGlobs(pattern, false)));
   args.push(...splitPatterns(exclude).flatMap((pattern) => rgGlobs(pattern, true)));
-  return [...args, "-e", query, "--", "."];
+  const targets = paths?.length ? paths : ["."];
+  return [...args, "-e", query, "--", ...targets];
 }
 
 // `rg --json` output -> the same shape as parseGrep. A match that spans lines is listed at its
@@ -191,4 +192,81 @@ export function parseRgJson(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
     }
   }
   return { files: [...files.values()], total, truncated: false };
+}
+
+/** @param {any[]} roots @param {{ root: string, rel: string }[]} editors */
+export function openEditorPaths(roots, editors) {
+  const rootsByPath = new Map(roots.map((root) => [root.path.replace(/\/$/, ""), root]));
+  /** @type {Map<string, string[]>} */
+  const byRoot = new Map();
+  for (const editor of editors ?? []) {
+    const rootPath = String(editor.root ?? "").replace(/\/$/, "");
+    if (!rootsByPath.has(rootPath) || !editor.rel) {
+      continue;
+    }
+    const paths = byRoot.get(rootPath) ?? [];
+    if (!paths.includes(editor.rel)) {
+      paths.push(editor.rel);
+      byRoot.set(rootPath, paths);
+    }
+  }
+  return roots.map((root) => ({ root, paths: byRoot.get(root.path.replace(/\/$/, "")) ?? [] }));
+}
+
+/** @param {string[]} paths */
+export function filePathspecs(paths) {
+  return paths.map((path) => `:(literal)${path}`);
+}
+
+/**
+ * @param {{groups: Array<{root: {path: string, name: string, on?: string | null}, files: Array<{rel: string, matches: Array<{line: number, col: number, text: string, len?: number}>}>, total: number, truncated: boolean}>, total: number, files: number, truncated: boolean, q: string, opts: any, [key: string]: any} | null} result
+ * @param {string} groupPath @param {string} rel @param {number | null} line @param {number | null} col
+ */
+export function dismissSearchResult(result, groupPath, rel, line = null, col = null) {
+  if (!result) {
+    return result;
+  }
+  /** @type {typeof result.groups} */
+  const groups = result.groups.flatMap((group) => {
+    if (group.root.path !== groupPath) {
+      return [group];
+    }
+    /** @type {typeof group.files} */
+    const files = group.files.flatMap((file) => {
+      if (file.rel !== rel) {
+        return [file];
+      }
+      if (line === null || col === null) {
+        return [];
+      }
+      /** @type {typeof file.matches} */
+      const matches = file.matches.filter((match) => match.line !== line || match.col !== col);
+      return matches.length ? [{ ...file, matches }] : [];
+    });
+    return files.length ? [{ ...group, files, total: files.reduce((sum, file) => sum + file.matches.length, 0) }] : [];
+  });
+  return {
+    ...result,
+    groups,
+    files: groups.reduce((sum, group) => sum + group.files.length, 0),
+    total: groups.reduce((sum, group) => sum + group.files.reduce((count, file) => count + file.matches.length, 0), 0),
+  };
+}
+
+/** @param {any} result */
+export function searchEditorText(result) {
+  if (!result) {
+    return "";
+  }
+  const lines = [`Search: ${result.q}`, "", `${result.total} ${result.total === 1 ? "result" : "results"} in ${result.files} ${result.files === 1 ? "file" : "files"}`, ""];
+  for (const group of result.groups) {
+    for (const file of group.files) {
+      lines.push(`${file.rel}:`);
+      for (const match of file.matches) {
+        lines.push(`  ${match.line}:${match.col}  ${match.text}`);
+      }
+      lines.push("");
+    }
+  }
+  return `${lines.join("\n").trimEnd()}\n`;
 }
