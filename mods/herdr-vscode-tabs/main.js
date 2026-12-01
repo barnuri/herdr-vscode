@@ -18,6 +18,8 @@ import { runBlockedCommand } from "./blocked-wiring-core.js";
 import { editorTabs } from "./terminal-core.js";
 import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, NAV_KEY, NAV_LINE_KEY, CLOSED_KEY } from "./nav-core.js";
 import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
+import { partialEditorGroups } from "./blocked-features.js";
+import { partialFeatureWiring } from "./partial-feature-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -174,6 +176,11 @@ class HerdrVscodeTabs extends View {
   }
 
   static moveEditorGroup(direction) {
+    const prepared = partialFeatureWiring("WB-06", partialEditorGroups());
+    if (prepared.apply) {
+      prepared.apply({ direction, target: focused()?.pane });
+      return;
+    }
     const target = focused()?.pane;
     if (!target) {
       return;

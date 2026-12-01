@@ -14,6 +14,8 @@ import { logError } from "./log.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { filterGraphCommits } from "./gitops-c3-core.js";
 import { rebaseControlArgs, rebaseTodoArgs, shellWord, worktreePathFor } from "./gitops-graph-core.js";
+import { partialRebase } from "./blocked-features.js";
+import { partialFeatureWiring } from "./partial-feature-core.js";
 
 /** @typedef {{foreground?: string, accent?: string, ansi1?: string, ansi2?: string, ansi3?: string, ansi4?: string, ansi5?: string, ansi6?: string, selected?: string, muted?: string, dim?: string, background?: string, input?: string, border?: string, chrome?: string, hover?: string, raised?: string}} Theme */
 /** @typedef {{root: string, on?: string|null}} GraphRepo */
@@ -292,6 +294,10 @@ class HerdrVscodeGraph extends View {
   async interactiveRebase(commit) {
     if (!featureEnabled("graphTools")) {
       return;
+    }
+    const prepared = partialFeatureWiring("GH-10", partialRebase());
+    if (prepared.render && prepared.apply) {
+      return prepared.apply({ repo: this.repo, commit });
     }
     if (!commit.parents.length) {
       this.error = "Interactive rebase needs a commit with a parent";

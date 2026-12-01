@@ -15,6 +15,8 @@ import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { accessibleDiffText } from "./explorer-core.js";
 import { markdownDiffFor, markdownDiffVersions } from "./markdown-diff-core.js";
+import { partialEditor } from "./blocked-features.js";
+import { editorOverviewMarks } from "./partial-feature-core.js";
 
 const MOD = "herdr-vscode-changes";
 const DIFF_MIN_WIDTH = 400;
@@ -868,6 +870,7 @@ export const diffMethods = /** @type {any} */ ({
     if (!this.rows) {
       return root.child(Message("Loading…"));
     }
+    editorOverviewMarks(partialEditor(), (this.lines ?? []).map((row) => row.text ?? "").join("\n"));
     root.child(this.diffBody(colors, target));
     if (this.truncated) {
       root.child(Message(`Showing the first ${MAX_ROWS} lines of the diff.`));

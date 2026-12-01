@@ -18,6 +18,14 @@ import { semanticTokenCapability } from "./caps-semantic-tokens.js";
 const installed = {};
 let featureIsEnabled = () => false;
 import { modalInputCapability } from "./caps-blocked-modal-input.js";
+import { partialEditorCapability } from "./caps-partial-editor.js";
+import { settingsSyncCapability } from "./caps-partial-settings-sync.js";
+import { keybindingsCapability } from "./caps-partial-keybindings.js";
+import { editorGroupsCapability } from "./caps-partial-workbench.js";
+import { extensionDetailsCapability } from "./caps-partial-extensions.js";
+import { pathCompletionCapability } from "./caps-partial-completion.js";
+import { accessibilitySignalsCapability } from "./caps-partial-accessibility.js";
+import { rebaseLaunchpadCapability } from "./caps-partial-rebase.js";
 
 /** @param {string} feature @param {(host: object) => any} detect */
 function active(feature, detect) {
@@ -81,3 +89,11 @@ export function blockedFeatureCapabilities() {
     modalInput: blockedModalInput(),
   };
 }
+export const partialEditor = () => active("blockedPartialEditor", partialEditorCapability);
+export const partialSettingsSync = () => active("blockedSettingsSync", settingsSyncCapability);
+export const partialKeybindings = () => active("blockedKeybindings", keybindingsCapability);
+export const partialEditorGroups = () => active("blockedEditorGroups", editorGroupsCapability);
+export const partialExtensions = () => active("blockedExtensionLifecycle", extensionDetailsCapability);
+export const partialPathCompletion = () => active("blockedPathCompletion", pathCompletionCapability);
+export const partialAccessibility = () => active("blockedAccessibilitySignals", accessibilitySignalsCapability);
+export const partialRebase = () => active("blockedRebaseLaunchpad", rebaseLaunchpadCapability);

@@ -9,6 +9,13 @@ import { allSettings, exportUserSettings, importUserSettings, setSetting, setSet
 import { showInViewer } from "./tabs.js";
 import { Icon, IconButton, TEXT } from "./ui.js";
 import { logError, toast } from "./log.js";
+import { partialSettingsSync } from "./blocked-features.js";
+import { partialFeatureWiring } from "./partial-feature-core.js";
+
+export function applyFutureSettingsSync(action) {
+  const prepared = partialFeatureWiring("ST-05", partialSettingsSync());
+  return prepared.apply ? prepared.apply(action) : false;
+}
 
 const SYNC_MS = 500;
 const TOC_WIDTH = 170;

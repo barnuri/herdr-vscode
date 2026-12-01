@@ -28,6 +28,8 @@ import { preparedQuickFixRuntime } from "./blocked-feature-wiring.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
 import { blockedTerminalEvents } from "./blocked-features.js";
 import { watchBlockedTerminal } from "./blocked-wiring-core.js";
+import { partialAccessibility } from "./blocked-features.js";
+import { accessibilitySignal } from "./partial-feature-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -973,8 +975,11 @@ export default class HerdrVscodePanel extends View {
           setShared(HerdrVscodePanel.TASK_PROBLEMS_KEY, next);
           for (const [id, entry] of Object.entries(next)) {
             if (entry.items && JSON.stringify(entry) !== JSON.stringify(known[id]) && entry.watching === false) {
-              if (featureEnabled("taskSounds")) {
-                playSound(entry.items.some((/** @type {any} */ item) => item.level === "error") ? "blocked" : "done");
+              const level = entry.items.some((/** @type {any} */ item) => item.level === "error") ? "blocked" : "done";
+              if (!accessibilitySignal(partialAccessibility(), "taskFinished", { id, level })) {
+                if (featureEnabled("taskSounds")) {
+                  playSound(level);
+                }
               }
             }
           }

@@ -156,6 +156,13 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `features.blockedAccessibility` | `true` | Enable screen-reader and renderer accessibility features when Herdr exposes accessibility APIs |
 | `features.blockedProductIcons` | `true` | Enable product icon themes when Herdr exposes an icon-theme API |
 | `features.blockedModalInput` | `true` | Enable keymap extensions when Herdr exposes a modal editor input API |
+| `features.blockedPartialEditor` | `true` | Enable prepared editor events, formatting, links, overview and blame integrations when Herdr exposes them |
+| `features.blockedSettingsSync` | `true` | Enable provider settings sync and conflict merge when Herdr exposes authenticated storage |
+| `features.blockedKeybindings` | `true` | Enable keybinding mutation, when clauses and conflict resolution when Herdr exposes them |
+| `features.blockedEditorGroups` | `true` | Enable persistent editor-group grid operations when Herdr exposes group layout APIs |
+| `features.blockedPathCompletion` | `true` | Enable editor path completion when Herdr exposes text-at-caret completion |
+| `features.blockedAccessibilitySignals` | `true` | Enable accessibility event signals when Herdr exposes accessibility events |
+| `features.blockedRebaseLaunchpad` | `true` | Enable interactive rebase launchpad and todo edits when Herdr exposes terminal process events |
 | `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |
 | `polling.ciMs` | `30000` | CI / CD list refresh interval in milliseconds |
 | `polling.sourceControlMs` | `10000` | Source Control refresh interval in milliseconds |

@@ -259,3 +259,65 @@ Upstream: herdrdev/herdr-app#1398, #1239, #1411, #1315, #1583, #1585, #1386, #10
 - Notebook upstream: #723 and #1082. The adapter expects a long-lived kernel stream and sandboxed rich output rendering.
 - Owners: `mods/herdr-vscode-activity/main.js`, `mods/herdr-vscode-panel/main.js`, `mods/herdr-vscode-files/main.js`, `mods/herdr-vscode-status/main.js`, and `mods/herdr-vscode-workspace/main.js`.
 - Activation: the owner imports the facade, checks the `features.*` toggle, and receives null today. Null registration performs no host call, polling, spawning, rendering, command registration, or status item registration.
+## p1: partial-row editor integrations
+
+- Rows: ED-17, ED-23, LI-23, GH-06, MD-04.
+- Toggle: `features.blockedPartialEditor` and `features.blockedPathCompletion`.
+- Adapter: `shared/caps-partial-editor.js` and `shared/caps-partial-completion.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `editorEvents(editor)`, `formatEditorRange(text, range)`, `editorTextAt()`, `setEditorDecorations(editor, marks)`, and `editorCompletion.complete(text, range)`.
+- Upstream: herdr-app#1239 for ED-17, LI-23 and GH-06; herdr-app#1411 for ED-23 and GH-06; herdr-app#1583 for MD-04.
+
+## p1: interactive rebase launchpad
+
+- Row: GH-10.
+- Toggle: `features.blockedRebaseLaunchpad`.
+- Adapter: `shared/caps-partial-rebase.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `rebase.openLaunchpad(spec)` and `rebase.applyTodo(spec)`.
+- Upstream: no dedicated issue is known. The terminal event prerequisite is herdr-app#1597.
+
+## p1: settings sync
+
+- Row: ST-05.
+- Toggle: `features.blockedSettingsSync`.
+- Adapter: `shared/caps-partial-settings-sync.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `settingsSync.merge(value)`, `settingsSync.push()`, and `settingsSync.pull()`.
+- Upstream: no dedicated issue is known.
+
+## p1: keybindings
+
+- Row: ST-08.
+- Toggle: `features.blockedKeybindings`.
+- Adapter: `shared/caps-partial-keybindings.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `keybindings.evaluate(binding)`, `keybindings.update(binding)`, and `keybindings.conflicts(binding)`.
+- Upstream: herdr-app#835.
+
+## p1: editor groups
+
+- Row: WB-06.
+- Toggle: `features.blockedEditorGroups`.
+- Adapter: `shared/caps-partial-workbench.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `editorGroups.read()`, `editorGroups.close(id)`, `editorGroups.resize(id, size)`, and `editorGroups.layout(spec)`.
+- Upstream: herdr-app#1671.
+
+## p1: extensions
+
+- Rows: XT-03, XT-05.
+- Toggle: `features.blockedExtensionLifecycle`.
+- Adapter: `shared/caps-partial-extensions.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `extensions.details(id?)`, `extensions.setEnabled(id, enabled)`, and `extensions.restart()`.
+- Upstream: herdr-app#1670.
+
+## p1: accessibility signals
+
+- Row: AC-04.
+- Toggle: `features.blockedAccessibilitySignals`.
+- Adapter: `shared/caps-partial-accessibility.js`.
+- Pure logic: `shared/partial-feature-core.js`.
+- Assumed host: `accessibility.signal(event, value)` returns whether the host presented the signal.
+- Upstream: herdr-app#1108.
