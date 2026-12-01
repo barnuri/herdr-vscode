@@ -3,13 +3,15 @@
 // into the popup copy: { label, icon, danger?, act: { type, ... } }.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, run, props, closeOverlay, openOverlay, setShared, panes, spaces } from "herdr";
+import { theme, run, props, closeOverlay, openOverlay, setShared, panes, spaces, hc } from "herdr";
 import { setActive } from "./ws.js";
 import { askConfirm } from "./actions.js";
 import { terminalsInPanel } from "./settings.js";
 import { TEXT, Icon } from "./ui.js";
 import { findShownPane, terminalAddress } from "./running-core.js";
 import { markHidden } from "./hidden.js";
+import { agentSlashCommand, aiReviewPrompt, harnessOf } from "./ai-core.js";
+import { featureEnabled } from "./settings.js";
 
 /** @param {string|null|undefined} tab @returns {string|null} */
 const spaceOfTab = (tab) => spaces()?.find((/** @type {any} */ space) => space.tabs?.some((/** @type {any} */ candidate) => candidate.id === tab))?.id ?? null;
@@ -108,6 +110,34 @@ class RunningMenu {
     run("tab.new", space ? { folder, space } : { folder });
   }
 
+  /** @param {any} row @param {"model"|"sessions"|"tools"|"review"} command @returns {Promise<void>} */
+  static async agentCommand(row, command) {
+    if (!featureEnabled("ai") || !row.terminal) {
+      return;
+    }
+    const text = command === "review"
+      ? aiReviewPrompt({ root: row.cwd ?? "" })
+      : agentSlashCommand({ harness: harnessOf(row.app ?? row.program?.name ?? row.label), command });
+    const result = await hc(["send", row.terminal, `${text} `]);
+    if (result.code === 0) {
+      RunningMenu.focusRow(row);
+    }
+  }
+
+  /** @param {any} row @param {any[]} items @returns {any[]} */
+  static agentItems(row, items) {
+    if (!featureEnabled("ai")) {
+      return items;
+    }
+    return [
+      ...items,
+      { label: "Choose model…", icon: "settings", act: { type: "agentCommand", row: RunningMenu.brief(row), command: "model" } },
+      { label: "Agent sessions…", icon: "history", act: { type: "agentCommand", row: RunningMenu.brief(row), command: "sessions" } },
+      { label: "Tools and MCP…", icon: "extensions", act: { type: "agentCommand", row: RunningMenu.brief(row), command: "tools" } },
+      { label: "Review AI changes", icon: "search", act: { type: "agentCommand", row: RunningMenu.brief(row), command: "review" } },
+    ];
+  }
+
   /** @param {string} path @param {string} name @returns {void} */
   static showChanges(path, name) {
     setActive({ path, name });
@@ -117,7 +147,7 @@ class RunningMenu {
 
 /** @param {any} row @returns {any} */
   static brief(row) {
-    return { pane: row.pane, terminal: row.terminal, tab: row.tab, space: row.space, label: row.label, title: row.title, attachOnly: row.attachOnly, cwd: row.cwd };
+    return { pane: row.pane, terminal: row.terminal, tab: row.tab, space: row.space, label: row.label, title: row.title, attachOnly: row.attachOnly, cwd: row.cwd, app: row.app, program: row.program };
   }
 
   /** @param {any} row @param {any} folder @returns {any[]} */
@@ -173,6 +203,7 @@ class RunningMenu {
       focus: () => RunningMenu.focusRow(act.row),
       newTab: () => RunningMenu.newTab(act.folder, act.space),
       scm: () => RunningMenu.showChanges(act.path, act.name),
+      agentCommand: () => void RunningMenu.agentCommand(act.row, act.command),
       close: () => RunningMenu.closeRows(act.title, act.rows, act.confirmKill, act.direct),
     });
     actions[act.type]?.();

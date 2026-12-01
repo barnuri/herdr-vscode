@@ -3,6 +3,7 @@
 // shared/web-shell-core.js and shared/web-terminal-core.js; this file only renders and wires.
 import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar, togglePanel, toggleTerminal, showPanelView, commandForKey } from "/shared/web-shell-core.js";
 import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
+import { agentSessions, agentLaunchArgs, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { connectWsHost } from "./host-ws.js";
 
 const POLL_SCREEN_MS = 400;
@@ -42,6 +43,14 @@ function renderStatus() {
   const where = document.createElement("span");
   where.textContent = active ? `Terminal ${active}` : "No terminal";
   bar.append(where);
+  if (shell.view === "chat") {
+    for (const [command, label] of [["model", "Model"], ["sessions", "Sessions"], ["tools", "Tools / MCP"], ["review", "Review edits"]]) {
+      const action = document.createElement("button");
+      action.dataset.command = command;
+      action.textContent = label;
+      bar.append(action);
+    }
+  }
   if (status) {
     const error = document.createElement("span");
     error.className = "error";
@@ -65,7 +74,7 @@ function renderLayout() {
   $("sidebar").classList.toggle("hidden", !shell.sidebar);
   const view = ACTIVITY_VIEWS.find((entry) => entry.id === shell.view);
   $("sidebar-title").textContent = view?.title ?? "";
-  $("sidebar-body").textContent = `${view?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
+  renderSidebar(view?.id ?? "");
   $("panel").classList.toggle("hidden", !shell.panel);
   $("panel-tabs").replaceChildren(
     ...PANEL_VIEWS.map((panelView) => {
@@ -86,7 +95,58 @@ function renderLayout() {
   tabs.className = "tab active";
   tabs.textContent = "Welcome";
   $("tabs").replaceChildren(tabs);
-  $("editor-body").textContent = "Open a view from the activity bar. Terminals are in the panel (⌃`).";
+  $("editor-body").textContent = shell.view === "chat"
+    ? active ? "Loading agent session…" : "Select an agent session, or double-click here to start one."
+    : "Open a view from the activity bar. Terminals are in the panel (⌃`).";
+  if (shell.view === "chat" && active) {
+    void pollScreen();
+  }
+}
+
+function renderSidebar(view) {
+  const body = $("sidebar-body");
+  body.replaceChildren();
+  if (view !== "chat") {
+    body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
+    return;
+  }
+  const sessions = agentSessions(terminals);
+  for (const session of sessions) {
+    const row = document.createElement("button");
+    row.className = `chat-session${session.address === active ? " active" : ""}`;
+    row.textContent = session.title;
+    row.onclick = () => select(session.address);
+    body.append(row);
+  }
+  if (!sessions.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No agent sessions.";
+    body.append(empty);
+  }
+}
+
+async function openAgent() {
+  const terminal = await rpc("terminals.open", {
+    argv: agentLaunchArgs({
+      harness: host.settings.get("ai", "harness", "opencode"),
+      model: host.settings.get("ai", "model", ""),
+    }),
+  });
+  update(showPanelView(shell, "terminal"));
+  await refreshList();
+  select(terminal.address);
+}
+
+/** @param {"model" | "sessions" | "tools" | "review"} command */
+async function agentCommand(command) {
+  const session = agentSessions(terminals).find((entry) => entry.address === active);
+  if (!session) {
+    return;
+  }
+  const text = command === "review"
+    ? aiReviewPrompt({ root: session.cwd ?? "" })
+    : agentSlashCommand({ harness: session.harness, command });
+  await rpc("terminals.input", { address: session.address, ops: [{ type: "send", text }] });
 }
 
 function renderTerminalList() {
@@ -133,6 +193,7 @@ async function refreshList() {
       select(null);
     }
     renderTerminalList();
+    renderSidebar(shell.view);
   } catch (error) {
     setStatus(String(error instanceof Error ? error.message : error));
   }
@@ -145,6 +206,9 @@ async function pollScreen() {
   }
   try {
     const screen = await rpc("terminals.read", { address });
+    if (shell.view === "chat") {
+      $("editor-body").textContent = sessionHistory(screen).join("\n");
+    }
     const frame = address === active ? screenFrame(lastScreen, screen) : null;
     if (frame !== null) {
       lastScreen = screen;
@@ -225,6 +289,20 @@ window.addEventListener(
 $("term-new").onclick = commands["workbench.action.terminal.new"];
 $("term-kill").onclick = commands["workbench.action.terminal.kill"];
 $("panel-close").onclick = commands["workbench.action.togglePanel"];
+$("editor-body").ondblclick = () => {
+  if (shell.view === "chat") {
+    void openAgent();
+  }
+};
+$("statusbar").onclick = (event) => {
+  if (shell.view !== "chat" || !(event.target instanceof HTMLElement)) {
+    return;
+  }
+  const command = event.target.dataset.command;
+  if (command === "model" || command === "sessions" || command === "tools" || command === "review") {
+    void agentCommand(command);
+  }
+};
 
 renderLayout();
 renderStatus();

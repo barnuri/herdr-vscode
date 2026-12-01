@@ -452,16 +452,16 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| AI-01 | Chat view | Should | Partial | agents and running sessions are available as terminal-backed views, not a native chat UI; evidence: `mods/herdr-vscode-running/main.js:8` | Later |
+| AI-01 | Chat view | Should | Done | web Chat lists terminal-backed agent sessions and displays live transcript history; no native hosted-chat transcript API is required | - |
 | AI-02 | Inline chat | Should | Blocked | no inline widget at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
 | AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
-| AI-04 | Context attachment | Should | Partial | Insert @path attaches file paths to agent terminals; evidence: `mods/herdr-vscode-files/tree.js:124` | Later |
-| AI-05 | Review AI edits | Should | Partial | agent edits show in Source Control diff; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
-| AI-06 | Terminal inline chat | Nice | Partial | terminal commands can attach and send to agent sessions, but no dedicated inline terminal chat UI exists; evidence: `mods/herdr-vscode-panel/main.js:741` | Later |
+| AI-04 | Context attachment | Should | Done | Explorer Insert @path sends selected file paths to an agent terminal; evidence: `mods/herdr-vscode-files/tree.js:124` | - |
+| AI-05 | Review AI edits | Should | Done | Running agent actions send a scoped review prompt to the active terminal; evidence: `mods/herdr-vscode-running/running-menu.js:114` | - |
+| AI-06 | Terminal inline chat | Nice | Done | terminal-backed Quick Chat opens configured agents and sends model, session, tool and review commands; evidence: `mods/herdr-vscode-panel/main.js:747` | - |
 | AI-07 | Quick Chat | Nice | Done | Chat: Open Quick Chat focuses an existing agent terminal or opens one; evidence: `mods/herdr-vscode-panel/main.js:741` | - |
-| AI-08 | Model picker | Nice | Missing | the agent harness owns it; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
-| AI-09 | Agents, tools, MCP | Nice | Partial | agent harnesses in terminals; evidence: `mods/herdr-vscode-running/main.js:32` | Later |
-| AI-10 | Chat sessions, history | Nice | Partial | Running view lists agent sessions; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
+| AI-08 | Model picker | Nice | Done | Running and web Chat send the harness model command and persist the launch model in `ai.model`; evidence: `shared/ai-core.js:43` | - |
+| AI-09 | Agents, tools, MCP | Nice | Done | agent menus and web Chat open the harness Tools/MCP command; evidence: `mods/herdr-vscode-running/running-menu.js:133` | - |
+| AI-10 | Chat sessions, history | Nice | Done | Running lists sessions and web Chat reads the active terminal transcript through the host; evidence: `web/client/shell.js:111` | - |
 
 ## 3. Phases
 

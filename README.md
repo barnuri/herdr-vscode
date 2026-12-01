@@ -250,6 +250,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.portForwarding` | `true` | Enable SSH port-forwarding command actions |
 | `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
+| `ai.harness` | `"opencode"` | Agent harness used for new Chat and Quick Chat sessions |
+| `ai.model` | `""` (harness default) | Model passed to a new agent session when the selected harness supports it |
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
 | `features.autoClosingPairs` | `true` | Insert matching brackets and braces while typing in the file editor |
 | `features.editorFolding` | `true` | Show folding controls for brace-delimited code in the file editor |
