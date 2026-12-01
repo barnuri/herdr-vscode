@@ -26,6 +26,9 @@ export const RPC_METHODS = Object.freeze([
   "webterm.read",
   "webterm.input",
   "webterm.kill",
+  "proxy.open",
+  "proxy.list",
+  "proxy.close",
 ]);
 
 // Client → server: cancels an earlier `fs.watch` request by its id.

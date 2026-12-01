@@ -27,6 +27,7 @@ import {
 } from "../../shared/web-rpc-core.js";
 import { handleBrowserRequest } from "./browser-proxy.js";
 import { createNodeHost } from "./host-node.js";
+import { createPortProxy } from "./port-proxy.mjs";
 import { createTerminalService } from "./terminal-service.mjs";
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -56,10 +57,10 @@ const webTerminalHandlers = Object.fromEntries(
 );
 
 /**
- * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, noToken?: boolean, settingsPath?: string, root?: string }} [options]
+ * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, noToken?: boolean, settingsPath?: string, root?: string, proxyPorts?: number[] }} [options]
  *   `port` 0 picks a free port.
  */
-export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token = randomBytes(24).toString("base64url"), noToken = false, settingsPath, root = repoRoot } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token = randomBytes(24).toString("base64url"), noToken = false, settingsPath, root = repoRoot, proxyPorts = Array.from({ length: 20 }, (_, index) => 3340 + index) } = {}) {
   const bind = resolveBindHost({ host, allowRemote });
   /** @type {Set<import("ws").WebSocket>} */
   const clients = new Set();
@@ -72,6 +73,8 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   const nodeHost = createNodeHost({ settingsPath, emit: broadcast });
   await nodeHost.settings.whenReady().catch((error) => console.error(`settings: ${error.message}`));
   const table = handlers(nodeHost);
+  /** @type {ReturnType<typeof createPortProxy>} */
+  let proxy;
 
   /** @param {import("node:http").IncomingMessage} request */
   const authorized = (request) => {
@@ -118,20 +121,22 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
       socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (client) => serveClient(client));
+    sockets.handleUpgrade(request, socket, head, (client) => serveClient(client, request.headers.host));
   });
 
   /** @param {import("ws").WebSocket} client */
-  function serveClient(client) {
+  function serveClient(client, requestHost) {
     clients.add(client);
     /** @type {Map<number | string, { cancel(): void }>} */
     const watches = new Map();
+    const ownedProxyPorts = new Set();
     const reply = (/** @type {unknown} */ message) => client.readyState === client.OPEN && client.send(JSON.stringify(message));
     client.on("close", () => {
       clients.delete(client);
       for (const watch of watches.values()) {
         watch.cancel();
       }
+      void Promise.all([...ownedProxyPorts].map((proxyPort) => proxy.close(proxyPort)));
     });
     client.on("message", async (data) => {
       const { request, error } = parseRequest(String(data));
@@ -153,6 +158,28 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
           reply(rpcResult(request.id, paths));
           return;
         }
+        const requestHostname = String(requestHost ?? "localhost").replace(/^\[([^\]]+)\](?::\d+)?$/u, "$1").replace(/:\d+$/u, "");
+        const mappedPhoneUrl = (mapping) => ({
+          ...mapping,
+          url: `http://${requestHostname.includes(":") ? `[${requestHostname}]` : requestHostname}:${mapping.port}`,
+        });
+        if (request.method === "proxy.open") {
+          const mapping = mappedPhoneUrl(await proxy.open(request.params[0]));
+          ownedProxyPorts.add(mapping.port);
+          reply(rpcResult(request.id, mapping));
+          return;
+        }
+        if (request.method === "proxy.list") {
+          reply(rpcResult(request.id, proxy.list().filter((mapping) => ownedProxyPorts.has(mapping.port)).map(mappedPhoneUrl)));
+          return;
+        }
+        if (request.method === "proxy.close") {
+          const proxyPort = Number(request.params[0]);
+          const closed = ownedProxyPorts.has(proxyPort) && await proxy.close(proxyPort);
+          ownedProxyPorts.delete(proxyPort);
+          reply(rpcResult(request.id, closed));
+          return;
+        }
         reply(rpcResult(request.id, await table[request.method](...request.params)));
       } catch (failure) {
         reply(rpcError(request.id, SERVER_ERROR, String(/** @type {Error} */ (failure)?.message ?? failure)));
@@ -168,6 +195,7 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
     server.listen(port, bind, () => resolve(undefined));
   });
   const address = /** @type {import("node:net").AddressInfo} */ (server.address());
+  proxy = createPortProxy({ bind, pool: proxyPorts, selfPort: address.port });
   const urlHost = bind.includes(":") ? `[${bind}]` : bind;
   return {
     token,
@@ -175,15 +203,17 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
     origin: `http://${urlHost}:${address.port}`,
     url: `http://${urlHost}:${address.port}/?token=${encodeURIComponent(token)}`,
     host: nodeHost,
-    close: () =>
-      new Promise((resolve) => {
-        for (const client of clients) {
-          client.terminate();
-        }
+    close: async () => {
+      for (const client of clients) {
+        client.terminate();
+      }
+      await proxy.closeAll();
+      await new Promise((resolve) => {
         sockets.close();
         server.closeAllConnections();
         server.close(() => resolve(undefined));
-      }),
+      });
+    },
   };
 }
 
@@ -201,7 +231,7 @@ function tokenFromFile(file) {
 
 /** @param {string[]} argv */
 function parseArgs(argv) {
-  /** @type {{ port?: number, host?: string, allowRemote?: boolean, token?: string, noToken?: boolean }} */
+  /** @type {{ port?: number, host?: string, allowRemote?: boolean, token?: string, noToken?: boolean, proxyPorts?: number[] }} */
   const options = {};
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -211,12 +241,18 @@ function parseArgs(argv) {
       options.host = argv[++index];
     } else if (arg === "--allow-remote") {
       options.allowRemote = true;
+    } else if (arg === "--proxy-ports") {
+      const [first, last] = String(argv[++index]).split("-").map(Number);
+      if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last > 65_535 || first > last) {
+        throw new Error("--proxy-ports requires a valid A-B range");
+      }
+      options.proxyPorts = Array.from({ length: last - first + 1 }, (_, index) => first + index);
     } else if (arg === "--no-token") {
       options.noToken = true;
     } else if (arg === "--token-file") {
       options.token = tokenFromFile(argv[++index]);
     } else {
-      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote, --no-token, --token-file PATH)`);
+      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote, --proxy-ports A-B, --no-token, --token-file PATH)`);
     }
   }
   return options;

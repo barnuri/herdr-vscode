@@ -28,11 +28,37 @@ export default async function renderPanel(context) {
       if (!model.ports.length) {
         body.append(context.el("p", "empty-copy", "No listening ports match the filter."));
       }
+      const mappings = await context.host.proxy.list();
       for (const port of model.ports) {
-        const row = context.el("a", "port-row", `${port.port} · ${port.cmd ?? "unknown"} (${port.pid ?? "?"})`);
-        row.href = `http://localhost:${port.port}`;
-        row.target = "_blank";
-        row.rel = "noopener";
+        const row = context.el("div", "port-row");
+        const details = context.el("span", "port-details", `${port.port} · ${port.cmd ?? "unknown"} (${port.pid ?? "?"})`);
+        const actions = context.el("span", "port-actions");
+        const direct = context.el("a", "port-action", "Open");
+        direct.href = `http://localhost:${port.port}`;
+        direct.target = "_blank";
+        direct.rel = "noopener";
+        const map = context.el("button", "port-action", "Map for phone");
+        const mapping = mappings.find((candidate) => candidate.target === port.port);
+        if (mapping) {
+          const link = context.el("a", "port-phone-url", mapping.url);
+          link.href = mapping.url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          details.append(link);
+          map.textContent = "Close mapping";
+          map.onclick = async () => {
+            await context.host.proxy.close(mapping.port);
+            await renderPanel(context);
+          };
+        } else {
+          map.onclick = async () => {
+            const opened = await context.host.proxy.open(port.port);
+            await context.host.clipboard.write(opened.url);
+            await renderPanel(context);
+          };
+        }
+        actions.append(direct, map);
+        row.append(details, actions);
         body.append(row);
       }
     }
