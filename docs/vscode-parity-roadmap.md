@@ -81,31 +81,31 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| LI-01 | Completion | Must | Blocked | no popup at caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411, #1583) |
-| LI-02 | Completion details | Should | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| LI-03 | Completion tuning | Nice | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| LI-04 | Signature help | Must | Blocked | no caret position; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| LI-05 | Hover | Must | Blocked | no text-range hover in the editor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-01 | Completion | Must | Blocked | no popup at caret; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411, #1583) |
+| LI-02 | Completion details | Should | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411) |
+| LI-03 | Completion tuning | Nice | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411) |
+| LI-04 | Signature help | Must | Blocked | no caret position; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411) |
+| LI-05 | Hover | Must | Blocked | no text-range hover in the editor; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411) |
 | LI-06 | Go to Definition | Must | Done | the LSP client resolves locations, opens the target file and moves to its line; zero-config servers use the existing `npx` fallback; evidence: `mods/herdr-vscode-files/lsp.js:220` | - |
-| LI-07 | Go to Type Definition | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-07 | Go to Type Definition | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-service.js | P4 (spike) |
 | LI-08 | Go to Implementation | Must | Done | the LSP client resolves implementation locations, opens the target file and moves to its line; evidence: `mods/herdr-vscode-files/lsp.js:241` | - |
 | LI-09 | Find All References | Must | Done | the LSP client returns references into a navigable result list; evidence: `mods/herdr-vscode-files/lsp.js:245` | - |
-| LI-10 | Peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| LI-10 | Peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/editor-cap-core.js via shared/caps-editor-navigation.js | P4 (#1398) |
 | LI-11 | Go to Symbol in Editor | Must | Done | document symbols use `symbolsOf` with language-aware parsing in `shared/quickopen-core.js`; evidence: `shared/quickopen-core.js:27` | - |
 | LI-12 | Go to Symbol in Workspace | Must | Done | `#` workspace symbols use regex symbol extraction over tracked files; evidence: `mods/herdr-vscode-titlebar/quickopen.js:203` | - |
 | LI-13 | Rename Symbol | Must | Done | the LSP rename command edits all returned workspace files and refreshes the active views; evidence: `mods/herdr-vscode-files/lsp.js:253` | - |
-| LI-14 | Code Actions / Quick Fix | Must | Blocked | needs LSP and a caret popup; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| LI-15 | Refactorings | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| LI-16 | Code actions on save | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-14 | Code Actions / Quick Fix | Must | Blocked | needs LSP and a caret popup; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411) |
+| LI-15 | Refactorings | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1411) |
+| LI-16 | Code actions on save | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (spike) |
 | LI-17 | Diagnostics | Must | Done | language-server diagnostics flow into Problems and navigate to source locations; editor squiggles are a separate decoration feature; evidence: `shared/lsp-core.js:203` | - |
-| LI-18 | Inlay hints | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
-| LI-19 | Semantic highlighting | Should | Blocked | no custom token API (#868); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#868) |
-| LI-20 | CodeLens | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
-| LI-21 | Call hierarchy | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
-| LI-22 | Type hierarchy | Nice | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-18 | Inlay hints | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1398) |
+| LI-19 | Semantic highlighting | Should | Blocked | no custom token API (#868); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#868) |
+| LI-20 | CodeLens | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1398) |
+| LI-21 | Call hierarchy | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-service.js | P4 (spike) |
+| LI-22 | Type hierarchy | Nice | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-service.js | P4 (spike) |
 | LI-23 | Document links | Should | Partial | preview links are clickable; edit-mode links remain blocked by editor decorations; evidence: `shared/links.js:1` | P4 (#1239) |
 | LI-24 | Language mode | Must | Done | language-mode picker, overrides and 43 language ids are wired in the files/status mods; evidence: `shared/editor-status-core.js:1` | - |
-| LI-25 | Inline ghost text | Should | Blocked | no ghost text; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| LI-25 | Inline ghost text | Should | Blocked | no ghost text; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/editor-cap-core.js via shared/caps-language-ui.js | P4 (#1583) |
 
 ### EX - Explorer and files
 
@@ -220,10 +220,10 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | PR-01 | PR list and queries | Should | Done | Pull Requests section lists PRs with `gh pr list --json` and query filters; evidence: `mods/herdr-vscode-changes/sections.js:864` | - |
 | PR-02 | Create pull request | Should | Done | Create Pull Request opens the `gh pr create` dialog from Source Control; evidence: `mods/herdr-vscode-changes/sections.js:889` | - |
 | PR-03 | Check out a PR | Should | Done | Pull Request checkout runs through `gh pr checkout`; evidence: `mods/herdr-vscode-changes/sections.js:899` | - |
-| PR-04 | Review in the editor | Should | Blocked | line comments need decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| PR-04 | Review in the editor | Should | Blocked | line comments need decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/editor-cap-core.js via shared/caps-editor-navigation.js | P4 (#1239) |
 | PR-05 | PR overview and checks | Should | Done | PR rows link to overview, checks and changed files through the Checks view; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
 | PR-06 | Issues | Nice | Done | Source Control lists GitHub issues with query filters and actions; evidence: `mods/herdr-vscode-changes/sections.js:194` | - |
-| PR-07 | Mentions and references | Nice | Blocked | needs completion; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| PR-07 | Mentions and references | Nice | Blocked | needs completion; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-ui.js | P4 (#1583) |
 | PR-08 | AI for PRs | Nice | Done | PR and commit AI actions hand off focused work to the active agent terminal; evidence: `mods/herdr-vscode-changes/sections.js:1002` | - |
 
 ### TM - Terminal
@@ -317,7 +317,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | PB-02 | Filters | Should | Done | Problems support text and severity filtering; evidence: `shared/problem-filter-core.js:1` | - |
 | PB-03 | Next / previous problem | Must | Done | F8 walks the Problems rows and opens file:line; evidence: `mods/herdr-vscode-panel/main.js:6` | - |
 | PB-04 | Status bar counts | Must | Done | status/main.js; evidence: `mods/herdr-vscode-panel/main.js:432` | - |
-| PB-05 | Quick fix from panel | Should | Blocked | needs LSP code actions; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| PB-05 | Quick fix from panel | Should | Blocked | needs LSP code actions; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/lsp-feature-core.js via shared/caps-language-service.js | P4 (#1411) |
 | PB-06 | Tree or table view | Nice | Done | Problems switches between grouped tree and compact table layouts; evidence: `mods/herdr-vscode-panel/main.js:1163` | - |
 
 ### OP - Output panel
@@ -453,8 +453,8 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
 | AI-01 | Chat view | Should | Partial | agents and running sessions are available as terminal-backed views, not a native chat UI; evidence: `mods/herdr-vscode-running/main.js:8` | Later |
-| AI-02 | Inline chat | Should | Blocked | no inline widget at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| AI-02 | Inline chat | Should | Blocked | no inline widget at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/editor-cap-core.js via shared/caps-editor-navigation.js | P4 (#1411) |
+| AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/editor-cap-core.js via shared/caps-language-ui.js | P4 (#1583) |
 | AI-04 | Context attachment | Should | Partial | Insert @path attaches file paths to agent terminals; evidence: `mods/herdr-vscode-files/tree.js:124` | Later |
 | AI-05 | Review AI edits | Should | Partial | agent edits show in Source Control diff; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
 | AI-06 | Terminal inline chat | Nice | Partial | terminal commands can attach and send to agent sessions, but no dedicated inline terminal chat UI exists; evidence: `mods/herdr-vscode-panel/main.js:741` | Later |

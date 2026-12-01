@@ -113,6 +113,10 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `features.updates` | `true` | Enable update checks and background update worker |
 | `features.extensions` | `true` | Enable extension discovery, recommendations and mod-folder watching |
 | `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
+| `features.languageIntelligence` | `true` | Enable prepared language-intelligence UI when Herdr provides the required editor capability |
+| `features.editorInlineUi` | `true` | Enable prepared inline widgets, decorations and ghost text when Herdr provides the required editor capability |
+| `features.reviewDecorations` | `true` | Enable prepared pull-request review decorations when Herdr provides the editor decoration capability |
+| `features.inlineAi` | `true` | Enable prepared inline AI and next-edit UI when Herdr provides the required editor capabilities |
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
 | `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
