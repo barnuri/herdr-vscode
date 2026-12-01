@@ -103,6 +103,17 @@ These settings stay in files that the Herdr plugins share, so one config drives 
 - Theme: the layout's root `theme` (the theme picker changes it); `themes/herdr-vscode-*.json` come
   from `node tools/build-vscode-themes.mjs`.
 
+## Web service
+
+The web version (`web/server/server.js`) runs as a launchd service on `http://127.0.0.1:3333`. It is always up and follows master.
+
+- Manage it with `tools/web-service.sh install|update|status`. `install` creates the jobs `com.barnuri.herdr-vscode-web` (the server, `KeepAlive`) and `com.barnuri.herdr-vscode-web.update` (every 60 s).
+- The server runs from its own worktree, `~/.local/share/herdr-vscode-web`, detached at local `master`. Edits in other checkouts never restart it.
+- Deploy = commit on `master`. Within 60 s the updater checks out the new commit, runs `npm install` when `package.json` changed, and restarts the server. Run `tools/web-service.sh update` to deploy at once.
+- The token is stable: `~/.config/herdr-vscode/web.token` (mode 600, created on first start). The URL is `http://127.0.0.1:3333/?token=<token>` (`tools/web-service.sh status` prints it). The server binds 127.0.0.1 only.
+- Log: `~/Library/Logs/herdr-vscode-web.log`.
+- After a change under `web/`, `shared/` or `package.json` reaches master, check `tools/web-service.sh status` (deployed sha = master sha).
+
 ## Upstream
 
 After a Herdr app or core update, use the `herdr-upstream-watch` skill (`skills/herdr-upstream-watch/SKILL.md`). It runs `node tools/upstream-check.mjs`, compares new releases with what the mods use, updates `docs/upstream-watch.md`, and commits `docs/`.

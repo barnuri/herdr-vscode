@@ -4,6 +4,7 @@
 // Every request needs the random token printed at start (kept in a cookie after the first visit),
 // a browser Origin must name this server, and it binds 127.0.0.1 unless --allow-remote is passed.
 import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -179,9 +180,21 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   };
 }
 
+// A service restarts on every deploy: a token kept in a file (mode 600, created once) keeps the browser cookie valid.
+/** @param {string} file */
+function tokenFromFile(file) {
+  if (existsSync(file)) {
+    return readFileSync(file, "utf8").trim();
+  }
+  const token = randomBytes(24).toString("base64url");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${token}\n`, { mode: 0o600 });
+  return token;
+}
+
 /** @param {string[]} argv */
 function parseArgs(argv) {
-  /** @type {{ port?: number, host?: string, allowRemote?: boolean }} */
+  /** @type {{ port?: number, host?: string, allowRemote?: boolean, token?: string }} */
   const options = {};
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -191,8 +204,10 @@ function parseArgs(argv) {
       options.host = argv[++index];
     } else if (arg === "--allow-remote") {
       options.allowRemote = true;
+    } else if (arg === "--token-file") {
+      options.token = tokenFromFile(argv[++index]);
     } else {
-      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote)`);
+      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote, --token-file PATH)`);
     }
   }
   return options;
