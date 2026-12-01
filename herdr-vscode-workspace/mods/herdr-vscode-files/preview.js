@@ -9,6 +9,7 @@ import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, co
 import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
+import { saveTransform } from "./text-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
@@ -731,9 +732,18 @@ export const previewMethods = /** @type {any} */ ({
       this.openSaveAs();
       return;
     }
-    const text = this.editor.value();
-    if (text === this.saved) {
+    const typed = this.editor.value();
+    if (typed === this.saved) {
       return;
+    }
+    // files.trimTrailingWhitespace / insertFinalNewline / trimFinalNewlines (ED-24), off by default.
+    const text = saveTransform(typed, {
+      trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false),
+      insertFinalNewline: getSetting("files", "insertFinalNewline", false),
+      trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
+    });
+    if (text !== typed) {
+      this.editor.set_value(text);
     }
     if (this.saving) {
       return;

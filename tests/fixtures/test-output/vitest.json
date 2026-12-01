@@ -1,0 +1,3 @@
+ RUN  v3.2.4 /repo
+
+{"numTotalTestSuites":1,"numPassedTestSuites":0,"numFailedTestSuites":1,"numTotalTests":2,"numPassedTests":1,"numFailedTests":1,"numPendingTests":0,"success":false,"testResults":[{"assertionResults":[{"ancestorTitles":["util"],"fullName":"util works","status":"passed","title":"works","duration":1.2,"failureMessages":[],"location":{"line":4,"column":3},"meta":{}},{"ancestorTitles":["util","nested"],"fullName":"util nested breaks","status":"failed","title":"breaks","duration":3.4,"failureMessages":["AssertionError: expected 2 to be 3 // Object.is equality"],"location":{"line":9,"column":5},"meta":{}}],"startTime":1764583200000,"endTime":1764583200020,"status":"failed","message":"","name":"/repo/src/util.test.ts"}]}
