@@ -208,6 +208,18 @@ Adapter: `shared/caps-blocked-editor.js` through the editor capability boundary.
 
 Every prepared feature has a `features.*` setting that defaults to `true`. The wiring calls only the matching adapter. It performs no render, poll, process spawn or host call until both the setting and the complete capability are available.
 
+## parity4/w1: editor and Markdown wiring
+
+Prepared IDs: ED-01, ED-02, ED-03, ED-11, ED-12, ED-13, ED-14, ED-16, ED-27, ED-31, ED-32, ED-33, ED-35, ED-38, ED-39, ED-40, MD-05, MD-07.
+
+Owner: `mods/herdr-vscode-files/`. Shared wiring: `shared/editor-wiring-core.js`. The mod resolves all capabilities once during view initialization through `shared/editor-capability-runtime.js`, then registers context-menu commands and renders editor or Markdown integrations only for non-null, enabled capabilities. The real adapters return `null`, so initialization performs no host call, process spawn, render, polling, command registration or visible control.
+
+The selections adapter assumes `selectedRanges(editor)` and `setSelectedRanges(editor, ranges)`. The decorations adapter assumes `setEditorDecorations(editor, decorations)` and `clearEditorDecorations(editor)`. The viewport adapter assumes `visibleRange(editor)` and `onVisibleRangeChange(editor, listener)`. The options adapter assumes `setEditorOptions(editor, options)`. The caret adapter assumes `showCaretPopup(editor, content)` and `closeCaretPopup(editor)`. The clipboard-image adapter assumes `readClipboardImage()`. The rich-clipboard adapter assumes `writeClipboardRich(data)` and optional `readDroppedPaths(drop)`. The webview adapter assumes `renderEmbeddedHtml(container, html, options)`.
+
+Toggles: `features.multiCursor`, `features.editorDecorations`, `features.editorViewport`, `features.editorOptions`, `features.caretCompletions`, `features.richCopyDrop`, `features.markdownPasteImages`, and `features.markdownExtendedPreview`.
+
+Upstream: herdrdev/herdr-app#1398, #1239, #1411, #1315, #1583, #1585, #1386, #1082, plus the table below for dedicated editor option and selection issues.
+
 # Upstream issues (herdrdev/herdr-app)
 
 | Blocker | Issue |
