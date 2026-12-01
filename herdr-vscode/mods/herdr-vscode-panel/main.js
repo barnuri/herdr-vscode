@@ -11,7 +11,7 @@ import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } fr
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
-import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote } from "./terminal-core.js";
+import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, agentArgs } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
@@ -312,6 +312,13 @@ export default class HerdrVscodePanel extends View {
     }
     if (command === "clear") {
       await this.clear();
+    }
+    const keyCommand = terminalKeyCommand(command, HerdrVscodePanel.state().shown);
+    if (keyCommand) {
+      run(keyCommand.name, keyCommand.args ?? undefined);
+    }
+    if (command === "quickChat") {
+      await this.quickChat(cx);
     }
     if (command === "runTests" || command === "rerunFailedTests") {
       this.pick(HerdrVscodePanel.TESTS);
@@ -702,6 +709,18 @@ export default class HerdrVscodePanel extends View {
     }
     const height = Math.min(items.length, HerdrVscodePanel.RECENT_ROWS) * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
     openOverlay({ mod: HerdrVscodePanel.MOD, kind: "dialog", width: HerdrVscodePanel.RECENT_WIDTH, height, props: { recent: { address, kind, items } } });
+  }
+
+  /** @param {any} cx */
+  quickChat(cx) {
+    const agent = HerdrVscodePanel.entries(HerdrVscodePanel.state()).find((entry) => entry.program?.agent);
+    if (agent?.address) {
+      this.show(agent.address);
+      cx.notify();
+      return;
+    }
+    run("terminal.open", { argv: agentArgs({}), folder: ctx().cwd ?? ctx().root?.path ?? home() });
+    cx.notify();
   }
 
   /** @param {Theme} t @returns {any} */
