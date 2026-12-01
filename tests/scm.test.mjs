@@ -113,3 +113,24 @@ test("parseNameStatus: -z records with accents, spaces, quotes, tabs, newlines a
   assert.deepEqual(parseNameStatus(null), []);
   assert.deepEqual(parseNameStatus("M\0"), []);
 });
+
+import { bodyInfo, bodyWarning, repoRows } from "../shared/scm-core.js";
+
+test("bodyInfo/bodyWarning: blank line 2 and body lines over 72 (S-G11)", () => {
+  assert.equal(bodyWarning("Subject only"), null);
+  assert.equal(bodyWarning("Subject\n\nShort body"), null);
+  assert.deepEqual(bodyInfo("Subject\nbody"), { blankMissing: true, long: [] });
+  assert.equal(bodyWarning("Subject\nbody"), "Leave line 2 empty");
+  const long = "x".repeat(80);
+  assert.equal(bodyWarning(`S\n\n${long}`), "Line 3 has 80 characters (limit 72)");
+  assert.equal(bodyWarning(`S\n\n${long}\nok\n${long}`), "Lines 3, 5 are over 72 characters");
+  assert.equal(bodyWarning(`S\n\n${"y".repeat(72)}   `), null);
+});
+
+test("repoRows: one row per workspace root with git status (SC-16)", () => {
+  const rows = repoRows([{ name: "a", path: "/a" }, { name: "b", path: "/b", on: "box" }], { "/a": { branch: "main", ahead: 2, changed: 3 } }, "/b");
+  assert.deepEqual(rows[0], { name: "a", path: "/a", on: null, active: false, error: null, branch: "main", ahead: 2, behind: 0, changed: 3, conflicts: 0 });
+  assert.equal(rows[1].active, true);
+  assert.equal(rows[1].on, "box");
+  assert.deepEqual(repoRows(null, null, null), []);
+});

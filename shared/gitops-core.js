@@ -1,4 +1,5 @@
 // Pure helpers for branch, merge, worktree and pull request commands (no herdr imports).
+import { ghKind } from "./ci-core.js";
 
 export const PR_FIELDS = "number,title,headRefName,baseRefName,author,isDraft,url,updatedAt,reviewDecision";
 const PR_LIMIT = 50;
@@ -124,6 +125,79 @@ export function worktreeAddArgs(/** @type {string} */ root, /** @type {string} *
 }
 
 export const MESSAGE_HISTORY_LIMIT = 50;
+
+// PR-05: the in-app pull request overview reads `gh pr view <n> --json <PR_VIEW_FIELDS>`.
+export const PR_VIEW_FIELDS = "number,title,body,state,isDraft,author,headRefName,baseRefName,url,reviewDecision,mergeable,additions,deletions,statusCheckRollup,files,reviews";
+const STATUS_CONTEXT_KINDS = /** @type {Record<string, string>} */ ({ SUCCESS: "success", FAILURE: "failure", ERROR: "failure", PENDING: "queued", EXPECTED: "queued" });
+
+/** @param {number} number @returns {string[]} */
+export function prViewArgs(number) {
+  return ["pr", "view", String(number), "--json", PR_VIEW_FIELDS];
+}
+
+/** A statusCheckRollup item (a CheckRun or a commit StatusContext) as { name, kind, url }. @param {any} check */
+export function prCheck(check) {
+  if (check?.__typename === "StatusContext" || (check?.context && !check?.name)) {
+    return { name: String(check.context ?? ""), kind: STATUS_CONTEXT_KINDS[String(check.state ?? "").toUpperCase()] ?? "queued", url: check.targetUrl ?? null };
+  }
+  const name = check?.workflowName && check?.name && check.workflowName !== check.name ? `${check.workflowName} / ${check.name}` : String(check?.name ?? "");
+  return { name, kind: ghKind(String(check?.status ?? "").toLowerCase(), String(check?.conclusion ?? "").toLowerCase()), url: check?.detailsUrl ?? null };
+}
+
+/**
+ * `gh pr view --json` output to the overview shape. Bad JSON gives null.
+ * @param {string} stdout
+ */
+export function parsePrView(stdout) {
+  let pr;
+  try {
+    pr = JSON.parse(stdout || "null");
+  } catch {
+    return null;
+  }
+  if (!pr || !Number.isInteger(pr.number)) {
+    return null;
+  }
+  const checks = (Array.isArray(pr.statusCheckRollup) ? pr.statusCheckRollup : []).map(prCheck);
+  /** @type {Record<string, number>} */
+  const counts = {};
+  for (const check of checks) {
+    counts[check.kind] = (counts[check.kind] ?? 0) + 1;
+  }
+  /** @type {Map<string, string>} */
+  const latestReview = new Map();
+  for (const review of Array.isArray(pr.reviews) ? pr.reviews : []) {
+    const login = review?.author?.login;
+    if (login && review.state && review.state !== "COMMENTED") {
+      latestReview.set(login, String(review.state));
+    }
+  }
+  return {
+    number: pr.number,
+    title: String(pr.title ?? ""),
+    body: String(pr.body ?? "").replace(/\r/g, ""),
+    state: String(pr.state ?? ""),
+    draft: Boolean(pr.isDraft),
+    author: String(pr.author?.login ?? ""),
+    head: String(pr.headRefName ?? ""),
+    base: String(pr.baseRefName ?? ""),
+    url: String(pr.url ?? ""),
+    review: String(pr.reviewDecision ?? ""),
+    mergeable: String(pr.mergeable ?? ""),
+    additions: Number(pr.additions ?? 0),
+    deletions: Number(pr.deletions ?? 0),
+    checks,
+    counts,
+    reviews: [...latestReview].map(([author, state]) => ({ author, state })),
+    files: (/** @type {any[]} */ (Array.isArray(pr.files) ? pr.files : [])).filter((file) => file?.path).map((file) => ({ path: String(file.path), additions: Number(file.additions ?? 0), deletions: Number(file.deletions ?? 0) })),
+  };
+}
+
+/** "3 passed · 1 failed · 2 running" from parsePrView counts; "" when there are no checks. @param {Record<string, number>} counts */
+export function checksSummary(counts) {
+  const order = [["failure", "failed"], ["running", "running"], ["queued", "queued"], ["success", "passed"], ["canceled", "canceled"], ["skipped", "skipped"], ["manual", "manual"]];
+  return order.filter(([kind]) => counts?.[kind]).map(([kind, word]) => `${counts[kind]} ${word}`).join(" · ");
+}
 
 /** S-G11: newest first, no duplicates, capped. @param {string[]} list @param {string} message @returns {string[]} */
 export function pushMessageHistory(list, message) {

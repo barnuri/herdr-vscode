@@ -42,6 +42,11 @@ const CONTEXT = " ";
 const HUNK_KEY_PREFIX = "h";
 const ROW_KEY_PREFIX = "r";
 const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
+const LOCAL_SCOPE = "local";
+// `git diff --no-index` exits 1 when the files differ.
+/** @param {{ scope?: string }} target @param {number} code */
+// git diff --no-index exits 1 when the files differ.
+const diffOk = (target, code) => code === 0 || ((target.scope === LOCAL_SCOPE || target.scope === CONFLICT || target.scope === "files") && code === 1);
 // Side by side shows the whole file: the diff is read again with every line as context (display only;
 // hunks, staging and the hunk count keep the normal diff).
 const FULL_CONTEXT = 1000000;
@@ -56,7 +61,7 @@ const RULER_RIGHT = 12;
 const RULER_MIN_MARK = 3;
 const RULER_ALPHA = "cc";
 
-/** @typedef {{scope?: string, left?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string}} DiffTarget */
+/** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string, copy?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
 /** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>}} DiffState */
@@ -100,6 +105,10 @@ function baseDiffArgs(target) {
   if (target.scope === CONFLICT) {
     return ["diff", "--no-index", ...PLAIN_DIFF, "--", target.path, String(target.base)];
   }
+  // GH-04: a local history copy (outside the repo) against the file now.
+  if (target.scope === LOCAL_SCOPE) {
+    return ["diff", "--no-index", ...PLAIN_DIFF, "--", target.copy ?? "", target.path];
+  }
   return ["--literal-pathspecs", "diff", ...(target.scope === "staged" ? ["--cached"] : []), ...PLAIN_DIFF, "--", target.path];
 }
 
@@ -120,6 +129,9 @@ function scopeLabel(target) {
   if (target.scope === CONFLICT) {
     return "disk ↔ unsaved";
   }
+  if (target.scope === LOCAL_SCOPE) {
+    return target.subject ? `local · ${target.subject}` : "local history";
+  }
   return target.scope;
 }
 
@@ -128,7 +140,7 @@ function scopeColor(colors, scope) {
   if (scope === "staged") {
     return colors.ansi2;
   }
-  return scope === "commit" || scope === "compare" ? colors.accent : colors.ansi3;
+  return scope === "commit" || scope === "compare" || scope === LOCAL_SCOPE ? colors.accent : colors.ansi3;
 }
 
 /** @param {any} colors @param {string} kind @returns {`#${string}`} */
@@ -265,7 +277,7 @@ export const diffMethods = /** @type {any} */ ({
     if (!target?.path) {
       return;
     }
-    const key = `${target.on ?? ""}|${target.root}|${target.scope}|${target.sha ?? target.ref ?? target.base ?? ""}|${target.path}`;
+    const key = `${target.on ?? ""}|${target.root}|${target.scope}|${target.sha ?? target.ref ?? target.base ?? target.copy ?? ""}|${target.path}`;
     const changed = key !== this.diffKey;
     if (!changed && !poll) {
       return;
@@ -321,8 +333,7 @@ export const diffMethods = /** @type {any} */ ({
     if (seq !== this.loadSeq) {
       return null;
     }
-    // git diff --no-index exits 1 when the files differ.
-    if (result.code !== 0 && !((target.scope === CONFLICT || target.scope === "files") && result.code === 1)) {
+    if (!diffOk(target, result.code)) {
       this.problem = result.stderr.trim() || "git diff failed";
       return null;
     }
@@ -332,10 +343,9 @@ export const diffMethods = /** @type {any} */ ({
     if (seq !== this.loadSeq) {
       return null;
     }
-    const fullOk = full.code === 0 || ((target.scope === CONFLICT || target.scope === "files") && full.code === 1);
-    const fullLines = fullOk ? full.stdout.replace(/\n$/, "").split("\n") : [];
+    const fullLines = diffOk(target, full.code) ? full.stdout.replace(/\n$/, "").split("\n") : [];
     const firstFull = fullLines.findIndex((line) => line.startsWith("@@"));
-    this.fullLines = fullOk && firstFull >= 0 ? fullLines.slice(firstFull) : null;
+    this.fullLines = diffOk(target, full.code) && firstFull >= 0 ? fullLines.slice(firstFull) : null;
     // Unchanged since the last poll: skip splitting and parsing.
     if (result.stdout === this.lastRaw && this.rows) {
       return null;

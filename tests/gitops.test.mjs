@@ -85,3 +85,31 @@ test("pushMessageHistory and stepHistory", async () => {
   assert.equal(stepHistory(0, -1, 2), -1);
   assert.equal(stepHistory(-1, -1, 2), -1);
 });
+
+import { prViewArgs, parsePrView, checksSummary, prCheck } from "../shared/gitops-core.js";
+
+test("prViewArgs/parsePrView: the PR overview shape (PR-05)", () => {
+  assert.deepEqual(prViewArgs(7).slice(0, 4), ["pr", "view", "7", "--json"]);
+  assert.equal(parsePrView("not json"), null);
+  assert.equal(parsePrView("{}"), null);
+  const view = parsePrView(JSON.stringify({
+    number: 7, title: "T", body: "a\r\nb", state: "OPEN", isDraft: false, author: { login: "me" }, headRefName: "f", baseRefName: "main",
+    url: "https://x/pull/7", reviewDecision: "APPROVED", mergeable: "MERGEABLE", additions: 3, deletions: 1,
+    statusCheckRollup: [
+      { __typename: "CheckRun", name: "test", workflowName: "CI", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "d1" },
+      { __typename: "CheckRun", name: "lint", workflowName: "lint", status: "IN_PROGRESS", conclusion: "" },
+      { __typename: "StatusContext", context: "ext", state: "FAILURE", targetUrl: "d3" },
+    ],
+    reviews: [{ author: { login: "r" }, state: "COMMENTED" }, { author: { login: "r" }, state: "APPROVED" }],
+    files: [{ path: "a.js", additions: 3, deletions: 1 }, { additions: 1 }],
+  }));
+  assert.equal(view.body, "a\nb");
+  assert.deepEqual(view.checks[0], { name: "CI / test", kind: "success", url: "d1" });
+  assert.equal(view.checks[1].name, "lint");
+  assert.deepEqual(view.checks[2], { name: "ext", kind: "failure", url: "d3" });
+  assert.equal(checksSummary(view.counts), "1 failed · 1 running · 1 passed");
+  assert.deepEqual(view.reviews, [{ author: "r", state: "APPROVED" }]);
+  assert.deepEqual(view.files, [{ path: "a.js", additions: 3, deletions: 1 }]);
+  assert.equal(checksSummary({}), "");
+  assert.equal(prCheck({ context: "c", state: "PENDING" }).kind, "queued");
+});

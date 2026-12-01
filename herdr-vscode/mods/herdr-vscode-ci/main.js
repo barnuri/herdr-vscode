@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, closeOverlay, layout, run, checking, setShared, shared, readTextFile, exec, home, window } from "herdr";
 import { ctx, contextKey, repoTop, changedAt, workspace, baseName, git } from "./ws.js";
 import { parseLog, LOG_FORMAT } from "./git-core.js";
-import { byStage, duration, since, isDone, gitlabVariables, branchOf } from "./ci-core.js";
+import { byStage, duration, since, isDone, gitlabVariables, headStatus, headPollDue, branchOf } from "./ci-core.js";
 import { ciListDue } from "./perf-core.js";
 import { findNode } from "./layout-core.js";
 import { resolveProject } from "./providers.js";
@@ -22,7 +22,7 @@ import { logViewMethods, showJobLog } from "./log-view.js";
 /** @typedef {{ ref: any, vars: any[], workflows: any[]|null, workflow: string|number|null, extra?: any }} CiForm */
 /** @typedef {{ run: CiRun, jobs: CiJob[]|null, artifacts?: CiArtifact[], error?: string }} CiDetail */
 /** @typedef {{ [path: string]: { branch?: string } }} GitSummary */
-/** @typedef {{ [path: string]: { kind: string, label: string, url: string, number: number, at: number }|null }} CiSummary */
+/** @typedef {{ [path: string]: { kind: string, label: string, url: string, number: number, at: number, head?: any }|null }} CiSummary */
 
 export default class HerdrVscodeCi extends View {
   static MOD = "herdr-vscode-ci";
@@ -39,6 +39,10 @@ export default class HerdrVscodeCi extends View {
   static BYTES_PER_KB = 1024;
   static TRANSPARENT = "#00000000";
   static SUMMARY_KEY = "herdr-vscode.ci.summary";
+  // { root, at }: herdr-vscode-changes saw a push; read HEAD's runs again soon (S-G13).
+  static POKE_KEY = "herdr-vscode.ci.poke";
+  // Runs read per branch to find every workflow run of HEAD.
+  static HEAD_RUNS = 10;
   static GIT_KEY = "herdr-vscode.git";
   static NOT_A_REPO = "Not a git repository. Pick a repo in Workspace.";
   static GITLAB = "gitlab";
@@ -349,6 +353,9 @@ export default class HerdrVscodeCi extends View {
       this.seenChange = changedAt();
       this.loadRuns(cx);
     }
+    if (headPollDue({ summary: /** @type {any} */ (shared(HerdrVscodeCi.SUMMARY_KEY)), poke: /** @type {any} */ (shared(HerdrVscodeCi.POKE_KEY)), now: Date.now(), lastAt: this.summarizedAt ?? 0 })) {
+      this.summarize(cx);
+    }
     if (this.detail && !isDone(this.detail.run.kind)) {
       this.loadDetail(cx);
     } else if (/** @type {CiRun[]} */ (this.runs ?? []).some((/** @type {CiRun} */ ciRun) => !isDone(ciRun.kind))) {
@@ -367,6 +374,7 @@ export default class HerdrVscodeCi extends View {
       return;
     }
     this.summarizing = true;
+    this.summarizedAt = Date.now();
     cx.spawn(async () => {
       const summary = /** @type {CiSummary} */ ({ ...(/** @type {CiSummary} */ (shared(HerdrVscodeCi.SUMMARY_KEY))) });
       try {
@@ -390,8 +398,14 @@ export default class HerdrVscodeCi extends View {
       return;
     }
     try {
-      const [latest] = await project.runs({ ref: branch, per: 1 });
-      summary[root.path] = latest ? { kind: latest.kind, label: latest.label, url: latest.url, number: latest.number, at: Date.now() } : null;
+      const [runs, head] = await Promise.all([
+        project.runs({ ref: branch, per: HerdrVscodeCi.HEAD_RUNS }),
+        git(["rev-parse", "--verify", "-q", "HEAD"], { cwd: root.path }).catch(/** @returns {null} */ () => null),
+      ]);
+      const latest = runs[0];
+      // S-G13: the runs of the commit you are on, not only the branch's newest run.
+      const sha = head?.code === 0 ? head.stdout.trim() : null;
+      summary[root.path] = latest ? { kind: latest.kind, label: latest.label, url: latest.url, number: latest.number, at: Date.now(), head: headStatus(runs, sha) } : null;
     } catch {}
   }
 
