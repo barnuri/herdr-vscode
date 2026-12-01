@@ -65,6 +65,8 @@ export function blockedFeatureRegistrations(host, enabled) {
 
 export function blockedOwnerRegistration(owner, host, enabled) {
   return registrationsForOwner(blockedFeatureRegistrations(host, enabled), owner);
+}
+
 export const blockedModalInput = () => active("blockedModalInput", modalInputCapability);
 
 export function blockedFeatureCapabilities() {

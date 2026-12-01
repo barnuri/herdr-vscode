@@ -200,6 +200,7 @@ class HerdrVscodeActivity extends View {
       .flatMap((registration) => registration?.commands ?? []);
     if (preparedCommands.some((item) => item.id === command)) {
       this.show(command.startsWith("notebook.") ? "notebook" : "debug", cx);
+    }
     const blocked = command.startsWith("extension.") || command === "view.showExtensionsMarketplace" || command === "view.toggleAccessibleView" ? blockedFeatureCapabilities() : null;
     if (blocked) {
       runBlockedCommand(blocked, { command, ...props() }).then(() => cx.notify());
