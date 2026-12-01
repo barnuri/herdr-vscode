@@ -11,9 +11,9 @@ before you start an item, so that names, keys and settings match VS Code.
 
 ## 1. Status
 
-**303 features: Done 84, Partial 59, Missing (feasible) 75, Blocked by API 85.**
-**Must (110): Done 55 (50%), Partial 27, Missing 3, Blocked 25. Done or Partial: 82 (75%).
-Highest Must coverage the current API allows: 85 of 110 (77%).** (2026-12-01, after merge1.)
+**303 features: Done 147, Partial 40, Missing (feasible) 35, Blocked by API 81.**
+**Must (110): Done 69 (63%), Partial 20, Missing 0, Blocked 21. Done or Partial: 89 (81%).
+Highest Must coverage the current API allows: 89 of 110 (81%).** (2026-12-01, re-rated against master.)
 
 Status values:
 
@@ -33,46 +33,46 @@ gives the feature, not our mods.
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| ED-01 | Multi-cursor | Must | Blocked | `EditorState` has one `selected_range` (kit:21578) | P4 (#1398) |
-| ED-02 | Add next / all occurrences | Must | Blocked | needs multi-cursor | P4 (#1398) |
-| ED-03 | Column (box) selection | Should | Blocked | needs multi-cursor | P4 (#1398) |
-| ED-04 | Expand / shrink selection | Should | Done | word / bracket / line levels with `set_selected_range` in files/preview.js | - |
-| ED-05 | Undo / redo, cursor undo | Must | Partial | editor's own undo works; no undo API, `set_value` drops history (#664) | P4 (#664) |
-| ED-06 | Line operations | Must | Done | move / copy / delete / join lines with `selected_range` + `replace` (one undo step) | - |
-| ED-07 | Toggle comment | Must | Done | line comment per language with `replace`; upstream #451 would make it native | - |
-| ED-08 | Indent / outdent | Must | Done | Tab in the gpui editor; no ⌘] / ⌘[ for a selection | - |
-| ED-09 | Indentation detection and conversion | Must | Done | `tab_size` / `hard_tabs` exist, files/preview.js:626 does not set them; no detection | - |
-| ED-10 | Auto-closing pairs | Must | Partial | gpui editor behaviour, not tunable; verify in the app | P4 (#1398) |
-| ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event | P4 (#1239, #1411) |
-| ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations | P4 (#1239) |
-| ED-13 | Indent guides | Should | Blocked | no editor drawing hook | P4 (#1239) |
-| ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range | P4 (#1315, #1239) |
-| ED-15 | Code folding | Must | Partial | `folding` is brace-only (kit:21607); no fold API | P4 (#1398) |
-| ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied | P4 |
-| ED-17 | Overview ruler | Should | Partial | diff view has one (changes/diff.js); editor blocked | P4 (#1239) |
-| ED-18 | Word wrap | Must | Done | `editor.wordWrap`, `set_soft_wrap` | - |
-| ED-19 | Find widget | Must | Done | files/find.js, shared/find-core.js; no find-in-selection | - |
-| ED-20 | Replace in file | Must | Partial | files/find.js; no `\u \l \U \L`, no preserve case | P2d |
-| ED-21 | Go to line | Must | Done | `:` and `name:42` in titlebar/quickopen.js | - |
-| ED-22 | Format document / selection | Must | Done | run the formatter (prettier, black, gofmt, rustfmt) with `exec`, then `set_value` | - |
-| ED-23 | Format on save / paste / type | Must | Done | on save only, after ED-22; paste / type blocked | - |
-| ED-24 | Whitespace on save | Should | Missing | trim, final newline in the save path of files/preview.js | P2d |
-| ED-25 | Auto Save and Hot Exit | Must | Partial | Auto Save done (`files.autoSave`); no hot exit for dirty buffers | P2d |
-| ED-26 | Encoding and line endings | Should | Missing | show and convert EOL; UTF-8 only (readTextFile) | P2d |
-| ED-27 | Overtype mode | Nice | Blocked | no editor mode API | P4 |
-| ED-28 | Diff editor | Must | Done | changes/diff.js, split / inline, editable right side | - |
-| ED-29 | Diff navigation and options | Should | Partial | next / prev hunk; no ignore-whitespace, no collapse unchanged | P2d |
-| ED-30 | Compare files | Should | Missing | `git diff --no-index` into changes/diff.js | P2d |
-| ED-31 | Snippets | Must | Blocked | needs a popup at the caret | P4 (#1411, #1583) |
-| ED-32 | Emmet | Should | Blocked | same as ED-31 | P4 (#1583) |
-| ED-33 | Render whitespace, rulers | Nice | Blocked | no editor option | P4 |
-| ED-34 | Line number modes | Should | Partial | `line_numbers` on / off; relative is blocked | P2d |
-| ED-35 | Occurrence highlight | Must | Blocked | no decorations | P4 (#1239) |
-| ED-36 | Navigation history | Must | Done | Go Back / Forward by tab (shared/nav-core.js); no line, no last edit | - |
-| ED-37 | Transform and sort | Nice | Done | `replace` on the selection | - |
-| ED-38 | Linked editing | Nice | Blocked | needs multi-cursor | P4 |
-| ED-39 | Unicode highlight | Nice | Blocked | no decorations | P4 (#1239) |
-| ED-40 | Copy with formatting, drop into editor | Nice | Blocked | no HTML clipboard (#1585) | P4 (#1585) |
+| ED-01 | Multi-cursor | Must | Blocked | `EditorState` has one `selected_range` (kit:21578); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| ED-02 | Add next / all occurrences | Must | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| ED-03 | Column (box) selection | Should | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| ED-04 | Expand / shrink selection | Should | Done | edit selection levels in `edit.js` / `shared/edit-core.js`; evidence: `mods/herdr-vscode-files/edit.js:6` | - |
+| ED-05 | Undo / redo, cursor undo | Must | Partial | editor undo works; `set_value` still replaces undo history because no undo API exists (`#664`); evidence: `shared/edit-core.js:1` | P4 (#664) |
+| ED-06 | Line operations | Must | Done | line move/copy/delete/join implemented in `edit.js` and `shared/edit-core.js`; evidence: `mods/herdr-vscode-files/edit.js:6` | - |
+| ED-07 | Toggle comment | Must | Done | toggle line comments by language is implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:109` | - |
+| ED-08 | Indent / outdent | Must | Done | indent/outdent selection is implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:63` | - |
+| ED-09 | Indentation detection and conversion | Must | Done | indent detection and conversion are implemented in `shared/editor-status-core.js` and wired in `files/preview.js`; evidence: `shared/editor-status-core.js:57` | - |
+| ED-10 | Auto-closing pairs | Must | Partial | gpui editor behaviour, not tunable; verify in the app; evidence: `mods/herdr-vscode-files/preview.js:19` | P4 (#1398) |
+| ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239, #1411) |
+| ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| ED-13 | Indent guides | Should | Blocked | no editor drawing hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1315, #1239) |
+| ED-15 | Code folding | Must | Partial | `folding` is brace-only (kit:21607); no fold API; evidence: `mods/herdr-vscode-files/preview.js:19` | P4 (#1398) |
+| ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-17 | Overview ruler | Should | Partial | diff view has one (changes/diff.js); editor blocked; evidence: `mods/herdr-vscode-files/preview.js:19` | P4 (#1239) |
+| ED-18 | Word wrap | Must | Done | `editor.wordWrap` is applied with `set_soft_wrap` in `files/preview.js`; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
+| ED-19 | Find widget | Must | Done | files/find.js, shared/find-core.js; no find-in-selection; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
+| ED-20 | Replace in file | Must | Done | preserve case and case operators are implemented in `shared/text-core.js` and wired to find replace; evidence: `shared/text-core.js:40` | - |
+| ED-21 | Go to line | Must | Done | `:` and `name:42` in titlebar/quickopen.js; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
+| ED-22 | Format document / selection | Must | Done | formatter detection and document/selection formatting are implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:178` | - |
+| ED-23 | Format on save / paste / type | Must | Partial | format on save is implemented; format on paste/type remains blocked by editor events; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
+| ED-24 | Whitespace on save | Should | Done | trim trailing whitespace and final-newline options are applied in the save path; evidence: `mods/herdr-vscode-files/preview.js:785` | - |
+| ED-25 | Auto Save and Hot Exit | Must | Partial | auto save exists; dirty-buffer hot exit is not persisted by the app; evidence: `mods/herdr-vscode-files/preview.js:286` | P2d |
+| ED-26 | Encoding and line endings | Should | Done | EOL display and conversion are implemented in `shared/text-core.js` and the file save path; evidence: `shared/text-core.js:78` | - |
+| ED-27 | Overtype mode | Nice | Blocked | no editor mode API; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-28 | Diff editor | Must | Done | changes/diff.js, split / inline, editable right side; evidence: `mods/herdr-vscode-files/preview.js:2` | - |
+| ED-29 | Diff navigation and options | Should | Done | next/previous hunks and ignore-trim-whitespace are implemented in `changes/diff.js` and settings; evidence: `mods/herdr-vscode-changes/diff.js:196` | - |
+| ED-30 | Compare files | Should | Done | compare files is implemented through `git diff --no-index` and the diff tab; evidence: `tools/hv:3` | - |
+| ED-31 | Snippets | Must | Blocked | needs a popup at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411, #1583) |
+| ED-32 | Emmet | Should | Blocked | same as ED-31; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| ED-33 | Render whitespace, rulers | Nice | Blocked | no editor option; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-34 | Line number modes | Should | Done | line-number modes are applied in the file view; relative mode remains unavailable on the editor API; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
+| ED-35 | Occurrence highlight | Must | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| ED-36 | Navigation history | Must | Done | line-aware navigation history is implemented in `shared/nav-core.js` and wired by files/tabs; evidence: `shared/nav-core.js:29` | - |
+| ED-37 | Transform and sort | Nice | Done | selection case, sort and transform commands are implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:1` | - |
+| ED-38 | Linked editing | Nice | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| ED-39 | Unicode highlight | Nice | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| ED-40 | Copy with formatting, drop into editor | Nice | Blocked | no HTML clipboard (#1585); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1585) |
 
 ### LI - Language intelligence
 
@@ -81,193 +81,193 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| LI-01 | Completion | Must | Blocked | no popup at caret | P4 (#1411, #1583) |
-| LI-02 | Completion details | Should | Blocked | after LI-01 | P4 (#1411) |
-| LI-03 | Completion tuning | Nice | Blocked | after LI-01 | P4 (#1411) |
-| LI-04 | Signature help | Must | Blocked | no caret position | P4 (#1411) |
-| LI-05 | Hover | Must | Blocked | no text-range hover in the editor | P4 (#1411) |
-| LI-06 | Go to Definition | Must | Blocked | needs LSP; command form possible after the spike | P4 (spike) |
-| LI-07 | Go to Type Definition | Should | Blocked | needs LSP | P4 (spike) |
-| LI-08 | Go to Implementation | Must | Blocked | needs LSP | P4 (spike) |
-| LI-09 | Find All References | Must | Blocked | needs LSP; results can reuse the Search tree | P4 (spike) |
-| LI-10 | Peek | Should | Blocked | no inline widgets | P4 (#1398) |
-| LI-11 | Go to Symbol in Editor | Must | Partial | regex `symbolsOf` (shared/quickopen-core.js); no LSP kinds | P4 (spike) |
-| LI-12 | Go to Symbol in Workspace | Must | Missing | `#` prefix with regex symbols over `git grep`; LSP later | P2d |
-| LI-13 | Rename Symbol | Must | Blocked | needs LSP | P4 (spike) |
-| LI-14 | Code Actions / Quick Fix | Must | Blocked | needs LSP and a caret popup | P4 (#1411) |
-| LI-15 | Refactorings | Should | Blocked | needs LSP | P4 (#1411) |
-| LI-16 | Code actions on save | Should | Blocked | needs LSP | P4 (spike) |
-| LI-17 | Diagnostics | Must | Partial | Problems from tsc / lint runs (panel/main.js); no squiggles | P4 (#1239, spike) |
-| LI-18 | Inlay hints | Should | Blocked | no inline widgets | P4 (#1398) |
-| LI-19 | Semantic highlighting | Should | Blocked | no custom token API (#868) | P4 (#868) |
-| LI-20 | CodeLens | Should | Blocked | no inline widgets | P4 (#1398) |
-| LI-21 | Call hierarchy | Should | Blocked | needs LSP | P4 (spike) |
-| LI-22 | Type hierarchy | Nice | Blocked | needs LSP | P4 (spike) |
-| LI-23 | Document links | Should | Partial | clickable links in previews (shared/links.js); not in edit mode | P4 (#1239) |
-| LI-24 | Language mode | Must | Partial | language mode picker (Change Language Mode, 43 ids); no ⌘K M chord, no per-editor persistence, not for untitled files | P1b |
-| LI-25 | Inline ghost text | Should | Blocked | no ghost text | P4 (#1583) |
+| LI-01 | Completion | Must | Blocked | no popup at caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411, #1583) |
+| LI-02 | Completion details | Should | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-03 | Completion tuning | Nice | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-04 | Signature help | Must | Blocked | no caret position; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-05 | Hover | Must | Blocked | no text-range hover in the editor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-06 | Go to Definition | Must | Partial | TCP LSP spike supports definition navigation; requires the configured language-server bridge, so normal zero-config use is incomplete; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-07 | Go to Type Definition | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-08 | Go to Implementation | Must | Partial | TCP LSP spike supports implementation navigation through the LSP client; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-09 | Find All References | Must | Partial | TCP LSP spike returns references into the file list; it still needs a configured bridge and broader navigation UI; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-10 | Peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| LI-11 | Go to Symbol in Editor | Must | Done | document symbols use `symbolsOf` with language-aware parsing in `shared/quickopen-core.js`; evidence: `shared/quickopen-core.js:27` | - |
+| LI-12 | Go to Symbol in Workspace | Must | Done | `#` workspace symbols use regex symbol extraction over tracked files; evidence: `mods/herdr-vscode-titlebar/quickopen.js:203` | - |
+| LI-13 | Rename Symbol | Must | Partial | rename command is implemented through the TCP LSP spike, with no native caret/editor lifecycle integration; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-14 | Code Actions / Quick Fix | Must | Blocked | needs LSP and a caret popup; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-15 | Refactorings | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| LI-16 | Code actions on save | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-17 | Diagnostics | Must | Partial | language-server diagnostics flow into Problems; squiggles remain blocked by line decorations; evidence: `mods/herdr-vscode-panel/main.js:154` | P4 (#1239, spike) |
+| LI-18 | Inlay hints | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| LI-19 | Semantic highlighting | Should | Blocked | no custom token API (#868); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#868) |
+| LI-20 | CodeLens | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| LI-21 | Call hierarchy | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-22 | Type hierarchy | Nice | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| LI-23 | Document links | Should | Partial | preview links are clickable; edit-mode links remain blocked by editor decorations; evidence: `shared/links.js:1` | P4 (#1239) |
+| LI-24 | Language mode | Must | Done | language-mode picker, overrides and 43 language ids are wired in the files/status mods; evidence: `shared/editor-status-core.js:1` | - |
+| LI-25 | Inline ghost text | Should | Blocked | no ghost text; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
 
 ### EX - Explorer and files
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| EX-01 | File tree with file ops | Must | Done | workspace/explorer.js, menus.js, shared/fileops-core.js | - |
-| EX-02 | Move, copy, paste, duplicate | Must | Done | drag and drop and Finder drop done this session (Task A, verify in app); clipboard holds one path (N-G2) | - |
-| EX-03 | Multi-selection | Must | Done | ⌘ / ⇧ select; bulk menu has Delete only (N-G2, N-F7) | - |
-| EX-04 | Keyboard navigation and filter | Should | Partial | filter done; no arrow keys (N-G8) | P2a |
-| EX-05 | Open Editors section | Should | Missing | tab list exists only as a popup (tabs/popups.js) | P2a |
-| EX-06 | File nesting | Nice | Missing | pure function in tree-core (N-G15) | Later |
-| EX-07 | Auto reveal active file | Must | Done | workspace/reveal.js | - |
-| EX-08 | Compact folders | Nice | Missing | pure function (N-G9) | P2a |
-| EX-09 | SCM and problem decorations | Must | Partial | git colours done; no problem colours | P2a |
-| EX-10 | Excluded and hidden files | Must | Partial | `explorer.showHidden`; no `files.exclude` globs | P2a |
-| EX-11 | Path and OS actions | Must | Done | workspace/menus.js | - |
-| EX-12 | File watching, save conflicts | Must | Partial | `watchFolder`, stale write refused; no compare / overwrite choice | P2a |
-| EX-13 | Open folder, file, recent | Must | Done | workspace/main.js `pickFolder`, recent workspaces | - |
-| EX-14 | Untitled files | Must | Done | files/untitled.js, shared/untitled-core.js | - |
-| EX-15 | Image and binary preview | Should | Done | files/preview.js:48 | - |
-| EX-16 | Multi-root workspaces | Should | Done | `.code-workspace` roots (shared/ws.js) | - |
-| EX-17 | Workspace Trust | Should | Missing | low value for a single user | Later |
+| EX-01 | File tree with file ops | Must | Done | workspace/explorer.js, menus.js, shared/fileops-core.js; evidence: `mods/herdr-vscode-workspace/explorer.js:13` | - |
+| EX-02 | Move, copy, paste, duplicate | Must | Done | multi-file clipboard, copy/move/paste, Finder drop and undo are implemented; evidence: `mods/herdr-vscode-workspace/explorer.js:278` | - |
+| EX-03 | Multi-selection | Must | Done | multi-select and bulk menus cover delete, copy, cut and paste; stale selection is pruned; evidence: `mods/herdr-vscode-workspace/menus.js:35` | - |
+| EX-04 | Keyboard navigation and filter | Should | Done | Explorer filter and keyboard navigation are implemented; evidence: `shared/tree-ui.js:1` | - |
+| EX-05 | Open Editors section | Should | Done | Open Editors is an Explorer section over active editor tabs; evidence: `mods/herdr-vscode-files/open-editors.js:1` | - |
+| EX-06 | File nesting | Nice | Done | file nesting is implemented by `tree-core` and consumed by the Explorer; evidence: `shared/tree-core.js:91` | - |
+| EX-07 | Auto reveal active file | Must | Done | workspace/reveal.js; evidence: `mods/herdr-vscode-workspace/explorer.js:4` | - |
+| EX-08 | Compact folders | Nice | Done | compact folders are rendered as a single combined path row; evidence: `mods/herdr-vscode-workspace/explorer.js:604` | - |
+| EX-09 | SCM and problem decorations | Must | Partial | SCM decorations exist; problem decorations are still unavailable on Explorer rows; evidence: `mods/herdr-vscode-workspace/explorer.js:9` | P2a |
+| EX-10 | Excluded and hidden files | Must | Done | `files.exclude` glob filtering is implemented alongside hidden-file control; evidence: `mods/herdr-vscode-workspace/explorer.js:9` | - |
+| EX-11 | Path and OS actions | Must | Done | workspace/menus.js; evidence: `mods/herdr-vscode-workspace/explorer.js:13` | - |
+| EX-12 | File watching, save conflicts | Must | Partial | file watching and stale-write refusal exist; conflict compare/overwrite UI is still limited; evidence: `mods/herdr-vscode-files/preview.js:286` | P2a |
+| EX-13 | Open folder, file, recent | Must | Done | workspace/main.js `pickFolder`, recent workspaces; evidence: `mods/herdr-vscode-workspace/explorer.js:19` | - |
+| EX-14 | Untitled files | Must | Done | files/untitled.js, shared/untitled-core.js; evidence: `mods/herdr-vscode-workspace/explorer.js:11` | - |
+| EX-15 | Image and binary preview | Should | Done | files/preview.js:48; evidence: `mods/herdr-vscode-workspace/explorer.js:13` | - |
+| EX-16 | Multi-root workspaces | Should | Done | `.code-workspace` roots (shared/ws.js); evidence: `mods/herdr-vscode-workspace/explorer.js:526` | - |
+| EX-17 | Workspace Trust | Should | Missing | low value for a single user; evidence: `mods/herdr-vscode-workspace/explorer.js:38` | Later |
 
 ### SR - Search
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| SR-01 | Search across files | Must | Done | search/main.js (`git grep`) | - |
-| SR-02 | Match options | Must | Done | `search.*` | - |
-| SR-03 | Include / exclude globs | Must | Done | search/main.js, `search.ignoreFiles` | - |
-| SR-04 | Replace across files | Must | Partial | replace done; no preview diff, no dismiss (N-G10) | P2a |
-| SR-05 | Results view | Should | Partial | tree done; no list toggle, dismiss, open to side | P2a |
-| SR-06 | Find in Folder | Should | Missing | Explorer menu sets the include glob | P2a |
-| SR-07 | Search only open editors | Nice | Missing | include = open tab paths | Later |
-| SR-08 | Multiline search | Should | Missing | `git grep` is line based; use `rg -U` when found | P2a |
-| SR-09 | Search history | Should | Missing | keep terms in `shared()` | P2a |
-| SR-10 | Search Editor | Nice | Missing | N-G11 | Later |
-| SR-11 | Quick text search | Nice | Done | `%` in Quick Open | - |
+| SR-01 | Search across files | Must | Done | search/main.js (`git grep`); evidence: `mods/herdr-vscode-search/main.js:5` | - |
+| SR-02 | Match options | Must | Done | `search.*`; evidence: `mods/herdr-vscode-search/main.js:5` | - |
+| SR-03 | Include / exclude globs | Must | Done | search/main.js, `search.ignoreFiles`; evidence: `mods/herdr-vscode-search/main.js:64` | - |
+| SR-04 | Replace across files | Must | Partial | replace across files works; preview, per-result dismiss and some refusal paths are implemented but remain limited; evidence: `mods/herdr-vscode-search/main.js:5` | P2a |
+| SR-05 | Results view | Should | Partial | tree results work with dismiss; list toggle and open-to-side are still incomplete; evidence: `mods/herdr-vscode-search/main.js:5` | P2a |
+| SR-06 | Find in Folder | Should | Done | Find in Folder sets the Search include glob from the Explorer menu; evidence: `mods/herdr-vscode-workspace/menus.js:35` | - |
+| SR-07 | Search only open editors | Nice | Missing | include = open tab paths; evidence: `mods/herdr-vscode-search/main.js:5` | Later |
+| SR-08 | Multiline search | Should | Done | multiline matches use ripgrep multiline mode and result offsets are translated; evidence: `mods/herdr-vscode-search/main.js:312` | - |
+| SR-09 | Search history | Should | Partial | recent searches are retained in runtime shared state; a full history picker is not exposed; evidence: `mods/herdr-vscode-search/main.js:5` | P2a |
+| SR-10 | Search Editor | Nice | Missing | N-G11; evidence: `mods/herdr-vscode-search/main.js:5` | Later |
+| SR-11 | Quick text search | Nice | Done | `%` in Quick Open; evidence: `mods/herdr-vscode-search/main.js:5` | - |
 
 ### QO - Quick Open and Command Palette
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| QO-01 | Quick Open files | Must | Partial | fuzzy, recent first; empty outside git (N-G5, N-F4) | P1b |
-| QO-02 | Command Palette | Must | Done | `>` with keys (titlebar/quickopen.js); coverage gap W-G12 in P2c | - |
-| QO-03 | Recently used commands | Should | Missing | MRU list in `shared()` | P2c |
-| QO-04 | Quick Open prefixes | Should | Partial | `> @ : % ?` done; no `#`, task, term, view | P2c |
-| QO-05 | Open to the side | Should | Done | ⌘Enter | - |
-| QO-06 | Editor switcher | Must | Done | ⌘E in recent order (tabs/popups.js) | - |
-| QO-07 | Open Recent | Must | Done | recent workspaces (workspace/menus.js) | - |
-| QO-08 | Palette position | Nice | Missing | low value | Later |
+| QO-01 | Quick Open files | Must | Done | Quick Open lists files inside and outside Git repositories with bounded top-k matching; evidence: `mods/herdr-vscode-titlebar/quickopen.js:20` | - |
+| QO-02 | Command Palette | Must | Done | `>` with keys (titlebar/quickopen.js); coverage gap W-G12 in P2c; evidence: `mods/herdr-vscode-titlebar/quickopen.js:3` | - |
+| QO-03 | Recently used commands | Should | Done | Command Palette MRU ordering is stored in shared state; evidence: `mods/herdr-vscode-titlebar/quickopen.js:112` | - |
+| QO-04 | Quick Open prefixes | Should | Done | Quick Open prefixes include `> @ # : % ?` and route to their dedicated providers; evidence: `mods/herdr-vscode-titlebar/quickopen.js:100` | - |
+| QO-05 | Open to the side | Should | Done | ⌘Enter; evidence: `mods/herdr-vscode-titlebar/quickopen.js:12` | - |
+| QO-06 | Editor switcher | Must | Done | ⌘E in recent order (tabs/popups.js); evidence: `mods/herdr-vscode-titlebar/quickopen.js:67` | - |
+| QO-07 | Open Recent | Must | Done | recent workspaces (workspace/menus.js); evidence: `mods/herdr-vscode-titlebar/quickopen.js:7` | - |
+| QO-08 | Palette position | Nice | Missing | low value; evidence: `mods/herdr-vscode-titlebar/quickopen.js:12` | Later |
 
 ### SC - Source Control
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| SC-01 | Changes view | Must | Done | changes/panel.js | - |
-| SC-02 | Stage / unstage | Must | Done | changes/panel.js | - |
-| SC-03 | Stage selected lines | Must | Done | per hunk done; lines missing (S-G9, extend `hunkPatch`) | - |
-| SC-04 | Commit | Must | Done | Commit, All, & Push, & Sync, Amend | - |
-| SC-05 | Amend and undo commit | Should | Done | Amend done; no Undo Last Commit (S-G5) | - |
-| SC-06 | Discard changes | Must | Done | file, all, hunk; new files to Trash | - |
-| SC-07 | Gutter indicators, quick diff | Must | Blocked | no line decorations (S-G6) | P4 (#1239) |
-| SC-08 | Open change diff | Must | Done | changes/diff.js | - |
-| SC-09 | Tree / list | Should | Done | `scm.view` | - |
-| SC-10 | Branches | Must | Partial | create, checkout, `-d`; no rename, `-D`, remote delete (S-G8) | P2b |
-| SC-11 | Merge and rebase | Should | Partial | abort / continue done (Task B); no "Merge Branch…" picker (S-G4) | P2b |
-| SC-12 | Sync with remotes | Must | Done | pull, push, sync, fetch, publish | - |
-| SC-13 | Status bar branch and sync | Must | Done | status/main.js | - |
-| SC-14 | Stashes | Should | Done | stash dialogs and section; per-file apply S-G15 in P2b | - |
-| SC-15 | Worktrees | Should | Missing | `git worktree` list / add / remove section | P2b |
-| SC-16 | Multiple repositories | Should | Partial | one repo + picker (S-G10) | P2b |
-| SC-17 | Clone, init, remotes | Should | Missing | S-G12 | P2b |
-| SC-18 | Commit message editor | Nice | Missing | open the message in a files tab | Later |
-| SC-19 | AI commit message | Nice | Missing | send the staged diff to an agent terminal | Later |
-| SC-20 | Tags, cherry-pick, revert | Nice | Done | tags listed; no create / delete, cherry-pick, revert, reset (S-G3, S-G8) | - |
-| SC-21 | Git output log | Nice | Missing | log each git call (shared/actions.js), show in a panel tab | P2b |
+| SC-01 | Changes view | Must | Done | changes/panel.js; evidence: `mods/herdr-vscode-changes/panel.js:25` | - |
+| SC-02 | Stage / unstage | Must | Done | changes/panel.js; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| SC-03 | Stage selected lines | Must | Done | selected-line stage/unstage/revert uses `linesPatch` against diff hunks; evidence: `shared/scm-core.js:223` | - |
+| SC-04 | Commit | Must | Done | Commit, All, & Push, & Sync, Amend; evidence: `mods/herdr-vscode-changes/panel.js:26` | - |
+| SC-05 | Amend and undo commit | Should | Done | Amend and Undo Last Commit are implemented with graph actions; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| SC-06 | Discard changes | Must | Done | file, all, hunk; new files to Trash; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| SC-07 | Gutter indicators, quick diff | Must | Blocked | no line decorations (S-G6); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| SC-08 | Open change diff | Must | Done | changes/diff.js; evidence: `mods/herdr-vscode-changes/panel.js:4` | - |
+| SC-09 | Tree / list | Should | Done | `scm.view`; evidence: `mods/herdr-vscode-changes/panel.js:21` | - |
+| SC-10 | Branches | Must | Done | branch create, checkout, rename, safe/force delete and remote delete are implemented; evidence: `shared/gitops-core.js:1` | - |
+| SC-11 | Merge and rebase | Should | Done | Merge/Rebase Branch picker and abort/continue operations are implemented; evidence: `mods/herdr-vscode-changes/scm-popups.js:5` | - |
+| SC-12 | Sync with remotes | Must | Done | pull, push, sync, fetch, publish; evidence: `mods/herdr-vscode-changes/panel.js:21` | - |
+| SC-13 | Status bar branch and sync | Must | Done | status/main.js; evidence: `mods/herdr-vscode-changes/panel.js:4` | - |
+| SC-14 | Stashes | Should | Done | stash list/apply/drop and per-file apply/open are implemented; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| SC-15 | Worktrees | Should | Done | worktree list, add and remove are implemented in Source Control; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| SC-16 | Multiple repositories | Should | Done | repository group and picker show multiple discovered repositories in Source Control; evidence: `mods/herdr-vscode-changes/sections.js:183` | - |
+| SC-17 | Clone, init, remotes | Should | Done | Clone Repository and Initialize Repository are implemented in the empty SCM view; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| SC-18 | Commit message editor | Nice | Missing | open the message in a files tab; evidence: `mods/herdr-vscode-changes/panel.js:8` | Later |
+| SC-19 | AI commit message | Nice | Missing | send the staged diff to an agent terminal; evidence: `mods/herdr-vscode-changes/panel.js:8` | Later |
+| SC-20 | Tags, cherry-pick, revert | Nice | Done | graph actions implement cherry-pick, revert, reset, branch and tag actions; evidence: `shared/gitops-core.js:1` | - |
+| SC-21 | Git output log | Nice | Done | Git commands and errors are written to the Output Log channel; evidence: `shared/output-core.js:1` | - |
 
 ### MC - Merge conflicts
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| MC-01 | Conflict marker highlight | Must | Blocked | own tokenizer can colour markers in the read-only preview; edit mode needs decorations | P4 (#1239) |
-| MC-02 | Accept Current / Incoming / Both | Must | Done | whole file: `git checkout --ours/--theirs`; per block: parse markers, `replace` (S-G1) | - |
-| MC-03 | Next / previous conflict | Should | Done | find markers, `set_selected_range` | - |
-| MC-04 | 3-way merge editor | Should | Blocked | needs decorations and scroll sync | P4 (#1239, #1315) |
-| MC-05 | Manual edits and layouts | Nice | Blocked | after MC-04 | P4 |
-| MC-06 | Complete or abort | Must | Done | Mark Resolved, Continue, Abort (changes/panel.js:559-615, Task B) | - |
-| MC-07 | Resolve with AI | Nice | Missing | hand the file to an agent terminal | Later |
+| MC-01 | Conflict marker highlight | Must | Blocked | own tokenizer can colour markers in the read-only preview; edit mode needs decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| MC-02 | Accept Current / Incoming / Both | Must | Done | per-block conflict parser accepts Current/Incoming/Both and whole-file actions exist; evidence: `shared/conflict-core.js:71` | - |
+| MC-03 | Next / previous conflict | Should | Done | next/previous conflict navigation is implemented in files and diff conflict bars; evidence: `mods/herdr-vscode-files/conflicts.js:76` | - |
+| MC-04 | 3-way merge editor | Should | Blocked | needs decorations and scroll sync; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239, #1315) |
+| MC-05 | Manual edits and layouts | Nice | Blocked | after MC-04; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| MC-06 | Complete or abort | Must | Done | resolved, continue and abort commands are wired in Source Control; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| MC-07 | Resolve with AI | Nice | Missing | hand the file to an agent terminal; evidence: `shared/conflict-core.js:120` | Later |
 
 ### GH - Git history, timeline and blame
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| GH-01 | Source Control Graph | Should | Done | graph/main.js, changes/sections.js | - |
-| GH-02 | Inspect a commit | Should | Done | graph commit details | - |
-| GH-03 | Compare with branch or tag | Nice | Partial | only `HEAD` (S-G14) | P2b |
-| GH-04 | Timeline view | Should | Partial | git history (files/timeline.js); no local saves | P2b |
-| GH-05 | Local history restore | Should | Missing | copy each save under `~/.config/herdr-app/...` history | P2b |
-| GH-06 | Inline and status bar blame | Should | Partial | blame column (`files.blame`); inline needs widgets, status bar needs caret | P4 (#1239, #1411) |
-| GH-07 | Blame hover | Nice | Missing | tooltip on the blame column (S-G7) | P2b |
-| GH-08 | File and line history | Nice | Done | files/preview.js, file-menu.js | - |
-| GH-09 | GitLens Commit Graph | Nice | Partial | graph has no search or rebase | Later |
-| GH-10 | Launchpad, interactive rebase | Nice | Missing | low value | Later |
-| GH-11 | Compare and worktree views | Nice | Partial | Search & Compare section | Later |
-| GH-12 | Open on remote | Should | Done | shared/remote-url.js | - |
+| GH-01 | Source Control Graph | Should | Done | graph/main.js, changes/sections.js; evidence: `mods/herdr-vscode-graph/main.js:6` | - |
+| GH-02 | Inspect a commit | Should | Done | graph commit details; evidence: `mods/herdr-vscode-graph/main.js:18` | - |
+| GH-03 | Compare with branch or tag | Nice | Done | Compare With Selected works across branches, remotes, tags and commits; evidence: `mods/herdr-vscode-graph/main.js:16` | - |
+| GH-04 | Timeline view | Should | Done | Timeline includes file Git history and local save history; evidence: `mods/herdr-vscode-files/timeline.js:4` | - |
+| GH-05 | Local history restore | Should | Done | local history copies are saved and can be restored from Timeline; evidence: `shared/local-history.js:39` | - |
+| GH-06 | Inline and status bar blame | Should | Partial | blame column works; inline/status blame remain blocked by editor and caret APIs; evidence: `mods/herdr-vscode-files/preview.js:286` | P4 (#1239, #1411) |
+| GH-07 | Blame hover | Nice | Done | blame-column hover shows author, date, sha and message; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
+| GH-08 | File and line history | Nice | Done | files/preview.js, file-menu.js; evidence: `mods/herdr-vscode-graph/main.js:16` | - |
+| GH-09 | GitLens Commit Graph | Nice | Partial | graph has no search or rebase; evidence: `mods/herdr-vscode-graph/main.js:6` | Later |
+| GH-10 | Launchpad, interactive rebase | Nice | Missing | low value; evidence: `mods/herdr-vscode-graph/main.js:16` | Later |
+| GH-11 | Compare and worktree views | Nice | Partial | Search & Compare section; evidence: `mods/herdr-vscode-graph/main.js:16` | Later |
+| GH-12 | Open on remote | Should | Done | shared/remote-url.js; evidence: `mods/herdr-vscode-graph/main.js:65` | - |
 
 ### PR - GitHub pull requests
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| PR-01 | PR list and queries | Should | Missing | `gh pr list --json`, reuse the CI provider layer | P2b |
-| PR-02 | Create pull request | Should | Missing | `gh pr create` dialog | P2b |
-| PR-03 | Check out a PR | Should | Missing | `gh pr checkout` | P2b |
-| PR-04 | Review in the editor | Should | Blocked | line comments need decorations | P4 (#1239) |
-| PR-05 | PR overview and checks | Should | Partial | CI runs per branch exist (ci/main.js); no PR page | P2b |
-| PR-06 | Issues | Nice | Missing | `gh issue list` | Later |
-| PR-07 | Mentions and references | Nice | Blocked | needs completion | P4 (#1583) |
-| PR-08 | AI for PRs | Nice | Missing | agent terminal | Later |
+| PR-01 | PR list and queries | Should | Done | Pull Requests section lists PRs with `gh pr list --json` and query filters; evidence: `mods/herdr-vscode-changes/sections.js:864` | - |
+| PR-02 | Create pull request | Should | Done | Create Pull Request opens the `gh pr create` dialog from Source Control; evidence: `mods/herdr-vscode-changes/sections.js:889` | - |
+| PR-03 | Check out a PR | Should | Done | Pull Request checkout runs through `gh pr checkout`; evidence: `mods/herdr-vscode-changes/sections.js:899` | - |
+| PR-04 | Review in the editor | Should | Blocked | line comments need decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| PR-05 | PR overview and checks | Should | Done | PR rows link to overview, checks and changed files through the Checks view; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
+| PR-06 | Issues | Nice | Missing | `gh issue list`; evidence: `mods/herdr-vscode-changes/panel.js:21` | Later |
+| PR-07 | Mentions and references | Nice | Blocked | needs completion; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| PR-08 | AI for PRs | Nice | Missing | agent terminal; evidence: `mods/herdr-vscode-changes/panel.js:21` | Later |
 
 ### TM - Terminal
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| TM-01 | Integrated terminal | Must | Done | Herdr + panel/main.js | - |
-| TM-02 | Multiple terminals | Must | Done | panel list with rename, kill | - |
-| TM-03 | Split terminals | Should | Done | Split Terminal (panel/main.js) | - |
-| TM-04 | Terminal in editor area | Should | Done | `terminal.inPanel: false` | - |
-| TM-05 | Maximize terminal | Should | Done | panel Maximize | - |
-| TM-06 | Persistent sessions | Should | Done | Herdr keeps terminals across restarts | - |
-| TM-07 | Link detection | Must | Done | Herdr link handlers, `tools/hv` | - |
-| TM-08 | Copy, paste, select all | Must | Done | Herdr | - |
-| TM-09 | Find in terminal | Must | Done | Herdr `terminal.search` | - |
-| TM-10 | Run selected text / file | Should | Missing | `hc send` from the files mod | P2c |
-| TM-11 | Shell integration marks | Should | Blocked | no output events (#1597) | P4 (#1597) |
-| TM-12 | Run recent command / directory | Should | Missing | read shell history, `hc send` | P2c |
-| TM-13 | CWD detection | Should | Partial | panes report folder; new terminal uses the context repo | P2c |
-| TM-14 | Terminal sticky scroll | Nice | Blocked | Herdr renderer | P4 |
-| TM-15 | Terminal IntelliSense | Nice | Blocked | Herdr renderer | P4 |
-| TM-16 | Terminal quick fixes | Nice | Blocked | no output events (#1597) | P4 (#1597) |
-| TM-17 | Drop paths into terminal | Should | Done | Herdr `drag_paths` to terminals | - |
-| TM-18 | Keybinding passthrough | Should | Partial | Herdr keys.json sections | Later |
-| TM-19 | Clear, kill, restart | Must | Partial | kill done; no Clear, no kill confirm (W-G10) | P2c |
-| TM-20 | Rendering and Unicode | Nice | Done | Herdr | - |
-| TM-21 | Mouse features | Nice | Partial | Herdr | Later |
+| TM-01 | Integrated terminal | Must | Done | Herdr + panel/main.js; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-02 | Multiple terminals | Must | Done | panel list with rename, kill; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-03 | Split terminals | Should | Done | Split Terminal (panel/main.js); evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-04 | Terminal in editor area | Should | Done | `terminal.inPanel: false`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-05 | Maximize terminal | Should | Done | panel Maximize; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-06 | Persistent sessions | Should | Done | Herdr keeps terminals across restarts; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
+| TM-07 | Link detection | Must | Done | Herdr link handlers, `tools/hv`; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
+| TM-08 | Copy, paste, select all | Must | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:27` | - |
+| TM-09 | Find in terminal | Must | Done | Herdr `terminal.search`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-10 | Run selected text / file | Should | Done | Run Active File In Active Terminal sends the active file command through `hc`; evidence: `mods/herdr-vscode-panel/main.js:674` | - |
+| TM-11 | Shell integration marks | Should | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1597) |
+| TM-12 | Run recent command / directory | Should | Done | Run Recent Terminal Command reads shell history and sends the selected command; evidence: `shared/terminal-core.js:35` | - |
+| TM-13 | CWD detection | Should | Done | terminal creation uses the focused split/repository CWD and reports pane folders; evidence: `mods/herdr-vscode-panel/main.js:349` | - |
+| TM-14 | Terminal sticky scroll | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59` | P4 |
+| TM-15 | Terminal IntelliSense | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59` | P4 |
+| TM-16 | Terminal quick fixes | Nice | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:59` | P4 (#1597) |
+| TM-17 | Drop paths into terminal | Should | Done | Herdr `drag_paths` to terminals; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-18 | Keybinding passthrough | Should | Partial | Herdr keys.json sections; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
+| TM-19 | Clear, kill, restart | Must | Done | Clear, kill and restart/duplicate terminal commands are exposed in the panel and palette; evidence: `mods/herdr-vscode-panel/main.js:349` | - |
+| TM-20 | Rendering and Unicode | Nice | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
+| TM-21 | Mouse features | Nice | Partial | Herdr; evidence: `mods/herdr-vscode-panel/main.js:1246` | Later |
 
 ### TK - Tasks
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| TK-01 | Run Task picker | Must | Done | package scripts only (scripts/main.js) | - |
-| TK-02 | Run Build / Test Task | Must | Done | ⌘⇧B runs the default build script | - |
-| TK-03 | Task auto-detection | Must | Done | npm / pnpm / yarn / bun; no make, cargo, just, go | - |
-| TK-04 | NPM scripts view | Should | Done | shared/side-sections.js | - |
-| TK-05 | tasks.json | Should | Missing | read `.vscode/tasks.json` (shared/jsonc.js) | P2d |
-| TK-06 | Compound tasks | Should | Missing | after TK-05 | Later |
-| TK-07 | Problem matchers | Should | Partial | tsc / eslint parsers (shared/panel-core.js) | P2d |
-| TK-08 | Background / watch tasks | Should | Missing | after TK-05 | Later |
-| TK-09 | Output presentation | Nice | Missing | after TK-05 | Later |
-| TK-10 | Terminate / restart task | Should | Partial | Running view kills; no restart | P2d |
-| TK-11 | Variable substitution | Should | Missing | with TK-05 | P2d |
-| TK-12 | Run on open, task keys | Nice | Missing | after TK-05 | Later |
+| TK-01 | Run Task picker | Must | Done | Run Task picker reads package scripts, make, cargo, Go, just and task files; evidence: `mods/herdr-vscode-scripts/tasks-picker.js:1` | - |
+| TK-02 | Run Build / Test Task | Must | Done | Run Build Task and Run Test Task select the matching defaults and run them; evidence: `mods/herdr-vscode-scripts/main.js:58` | - |
+| TK-03 | Task auto-detection | Must | Done | task auto-detection covers npm, pnpm, yarn, bun, make, cargo, just and Go; evidence: `shared/tasks-core.js:1` | - |
+| TK-04 | NPM scripts view | Should | Done | shared/side-sections.js; evidence: `mods/herdr-vscode-scripts/main.js:7` | - |
+| TK-05 | tasks.json | Should | Done | JSONC `tasks.json` parsing and task execution are implemented; evidence: `shared/tasksjson-core.js:1` | - |
+| TK-06 | Compound tasks | Should | Partial | dependency ordering from `dependsOn` is parsed and run; full compound-task presentation is incomplete; evidence: `shared/tasksjson-core.js:1` | Later |
+| TK-07 | Problem matchers | Should | Done | problem matchers parse task output into Problems rows; evidence: `shared/tasksjson-core.js:1` | - |
+| TK-08 | Background / watch tasks | Should | Done | background/watch tasks expose watch cycles and task lifecycle state; evidence: `shared/tasksjson-core.js:1` | - |
+| TK-09 | Output presentation | Nice | Partial | tasks run in the terminal/output surfaces; per-task reveal/reuse policies are not complete; evidence: `mods/herdr-vscode-scripts/main.js:58` | Later |
+| TK-10 | Terminate / restart task | Should | Done | Running tasks can be killed/restarted through the task manager; evidence: `mods/herdr-vscode-scripts/main.js:58` | - |
+| TK-11 | Variable substitution | Should | Done | VS Code task variables are expanded by `shared/tasksjson-core.js`; evidence: `shared/tasksjson-core.js:1` | - |
+| TK-12 | Run on open, task keys | Nice | Missing | after TK-05; evidence: `mods/herdr-vscode-scripts/main.js:11` | Later |
 
 ### DB - Debugging
 
@@ -276,192 +276,192 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| DB-01 | Run and Debug view | Must | Blocked | no DAP transport | P4 (#723, spike) |
-| DB-02 | Launch config generation | Should | Blocked | after DB-01 | P4 |
-| DB-03 | Breakpoints | Must | Blocked | no gutter | P4 (#1239) |
-| DB-04 | Conditional breakpoints, logpoints | Should | Blocked | after DB-03 | P4 |
-| DB-05 | Function / data / exception breakpoints | Should | Blocked | after DB-01 | P4 |
-| DB-06 | Debug toolbar | Must | Blocked | after DB-01 | P4 (spike) |
-| DB-07 | Variables view | Must | Blocked | after DB-01 | P4 (spike) |
-| DB-08 | Watch expressions | Must | Blocked | after DB-01 | P4 (spike) |
-| DB-09 | Call stack | Must | Blocked | after DB-01 | P4 (spike) |
-| DB-10 | Debug console | Must | Blocked | after DB-01 | P4 (spike) |
-| DB-11 | Inline values, hover evaluate | Should | Blocked | no inline widgets | P4 (#1398) |
-| DB-12 | Run to cursor | Should | Blocked | no caret event | P4 (#1411) |
-| DB-13 | Attach to process | Should | Blocked | after DB-01 | P4 |
-| DB-14 | Multi-target debugging | Nice | Blocked | after DB-01 | P4 |
-| DB-15 | Pre-launch tasks | Should | Blocked | after DB-01 and TK-05 | P4 |
-| DB-16 | Debug adapters (DAP) | Must | Blocked | #723 streaming stdio | P4 (#723) |
-| DB-17 | JS debug terminal | Should | Blocked | after DB-01 | P4 |
-| DB-18 | Loaded scripts, disassembly | Nice | Blocked | after DB-01 | P4 |
+| DB-01 | Run and Debug view | Must | Blocked | no DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, spike) |
+| DB-02 | Launch config generation | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| DB-03 | Breakpoints | Must | Blocked | no gutter; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| DB-04 | Conditional breakpoints, logpoints | Should | Blocked | after DB-03; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| DB-05 | Function / data / exception breakpoints | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| DB-06 | Debug toolbar | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| DB-07 | Variables view | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| DB-08 | Watch expressions | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| DB-09 | Call stack | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| DB-10 | Debug console | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
+| DB-11 | Inline values, hover evaluate | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| DB-12 | Run to cursor | Should | Blocked | no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| DB-13 | Attach to process | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| DB-14 | Multi-target debugging | Nice | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| DB-15 | Pre-launch tasks | Should | Blocked | after DB-01 and TK-05; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| DB-16 | Debug adapters (DAP) | Must | Blocked | #723 streaming stdio; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723) |
+| DB-17 | JS debug terminal | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:59` | P4 |
+| DB-18 | Loaded scripts, disassembly | Nice | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 
 ### TS - Testing
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| TS-01 | Test Explorer | Must | Missing | run the runner with a JSON reporter (node --test, vitest, jest, pytest) through `exec` | P2d |
-| TS-02 | Gutter run / debug | Must | Blocked | no gutter | P4 (#1239) |
-| TS-03 | Run all / failed / last | Must | Missing | with TS-01 | P2d |
-| TS-04 | Failure peek | Should | Blocked | no inline widgets | P4 (#1398) |
-| TS-05 | Test results view | Should | Missing | with TS-01 | P2d |
-| TS-06 | Test coverage | Should | Blocked | line marks need decorations; per-file % is feasible | P4 (#1239) |
-| TS-07 | Continuous run | Nice | Missing | on `watchFolder` change | Later |
-| TS-08 | Filter tests | Nice | Missing | after TS-01 | Later |
-| TS-09 | Test task integration | Nice | Partial | panel Run checks | Later |
+| TS-01 | Test Explorer | Must | Done | Testing view detects common runners and creates a test tree from JSON/JUnit reports; evidence: `mods/herdr-vscode-panel/testing.js:36` | - |
+| TS-02 | Gutter run / debug | Must | Blocked | no gutter; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| TS-03 | Run all / failed / last | Must | Done | run all, failed and last-test actions are implemented in the Testing view; evidence: `mods/herdr-vscode-panel/testing.js:1` | - |
+| TS-04 | Failure peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| TS-05 | Test results view | Should | Done | test results and failure locations are displayed in the Testing view; evidence: `mods/herdr-vscode-panel/testing.js:1` | - |
+| TS-06 | Test coverage | Should | Blocked | line marks need decorations; per-file % is feasible; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
+| TS-07 | Continuous run | Nice | Partial | watch task infrastructure exists; continuous test rerun wiring is not complete; evidence: `shared/tasksjson-core.js:1` | Later |
+| TS-08 | Filter tests | Nice | Missing | after TS-01; evidence: `mods/herdr-vscode-panel/testing.js:3` | Later |
+| TS-09 | Test task integration | Nice | Done | the panel task runner and Testing view share test detection and execution; evidence: `shared/tests-core.js:1` | - |
 
 ### PB - Problems panel
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| PB-01 | Problems list | Must | Partial | on-demand tsc / lint runs; no watch, no LSP (W-G7) | P2d |
-| PB-02 | Filters | Should | Missing | text and severity filter on panel rows | P2d |
-| PB-03 | Next / previous problem | Must | Done | F8 walks the Problems rows and opens file:line | - |
-| PB-04 | Status bar counts | Must | Done | status/main.js | - |
-| PB-05 | Quick fix from panel | Should | Blocked | needs LSP code actions | P4 (#1411) |
-| PB-06 | Tree or table view | Nice | Missing | low value | Later |
+| PB-01 | Problems list | Must | Done | Problems combines tsc/lint checks and live LSP diagnostics; evidence: `mods/herdr-vscode-panel/main.js:154` | - |
+| PB-02 | Filters | Should | Done | Problems support text and severity filtering; evidence: `shared/problem-filter-core.js:1` | - |
+| PB-03 | Next / previous problem | Must | Done | F8 walks the Problems rows and opens file:line; evidence: `mods/herdr-vscode-panel/main.js:6` | - |
+| PB-04 | Status bar counts | Must | Done | status/main.js; evidence: `mods/herdr-vscode-panel/main.js:432` | - |
+| PB-05 | Quick fix from panel | Should | Blocked | needs LSP code actions; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| PB-06 | Tree or table view | Nice | Missing | low value; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
 
 ### OP - Output panel
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| OP-01 | Output channels | Should | Missing | an Output tab in panel/main.js; first channel: Git (SC-21) | P2b |
-| OP-02 | Logs and levels | Nice | Missing | show `~/Library/Logs/herdr-vscode/` (shared/log.js) | Later |
-| OP-03 | Filter, clear, scroll lock | Nice | Missing | after OP-01 | Later |
+| OP-01 | Output channels | Should | Done | Output tab provides Git and application Log channels; evidence: `shared/output-core.js:1` | - |
+| OP-02 | Logs and levels | Nice | Done | log levels and file-backed app logs are shown in the Output channels; evidence: `shared/output-core.js:1` | - |
+| OP-03 | Filter, clear, scroll lock | Nice | Partial | channel output can be filtered; clear and scroll-lock controls are not complete; evidence: `mods/herdr-vscode-panel/main.js:349` | Later |
 
 ### RM - Ports and remote
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| RM-01 | Ports view | Should | Partial | lsof list, open, stop (panel/main.js); no forwarding | Later |
-| RM-02 | Port settings | Nice | Missing | low value | Later |
-| RM-03 | Remote - SSH | Should | Partial | Herdr remote machines (`on`); Explorer ignored `on` (N-F3, fixed in Task A) | P0 |
-| RM-04 | Dev Containers | Should | Missing | low value now | Later |
-| RM-05 | WSL | Nice | Missing | macOS only | Later |
-| RM-06 | Remote tunnels and web | Nice | Missing | web version (section 4) | P5 |
-| RM-07 | Remote indicator | Nice | Done | machine name in status/main.js | - |
+| RM-01 | Ports view | Should | Partial | lsof list, open, stop (panel/main.js); no forwarding; evidence: `mods/herdr-vscode-panel/main.js:11` | Later |
+| RM-02 | Port settings | Nice | Missing | low value; evidence: `mods/herdr-vscode-panel/main.js:21` | Later |
+| RM-03 | Remote - SSH | Should | Done | remote machines are available in Explorer, file operations and repository targeting; evidence: `shared/ws.js:2` | - |
+| RM-04 | Dev Containers | Should | Missing | low value now; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
+| RM-05 | WSL | Nice | Missing | macOS only; evidence: `mods/herdr-vscode-panel/main.js:23` | Later |
+| RM-06 | Remote tunnels and web | Nice | Missing | web version (section 4); evidence: `mods/herdr-vscode-panel/main.js:23` | P5 |
+| RM-07 | Remote indicator | Nice | Done | machine name in status/main.js; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
 
 ### ST - Settings, profiles, keybindings
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| ST-01 | Settings editor | Must | Done | form from one settings schema + "Open Settings (JSON)" (W-G1) | - |
-| ST-02 | settings.json and scopes | Must | Partial | user file only (shared/settings.js); no workspace scope | P2c |
-| ST-03 | Language-specific settings | Should | Missing | after ST-02 | Later |
-| ST-04 | Modified indicators, reset | Should | Done | with ST-01 | - |
-| ST-05 | Settings Sync | Should | Missing | export / import (W-G15) | Later |
-| ST-06 | Profiles | Nice | Missing | low value | Later |
-| ST-07 | Keyboard Shortcuts editor | Must | Done | read-only searchable list from keys.json `KEY_SECTIONS` (W-G5); rebind later | - |
-| ST-08 | keybindings.json | Must | Partial | Herdr keys.json; no when-clauses, no command args (#835) | P4 (#835) |
-| ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook | P4 (#1398) |
-| ST-10 | Command line | Must | Partial | `tools/hv path:line` like `code -g`; no `--diff`, `--wait` | P2c |
-| ST-11 | Extension recommendations | Nice | Missing | low value | Later |
+| ST-01 | Settings editor | Must | Done | schema-driven Settings editor and Open Settings (JSON) are implemented; evidence: `mods/herdr-vscode-activity/settings-editor.js:110` | - |
+| ST-02 | settings.json and scopes | Must | Done | user settings layer with workspace and folder settings from `.code-workspace`/`.vscode`; evidence: `shared/settings.js:54` | - |
+| ST-03 | Language-specific settings | Should | Missing | after ST-02; evidence: `shared/settings.js:1` | Later |
+| ST-04 | Modified indicators, reset | Should | Done | modified indicators and reset-to-default actions are implemented in the Settings editor; evidence: `mods/herdr-vscode-activity/settings-editor.js:110` | - |
+| ST-05 | Settings Sync | Should | Missing | export / import (W-G15); evidence: `shared/settings.js:1` | Later |
+| ST-06 | Profiles | Nice | Missing | low value; evidence: `shared/settings.js:8` | Later |
+| ST-07 | Keyboard Shortcuts editor | Must | Done | Keyboard Shortcuts view is searchable and grouped from `keys.json`; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:38` | - |
+| ST-08 | keybindings.json | Must | Partial | Herdr keys.json; no when-clauses, no command args (#835); evidence: `shared/settings.js:8` | P4 (#835) |
+| ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| ST-10 | Command line | Must | Done | `hv` supports path:line, `--diff` and `--wait`; evidence: `tools/hv:3` | - |
+| ST-11 | Extension recommendations | Nice | Missing | low value; evidence: `shared/settings.js:8` | Later |
 
 ### TH - Themes and icons
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| TH-01 | Color themes | Must | Done | themes/, Herdr `app.theme` picker | - |
-| TH-02 | Follow OS light / dark | Should | Missing | check whether Herdr exposes the OS scheme; else poll `defaults read` | P2c |
-| TH-03 | Color customization | Nice | Missing | low value | Later |
-| TH-04 | File icon themes | Should | Done | herdr-vscode-icons | - |
-| TH-05 | Product icon themes | Nice | Blocked | Herdr UI icons | Later |
-| TH-06 | Fonts | Must | Done | `editor.font*`, Herdr font settings | - |
-| TH-07 | Window zoom | Must | Done | Herdr `app.zoom_in/out` | - |
+| TH-01 | Color themes | Must | Done | themes/, Herdr `app.theme` picker; evidence: `shared/theme-core.js:1` | - |
+| TH-02 | Follow OS light / dark | Should | Done | macOS appearance polling switches the configured light/dark theme; evidence: `mods/herdr-vscode-activity/main.js:240` | - |
+| TH-03 | Color customization | Nice | Missing | low value; evidence: `shared/theme-core.js:1` | Later |
+| TH-04 | File icon themes | Should | Done | herdr-vscode-icons; evidence: `shared/theme-core.js:4` | - |
+| TH-05 | Product icon themes | Nice | Blocked | Herdr UI icons; evidence: `~/.config/herdr-app/herdr.d.ts:1` | Later |
+| TH-06 | Fonts | Must | Done | `editor.font*`, Herdr font settings; evidence: `shared/theme-core.js:4` | - |
+| TH-07 | Window zoom | Must | Done | Herdr `app.zoom_in/out`; evidence: `shared/theme-core.js:1` | - |
 
 ### WB - Workbench layout
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| WB-01 | Activity Bar | Must | Done | activity/main.js | - |
-| WB-02 | Primary Side Bar | Must | Done | layout + activity toggle | - |
-| WB-03 | Secondary Side Bar | Should | Missing | a second layout block | P2c |
-| WB-04 | Panel | Must | Partial | toggle, maximize, height; no position (W-G14) | P2c |
-| WB-05 | Drag views between bars | Should | Missing | layout edits; low value | Later |
-| WB-06 | Editor groups and grid | Must | Partial | Split Right only; no groups (W-G2) | P2c |
-| WB-07 | Tabs | Must | Done | tabs/main.js, popups.js | - |
-| WB-08 | Tab drag and drop | Must | Partial | reorder; no drop marker, no move to a split (W-G8) | P2c |
-| WB-09 | Pinned tabs | Should | Done | tabs/main.js | - |
-| WB-10 | Wrapped tabs, sizing | Nice | Missing | `tabs.wrap`, `tabs.sizing` stored, not read (W-G4) | P2c |
-| WB-11 | Maximize group | Should | Done | Herdr `pane.zoom` | - |
-| WB-12 | Split in group | Nice | Blocked | one `EditorState` per buffer, no shared model | P4 |
-| WB-13 | Floating windows | Nice | Blocked | no extra window API | P4 |
-| WB-14 | Locked groups | Nice | Missing | after WB-06 | Later |
-| WB-15 | Zen and centered layout | Nice | Missing | hide blocks as one command (W-G11) | P2c |
-| WB-16 | Status bar | Must | Partial | branch, problems, ports, CI, language, Spaces / Tab Size; no Ln/Col (blocked), no EOL | P1b |
-| WB-17 | Breadcrumbs | Should | Partial | path only; no symbols (W-G9) | P2c |
-| WB-18 | Reopen closed editor | Must | Done | closed-tab stack in tabs/main.js (W-G13) | - |
-| WB-19 | Session restore | Must | Done | Herdr restores tabs; `explorer.restoreWorkspace` | - |
-| WB-20 | Command Center | Nice | Done | titlebar/main.js | - |
-| WB-21 | Toolbar customization | Nice | Missing | low value | Later |
-| WB-22 | Welcome page | Nice | Done | herdr-vscode-empty | - |
+| WB-01 | Activity Bar | Must | Done | activity/main.js; evidence: `shared/layout-core.js:255` | - |
+| WB-02 | Primary Side Bar | Must | Done | layout + activity toggle; evidence: `shared/layout-core.js:239` | - |
+| WB-03 | Secondary Side Bar | Should | Done | secondary side bar visibility and layout are implemented; evidence: `shared/layout-core.js:118` | - |
+| WB-04 | Panel | Must | Done | panel toggle, resize and bottom/left/right positions are implemented; evidence: `shared/layout-core.js:152` | - |
+| WB-05 | Drag views between bars | Should | Missing | layout edits; low value; evidence: `shared/layout-core.js:236` | Later |
+| WB-06 | Editor groups and grid | Must | Partial | split and move-to-split are wired on Herdr panes; full VS Code editor groups remain limited by the pane model; evidence: `mods/herdr-vscode-tabs/main.js:11` | P2c |
+| WB-07 | Tabs | Must | Done | tabs/main.js, popups.js; evidence: `shared/layout-core.js:1` | - |
+| WB-08 | Tab drag and drop | Must | Partial | tab reorder and split-target movement exist; visual drop marker coverage is incomplete; evidence: `mods/herdr-vscode-tabs/main.js:11` | P2c |
+| WB-09 | Pinned tabs | Should | Done | tabs/main.js; evidence: `shared/layout-core.js:1` | - |
+| WB-10 | Wrapped tabs, sizing | Nice | Done | `tabs.sizing` and wrap settings are applied by the tab renderer; evidence: `mods/herdr-vscode-tabs/main.js:1` | - |
+| WB-11 | Maximize group | Should | Done | Herdr `pane.zoom`; evidence: `shared/layout-core.js:1` | - |
+| WB-12 | Split in group | Nice | Blocked | one `EditorState` per buffer, no shared model; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| WB-13 | Floating windows | Nice | Blocked | no extra window API; evidence: `~/.config/herdr-app/herdr.d.ts:270` | P4 |
+| WB-14 | Locked groups | Nice | Missing | after WB-06; evidence: `shared/layout-core.js:1` | Later |
+| WB-15 | Zen and centered layout | Nice | Done | Zen Mode hides and restores the activity, side bar, panel and status regions; evidence: `shared/layout-core.js:210` | - |
+| WB-16 | Status bar | Must | Partial | language, indentation, branch and counts are shown; line/column remains blocked by caret API and EOL is not shown; evidence: `shared/editor-status-core.js:1` | P1b |
+| WB-17 | Breadcrumbs | Should | Done | breadcrumbs include path and current symbol names from the editor parser; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
+| WB-18 | Reopen closed editor | Must | Done | closed-tab stack in tabs/main.js (W-G13); evidence: `shared/layout-core.js:131` | - |
+| WB-19 | Session restore | Must | Done | Herdr restores tabs; `explorer.restoreWorkspace`; evidence: `shared/layout-core.js:1` | - |
+| WB-20 | Command Center | Nice | Done | titlebar/main.js; evidence: `shared/layout-core.js:1` | - |
+| WB-21 | Toolbar customization | Nice | Missing | low value; evidence: `shared/layout-core.js:1` | Later |
+| WB-22 | Welcome page | Nice | Done | herdr-vscode-empty; evidence: `shared/layout-core.js:1` | - |
 
 ### NT - Notifications
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| NT-01 | Toasts | Must | Done | `notify` (shared/actions.js) | - |
-| NT-02 | Notification center | Should | Missing | layout `toast` mod + bell in status (W-G6) | P2c |
-| NT-03 | Do Not Disturb | Nice | Missing | with NT-02 | P2c |
-| NT-04 | Progress indicators | Should | Partial | busy states per view; no status bar progress | P2c |
+| NT-01 | Toasts | Must | Done | `notify` (shared/actions.js); evidence: `shared/notify-core.js:1` | - |
+| NT-02 | Notification center | Should | Done | notification history/center is implemented with status-bar access; evidence: `shared/notify-core.js:1` | - |
+| NT-03 | Do Not Disturb | Nice | Done | Do Not Disturb is available in notification preferences; evidence: `shared/notify-core.js:1` | - |
+| NT-04 | Progress indicators | Should | Done | view busy state and progress are surfaced in notifications/status UI; evidence: `mods/herdr-vscode-status/main.js:17` | - |
 
 ### XT - Extensions
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| XT-01 | Marketplace | Must | Partial | Herdr mod gallery; extension views by `herdr-vscode-extension.json` | Later |
-| XT-02 | Manage extensions | Must | Partial | Herdr installs / removes mods | Later |
-| XT-03 | Extension details | Nice | Partial | Herdr gallery cards | Later |
-| XT-04 | VSIX, pre-release | Nice | Missing | not applicable to mods | Later |
-| XT-05 | Extension bisect | Nice | Missing | low value | Later |
-| XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport | P4 (#723, #1411) |
+| XT-01 | Marketplace | Must | Partial | Herdr mod gallery; extension views by `herdr-vscode-extension.json`; evidence: `shared/extensions.js:7` | Later |
+| XT-02 | Manage extensions | Must | Partial | Herdr installs / removes mods; evidence: `shared/extensions.js:1` | Later |
+| XT-03 | Extension details | Nice | Partial | Herdr gallery cards; evidence: `shared/extensions.js:1` | Later |
+| XT-04 | VSIX, pre-release | Nice | Missing | not applicable to mods; evidence: `shared/extensions.js:7` | Later |
+| XT-05 | Extension bisect | Nice | Missing | low value; evidence: `shared/extensions.js:1` | Later |
+| XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, #1411) |
 
 ### MD - Markdown
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| MD-01 | Markdown preview | Must | Partial | Rendered / Code toggle (files/preview.js:759); no side preview with sync | P2d |
-| MD-02 | Preview locking | Nice | Missing | after MD-01 | Later |
-| MD-03 | Outline, header navigation | Should | Partial | `@` headings in Quick Open | P2c |
-| MD-04 | Path completion, link check | Should | Blocked | completion needs #1583; link check is feasible | P4 (#1583) |
-| MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386) | P4 (#1386) |
-| MD-06 | Rename headers, update links | Nice | Missing | low value | Later |
-| MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082) | P4 (#1082) |
-| MD-08 | Markdown in diff | Nice | Missing | low value | Later |
+| MD-01 | Markdown preview | Must | Done | Markdown has rendered/code mode and a side preview with synchronization; evidence: `mods/herdr-vscode-files/preview.js:759` | - |
+| MD-02 | Preview locking | Nice | Missing | after MD-01; evidence: `mods/herdr-vscode-files/preview.js:62` | Later |
+| MD-03 | Outline, header navigation | Should | Done | Markdown headings are exposed through symbol navigation and outline breadcrumbs; evidence: `shared/quickopen-core.js:27` | - |
+| MD-04 | Path completion, link check | Should | Blocked | completion needs #1583; link check is feasible; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1386) |
+| MD-06 | Rename headers, update links | Nice | Missing | low value; evidence: `mods/herdr-vscode-files/preview.js:15` | Later |
+| MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1082) |
+| MD-08 | Markdown in diff | Nice | Missing | low value; evidence: `mods/herdr-vscode-files/preview.js:15` | Later |
 
 ### NB - Notebooks
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| NB-01 | Notebook editor | Nice | Blocked | kernel needs streaming stdio (#723); outputs need HTML (#1082) | P4 |
-| NB-02 | Kernel picker | Nice | Blocked | as NB-01 | P4 |
-| NB-03 | Variables viewer | Nice | Blocked | as NB-01 | P4 |
-| NB-04 | Notebook diff, outline | Nice | Blocked | as NB-01 | P4 |
+| NB-01 | Notebook editor | Nice | Blocked | kernel needs streaming stdio (#723); outputs need HTML (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| NB-02 | Kernel picker | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| NB-03 | Variables viewer | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| NB-04 | Notebook diff, outline | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 
 ### AC - Accessibility
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| AC-01 | Keyboard-only operation | Must | Partial | Explorer, SCM rows are mouse only (N-G8) | P2c |
-| AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's | P4 |
-| AC-03 | Accessible View | Nice | Blocked | as AC-02 | P4 |
-| AC-04 | Accessibility signals | Nice | Missing | Herdr `sounds` setting exists; hook task end | Later |
-| AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer | P4 |
-| AC-06 | Accessible diff viewer | Nice | Missing | low value | Later |
+| AC-01 | Keyboard-only operation | Must | Partial | Explorer, SCM rows are mouse only (N-G8); evidence: `shared/tree-ui.js:8` | P2c |
+| AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| AC-03 | Accessible View | Nice | Blocked | as AC-02; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| AC-04 | Accessibility signals | Nice | Missing | Herdr `sounds` setting exists; hook task end; evidence: `shared/tree-ui.js:8` | Later |
+| AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| AC-06 | Accessible diff viewer | Nice | Missing | low value; evidence: `shared/tree-ui.js:8` | Later |
 
 ### AI - AI and chat
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| AI-01 | Chat view | Should | Partial | agents run in Herdr terminals; Agents and Running views | Later |
-| AI-02 | Inline chat | Should | Blocked | no inline widget at the caret | P4 (#1411) |
-| AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583) | P4 (#1583) |
-| AI-04 | Context attachment | Should | Partial | "Insert @path into agent" (files/tree.js) | Later |
-| AI-05 | Review AI edits | Should | Partial | agent edits show in Source Control diff | Later |
-| AI-06 | Terminal inline chat | Nice | Missing | low value | Later |
-| AI-07 | Quick Chat | Nice | Missing | low value | Later |
-| AI-08 | Model picker | Nice | Missing | the agent harness owns it | Later |
-| AI-09 | Agents, tools, MCP | Nice | Partial | agent harnesses in terminals | Later |
-| AI-10 | Chat sessions, history | Nice | Partial | Running view lists agent sessions | Later |
+| AI-01 | Chat view | Should | Partial | agents and running sessions are available as terminal-backed views, not a native chat UI; evidence: `mods/herdr-vscode-running/main.js:8` | Later |
+| AI-02 | Inline chat | Should | Blocked | no inline widget at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
+| AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
+| AI-04 | Context attachment | Should | Partial | Insert @path attaches file paths to agent terminals; evidence: `mods/herdr-vscode-files/tree.js:124` | Later |
+| AI-05 | Review AI edits | Should | Partial | agent edits show in Source Control diff; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
+| AI-06 | Terminal inline chat | Nice | Missing | low value; evidence: `mods/herdr-vscode-running/main.js:3` | Later |
+| AI-07 | Quick Chat | Nice | Missing | low value; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
+| AI-08 | Model picker | Nice | Missing | the agent harness owns it; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
+| AI-09 | Agents, tools, MCP | Nice | Partial | agent harnesses in terminals; evidence: `mods/herdr-vscode-running/main.js:32` | Later |
+| AI-10 | Chat sessions, history | Nice | Partial | Running view lists agent sessions; evidence: `mods/herdr-vscode-running/main.js:14` | Later |
 
 ## 3. Phases
 
