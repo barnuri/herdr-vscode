@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
-import { theme, exec } from "herdr";
+import { theme, exec, hc, panes, focused, run } from "herdr";
 import { git, baseName } from "./ws.js";
 import { parseLog, LOG_FORMAT, timeAgo, parseRemote, providerOf, parseNameStatus } from "./git-core.js";
 import { GRAPH_FORMAT, parseGraphLog, refLabels, layoutGraph } from "./graph-core.js";
@@ -13,6 +13,7 @@ import { askConfirm } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
 import { logError } from "./log.js";
 import { deleteBranchArgs, deleteRemoteBranchArgs, renameBranchArgs, integrateArgs, splitRemoteBranch, parseWorktreeList, worktreeAddArgs, prListArgs, parsePrList, prViewArgs, parsePrView, checksSummary } from "./gitops-core.js";
+import { issueListArgs, parseIssueList, aiHandoffPrompt } from "./gitops-c3-core.js";
 
 /** @param {(args: string[]) => Promise<any>} runGit @returns {Promise<any[]>} */
 async function loadWorktrees(runGit) {
@@ -34,6 +35,7 @@ const TAGS = "tags";
 const COMPARE = "compare";
 const WORKTREES = "worktrees";
 const PULLS = "pulls";
+const ISSUES = "issues";
 const PR_KIND = "pr";
 const PR_BODY_LINES = 8;
 const PR_TIMEOUT_MS = 30000;
@@ -68,7 +70,7 @@ const BASE_CANDIDATES = ["origin/staging", "origin/main", "origin/master"];
 const SECTIONS = [
   [COMMITS, "Commits", "git-commit", "ansi4"], [BRANCHES, "Branches", "branch", "ansi2"], [REMOTES, "Remotes", "cloud", "ansi6"],
   [STASHES, "Stashes", "archive", "ansi5"], [TAGS, "Tags", "tag", "ansi3"], [COMPARE, "Search & Compare", "compare", "accent"],
-  [WORKTREES, "Worktrees", "layers", "ansi4"], [PULLS, "Pull Requests", "merge", "ansi5"],
+  [WORKTREES, "Worktrees", "layers", "ansi4"], [PULLS, "Pull Requests", "merge", "ansi5"], [ISSUES, "Issues", "alert-circle", "ansi3"],
 ];
 const MODES = [["message", "Message"], ["author", "Author"], ["file", "File"], ["sha", "Commit"]];
 
@@ -189,6 +191,14 @@ export const sectionMethods = {
     return parsePrList(result.stdout);
   },
 
+  async loadIssues() {
+    const result = await exec("gh", issueListArgs(), { cwd: this.root, on: this.on ?? null, timeout: 30000 }).catch((/** @type {any} */ error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
+    if (result.code !== 0) {
+      return { error: `gh issue list failed: ${(result.stderr || result.stdout || "").trim().split("\n").pop() || "is gh installed and signed in?"}` };
+    }
+    return parseIssueList(result.stdout);
+  },
+
   /** @param {any} id @returns {any} */
   sectionLoader(id) {
     const loaders = {
@@ -200,6 +210,7 @@ export const sectionMethods = {
       [COMPARE]: (/** @type {any} */ runGit) => this.loadCompare(runGit),
       [WORKTREES]: loadWorktrees,
       [PULLS]: () => this.loadPulls(),
+      [ISSUES]: () => this.loadIssues(),
     };
     return /** @type {Record<string, any>} */ (loaders)[id] ?? null;
   },
@@ -488,6 +499,7 @@ export const sectionMethods = {
       case "revealPath": return exec("open", [command.path]).catch(() => {});
       case "prCheckout": return this.checkoutPull(command.number, command.head);
       case "prOverview": return this.togglePull(command.number, cx);
+      case "prAi": return this.handoffPullAi(command.number, command.title);
       case "createPull": return this.createPull();
       default: return undefined;
     }
@@ -771,6 +783,9 @@ export const sectionMethods = {
         IconButton({ id: "pr-reload", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.loadSection(PULLS, cx) }),
       ];
     }
+    if (id === ISSUES) {
+      return [IconButton({ id: "issue-reload", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.loadSection(ISSUES, cx) })];
+    }
     if (id === STASHES) {
       return [IconButton({ id: "st-new", icon: "plus", label: "Stash Changes…", size: 20, disabled: !this.files.length, onClick: (cx) => this.runCmd({ cmd: "stashAsk" }, cx) })];
     }
@@ -855,6 +870,25 @@ export const sectionMethods = {
     const existing = (Array.isArray(this.data.branches) ? this.data.branches : []).some((/** @type {any} */ candidate) => candidate.name === branch);
     const args = worktreeAddArgs(this.root, branch, existing);
     this.confirmGit({ title: `Create worktree for ${branch}?`, detail: `git ${args.join(" ")}`, label: "Create", doing: "Creating worktree", done: `Worktree at ${args.find((arg) => arg.startsWith("/")) ?? ""}` }, args);
+  },
+
+  /** @param {any} colors @param {any} issues @returns {any} */
+  renderIssues(colors, issues) {
+    if (!issues.length) {
+      return [Message("No open issues")];
+    }
+    return issues.map((/** @type {any} */ issue) => this.refRow(colors, `issue-${issue.number}`, {
+      icon: "alert-circle",
+      iconColor: colors.ansi3,
+      name: `#${issue.number} ${issue.title}`,
+      sub: [issue.author, issue.assignees.length ? `assigned ${issue.assignees.join(", ")}` : "", issue.labels.join(", ")].filter(Boolean).join(" · "),
+      tip: `#${issue.number} ${issue.title}\nClick to open on GitHub`,
+      onClick: () => exec("open", [issue.url]).catch(() => {}),
+      onMenu: () => openScmMenu(this.uid, [
+        { id: "web", icon: "globe", color: colors.ansi4, label: "Open on GitHub", url: issue.url },
+        { id: "copy", icon: "copy", label: "Copy Link", copy: issue.url },
+      ]),
+    }));
   },
 
   /** @param {any} colors @param {any} pulls @returns {any} */
@@ -958,9 +992,27 @@ export const sectionMethods = {
       { id: "files", icon: "files", label: "Review Changes on GitHub", url: `${pr.url}/files` },
       { id: "checks", icon: "ci", label: "Open Checks on GitHub", url: `${pr.url}/checks` },
       { id: "cmp", icon: "compare", label: "Compare HEAD with Its Branch", cmd: { cmd: "compareWith", ref: `origin/${pr.head}` } },
+      { id: "ai", icon: "sparkle", color: colors.accent, label: "Review with AI", cmd: { cmd: "prAi", number: pr.number, title: pr.title } },
       { sep: true, id: "s1" },
       { id: "copy", icon: "copy", label: "Copy Link", copy: pr.url },
     ]);
+  },
+
+  /** @param {number} number @param {string} title */
+  async handoffPullAi(number, title) {
+    const tab = focused()?.tab;
+    const agent = panes().find((pane) => pane.tab === tab && pane.terminal && (pane.program?.agent || pane.app || pane.status));
+    if (!agent?.terminal) {
+      logError(MOD, "AI PR handoff failed", "No agent terminal in this tab");
+      return;
+    }
+    const prompt = aiHandoffPrompt("pr", `#${number} ${title}`, this.root ?? "");
+    const result = await hc(["send", agent.terminal, `${prompt} `]).catch((/** @type {any} */ error) => ({ code: -1, stderr: String(error?.message ?? error) }));
+    if (result.code !== 0) {
+      logError(MOD, "AI PR handoff failed", String(result.stderr || ("stdout" in result ? result.stdout : "") || ""));
+      return;
+    }
+    run("pane.focus", { terminal: agent.terminal });
   },
 
   /** @param {number} number @param {string} head @returns {any} */
@@ -1015,6 +1067,7 @@ export const sectionMethods = {
       [COMPARE]: () => this.renderCompare(colors, data),
       [WORKTREES]: () => this.renderWorktrees(colors, data),
       [PULLS]: () => this.renderPulls(colors, data),
+      [ISSUES]: () => this.renderIssues(colors, data),
     };
     return /** @type {Record<string, any>} */ (renderers)[id]?.() ?? [];
   },

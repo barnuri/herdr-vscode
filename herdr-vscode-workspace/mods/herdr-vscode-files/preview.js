@@ -118,6 +118,7 @@ export const previewMethods = /** @type {any} */ ({
     this.propsFile = initProps.file?.root && initProps.file?.rel ? initProps.file : null;
     // A kept tab (props.fixed) shows its own file and never follows the space's preview.
     this.fixed = Boolean(initProps.fixed && this.propsFile);
+    this.previewLocked = this.fixed;
     this.mdCode = false;
     this.blameOn = initProps.blame === true || getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true;
     whenSettings(cx, (cx) => {
@@ -167,6 +168,7 @@ export const previewMethods = /** @type {any} */ ({
     const kept = this.myTab ? keptTabs()[this.myTab] : null;
     if (kept?.value?.rel) {
       this.fixed = true;
+      this.previewLocked = true;
       this.propsFile = kept.value;
     }
   },
@@ -183,6 +185,29 @@ export const previewMethods = /** @type {any} */ ({
     setShared(KEPT_KEY, { ...keptTabs(), [this.myTab]: { mod: MOD, value } });
     this.fixed = true;
     this.propsFile = value;
+  },
+
+  togglePreviewLock(/** @type {any} */ cx) {
+    this.previewLocked = !this.previewLocked;
+    if (this.previewLocked) {
+      this.fixed = true;
+      this.propsFile = this.file ? { root: this.file.root, on: this.file.on ?? null, rel: this.file.rel } : this.propsFile;
+      this.myTab ??= viewerTab(MOD, this.viewSpace);
+      if (this.myTab && this.propsFile) {
+        setShared(KEPT_KEY, { ...keptTabs(), [this.myTab]: { mod: MOD, value: this.propsFile } });
+      }
+    } else {
+      this.fixed = false;
+      this.propsFile = null;
+      this.myTab ??= viewerTab(MOD, this.viewSpace);
+      if (this.myTab) {
+        const kept = { ...keptTabs() };
+        delete kept[this.myTab];
+        setShared(KEPT_KEY, kept);
+      }
+      this.syncPreview(cx);
+    }
+    cx.notify();
   },
 
   // A tab opened onto a file shares it as the space's preview, so the tab bar, breadcrumbs and Timeline see it.
@@ -977,7 +1002,8 @@ export const previewMethods = /** @type {any} */ ({
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(parentFolder(file.rel)))
       .when(isMarkdown, (el) => el
         .child(IconButton({ id: "pv-md", icon: "eye", label: "Rendered", active: !this.mdCode, onClick: (cx) => this.setMdCode(false, cx), size: 22 }))
-        .child(IconButton({ id: "pv-code", icon: "file", label: "Code", active: this.mdCode, onClick: (cx) => this.setMdCode(true, cx), size: 22 })))
+        .child(IconButton({ id: "pv-code", icon: "file", label: "Code", active: this.mdCode, onClick: (cx) => this.setMdCode(true, cx), size: 22 }))
+        .when(!this.propsFile || Boolean(this.myTab), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "eye", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
       .when(showsCode && real, (el) => this.codeTools(t, el))
       .when(editable, (el) => this.editTools(t, el))
       .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: EXTERNAL_PREVIEW(file.rel) ? "Open Preview" : "Open in default app", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })));

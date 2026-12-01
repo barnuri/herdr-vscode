@@ -1,12 +1,13 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
-import { theme, shared, setShared, exec, readTextFile } from "herdr";
+import { theme, shared, setShared, exec, readTextFile, hc, panes, focused, run } from "herdr";
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
+import { aiHandoffPrompt, commitEditorMessage } from "./gitops-c3-core.js";
 import { isLight } from "./icons-core.js";
 import { workspace, setActive } from "./ws.js";
 import { showInViewer } from "./tabs.js";
@@ -265,6 +266,29 @@ export const panelMethods = /** @type {any} */ ({
     cx.notify();
   },
 
+  openCommitEditor() {
+    if (!this.root) {
+      return;
+    }
+    showInViewer(FILES_MOD, { root: this.root, on: this.on ?? null, rel: ".git/COMMIT_EDITMSG", edit: true }, "Commit Message");
+  },
+
+  async handoffAi(/** @type {"commit"|"conflict"} */ kind, /** @type {string} */ subject = "") {
+    const tab = focused()?.tab;
+    const agent = panes().find((pane) => pane.tab === tab && pane.terminal && (pane.program?.agent || pane.app || pane.status));
+    if (!agent?.terminal) {
+      toast(MOD, { title: "No agent terminal in this tab", body: "Open or focus an agent terminal, then try again.", level: "warning" });
+      return;
+    }
+    const prompt = aiHandoffPrompt(kind, subject, this.root ?? "");
+    const result = await hc(["send", agent.terminal, `${prompt} `]).catch((/** @type {any} */ error) => ({ code: -1, stderr: String(error?.message ?? error) }));
+    if (result.code !== 0) {
+      toast(MOD, { title: "Couldn't send to the agent", body: String(result.stderr || ("stdout" in result ? result.stdout : "") || "").trim(), level: "error" });
+      return;
+    }
+    run("pane.focus", { terminal: agent.terminal });
+  },
+
   runFileCmd(/** @type {any} */ command, /** @type {any} */ file, /** @type {any} */ cx) {
     switch (command.cmd) {
       case STAGE: return this.index(STAGE, [file], cx);
@@ -302,6 +326,9 @@ export const panelMethods = /** @type {any} */ ({
       case VIEW_COMMAND: return this.setView(command.value, cx);
       case "stashAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "stash", staged: Boolean(command.staged) }));
       case "stashPush": return this.stashPush(command, cx);
+      case "aiCommit": return this.handoffAi("commit");
+      case "aiConflict": return this.handoffAi("conflict", command.path);
+      case "commitEditor": return this.openCommitEditor();
       case "branchAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "branch", from: this.branch ?? this.head?.slice(0, SHORT_SHA) }));
       case "createBranch": return this.createBranch(command, cx);
       case "cloneRepo": return this.cloneRepo(command);
@@ -699,10 +726,10 @@ export const panelMethods = /** @type {any} */ ({
     const groups = this.groups();
     const mode = this.commitMode(primary, kind);
     const message = this.message.value().trim();
-    if (!this.canCommit(mode, message, groups)) {
+    const root = this.root;
+    if (!this.canCommit(mode, message, groups) && message) {
       return undefined;
     }
-    const root = this.root;
     const expectedHead = this.amendHead;
     this.busy = true;
     this.note = null;
@@ -710,9 +737,14 @@ export const panelMethods = /** @type {any} */ ({
     cx.spawn(async (/** @type {any} */ cx) => {
       let committed = false;
       try {
-        await this.runCommit({ mode, message, root, expectedHead, unstaged: groups.unstaged });
+        const editorText = message ? "" : await readTextFile(`${root}/.git/COMMIT_EDITMSG`).catch(() => "");
+        const finalMessage = message || commitEditorMessage(editorText);
+        if (!this.canCommit(mode, finalMessage, groups)) {
+          throw new Error("Enter a commit message first");
+        }
+        await this.runCommit({ mode, message: finalMessage, root, expectedHead, unstaged: groups.unstaged });
         committed = true;
-        this.rememberMessage(message);
+        this.rememberMessage(finalMessage);
       } catch (error) {
         logError("herdr-vscode-changes", "commit failed", String(/** @type {any} */ (error)?.message ?? error));
         this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${/** @type {any} */ (error).message}`;
@@ -792,6 +824,7 @@ export const panelMethods = /** @type {any} */ ({
     openScmMenu(this.uid, [
       { id: "diff", icon: "split", label: "Open Changes", cmd: { cmd: "openDiff", path: file.path, scope } },
       { id: "file", icon: "file-code", label: "Open File", cmd: { cmd: "openFile", path: file.path }, disabled: deleted },
+      ...(file.conflict ? [{ id: "ai-conflict", icon: "sparkle", label: "Resolve with AI", cmd: { cmd: "aiConflict", path: file.path } }] : []),
       { sep: true, id: "s1" },
       indexItem,
       { id: "discard", icon: "discard", label: "Discard Changes…", color: theme().ansi1, cmd: { cmd: "discard", path: file.path }, disabled: isStaged || file.conflict },
@@ -846,6 +879,8 @@ export const panelMethods = /** @type {any} */ ({
     const all = !groups.staged.length;
     const kind = all ? COMMIT_ALL : COMMIT;
     openScmMenu(this.uid, [
+      { id: "editor", icon: "external", label: "Open Message in Editor", cmd: { cmd: "commitEditor" } },
+      { id: "ai", icon: "sparkle", color: colors.accent, label: "Generate Message with AI", sub: "uses staged diff", cmd: { cmd: "aiCommit" }, disabled: !groups.staged.length },
       { id: "c", icon: "commit-check", color: colors.accent, label: all ? "Commit All" : "Commit", sub: all ? `${groups.unstaged.length}` : `${groups.staged.length} staged`, cmd: { cmd: COMMIT, kind }, disabled: noMessage || this.amend },
       // oxlint-disable-next-line unicorn/no-thenable -- `then` is the follow-up step name ("push"/"sync"), never awaited
       { id: "cp", icon: "arrow-up", color: colors.ansi6, label: all ? "Commit All & Push" : "Commit & Push", cmd: { cmd: COMMIT, kind, then: "push" }, disabled: noMessage || this.amend || !this.branch },
@@ -1106,7 +1141,9 @@ export const panelMethods = /** @type {any} */ ({
         cx.stop_propagation();
         this.commit(cx);
       })
-      .child(Textarea.new(this.message).id("c-msg").w_full().min_h(26).px(6).pt(4).text_size(TEXT.body))
+      .child(h_flex().items_start()
+        .child(Textarea.new(this.message).id("c-msg").flex_1().min_h(26).px(6).pt(4).text_size(TEXT.body))
+        .child(IconButton({ id: "c-editor", icon: "external", label: "Open Commit Message in Editor", size: 20, disabled: !this.root, onClick: () => this.openCommitEditor() })))
       .when(this.amend || info.len > 0, (el) => el.child(h_flex().h(20).flex_none().px(6).gap(6).items_center()
         .when(this.amend, (el) => el.child(h_flex().h(16).px(6).gap(4).items_center().rounded(8).bg(tint(colors.ansi3, "26")).text_size(TEXT.tiny).text_color(colors.ansi3)
           .child(Icon("pencil", 9)).child("AMEND")))
