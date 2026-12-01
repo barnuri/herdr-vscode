@@ -2,15 +2,12 @@
 // `runHc(args)` runs `hc` and resolves { code, stdout, stderr }; the W1 server mounts these methods
 // on its JSON-RPC socket, shell-server.mjs mounts them on POST /api/rpc.
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
-import path from "node:path";
 import { isAddress, openArgs, opArgs } from "../../shared/web-terminal-core.js";
 import { toTerminalInfo } from "../../shared/host.js";
+import { resolveHc } from "./hc-path.mjs";
 
 /** @typedef {{ code: number, stdout: string, stderr: string }} RunResult */
 /** @typedef {(args: string[]) => Promise<RunResult>} RunHc */
-
-export const hcFallbackPath = () => path.join(homedir(), ".local/bin/hc");
 
 /** @param {string} executable @param {string[]} args */
 function runHcAt(executable, args) {
@@ -26,16 +23,7 @@ function runHcAt(executable, args) {
 }
 
 /** @type {RunHc} */
-export const runHc = async (args) => {
-  try {
-    return await runHcAt("hc", args);
-  } catch (error) {
-    if (/** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") {
-      throw error;
-    }
-    return runHcAt(hcFallbackPath(), args);
-  }
-};
+export const runHc = (args) => runHcAt(resolveHc(), args);
 
 /** @param {RunResult} result */
 function parseJson(result) {

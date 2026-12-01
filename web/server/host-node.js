@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { createSharedHub, sortEntries, toTerminalInfo } from "../../shared/host.js";
 import { mergeSettingsText, parseSettings, readSetting } from "../../shared/settings-core.js";
+import { resolveHc } from "./hc-path.mjs";
 
 const MAX_BUFFER = 8 * 1024 * 1024;
 const MAX_TIMEOUT = 10 * 60 * 1000;
@@ -28,8 +29,8 @@ function localOnly(what, on) {
 
 /** @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} options @returns {Promise<ExecResult>} */
 function run(command, args, { cwd, timeout } = {}) {
-  const execute = (executable) => new Promise((resolve, reject) => {
-    execFile(executable, args, { cwd, timeout: Math.min(timeout ?? MAX_TIMEOUT, MAX_TIMEOUT), maxBuffer: MAX_BUFFER, encoding: "utf8" }, (error, stdout, stderr) => {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, { cwd, timeout: Math.min(timeout ?? MAX_TIMEOUT, MAX_TIMEOUT), maxBuffer: MAX_BUFFER, encoding: "utf8" }, (error, stdout, stderr) => {
       const code = /** @type {any} */ (error)?.code;
       if (error && typeof code !== "number") {
         reject(error);
@@ -37,12 +38,6 @@ function run(command, args, { cwd, timeout } = {}) {
       }
       resolve({ code: code ?? 0, stdout, stderr });
     });
-  });
-  return execute(command).catch((error) => {
-    if (command !== "hc" || /** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") {
-      throw error;
-    }
-    return execute(path.join(homedir(), ".local/bin/hc"));
   });
 }
 
@@ -64,7 +59,7 @@ async function readOrNull(file) {
  *   `emit`: receives "shared", "settings", "notify", "openFile" and "openUrl" events for the clients.
  * @returns {Host & { settingsSnapshot(): Record<string, any>, sharedSnapshot(): Record<string, unknown>, refreshTerminals(): Promise<import("../../shared/host.js").TerminalInfo[]> }}
  */
-export function createNodeHost({ settingsPath = path.join(homedir(), ".config/herdr-vscode/settings.json"), emit = () => {}, hc = "hc" } = {}) {
+export function createNodeHost({ settingsPath = path.join(homedir(), ".config/herdr-vscode/settings.json"), emit = () => {}, hc = resolveHc() } = {}) {
   /** @type {Map<string, unknown>} */
   const sharedValues = new Map();
   const hub = createSharedHub((key) => sharedValues.get(key));

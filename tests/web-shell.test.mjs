@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame } from "../shared/web-terminal-core.js";
 import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
-import { createTerminalService, hcFallbackPath } from "../web/server/terminal-service.mjs";
+import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("controlKey names control characters and leaves printable ones", () => {
   assert.equal(controlKey("\r"), "enter");
@@ -101,10 +101,6 @@ function fakeHc(answers) {
   };
   return { run, calls };
 }
-
-test("terminal service has a launchd-safe hc fallback", () => {
-  assert.match(hcFallbackPath(), /\/\.local\/bin\/hc$/u);
-});
 
 test("terminal service lists, opens, reads, types and kills through hc", async () => {
   const { run, calls } = fakeHc({
