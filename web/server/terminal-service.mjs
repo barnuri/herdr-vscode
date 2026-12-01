@@ -2,7 +2,7 @@
 // `runHc(args)` runs `hc` and resolves { code, stdout, stderr }; the W1 server mounts these methods
 // on its JSON-RPC socket, shell-server.mjs mounts them on POST /api/rpc.
 import { execFile } from "node:child_process";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { imageExtension, isAddress, openArgs, opArgs, putArgs } from "../../shared/web-terminal-core.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
