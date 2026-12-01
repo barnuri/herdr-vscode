@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   encodeMessage, FrameDecoder, positionAt, offsetAt, wordAt, serverFor, diagnosticsToItems, mergeLspChecks,
-  locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest,
+  locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest, normalizeTextEdits,
 } from "../shared/lsp-core.js";
 
 test("encodeMessage counts bytes, not characters", () => {
@@ -56,7 +56,7 @@ test("uris round-trip paths with spaces", () => {
 
 test("diagnosticsToItems maps to 1-based Problems items", () => {
   const items = diagnosticsToItems("/r", { uri: "file:///r/src/a.ts", diagnostics: [{ range: { start: { line: 2, character: 4 } }, severity: 2, message: "unused", source: "ts", code: 6133 }] });
-  assert.deepEqual(items, [{ rel: "src/a.ts", line: 3, col: 5, level: "warning", message: "unused", rule: "ts 6133" }]);
+  assert.deepEqual(items, [{ rel: "src/a.ts", line: 3, col: 5, endLine: 3, endCol: 5, level: "warning", message: "unused", rule: "ts 6133" }]);
 });
 
 test("mergeLspChecks adds an lsp script to the root and keeps check items", () => {
@@ -64,6 +64,8 @@ test("mergeLspChecks adds an lsp script to the root and keeps check items", () =
   const merged = mergeLspChecks(checks, { "/r": { "a.ts": [{ level: "warning" }] }, "/s": { "b.ts": [] } });
   assert.deepEqual(merged["/r"].scripts, ["lint", "lsp"]);
   assert.equal(merged["/r"].items.length, 2);
+  assert.equal(merged["/r"].items[1].source, "lsp");
+  assert.equal(mergeLspChecks(merged, { "/r": { "a.ts": [{ level: "warning" }] } })["/r"].items.length, 2);
   assert.equal(merged["/s"], undefined);
   assert.deepEqual(checks["/r"].scripts, ["lint"]);
 });
@@ -76,6 +78,7 @@ test("locationRows reads Location and LocationLink", () => {
   assert.deepEqual(rows.map((row) => row.label), ["a.ts:1", "b.ts:5"]);
   assert.equal(rows[0].col, 3);
   assert.deepEqual(locationRows("/r", null), []);
+  assert.equal(locationRows("/r", { uri: "file:///r/impl.ts", range: { start: { line: 8, character: 3 } } })[0].line, 9);
 });
 
 test("symbolRows labels kind and container", () => {
@@ -91,13 +94,18 @@ test("workspaceEditFiles and applyEdits rename in place", () => {
   });
   assert.deepEqual(Object.keys(files), ["/r/a.ts"]);
   assert.equal(applyEdits("const foo = 1\nfoo()", files["/r/a.ts"]), "const bar = 1\nbar()");
+  assert.deepEqual(normalizeTextEdits("x", [{ kind: "create" }, null, {}]), []);
 });
 
 test("portFromOutput and request bodies", () => {
   assert.equal(portFromOutput("x\nLSP_BRIDGE_PORT=5123\n"), 5123);
   assert.equal(portFromOutput("nothing"), null);
   assert.equal(didChange("/r/a.ts", 3, "x").params.contentChanges[0].text, "x");
-  assert.equal(initializeRequest(1, "/r").params.rootUri, "file:///r");
+  const initialize = initializeRequest(1, "/r");
+  assert.equal(initialize.params.rootUri, "file:///r");
+  assert.deepEqual(initialize.params.initializationOptions, {});
+  assert.deepEqual(initialize.params.capabilities.textDocument.implementation, {});
+  assert.equal(initialize.params.capabilities.textDocument.publishDiagnostics.relatedInformation, true);
 });
 
 test("utf8Encode and utf8Decode match TextEncoder", () => {

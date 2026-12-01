@@ -3,6 +3,10 @@
   "title": "Files",
   "focusable": true,
   "palette": [
+    { "title": "Go to Definition", "command": "herdr-vscode-files.goToDefinition", "args": {}, "words": "lsp definition symbol" },
+    { "title": "Go to Implementation", "command": "herdr-vscode-files.goToImplementation", "args": {}, "words": "lsp implementation symbol" },
+    { "title": "Find All References", "command": "herdr-vscode-files.findReferences", "args": {}, "words": "lsp references symbol" },
+    { "title": "Rename Symbol", "command": "herdr-vscode-files.rename", "args": {}, "words": "lsp rename symbol" },
     { "title": "Merge Conflict: Accept Current", "command": "herdr-vscode-files.mergeConflictAcceptCurrent", "args": {}, "words": "merge conflict accept current ours" },
     { "title": "Merge Conflict: Accept Incoming", "command": "herdr-vscode-files.mergeConflictAcceptIncoming", "args": {}, "words": "merge conflict accept incoming theirs" },
     { "title": "Merge Conflict: Accept Both", "command": "herdr-vscode-files.mergeConflictAcceptBoth", "args": {}, "words": "merge conflict accept both" },

@@ -29,7 +29,7 @@ const LIST_MAX_ROWS = 14;
 const LIST_PADDING = 44;
 const RENAME_HEIGHT = 84;
 const ID_RADIX = 36;
-const commands = /** @type {const} */ (["goToDefinition", "findReferences", "workspaceSymbols", "rename"]);
+const commands = /** @type {const} */ (["goToDefinition", "goToImplementation", "findReferences", "workspaceSymbols", "rename"]);
 
 /** @param {any} cx @param {number} ms @returns {Promise<void>} */
 const sleep = (cx, ms) => new Promise((resolve) => {
@@ -55,7 +55,12 @@ async function bridgePort(key, root, server, cx) {
   }
   const file = portFile(key);
   const saved = await readTextFile(file).catch(/** @returns {null} */ () => null);
-  const port = saved ? JSON.parse(saved).port : null;
+  let port = null;
+  try {
+    port = saved ? JSON.parse(saved).port : null;
+  } catch {
+    port = null;
+  }
   if (port && await net.connect("127.0.0.1", port).then((socket) => (socket.close(), true), () => false)) {
     setShared(PORTS_KEY, { .../** @type {any} */ (shared(PORTS_KEY)), [key]: port });
     return port;
@@ -72,9 +77,15 @@ async function bridgePort(key, root, server, cx) {
   for (let waited = 0; waited < START_WAIT_MS; waited += START_POLL_MS) {
     const text = await readTextFile(file).catch(/** @returns {null} */ () => null);
     if (text) {
-      const next = JSON.parse(text).port;
-      setShared(PORTS_KEY, { .../** @type {any} */ (shared(PORTS_KEY)), [key]: next });
-      return next;
+      try {
+        const next = JSON.parse(text).port;
+        if (next) {
+          setShared(PORTS_KEY, { .../** @type {any} */ (shared(PORTS_KEY)), [key]: next });
+          return next;
+        }
+      } catch {
+        // The bridge may still be replacing the startup file.
+      }
     }
     await sleep(cx, START_POLL_MS);
   }
@@ -186,6 +197,7 @@ export const lspMethods = {
         logInfo(MOD, `lsp ${method} ${Date.now() - started} ms`);
         if (method === "initialize") {
           lsp.ready = true;
+          this.lspSend({ jsonrpc: "2.0", method: "initialized", params: {} });
         }
         return msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
       });
@@ -221,6 +233,10 @@ export const lspMethods = {
         if (command === "goToDefinition") {
           const rows = locationRows(root, await this.lspRequest("textDocument/definition", where));
           this.lspShow("Definitions", rows, true);
+        }
+        if (command === "goToImplementation") {
+          const rows = locationRows(root, await this.lspRequest("textDocument/implementation", where));
+          this.lspShow("Implementations", rows, true);
         }
         if (command === "findReferences") {
           const rows = locationRows(root, await this.lspRequest("textDocument/references", { ...where, context: { includeDeclaration: true } }));
@@ -270,7 +286,12 @@ export const lspMethods = {
         let changed = 0;
         for (const [path, edits] of Object.entries(files)) {
           if (path === this.lsp?.doc && this.editor) {
-            this.editor.set_value(applyEdits(this.editor.value(), edits));
+            const before = this.editor.value();
+            const next = applyEdits(before, edits);
+            const range = this.editor.selected_range();
+            this.editor.set_selected_range({ start: 0, end: before.length });
+            this.editor.replace(next);
+            this.editor.set_selected_range({ start: Math.min(range.start, next.length), end: Math.min(range.end, next.length) });
           } else {
             const before = await readTextFile(path);
             if (before === null) {

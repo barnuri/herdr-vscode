@@ -164,15 +164,15 @@ export function initializeRequest(id, rootPath) {
   return {
     jsonrpc: "2.0", id, method: "initialize",
     params: {
-      initializationOptions: { tsserver: { path: "/opt/homebrew/lib/node_modules/typescript/lib/tsserver.js" } },
+      initializationOptions: {},
       processId: /** @type {number | null} */ (null),
       rootUri: pathToUri(rootPath),
       workspaceFolders: [{ uri: pathToUri(rootPath), name: rootPath.split("/").pop() }],
       capabilities: {
         textDocument: {
           synchronization: { didSave: true },
-          publishDiagnostics: { relatedInformation: false },
-          definition: {}, references: {}, rename: { prepareSupport: false },
+          publishDiagnostics: { relatedInformation: true },
+          definition: {}, implementation: {}, references: {}, rename: { prepareSupport: false },
         },
         workspace: { symbol: {}, workspaceFolders: true, configuration: true },
       },
@@ -208,6 +208,8 @@ export function diagnosticsToItems(root, params) {
     rel,
     line: (diagnostic.range?.start?.line ?? 0) + 1,
     col: (diagnostic.range?.start?.character ?? 0) + 1,
+    endLine: (diagnostic.range?.end?.line ?? diagnostic.range?.start?.line ?? 0) + 1,
+    endCol: (diagnostic.range?.end?.character ?? diagnostic.range?.start?.character ?? 0) + 1,
     level: SEVERITY[diagnostic.severity ?? 1] ?? "error",
     message: String(diagnostic.message ?? ""),
     rule: [diagnostic.source, diagnostic.code].filter((part) => part !== undefined && part !== null && part !== "").join(" "),
@@ -219,14 +221,24 @@ export function diagnosticsToItems(root, params) {
 /** @param {Record<string, any>} checks @param {Record<string, Record<string, any[]>>} lsp */
 export function mergeLspChecks(checks, lsp) {
   /** @type {Record<string, any>} */
-  const merged = { ...checks };
+  const merged = {};
+  for (const [root, entry] of Object.entries(checks ?? {})) {
+    const scripts = (entry.scripts ?? []).filter((/** @type {string} */ script) => script !== LSP_SOURCE);
+    const items = (entry.items ?? []).filter((/** @type {any} */ item) => item.source !== LSP_SOURCE);
+    merged[root] = { ...entry, scripts, items };
+  }
   for (const [root, files] of Object.entries(lsp ?? {})) {
-    const items = Object.values(files ?? {}).flat();
-    if (!items.length) {
+    const diagnostics = Object.values(files ?? {}).flat().map((/** @type {any} */ item) => ({ ...item, source: LSP_SOURCE }));
+    if (!diagnostics.length) {
       continue;
     }
     const entry = merged[root] ?? {};
-    merged[root] = { ...entry, at: entry.at ?? Date.now(), scripts: [...(entry.scripts ?? []), LSP_SOURCE], items: [...(entry.items ?? []), ...items] };
+    merged[root] = {
+      ...entry,
+      at: entry.at ?? Date.now(),
+      scripts: [...(entry.scripts ?? []), LSP_SOURCE],
+      items: [...(entry.items ?? []), ...diagnostics],
+    };
   }
   return merged;
 }
@@ -274,10 +286,23 @@ export function workspaceEditFiles(edit) {
   return files;
 }
 
+/** @param {string} text @param {any[]} edits */
+export function normalizeTextEdits(text, edits) {
+  return (edits ?? []).flatMap((edit) => {
+    if (edit?.kind === "create" || edit?.kind === "delete") {
+      return [];
+    }
+    if (!edit?.range) {
+      return [];
+    }
+    return [{ start: offsetAt(text, edit.range.start), end: offsetAt(text, edit.range.end), newText: String(edit.newText ?? "") }];
+  });
+}
+
 // Applies TextEdits to a text, last edit first so earlier offsets stay right.
 /** @param {string} text @param {any[]} edits @returns {string} */
 export function applyEdits(text, edits) {
-  const spans = (edits ?? []).map((edit) => ({ start: offsetAt(text, edit.range.start), end: offsetAt(text, edit.range.end), newText: String(edit.newText ?? "") }))
+  const spans = normalizeTextEdits(text, edits)
     .sort((first, second) => second.start - first.start || second.end - first.end);
   let out = String(text);
   for (const span of spans) {
