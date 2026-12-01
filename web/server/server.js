@@ -55,10 +55,10 @@ const webTerminalHandlers = Object.fromEntries(
 );
 
 /**
- * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, settingsPath?: string, root?: string }} [options]
+ * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, noToken?: boolean, settingsPath?: string, root?: string }} [options]
  *   `port` 0 picks a free port.
  */
-export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token = randomBytes(24).toString("base64url"), settingsPath, root = repoRoot } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token = randomBytes(24).toString("base64url"), noToken = false, settingsPath, root = repoRoot } = {}) {
   const bind = resolveBindHost({ host, allowRemote });
   /** @type {Set<import("ws").WebSocket>} */
   const clients = new Set();
@@ -75,6 +75,9 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   /** @param {import("node:http").IncomingMessage} request */
   const authorized = (request) => {
     const { token: given, fromQuery } = requestToken({ url: request.url ?? "/", cookie: request.headers.cookie, authorization: request.headers.authorization });
+    if (noToken) {
+      return { ok: isAllowedOrigin(request.headers.origin, request.headers.host), fromQuery: false };
+    }
     return { ok: Boolean(given) && sameToken(String(given), token) && isAllowedOrigin(request.headers.origin, request.headers.host), fromQuery };
   };
 
@@ -194,7 +197,7 @@ function tokenFromFile(file) {
 
 /** @param {string[]} argv */
 function parseArgs(argv) {
-  /** @type {{ port?: number, host?: string, allowRemote?: boolean, token?: string }} */
+  /** @type {{ port?: number, host?: string, allowRemote?: boolean, token?: string, noToken?: boolean }} */
   const options = {};
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -204,10 +207,12 @@ function parseArgs(argv) {
       options.host = argv[++index];
     } else if (arg === "--allow-remote") {
       options.allowRemote = true;
+    } else if (arg === "--no-token") {
+      options.noToken = true;
     } else if (arg === "--token-file") {
       options.token = tokenFromFile(argv[++index]);
     } else {
-      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote, --token-file PATH)`);
+      throw new Error(`unknown option ${arg} (use --port N, --host ADDRESS, --allow-remote, --no-token, --token-file PATH)`);
     }
   }
   return options;
