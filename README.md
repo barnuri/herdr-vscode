@@ -232,6 +232,9 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.pendingRepos` | `true` | Enable Pending Repos audits and badge updates |
 | `features.scripts` | `true` | Enable NPM Scripts, task detection and task integrations |
 | `features.testing` | `true` | Enable Testing view commands, runners and workspace watching |
+| `features.debug` | `true` | Enable debugging features when a Herdr debug adapter API is available |
+| `features.editorIntegrations` | `true` | Enable editor gutter, inline widget and caret integrations when Herdr exposes them |
+| `features.notebooks` | `true` | Enable notebook features when Herdr kernel and rich output APIs are available |
 | `features.problems` | `true` | Enable Problems collection, task matchers and checks |
 | `features.ports` | `true` | Enable Ports collection and listening-process subprocesses |
 | `features.output` | `true` | Enable Output log reads and refresh |
