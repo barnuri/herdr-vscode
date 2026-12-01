@@ -276,35 +276,35 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| DB-01 | Run and Debug view | Must | Blocked | no DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (#723, spike) |
-| DB-02 | Launch config generation | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 |
-| DB-03 | Breakpoints | Must | Blocked | no gutter; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js | P4 (#1239) |
-| DB-04 | Conditional breakpoints, logpoints | Should | Blocked | after DB-03; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js | P4 |
-| DB-05 | Function / data / exception breakpoints | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 |
-| DB-06 | Debug toolbar | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (spike) |
-| DB-07 | Variables view | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (spike) |
-| DB-08 | Watch expressions | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (spike) |
-| DB-09 | Call stack | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (spike) |
-| DB-10 | Debug console | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (spike) |
-| DB-11 | Inline values, hover evaluate | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js, shared/caps-editor-integrations.js | P4 (#1398) |
-| DB-12 | Run to cursor | Should | Blocked | no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js, shared/caps-editor-integrations.js | P4 (#1411) |
-| DB-13 | Attach to process | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 |
-| DB-14 | Multi-target debugging | Nice | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 |
-| DB-15 | Pre-launch tasks | Should | Blocked | after DB-01 and TK-05; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 |
-| DB-16 | Debug adapters (DAP) | Must | Blocked | #723 streaming stdio; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 (#723) |
-| DB-17 | JS debug terminal | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/caps-debug.js | P4 |
-| DB-18 | Loaded scripts, disassembly | Nice | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js | P4 |
+| DB-01 | Run and Debug view | Must | Blocked | no DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-activity/main.js, mods/herdr-vscode-panel/main.js, mods/herdr-vscode-status/main.js | P4 (#723, spike) |
+| DB-02 | Launch config generation | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-activity/main.js, mods/herdr-vscode-panel/main.js | P4 |
+| DB-03 | Breakpoints | Must | Blocked | no gutter; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-status/main.js | P4 (#1239) |
+| DB-04 | Conditional breakpoints, logpoints | Should | Blocked | after DB-03; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js | P4 |
+| DB-05 | Function / data / exception breakpoints | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 |
+| DB-06 | Debug toolbar | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js, mods/herdr-vscode-status/main.js | P4 (spike) |
+| DB-07 | Variables view | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 (spike) |
+| DB-08 | Watch expressions | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 (spike) |
+| DB-09 | Call stack | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 (spike) |
+| DB-10 | Debug console | Must | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 (spike) |
+| DB-11 | Inline values, hover evaluate | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js, shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-panel/main.js | P4 (#1398) |
+| DB-12 | Run to cursor | Should | Blocked | no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js, shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-panel/main.js | P4 (#1411) |
+| DB-13 | Attach to process | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 |
+| DB-14 | Multi-target debugging | Nice | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 |
+| DB-15 | Pre-launch tasks | Should | Blocked | after DB-01 and TK-05; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-activity/main.js, mods/herdr-vscode-panel/main.js | P4 |
+| DB-16 | Debug adapters (DAP) | Must | Blocked | #723 streaming stdio; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 (#723) |
+| DB-17 | JS debug terminal | Should | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 |
+| DB-18 | Loaded scripts, disassembly | Nice | Blocked | after DB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-debug.js; wired: mods/herdr-vscode-panel/main.js | P4 |
 
 ### TS - Testing
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
 | TS-01 | Test Explorer | Must | Done | Testing view detects common runners and creates a test tree from JSON/JUnit reports; evidence: `mods/herdr-vscode-panel/testing.js:36` | - |
-| TS-02 | Gutter run / debug | Must | Blocked | no gutter; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js | P4 (#1239) |
+| TS-02 | Gutter run / debug | Must | Blocked | no gutter; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js | P4 (#1239) |
 | TS-03 | Run all / failed / last | Must | Done | run all, failed and last-test actions are implemented in the Testing view; evidence: `mods/herdr-vscode-panel/testing.js:1` | - |
-| TS-04 | Failure peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js | P4 (#1398) |
+| TS-04 | Failure peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-panel/main.js | P4 (#1398) |
 | TS-05 | Test results view | Should | Done | test results and failure locations are displayed in the Testing view; evidence: `mods/herdr-vscode-panel/testing.js:1` | - |
-| TS-06 | Test coverage | Should | Blocked | line marks need decorations; per-file % is feasible; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js | P4 (#1239) |
+| TS-06 | Test coverage | Should | Blocked | line marks need decorations; per-file % is feasible; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-editor-integrations.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-status/main.js | P4 (#1239) |
 | TS-07 | Continuous run | Nice | Done | Watch Tests reruns on workspace changes and reports result transitions; evidence: `mods/herdr-vscode-panel/testing.js:108` | - |
 | TS-08 | Filter tests | Nice | Done | Testing filters by text and passed/failed/skipped status; evidence: `mods/herdr-vscode-panel/testing.js:188` | - |
 | TS-09 | Test task integration | Nice | Done | the panel task runner and Testing view share test detection and execution; evidence: `shared/tests-core.js:1` | - |
@@ -413,7 +413,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | XT-03 | Extension details | Nice | Partial | installed manifest details are shown from local extension metadata; Marketplace/gallery item details remain blocked by the missing extension gallery metadata query API; evidence: `mods/herdr-vscode-activity/main.js:218` | P4 |
 | XT-04 | VSIX, pre-release | Nice | Blocked | Herdr has a folder/mod package model, not a VSIX import/package query API, and exposes no pre-release channel metadata; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | XT-05 | Extension bisect | Nice | Partial | command computes stable halves and persists the disabled complement for the next restart, but full automated bisect remains blocked because Herdr lacks a mod enable/disable/restart lifecycle API; evidence: `mods/herdr-vscode-activity/main.js:222`, `shared/parity-workarounds.js:20` | P4 |
-| XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, #1411) |
+| XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-activity/main.js, mods/herdr-vscode-panel/main.js | P4 (#723, #1411) |
 
 ### MD - Markdown
 
@@ -432,10 +432,10 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| NB-01 | Notebook editor | Nice | Blocked | kernel needs streaming stdio (#723); outputs need HTML (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js | P4 |
-| NB-02 | Kernel picker | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js | P4 |
-| NB-03 | Variables viewer | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js | P4 |
-| NB-04 | Notebook diff, outline | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js | P4 |
+| NB-01 | Notebook editor | Nice | Blocked | kernel needs streaming stdio (#723); outputs need HTML (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js; wired: mods/herdr-vscode-activity/main.js, mods/herdr-vscode-files/main.js | P4 |
+| NB-02 | Kernel picker | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js; wired: mods/herdr-vscode-activity/main.js, mods/herdr-vscode-workspace/main.js | P4 |
+| NB-03 | Variables viewer | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-status/main.js | P4 |
+| NB-04 | Notebook diff, outline | Nice | Blocked | as NB-01; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/caps-notebooks.js; wired: mods/herdr-vscode-files/main.js, mods/herdr-vscode-activity/main.js | P4 |
 
 ### AC - Accessibility
 

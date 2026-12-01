@@ -1,3 +1,4 @@
+import * as herdr from "herdr";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound } from "herdr";
@@ -21,6 +22,7 @@ import { toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
+import { blockedOwnerRegistration } from "./blocked-features.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -92,6 +94,12 @@ export default class HerdrVscodePanel extends View {
   static TESTS = "tests";
   static EMPTY = "empty";
   static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"], ["output", "Output"], ["tests", "Testing"]];
+
+  static activeViews() {
+    const debug = blockedOwnerRegistration("debug", herdr, featureEnabled);
+    const extras = debug?.views.map((view) => [view.id, view.title]) ?? [];
+    return [...HerdrVscodePanel.VIEWS, ...extras];
+  }
   // Problems a running task's matchers found (TK-07, PB-01): { [task id]: { root, label, items, watching } }.
   static TASK_PROBLEMS_KEY = "herdr-vscode.tasks.problems";
   static TASK_POLL_MS = 2000;
@@ -359,7 +367,13 @@ export default class HerdrVscodePanel extends View {
     if (command === "recent" || command === "recentDir") {
       await this.openRecent(command === "recent" ? "commands" : "dirs");
     }
-    if (HerdrVscodePanel.VIEWS.some(([id]) => id === command)) {
+    const registration = blockedOwnerRegistration("debug", herdr, featureEnabled);
+    if (registration?.commands.some((item) => item.id === command)) {
+      setShared("herdr-vscode.debug.command", { id: command, at: Date.now() });
+      this.pick("debug");
+      return;
+    }
+    if (HerdrVscodePanel.activeViews().some(([id]) => id === command)) {
       this.pick(command);
     }
   }
@@ -371,7 +385,7 @@ export default class HerdrVscodePanel extends View {
 
   /** @param {PanelState} state @returns {Record<string, unknown>} */
   want(state) {
-    if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS || state.view === HerdrVscodePanel.OUTPUT || state.view === HerdrVscodePanel.TESTS) {
+    if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS || state.view === HerdrVscodePanel.OUTPUT || state.view === HerdrVscodePanel.TESTS || state.view === "debug") {
       return { mod: HerdrVscodePanel.MOD, props: { view: state.view } };
     }
     return state.shown ? { terminal: state.shown } : { mod: HerdrVscodePanel.MOD, props: { empty: true } };
@@ -1511,6 +1525,15 @@ export default class HerdrVscodePanel extends View {
     if (this.view === HerdrVscodePanel.TESTS) {
       return /** @type {any} */ (this).renderTests(t);
     }
+    if (this.view === "debug") {
+      const registration = blockedOwnerRegistration("debug", herdr, featureEnabled);
+      if (!registration) {
+        return this.renderEmpty(t);
+      }
+      return v_flex().id("debug-view").size_full().p(10).gap(6).bg(/** @type {any} */ (t.background))
+        .child(div().text_color(/** @type {any} */ (t.foreground)).child("RUN AND DEBUG"))
+        .children(registration.views[0].sections.map((section) => div().id(`debug-${section}`).text_color(/** @type {any} */ (t.muted)).child(section)));
+    }
     if (this.view === HerdrVscodePanel.EMPTY) {
       return this.renderEmpty(t);
     }
@@ -1519,7 +1542,7 @@ export default class HerdrVscodePanel extends View {
     const problemCounts = countProblems(HerdrVscodePanel.problems(), { ...HerdrVscodePanel.checks(), ...HerdrVscodePanel.taskProblems() });
     const counts = /** @type {Record<string, number>} */ ({ problems: problemCounts.errors + problemCounts.warnings, ports: /** @type {number} */ (shared(HerdrVscodePanel.PORTS_KEY) || 0) });
     return h_flex().id("herdr-vscode-panel").size_full().pl(4).pr(8).gap(2).items_center().bg(/** @type {any} */ (t.background)).text_size(TEXT.small)
-      .children(HerdrVscodePanel.VIEWS.map((/** @type {string[]} */ view) => this.viewTab(t, /** @type {[string,string]} */ ([view[0], view[1]]), state, counts)))
+      .children(HerdrVscodePanel.activeViews().map((/** @type {string[]} */ view) => this.viewTab(t, /** @type {[string,string]} */ ([view[0], view[1]]), state, counts)))
       .child(div().flex_1())
       .when(state.view === HerdrVscodePanel.TERMINAL, (el) => this.terminalControls(t, el, state))
       .child(this.headerButton(t, "max", big ? "chevron-down" : "maximize", big ? "Restore Panel Size" : "Maximize Panel Size", () => this.maximize()))

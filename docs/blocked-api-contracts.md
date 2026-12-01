@@ -229,3 +229,13 @@ Every prepared feature has a `features.*` setting that defaults to `true`. The w
 | Port forwards | #1307 |
 | Accessibility tree | #1108 |
 | Undo/redo, selection, scroll on EditorState | #664 |
+
+## w3: wired debug, editor integration, and notebook owners
+
+- Rows: DB-01, DB-02, DB-03, DB-04, DB-05, DB-06, DB-07, DB-08, DB-09, DB-10, DB-11, DB-12, DB-13, DB-14, DB-15, DB-16, DB-17, DB-18, TS-02, TS-04, TS-06, NB-01, NB-02, NB-03, NB-04, XT-06.
+- Facade: `shared/blocked-features.js`; registration model: `shared/blocked-wiring.js`.
+- Debug upstream: #723 and #1411. The adapter expects `openDebugAdapter(options)` and a session with `send`, `receive`, and `close`.
+- Editor upstream: #1239, #1358, #1398, and #1411. The adapter expects selection subscription, position lookup, and decoration updates.
+- Notebook upstream: #723 and #1082. The adapter expects a long-lived kernel stream and sandboxed rich output rendering.
+- Owners: `mods/herdr-vscode-activity/main.js`, `mods/herdr-vscode-panel/main.js`, `mods/herdr-vscode-files/main.js`, `mods/herdr-vscode-status/main.js`, and `mods/herdr-vscode-workspace/main.js`.
+- Activation: the owner imports the facade, checks the `features.*` toggle, and receives null today. Null registration performs no host call, polling, spawning, rendering, command registration, or status item registration.
