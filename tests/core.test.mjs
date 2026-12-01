@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseJsonc } from "../shared/jsonc.js";
-import { resolvePath, rootsFromWorkspace, rootFor, chooseContext, workspaceName } from "../shared/ws-core.js";
+import { resolvePath, rootsFromWorkspace, rootFor, rootTarget, chooseContext, workspaceName } from "../shared/ws-core.js";
 import { parseStatus, parseNumstat, parseRemote, providerOf, defaultBranchOf, diffRows, splitRows, parseHunks, parseLog, lineStartOffset } from "../shared/git-core.js";
 
 test("jsonc: comments, trailing commas, and // inside strings", () => {
@@ -107,4 +107,15 @@ test("lineStartOffset maps a 1-based line to its UTF-16 offset", () => {
   assert.equal(lineStartOffset(text, 2), 3);
   assert.equal(lineStartOffset(text, 4), 7);
   assert.equal(lineStartOffset(text, 9), text.length);
+});
+
+test("rootTarget keeps the machine of a remote root (rootExec / rootGit)", () => {
+  const roots = [{ name: "srv", path: "/w/srv", on: "box" }, { name: "web", path: "/w/web" }];
+  assert.equal(rootTarget(null, roots, null), null);
+  assert.deepEqual(rootTarget({ path: "/x", on: "mini" }, roots, null), { cwd: "/x", on: "mini" });
+  assert.deepEqual(rootTarget("/w/srv", roots, null), { cwd: "/w/srv", on: "box" });
+  assert.deepEqual(rootTarget({ path: "/w/srv/sub", name: "sub" }, roots, null), { cwd: "/w/srv/sub", on: "box" });
+  assert.deepEqual(rootTarget("/w/web", roots, null), { cwd: "/w/web", on: null });
+  assert.deepEqual(rootTarget("/r/repo", [], { root: "/r/repo", on: "box" }), { cwd: "/r/repo", on: "box" });
+  assert.deepEqual(rootTarget("/r/other", [], { root: "/r/repo", on: "box" }), { cwd: "/r/other", on: null });
 });

@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, home, openOverlay, closeOverlay, props, run, layout, checking, shared, setShared, window, nextCommand } from "herdr";
-import { ctx, contextKey, git, repoTop, changedAt, baseName, workspace } from "./ws.js";
+import { ctx, contextKey, git, gitStatus, repoTop, changedAt, baseName, workspace, watchGitDir, isGitWatched } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer } from "./poll-core.js";
 import { workspaceProblems, countProblems } from "./panel-core.js";
@@ -26,6 +26,8 @@ class HerdrVscodeStatus extends View {
   static GIT_MS = 8000;
   // An unchanged repo backs off to this; a slow git call stretches it further.
   static GIT_MAX_MS = 60000;
+  // A repo whose <gitdir> is watched reads on bump(); the poll is only a safety net.
+  static WATCHED_GIT_MS = 60000;
   static DEFAULT_WIDTH = 1200;
   static WIDE_WIDTH = 900;
   static MID_WIDTH = 620;
@@ -123,6 +125,8 @@ class HerdrVscodeStatus extends View {
   // hidden window reads nothing.
   /** @param {HostContext} cx */
   scheduleGit(cx) {
+    this.pacer.baseMs = isGitWatched(this.repo?.top) ? HerdrVscodeStatus.WATCHED_GIT_MS : HerdrVscodeStatus.GIT_MS;
+    this.pacer.maxMs = Math.max(this.pacer.baseMs, HerdrVscodeStatus.GIT_MAX_MS);
     cx.timer.after(this.pacer.nextMs(), (/** @type {HostContext} */ cx) => {
       if (window()?.visible !== false) {
         this.refresh(cx);
@@ -166,6 +170,7 @@ class HerdrVscodeStatus extends View {
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       try {
         await this.loadRepo(context);
+        this.watchRepo(this.repo, cx);
       } catch {
         this.repo = null;
       } finally {
@@ -180,6 +185,20 @@ class HerdrVscodeStatus extends View {
     });
   }
 
+  // The status bar is always shown, so it owns the one <gitdir> watch, for the repo it shows.
+  /** @param {Repo | null} repo @param {HostContext} cx */
+  watchRepo(repo, cx) {
+    /** @type {string | null} */
+    const target = repo?.top ? `${repo.on ?? ""}|${repo.top}` : null;
+    if (target === this.watchedTarget) {
+      return;
+    }
+    this.stopWatch?.();
+    /** @type {string | null} */
+    this.watchedTarget = target;
+    this.stopWatch = repo?.top ? watchGitDir(repo.top, cx, { on: repo.on ?? null }) : null;
+  }
+
   /** @param {{ cwd?: string, on?: string | null, [key: string]: unknown }} context */
   async loadRepo(context) {
     const key = contextKey(context);
@@ -191,7 +210,7 @@ class HerdrVscodeStatus extends View {
       return;
     }
     const [status, stash] = await Promise.all([
-      git(HerdrVscodeStatus.STATUS_ARGS, { cwd: top, on: context.on }),
+      gitStatus(top, HerdrVscodeStatus.STATUS_ARGS, { on: context.on }),
       git(HerdrVscodeStatus.STASH_ARGS, { cwd: top, on: context.on }).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null)),
     ]);
     if (contextKey(ctx()) !== key || status.code !== 0) {

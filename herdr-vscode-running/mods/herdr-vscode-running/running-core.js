@@ -81,6 +81,16 @@ export function terminalAddress(value) {
   return String(value ?? "").split("/").pop();
 }
 
+// The addresses (as terminalAddress gives them) of every terminal Herdr or `hc ls` lists. Null
+// until both lists have entries, so a startup with no data prunes nothing.
+/** @param {Array<Record<string, any>>} herdrTerminals @param {Array<Record<string, any>>} probeTerminals @returns {string[] | null} */
+export function liveTerminalAddresses(herdrTerminals, probeTerminals) {
+  if (!herdrTerminals.length || !probeTerminals.length) {
+    return null;
+  }
+  return [...herdrTerminals, ...probeTerminals].map((terminal) => terminalAddress(terminal.address));
+}
+
 // A copy is a row with label attach=<address>. Its original is the real terminal row at that address
 // (no attach label). Copies count only when the original is in the list: then the copies are marked
 // and may be closed. Copies without an original, or an original alone, are left as they are.

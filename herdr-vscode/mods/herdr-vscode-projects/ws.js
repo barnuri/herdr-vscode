@@ -2,12 +2,13 @@
 //   shared("herdr-vscode.workspace") = { file, name, roots: [{ name, path }] }   written by herdr-vscode-workspace only
 //   shared("herdr-vscode.active")    = { root, on, name, by, at }                 the repo picked in Workspace
 //   shared("herdr-vscode.changed")   = { root, at }                                someone changed a repo: reread
-import { spaces, panes, focused, shared, setShared, exec, readTextFile } from "herdr";
+import { spaces, panes, focused, shared, setShared, exec, readTextFile, watchFolder } from "herdr";
 import {
-  chooseContext, contextKey, rootsFromWorkspace, workspaceName, rootFor, baseName, editFolders, stringifyWorkspace, parentOf,
+  chooseContext, contextKey, rootsFromWorkspace, workspaceName, rootFor, rootTarget, baseName, editFolders, stringifyWorkspace, parentOf,
 } from "./ws-core.js";
 import { parseJsonc, stripJsonc } from "./jsonc.js";
 import { READ } from "./git-core.js";
+import { isGitStatePath, snapshotKey, isFreshSnapshot, pruneEntries, capEntries } from "./perf-core.js";
 
 export { contextKey, rootFor, baseName };
 
@@ -73,9 +74,108 @@ export function setActive(root, by = "pick") {
 export const bump = (root) => setShared(CHANGED_KEY, { root: root ?? null, at: Date.now() });
 export const changedAt = () => /** @type {{ root: string|null, at: number }|null} */ (shared(CHANGED_KEY))?.at ?? 0;
 
+const STATUS_KEY = "herdr-vscode.gitstatus";
+const WATCHED_KEY = "herdr-vscode.gitwatch";
+const STATUS_MAX_AGE_MS = 5000;
+const STATUS_MAX_ENTRIES = 32;
+
+// One `git status` per repo and argument set for all mods: a result younger than `maxAgeMs` and
+// newer than the last bump() is reused from shared(), so Changes, Status, Workspace and Files do
+// not each start their own process for the same repo.
+/** @param {string} root @param {string[]} args @param {{ on?: string | null, maxAgeMs?: number, timeout?: number }} [options] */
+export async function gitStatus(root, args, { on = null, maxAgeMs = STATUS_MAX_AGE_MS, timeout } = {}) {
+  const key = snapshotKey(on, root, args);
+  const entries = /** @type {Record<string, { at: number, code: number, stdout: string }>} */ (shared(STATUS_KEY) ?? {});
+  if (isFreshSnapshot(entries[key], Date.now(), maxAgeMs, changedAt())) {
+    return { code: entries[key].code, stdout: entries[key].stdout, stderr: "" };
+  }
+  const at = Date.now();
+  const result = await git(args, { cwd: root, on, timeout });
+  const latest = /** @type {Record<string, any>} */ (shared(STATUS_KEY) ?? {});
+  setShared(STATUS_KEY, capEntries({ ...latest, [key]: { at, code: result.code, stdout: result.stdout } }, STATUS_MAX_ENTRIES));
+  return result;
+}
+
+// Drops the entries of a shared map whose id is not in `liveIds`; writes only when one was dropped.
+/** @param {string} key @param {Iterable<string>} liveIds @param {(key: string) => string} [idOf] */
+export function pruneShared(key, liveIds, idOf) {
+  const kept = pruneEntries(/** @type {Record<string, unknown> | null} */ (shared(key)), liveIds, idOf);
+  if (kept) {
+    setShared(key, kept);
+  }
+}
+
+// The repo whose <gitdir> is watched, or null: its mods can poll slowly.
+/** @param {string | null | undefined} root */
+export const isGitWatched = (root) => Boolean(root) && /** @type {any} */ (shared(WATCHED_KEY))?.root === root;
+
+// Watches <gitdir> (HEAD, index, refs) of a local repo and calls bump(root) when it moves, so a
+// commit in a terminal shows at once. Returns a stop function. Remote repos are not watched.
+/** @param {string} root @param {any} cx @param {{ on?: string | null }} [options] */
+export function watchGitDir(root, cx, { on = null } = {}) {
+  let stopped = false;
+  /** @type {any} */
+  let watcher = null;
+  if (on) {
+    return () => {};
+  }
+  cx.spawn(async () => {
+    const result = await git(["rev-parse", "--absolute-git-dir"], { cwd: root }).catch(() => /** @type {any} */ (null));
+    const gitdir = result?.code === 0 ? result.stdout.trim() : "";
+    if (!gitdir || stopped) {
+      return;
+    }
+    setShared(WATCHED_KEY, { root, at: Date.now() });
+    while (!stopped) {
+      let paths;
+      try {
+        watcher = watchFolder(gitdir);
+        paths = await watcher;
+      } catch {
+        break;
+      }
+      if (stopped) {
+        return;
+      }
+      if (paths.some((/** @type {string} */ path) => isGitStatePath(path, gitdir))) {
+        bump(root);
+      }
+    }
+    if (isGitWatched(root)) {
+      setShared(WATCHED_KEY, null);
+    }
+  });
+  return () => {
+    stopped = true;
+    watcher?.cancel?.();
+    if (isGitWatched(root)) {
+      setShared(WATCHED_KEY, null);
+    }
+  };
+}
+
 /** @param {string[]} args @param {{ cwd?: string, on?: string | null, timeout?: number }} [options] */
 export const git = (args, { cwd, on = null, timeout } = {}) =>
   exec("git", [...READ, ...args], { cwd, on, ...(timeout ? { timeout } : {}) });
+
+// Runs a command in a workspace root on the machine that holds it (rules: rootTarget in ws-core.js),
+// so a caller never drops `on` for a remote root. `root` is a path or a { path, on } root.
+/** @param {string | { path?: string | null, on?: string | null }} root @param {string} cmd @param {string[]} args @param {{ timeout?: number }} [options] */
+export function rootExec(root, cmd, args, { timeout } = {}) {
+  const target = rootTarget(root, workspace()?.roots ?? [], active());
+  if (!target) {
+    return Promise.reject(new Error("rootExec: no root path"));
+  }
+  return exec(cmd, args, { cwd: target.cwd, on: target.on, ...(timeout ? { timeout } : {}) });
+}
+
+// The same for read-only git (READ flags as in git()).
+/** @param {string | { path?: string | null, on?: string | null }} root @param {string[]} args @param {{ timeout?: number }} [options] */
+export const rootGit = (root, args, options = {}) => rootExec(root, "git", [...READ, ...args], options);
+
+// The machine of a root (null: this Mac), for views that open its files.
+/** @param {string | { path?: string | null, on?: string | null }} root @returns {string | null} */
+export const rootOn = (root) => rootTarget(root, workspace()?.roots ?? [], active())?.on ?? null;
 
 // The repository top for a folder, or null. Cached per copy (pass the copy's own Map).
 /** @param {Map<string, string | null>} cache @param {string} cwd @param {string | null} [on] @returns {Promise<string | null>} */

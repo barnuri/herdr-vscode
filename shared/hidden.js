@@ -4,13 +4,13 @@
 import { shared, setShared, terminals } from "herdr";
 import { pruneByAddress, pruneExpired } from "./prune-core.js";
 
-const KEY = "herdr-vscode.running.hidden";
+export const HIDDEN_KEY = "herdr-vscode.running.hidden";
 const TTL_MS = 15000;
 
 /** @param {string[]} addresses */
 export function markHidden(addresses) {
   const now = Date.now();
-  const stored = /** @type {Record<string, number> | undefined} */ (shared(KEY));
+  const stored = /** @type {Record<string, number> | undefined} */ (shared(HIDDEN_KEY));
   // Expired entries are dropped here, so the map holds only the last TTL_MS of kills.
   const map = /** @type {Record<string, number>} */ ({ ...(pruneExpired(stored, now, TTL_MS) ?? stored) });
   for (const address of addresses) {
@@ -18,11 +18,11 @@ export function markHidden(addresses) {
       map[address] = now;
     }
   }
-  setShared(KEY, map);
+  setShared(HIDDEN_KEY, map);
 }
 
 // The original's title, kept in shared() so a mod reload keeps it.
-const TITLES_KEY = "herdr-vscode.running.titles";
+export const TITLES_KEY = "herdr-vscode.running.titles";
 
 // The addresses Herdr knows now, both full ("machine/w1-2") and bare ("w1-2").
 const liveAddresses = () => (terminals() ?? []).flatMap((terminal) => {
@@ -51,6 +51,6 @@ export function knownTitles() {
 
 export function hiddenSet() {
   const now = Date.now();
-  const hidden = /** @type {Record<string, number>} */ (shared(KEY) ?? {});
+  const hidden = /** @type {Record<string, number>} */ (shared(HIDDEN_KEY) ?? {});
   return new Set(Object.entries(hidden).filter(([, at]) => now - at < TTL_MS).map(([address]) => address));
 }

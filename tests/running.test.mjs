@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf } from "../mods/herdr-vscode-running/running-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses } from "../mods/herdr-vscode-running/running-core.js";
+import { pruneEntries } from "../shared/perf-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../mods/herdr-vscode-running/running-core.js";
 
 const spaces = [{ id: "s1", name: "work", tabs: [{ id: "t1", name: "fix" }, { id: "t2", name: "" }] }];
@@ -226,4 +227,13 @@ test("filterRunningPanes hides orch markers and keeps normal panes", () => {
   assert.equal(filterRunningPanes([normal, orchByLabel], false).length, 2);
   assert.equal(pickPrefs({ hideOrchTerminals: true }).hideOrchTerminals, true);
   assert.equal(pickPrefs({}).hideOrchTerminals, false);
+});
+
+test("liveTerminalAddresses joins Herdr and hc terminals, and is null until both list some", () => {
+  assert.deepEqual(liveTerminalAddresses([{ address: "w1:t1" }], [{ address: "s/w1:t2" }]), ["w1:t1", "w1:t2"]);
+  assert.equal(liveTerminalAddresses([], [{ address: "w1:t2" }]), null);
+  assert.equal(liveTerminalAddresses([{ address: "w1:t1" }], []), null);
+  // C-F13: the titles of a closed terminal leave the shared map.
+  const titles = { "w1:t1": "build", "w1:t9": "gone" };
+  assert.deepEqual(pruneEntries(titles, liveTerminalAddresses([{ address: "w1:t1" }], [{ address: "w1:t2" }])), { "w1:t1": "build" });
 });

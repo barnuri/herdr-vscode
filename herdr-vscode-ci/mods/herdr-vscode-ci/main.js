@@ -1,9 +1,10 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, props, closeOverlay, layout, run, checking, setShared, shared, readTextFile, exec, home } from "herdr";
+import { theme, props, closeOverlay, layout, run, checking, setShared, shared, readTextFile, exec, home, window } from "herdr";
 import { ctx, contextKey, repoTop, changedAt, workspace, baseName, git } from "./ws.js";
 import { parseLog, LOG_FORMAT } from "./git-core.js";
 import { byStage, duration, since, isDone, gitlabVariables, branchOf } from "./ci-core.js";
+import { ciListDue } from "./perf-core.js";
 import { findNode } from "./layout-core.js";
 import { resolveProject } from "./providers.js";
 import { askConfirm, confirmMethods } from "./actions.js";
@@ -27,6 +28,9 @@ export default class HerdrVscodeCi extends View {
   static MOD = "herdr-vscode-ci";
   static FOLLOW_MS = 400;
   static LIST_MS = 30000;
+  // A finished list rereads at this; a hidden window at HIDDEN_LIST_MS. Unfinished runs follow LIVE_MS.
+  static IDLE_LIST_MS = 120000;
+  static HIDDEN_LIST_MS = 300000;
   static LIVE_MS = 5000;
   static SUMMARY_MS = 60000;
   static FIRST_SUMMARY_MS = 3000;
@@ -128,7 +132,7 @@ export default class HerdrVscodeCi extends View {
       return;
     }
     cx.timer.every(HerdrVscodeCi.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
-    cx.timer.every(HerdrVscodeCi.LIST_MS, (/** @type {any} */ cx) => this.loadRuns(cx));
+    cx.timer.every(HerdrVscodeCi.LIST_MS, (/** @type {any} */ cx) => this.pollRuns(cx));
     cx.timer.every(HerdrVscodeCi.LIVE_MS, (/** @type {any} */ cx) => this.live(cx));
     cx.timer.every(HerdrVscodeCi.SUMMARY_MS, (/** @type {any} */ cx) => this.summarize(cx));
     cx.timer.after(HerdrVscodeCi.FIRST_SUMMARY_MS, (/** @type {any} */ cx) => this.summarize(cx));
@@ -265,6 +269,7 @@ export default class HerdrVscodeCi extends View {
           return;
         }
         this.runs = runs;
+        this.runsLoadedAt = Date.now();
         this.error = null;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -319,8 +324,27 @@ export default class HerdrVscodeCi extends View {
     });
   }
 
+  // The list timer: unfinished runs are followed by live(); a finished list rereads rarely, a hidden window more rarely.
+  /** @param {any} cx */
+  pollRuns(cx) {
+    const runs = /** @type {CiRun[]} */ (this.runs ?? []);
+    const due = ciListDue({
+      hidden: window()?.visible === false,
+      unfinished: runs.some((/** @type {CiRun} */ ciRun) => !isDone(ciRun.kind)),
+      ageMs: Date.now() - (this.runsLoadedAt ?? 0),
+      idleMs: HerdrVscodeCi.IDLE_LIST_MS,
+      hiddenMs: HerdrVscodeCi.HIDDEN_LIST_MS,
+    });
+    if (due) {
+      this.loadRuns(cx);
+    }
+  }
+
   /** @param {any} cx */
   live(cx) {
+    if (window()?.visible === false) {
+      return;
+    }
     if (changedAt() !== this.seenChange) {
       this.seenChange = changedAt();
       this.loadRuns(cx);
@@ -334,6 +358,9 @@ export default class HerdrVscodeCi extends View {
 
   /** @param {any} cx */
   summarize(cx) {
+    if (window()?.visible === false) {
+      return;
+    }
     const roots = /** @type {{ roots?: { path: string }[] }} */ (workspace() ?? {}).roots ?? [];
     const gitSummary = /** @type {GitSummary} */ (shared(HerdrVscodeCi.GIT_KEY) ?? {});
     if (!roots.length || this.summarizing) {

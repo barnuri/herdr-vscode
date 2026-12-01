@@ -394,6 +394,7 @@ export default class HerdrVscodePanel extends View {
     const visible = Boolean(bottom && !bottom.hidden);
     const appeared = visible && !this.wasVisible;
     this.wasVisible = visible;
+    HerdrVscodePanel.pruneNames();
     const live = HerdrVscodePanel.liveTerminals();
     const state = HerdrVscodePanel.state();
     const list = state.list.filter((address) => live.has(address));

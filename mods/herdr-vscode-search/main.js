@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
 import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec } from "herdr";
-import { workspace, git, ctx, baseName } from "./ws.js";
+import { workspace, rootGit, rootOn, ctx, baseName } from "./ws.js";
 import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson } from "./search-core.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
@@ -13,7 +13,7 @@ import { loadIcons } from "./icons.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 
 /** @typedef {{caseSensitive: boolean, word: boolean, regex: boolean, ignoreFiles: boolean}} SearchOptions */
-/** @typedef {{path: string, name: string}} SearchRoot */
+/** @typedef {{path: string, name: string, on?: string | null}} SearchRoot */
 /** @typedef {{line: number, col: number, text: string, len?: number}} SearchMatch */
 /** @typedef {{rel: string, matches: SearchMatch[]}} SearchFile */
 /** @typedef {{root: SearchRoot, files: SearchFile[], total: number, truncated: boolean}} SearchGroup */
@@ -162,7 +162,7 @@ export default class HerdrVscodeSearch extends View {
       return roots;
     }
     const context = ctx();
-    return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd }] : [];
+    return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd, on: context.on ?? null }] : [];
   }
 
   /** @returns {void} */
@@ -228,7 +228,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {SearchRoot} root @param {string} query @param {string} include @param {string} exclude @returns {Promise<SearchGroup>} */
   async searchRoot(root, query, include, exclude) {
     /** @param {string[]} args @returns {Promise<any>} */
-    const grep = (/** @type {string[]} */ args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
+    const grep = (/** @type {string[]} */ args) => rootGit(root, args, { timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
     // SR-08: a match across lines needs ripgrep (-U); rg exits 1 when nothing matched.
     if (isMultiline(query, this.opts.regex)) {
       const rg = await exec("rg", rgArgs(query, { ...this.opts, include, exclude }), { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
@@ -336,7 +336,7 @@ export default class HerdrVscodeSearch extends View {
     this.confirmAll = false;
     if (row.kind === "match") {
       cx.notify();
-      showInViewer("herdr-vscode-files", { root: row.g.root.path, on: null, rel: row.f.rel, line: row.m.line }, baseName(row.f.rel));
+      showInViewer("herdr-vscode-files", { root: row.g.root.path, on: rootOn(row.g.root), rel: row.f.rel, line: row.m.line }, baseName(row.f.rel));
       return;
     }
     if (this.collapsed.has(key)) {

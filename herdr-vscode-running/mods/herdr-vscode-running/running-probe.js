@@ -1,7 +1,7 @@
 // What the Running view reads on a timer: the git line of the repo folders it shows, and the
 // orch work of idle agents. Both notify only when a value changes, never per tick.
 import { exec, hc, home, window } from "herdr";
-import { git } from "./ws.js";
+import { gitStatus } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { PollPacer, stalest } from "./poll-core.js";
 import { gitCounts, formatGitLine, parseActivity, parseOrchJobs, orchLookup, terminalAddress, attachTargetOf } from "./running-core.js";
@@ -131,7 +131,7 @@ class RunningProbe {
       let changed = false;
       try {
         for (const repo of repos) {
-          const result = await git(RunningProbe.STATUS_ARGS, { cwd: repo.path, timeout: RunningProbe.GIT_TIMEOUT_MS }).catch(/** @returns {null} */ () => null);
+          const result = await gitStatus(repo.path, RunningProbe.STATUS_ARGS, { timeout: RunningProbe.GIT_TIMEOUT_MS }).catch(/** @returns {null} */ () => null);
           const line = result?.code === 0 ? formatGitLine(gitCounts(parseStatus(result.stdout))) : null;
           changed ||= this.lines.get(repo.path) !== line;
           this.lines.set(repo.path, line);

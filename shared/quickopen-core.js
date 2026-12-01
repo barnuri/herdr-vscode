@@ -1,3 +1,4 @@
+import { topK } from "./perf-core.js";
 export const FIND_FILES_SCRIPT = `cd -- "$1" && if command -v rg >/dev/null 2>&1; then rg --files --hidden -g '!.git' --max-depth 8 2>/dev/null | sed 's|^|./|' | head -n 40000; exit 0; fi; find . -maxdepth 8 \\( -name .git -o -name node_modules -o -name .next -o -name dist -o -name build -o -name target -o -name .venv \\) -prune -o -type f -print 2>/dev/null | head -n 40000`;
 
 /** @param {string} stdout */
@@ -220,8 +221,9 @@ export function scoreSlice(prepared, words, from, to, out) {
 // The scored [score, index] pairs -> the best `limit` items, each with `score` and `at`.
 /** @param {PreparedFile[]} prepared @param {[number, number][]} scored @param {string} query @param {number} [limit] */
 export function topFiles(prepared, scored, query, limit = DEFAULT_FILE_LIMIT) {
-  scored.sort((a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length);
-  return scored.slice(0, limit).map(([score, index]) => {
+  // Bounded top-k: a 100k-file repo keeps only `limit` pairs instead of sorting every match.
+  const best = topK(scored, limit, (a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length);
+  return best.map(([score, index]) => {
     const item = prepared[index].it;
     return { ...item, score, at: matchPath(item.rel, query, item.root?.name ?? "")?.at ?? [] };
   });
