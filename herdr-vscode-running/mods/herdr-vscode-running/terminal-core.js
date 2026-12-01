@@ -160,7 +160,26 @@ const TERMINAL_KEY_COMMANDS = new Map([
   ["terminal.rightClickMenu", { name: "terminal.right_click", args: { to: "menu" } }],
   ["terminal.scrollTop", { name: "terminal.scroll", args: { to: "top" } }],
   ["terminal.scrollBottom", { name: "terminal.scroll", args: { to: "bottom" } }],
+  ["terminal.scrollUp", { name: "terminal.scroll", args: { lines: -1 } }],
+  ["terminal.scrollDown", { name: "terminal.scroll", args: { lines: 1 } }],
+  ["terminal.scrollPageUp", { name: "terminal.scroll", args: { pages: -1 } }],
+  ["terminal.scrollPageDown", { name: "terminal.scroll", args: { pages: 1 } }],
 ]);
+
+/** @param {string|null|undefined} address */
+export function terminalMouseCommands(address) {
+  if (!address) {
+    return [];
+  }
+  return [
+    { id: "selectAll", label: "Select All", icon: "select-all", command: terminalKeyCommand("terminal.selectAll", address) },
+    { id: "copy", label: "Copy", icon: "copy", command: terminalKeyCommand("terminal.copy", address) },
+    { id: "scrollTop", label: "Scroll to Top", icon: "chevron-up", command: terminalKeyCommand("terminal.scrollTop", address) },
+    { id: "scrollBottom", label: "Scroll to Bottom", icon: "chevron-down", command: terminalKeyCommand("terminal.scrollBottom", address) },
+    { id: "rightClickProgram", label: "Right-click: Program", icon: "mouse-pointer", command: terminalKeyCommand("terminal.rightClickProgram", address) },
+    { id: "rightClickMenu", label: "Right-click: Menu", icon: "menu", command: terminalKeyCommand("terminal.rightClickMenu", address) },
+  ].filter((entry) => entry.command);
+}
 
 /** @param {string} id @param {string|null|undefined} address */
 export function terminalKeyCommand(id, address) {

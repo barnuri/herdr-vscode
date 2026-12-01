@@ -12,7 +12,7 @@ import { commandLabel, keyLabel } from "./quickopen-core.js";
 export const HERDR_SOURCE = "Herdr";
 
 // A palette entry's action as keys.json would write it: "cmd", "cmd:value" for one plain argument,
-// else the command and its arguments as JSON (no key can bind those).
+// else the object form supported for app commands.
 /** @param {PaletteEntry} entry */
 export function paletteAction(entry) {
   const command = String(entry.command ?? "");
@@ -23,13 +23,13 @@ export function paletteAction(entry) {
   if (values.length === 1 && (typeof values[0] === "string" || typeof values[0] === "number")) {
     return `${command}:${values[0]}`;
   }
-  return `${command} ${JSON.stringify(entry.args)}`;
+  return JSON.stringify({ command, args: entry.args });
 }
 
 // Who provides the action: Herdr for its commands, the mod for "<mod>.<command>", else the action kind.
 /** @param {string} action @param {Set<string>} herdrNames */
 export function actionSource(action, herdrNames) {
-  const name = action.split(/[: ]/)[0];
+  const name = actionCommand(action);
   if (herdrNames.has(name)) {
     return HERDR_SOURCE;
   }
@@ -41,6 +41,39 @@ export function actionSource(action, herdrNames) {
 
 /** @param {unknown} action */
 const actionText = (action) => (typeof action === "string" ? action : JSON.stringify(action));
+
+/** @param {unknown} action */
+function actionCommand(action) {
+  if (typeof action === "string") {
+    if (action.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(action);
+        return typeof parsed?.command === "string" ? parsed.command : "";
+      } catch {
+        // Fall through to the normal string command parsing.
+      }
+    }
+    return action.split(/[(: ]/u)[0];
+  }
+  return typeof action?.command === "string" ? action.command : "";
+}
+
+/** @param {string} section */
+function whenText(section) {
+  if (section === "global") {
+    return "always";
+  }
+  if (section === "terminal") {
+    return "terminal focused";
+  }
+  if (section.startsWith("layout:")) {
+    return `layout ${section.slice("layout:".length)}`;
+  }
+  if (section.startsWith("mod:")) {
+    return `mod ${section.slice("mod:".length)} focused`;
+  }
+  return section;
+}
 
 /**
  * @param {{ commands?: CommandSpec[], bindings?: Binding[], palettes?: ModPalette[] }} input
@@ -62,15 +95,15 @@ export function shortcutRows({ commands = [], bindings = [], palettes = [] }) {
   const row = (action, keys, when) => {
     const named = titles.get(action);
     return {
-      title: named?.title ?? commandLabel(action),
+      title: named?.title ?? commandLabel(typeof action === "string" ? action : actionCommand(action)),
       action,
       keys,
       when,
       source: actionSource(action, herdrNames),
-      words: named?.words ?? described.get(action) ?? "",
+      words: named?.words ?? described.get(actionCommand(action)) ?? described.get(action) ?? "",
     };
   };
-  const rows = bindings.map((binding) => row(actionText(binding.action), binding.keys, binding.section));
+  const rows = bindings.map((binding) => row(actionText(binding.action), binding.keys, whenText(binding.section)));
   const bound = new Set(rows.map((entry) => entry.action));
   const unbound = [...titles.keys(), ...commands.map((command) => command.name)].filter((action) => !bound.has(action));
   rows.push(...[...new Set(unbound)].map((action) => row(action, null, null)));
@@ -105,7 +138,7 @@ export function parseManifests(files) {
       }
       for (const [section, values] of Object.entries(manifest.keys ?? {})) {
         for (const [key, action] of Object.entries(/** @type {Record<string, unknown>} */ (values))) {
-          if (typeof action === "string") {
+          if (typeof action === "string" || (action && typeof action === "object" && typeof action.command === "string")) {
             bindings.push({ section: String(section), keys: key, action });
           }
         }

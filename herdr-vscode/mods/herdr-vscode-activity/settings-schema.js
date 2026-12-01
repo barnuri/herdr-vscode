@@ -124,6 +124,7 @@ export const SETTINGS = Object.freeze([
   { section: "features", key: "resolveConflictWithAi", type: "boolean", default: true, description: "Enable Resolve with AI for merge-conflicted files" },
   { section: "features", key: "statusBlame", type: "boolean", default: true, description: "Enable the current-line blame summary in the file view" },
   { section: "features", key: "graphTools", type: "boolean", default: true, description: "Enable Git graph compare, rebase and worktree tools" },
+  { section: "features", key: "terminalMouseActions", type: "boolean", default: true, description: "Enable terminal selection, copy, scrolling and right-click actions in the panel menu" },
   { section: "features", key: "ci", type: "boolean", default: true, description: "Enable CI / CD views and provider subprocess polling" },
   { section: "features", key: "running", type: "boolean", default: true, description: "Enable the Running view, agent probes and repository status polling" },
   { section: "features", key: "projects", type: "boolean", default: true, description: "Enable Projects discovery and refresh" },

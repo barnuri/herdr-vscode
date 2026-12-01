@@ -228,6 +228,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.resolveConflictWithAi` | `true` | Enable Resolve with AI for merge-conflicted files |
 | `features.statusBlame` | `true` | Enable the current-line blame summary in the file view |
 | `features.graphTools` | `true` | Enable Git graph compare, rebase and worktree tools |
+| `features.terminalMouseActions` | `true` | Enable terminal selection, copy, scrolling and right-click actions in the panel menu |
 | `features.ci` | `true` | Enable CI / CD views and provider subprocess polling |
 | `features.running` | `true` | Enable the Running view, agent probes and repository status polling |
 | `features.projects` | `true` | Enable Projects discovery and refresh |

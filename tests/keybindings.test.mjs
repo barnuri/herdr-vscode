@@ -22,7 +22,7 @@ const palettes = [
 test("paletteAction: no args, one plain arg, else JSON", () => {
   assert.equal(paletteAction({ command: "x.y", args: {} }), "x.y");
   assert.equal(paletteAction({ command: "mod.open", args: { name: "ci" } }), "mod.open:ci");
-  assert.equal(paletteAction({ command: "a.b", args: { x: 1, y: 2 } }), 'a.b {"x":1,"y":2}');
+  assert.equal(paletteAction({ command: "a.b", args: { x: 1, y: 2 } }), '{"command":"a.b","args":{"x":1,"y":2}}');
 });
 
 test("actionSource: Herdr, the mod, or the action kind", () => {
@@ -36,7 +36,7 @@ test("actionSource: Herdr, the mod, or the action kind", () => {
 test("shortcutRows: one row per binding, then every command without a key", () => {
   const rows = shortcutRows({ commands, bindings, palettes });
   const goto = rows.find((row) => row.action === "herdr-vscode-titlebar.goto");
-  assert.deepEqual(goto, { title: "Quick Open: Go to File", action: "herdr-vscode-titlebar.goto", keys: "cmd-p", when: "layout:herdr-vscode", source: "herdr-vscode-titlebar", words: "quick open" });
+  assert.deepEqual(goto, { title: "Quick Open: Go to File", action: "herdr-vscode-titlebar.goto", keys: "cmd-p", when: "layout herdr-vscode", source: "herdr-vscode-titlebar", words: "quick open" });
   assert.equal(rows.filter((row) => row.action === "herdr-vscode-activity.panel").length, 2);
   const settings = rows.find((row) => row.action === "herdr-vscode-activity.settings");
   assert.equal(settings.keys, null);
@@ -55,7 +55,7 @@ test("filterShortcuts: words match title, command, when, source and key in any s
   assert.deepEqual(actions("cmd+shift+p"), ["app.palette"]);
   assert.deepEqual(actions("⇧⌘p"), ["app.palette"]);
   assert.deepEqual(actions("cmd-1"), ["tab.select:1"]);
-  assert.ok(actions("layout:herdr-vscode").includes("herdr-vscode-activity.panel"));
+  assert.ok(actions("layout herdr-vscode").includes("herdr-vscode-activity.panel"));
   assert.equal(filterShortcuts(rows, "  ").length, rows.length);
 });
 
@@ -63,11 +63,15 @@ test("parseManifests: collects palettes and mod keys, and skips broken files", (
   const parsed = parseManifests([
     { mod: "a", text: '{"palette":[{"title":"A","command":"a.x"}],"keys":{"layout:x":{"cmd-a":"a.x"}}}' },
     { mod: "b", text: '{"place":"none"}' },
+    { mod: "object", text: '{"keys":{"terminal":{"cmd-x":{"command":"pane.close","args":{"pane":"p1"}}}}}' },
     { mod: "c", text: "{oops" },
     { mod: "d", text: null },
   ]);
   assert.deepEqual(parsed, {
     palettes: [{ mod: "a", entries: [{ title: "A", command: "a.x" }] }],
-    bindings: [{ section: "layout:x", keys: "cmd-a", action: "a.x" }],
+    bindings: [
+      { section: "layout:x", keys: "cmd-a", action: "a.x" },
+      { section: "terminal", keys: "cmd-x", action: { command: "pane.close", args: { pane: "p1" } } },
+    ],
   });
 });

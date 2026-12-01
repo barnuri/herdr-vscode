@@ -14,3 +14,14 @@ export function rebaseTerminalArgs(hash) {
 export function worktreePathFor(root, hash) {
   return `${String(root ?? "").replace(/\/$/, "")}-worktrees/${String(hash ?? "").slice(0, 8)}`;
 }
+
+/** @param {string} hash */
+export function rebaseTodoArgs(hash) {
+  return ["rebase", "-i", "--rebase-merges", "--update-refs", `${String(hash ?? "")}^`];
+}
+
+/** @param {string} action */
+export function rebaseControlArgs(action) {
+  const allowed = new Set(["continue", "abort", "skip", "edit-todo"]);
+  return allowed.has(action) ? ["rebase", `--${action}`] : null;
+}

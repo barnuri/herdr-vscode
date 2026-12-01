@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findNode, panelPosition, withPanelAt, withViewMoved, stackOf, tabDropSide, tabDropTarget, SECONDARY } from "../shared/layout-core.js";
+import { findNode, panelPosition, withPanelAt, withViewMoved, withViewMovedTo, stackOf, tabDropSide, tabDropTarget, SECONDARY } from "../shared/layout-core.js";
 import { treeKey } from "../shared/tree-core.js";
 
 const layout = JSON.parse(readFileSync(new URL("../layouts/herdr-vscode.json", import.meta.url), "utf8"));
@@ -47,6 +47,16 @@ test("WB-03: the active view of the primary side bar moves and the next one show
   const moved = withViewMoved(layout, "explorer", SIDE);
   assert.equal(findNode(layout, "sidebar-views").active, "explorer");
   assert.equal(findNode(moved, "sidebar-views").active, "search");
+});
+
+test("WB-05: a drag target moves a view only into the target side bar", () => {
+  const moved = withViewMovedTo(layout, "search", SIDE, SECONDARY.stack);
+  assert.equal(stackOf(moved, "search", SIDE.primaryStack), SECONDARY.stack);
+  const same = withViewMovedTo(moved, "search", SIDE, SECONDARY.stack);
+  assert.equal(same, moved);
+  const back = withViewMovedTo(moved, "search", SIDE, SIDE.primaryStack);
+  assert.equal(stackOf(back, "search", SIDE.primaryStack), SIDE.primaryStack);
+  assert.equal(withViewMovedTo(layout, "search", SIDE, "unknown"), null);
 });
 
 test("WB-08 tab drop marker and destination", () => {

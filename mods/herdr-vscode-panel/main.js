@@ -12,7 +12,7 @@ import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } fr
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
-import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, agentArgs } from "./terminal-core.js";
+import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, terminalMouseCommands, agentArgs } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
@@ -1338,7 +1338,8 @@ export default class HerdrVscodePanel extends View {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        const height = 3 * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
+        const rows = 3 + (featureEnabled("terminalMouseActions") ? terminalMouseCommands(address).length : 0);
+        const height = rows * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
         openOverlay({ mod: HerdrVscodePanel.MOD, kind: "popup", width: HerdrVscodePanel.MENU_WIDTH, height, props: { shellMenu: { address, name } } });
       })
       .when(iconOnly, (el) => el.justify_center().pl(0).pr(0))
@@ -1399,6 +1400,10 @@ export default class HerdrVscodePanel extends View {
           done();
         });
       }))
+      .children(featureEnabled("terminalMouseActions") ? terminalMouseCommands(address).map((command) => item(`mouse-${command.id}`, command.icon, command.label, () => {
+        run(command.command.name, command.command.args);
+        done();
+      })) : [])
       .child(item("clear", "discard", "Clear", () => {
         this.clear(address);
         done();

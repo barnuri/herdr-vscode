@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine, parseShellHistory, newTerminalCwd, terminalKeyCommand, agentArgs } from "../shared/terminal-core.js";
+import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine, parseShellHistory, newTerminalCwd, terminalKeyCommand, terminalMouseCommands, agentArgs } from "../shared/terminal-core.js";
 
 const SPACE_LABEL = "herdr-vscode.space";
 const spaces = [
@@ -98,6 +98,8 @@ test("TM-18 terminal key commands target the shown terminal and reject unknown a
   assert.deepEqual(terminalKeyCommand("terminal.rightClickMenu", "t3"), { name: "terminal.right_click", args: { to: "menu", terminal: "t3" } });
   assert.equal(terminalKeyCommand("terminal.unknown", "t1"), null);
   assert.equal(terminalKeyCommand("terminal.copy", null), null);
+  assert.deepEqual(terminalMouseCommands("t4").map((entry) => entry.id), ["selectAll", "copy", "scrollTop", "scrollBottom", "rightClickProgram", "rightClickMenu"]);
+  assert.deepEqual(terminalMouseCommands(null), []);
 });
 
 test("AI-06 agent launch arguments stay explicit", () => {
