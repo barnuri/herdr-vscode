@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
-import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, restoreActivity, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("controlKey names control characters and leaves printable ones", () => {
@@ -76,6 +76,7 @@ test("clickActivity follows VS Code: the active icon hides the side bar", () => 
   const hidden = toggleSidebar(shell);
   assert.deepEqual(clickActivity(hidden, "scm"), { ...shell, view: "scm", sidebar: true });
   assert.equal(ACTIVITY_VIEWS[0].id, "explorer");
+  assert.deepEqual(restoreActivity({ ...shell, sidebar: false }, "scm"), { ...shell, view: "scm" });
 });
 
 test("toggleTerminal hides only a panel that shows the terminal", () => {

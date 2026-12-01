@@ -3,7 +3,7 @@
 .view-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .view-empty, .view-error { padding: 14px; color: var(--muted); line-height: 1.5; }
 .view-error { color: #f48771; }
-.workspace-root { width: 100%; min-height: 28px; text-align: left; font-weight: 700; }
+.workspace-root { width: 100%; min-height: 44px; text-align: left; font-weight: 700; }
 .tree-row { position: relative; display: flex; align-items: center; gap: 4px; width: 100%; height: 22px; min-height: 22px; padding: 0 8px 0 calc(6px + var(--depth) * 14px); text-align: left; white-space: nowrap; }
 .tree-row::before { content: ""; position: absolute; inset: 0 auto 0 calc(12px + (var(--depth) - 1) * 14px); width: 1px; background: var(--border); opacity: calc(var(--depth) > 0); pointer-events: none; }
 .tree-row:hover { background: #ffffff12; }

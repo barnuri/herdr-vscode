@@ -1,5 +1,5 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
-import { clickActivity, commandForKey, initialShell, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
+import { clickActivity, commandForKey, initialShell, restoreActivity, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
@@ -110,7 +110,7 @@ function setRoute(id) {
   if (location.hash !== next) { history.replaceState(null, "", next); }
 }
 
-function openView(id) {
+function openView(id, { restore = false } = {}) {
   const view = viewById(id);
   if (!view) { return; }
   if (view.area === "panel") {
@@ -121,7 +121,8 @@ function openView(id) {
     openEditor(view);
     return;
   }
-  update({ ...clickActivity(shell, id), view: id, sidebar: true });
+  const next = restore ? restoreActivity(shell, id) : clickActivity(shell, id);
+  update(next);
   setRoute(id);
 }
 
@@ -413,7 +414,7 @@ window.addEventListener("keydown", (event) => {
 }, true);
 window.addEventListener("hashchange", () => {
   const id = routeView();
-  if (id) { openView(id); }
+  if (id) { openView(id, { restore: true }); }
 });
 element("term-new").append(icon("plus"));
 element("term-kill").append(icon("close"));
@@ -452,7 +453,9 @@ element("statusbar").addEventListener("click", (event) => {
 });
 
 const initialView = routeView();
-if (initialView && viewById(initialView)) { openView(initialView); }
+if (initialView && viewById(initialView)) {
+  shell = restoreActivity(shell, initialView);
+}
 await refreshList();
 await render();
 setInterval(() => void pollScreen(), POLL_SCREEN_MS);

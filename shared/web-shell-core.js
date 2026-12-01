@@ -42,6 +42,11 @@ export function clickActivity(state, view) {
   return { ...state, view, sidebar: true };
 }
 
+/** @param {ShellState} state @param {string} view @returns {ShellState} */
+export function restoreActivity(state, view) {
+  return { ...state, view, sidebar: true };
+}
+
 /** @param {ShellState} state @returns {ShellState} */
 export const toggleSidebar = (state) => ({ ...state, sidebar: !state.sidebar });
 
