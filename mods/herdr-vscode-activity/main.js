@@ -13,6 +13,7 @@ import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featu
 import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull } from "./settings-editor.js";
 import { extensionBisectSteps } from "./parity-workarounds.js";
 import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
+import { ACTIVITY_ITEMS } from "./web-mods-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -72,17 +73,7 @@ class HerdrVscodeActivity extends View {
   static {
     Object.assign(HerdrVscodeActivity.prototype, settingsEditorMethods, keybindingsEditorMethods);
   }
-  static VIEWS = [
-    { id: "explorer", icon: "files", title: "Explorer (⌘⇧E)", name: "Explorer" },
-    { id: "search", icon: "search", title: "Search (⌘⇧F)", name: "Search" },
-    { id: "scm", icon: "source-control", title: "Source Control (⌘⇧G)", name: "Source Control" },
-    { id: "history", icon: "history", title: "Git History", name: "Git History" },
-    { id: "ci", icon: "ci", title: "CI / CD", name: "CI / CD" },
-    { id: "running", icon: "play", title: "Running (⌘⇧R)", name: "Running" },
-    { id: "projects", icon: "folder", title: "Projects", name: "Projects" },
-    { id: "spaces", icon: "layers", title: "Spaces", name: "Spaces" },
-    { id: "agents", icon: "bot", title: "Agents", name: "Agents" },
-  ];
+  static VIEWS = ACTIVITY_ITEMS;
 
   /** @param {any} given @param {HostContext} cx */
   init(given, cx) {

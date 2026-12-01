@@ -2,10 +2,11 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, appHome, readTextFile } from "herdr";
 import { FileIcon, TEXT } from "./ui.js";
+import { ICON_SAMPLES } from "./web-mods-core.js";
 
 export default class HerdrVscodeIcons extends View {
   static TABLE_PATH = "mods/herdr-vscode-icons/icons.json";
-  static SAMPLES = [["src", true], [".github/workflows", true], ["package.json", false], ["main.ts", false], ["main.spec.ts", false], ["Dockerfile", false]];
+  static SAMPLES = ICON_SAMPLES;
 
   /** @param {any} _props @param {any} cx */
   init(_props, cx) {

@@ -2,16 +2,20 @@
 // `runHc(args)` runs `hc` and resolves { code, stdout, stderr }; the W1 server mounts these methods
 // on its JSON-RPC socket, shell-server.mjs mounts them on POST /api/rpc.
 import { execFile } from "node:child_process";
+import { homedir } from "node:os";
+import path from "node:path";
 import { isAddress, openArgs, opArgs } from "../../shared/web-terminal-core.js";
 import { toTerminalInfo } from "../../shared/host.js";
 
 /** @typedef {{ code: number, stdout: string, stderr: string }} RunResult */
 /** @typedef {(args: string[]) => Promise<RunResult>} RunHc */
 
-/** @type {RunHc} */
-export const runHc = (args) =>
-  new Promise((resolve, reject) => {
-    execFile("hc", args, { maxBuffer: 8 * 1024 * 1024, timeout: 60_000 }, (error, stdout, stderr) => {
+export const hcFallbackPath = () => path.join(homedir(), ".local/bin/hc");
+
+/** @param {string} executable @param {string[]} args */
+function runHcAt(executable, args) {
+  return new Promise((resolve, reject) => {
+    execFile(executable, args, { maxBuffer: 8 * 1024 * 1024, timeout: 60_000 }, (error, stdout, stderr) => {
       if (error && typeof error.code !== "number") {
         reject(error);
         return;
@@ -19,6 +23,19 @@ export const runHc = (args) =>
       resolve({ code: error ? Number(error.code) : 0, stdout, stderr });
     });
   });
+}
+
+/** @type {RunHc} */
+export const runHc = async (args) => {
+  try {
+    return await runHcAt("hc", args);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") {
+      throw error;
+    }
+    return runHcAt(hcFallbackPath(), args);
+  }
+};
 
 /** @param {RunResult} result */
 function parseJson(result) {

@@ -123,9 +123,12 @@ mods/*/updates-worker.js
 mods/*/vm-diff.js
 mods/*/vm-scm.js
 mods/*/vscode-syntax-core.js
+mods/*/web-mods-core.js
 mods/*/web-rpc-core.js
 mods/*/web-shell-core.js
 mods/*/web-terminal-core.js
 mods/*/ws-core.js
 mods/*/ws.js
 # end shared copies
+
+.playwright-cli/

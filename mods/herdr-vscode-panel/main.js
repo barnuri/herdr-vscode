@@ -21,6 +21,7 @@ import { toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
+import { PANEL_ITEMS } from "./web-mods-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -91,7 +92,7 @@ export default class HerdrVscodePanel extends View {
   static LOG_PATH = "Library/Logs/herdr-vscode/herdr-vscode.log";
   static TESTS = "tests";
   static EMPTY = "empty";
-  static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"], ["output", "Output"], ["tests", "Testing"]];
+  static VIEWS = [...PANEL_ITEMS.map((item) => [item.id, item.title]), ["output", "Output"], ["tests", "Testing"]];
   // Problems a running task's matchers found (TK-07, PB-01): { [task id]: { root, label, items, watching } }.
   static TASK_PROBLEMS_KEY = "herdr-vscode.tasks.problems";
   static TASK_POLL_MS = 2000;
