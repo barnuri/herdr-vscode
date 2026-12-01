@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
+import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
 import { linesPatch, lineKey, pickLines, hunkPatch } from "./scm-core.js";
@@ -14,6 +14,7 @@ import { toast } from "./log.js";
 import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { accessibleDiffText } from "./explorer-core.js";
+import { markdownDiffFor, markdownDiffVersions } from "./markdown-diff-core.js";
 
 const MOD = "herdr-vscode-changes";
 const DIFF_MIN_WIDTH = 400;
@@ -49,7 +50,7 @@ const RULER_ALPHA = "cc";
 /** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string, copy?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
-/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, picked?: Set<string>, pickAnchor?: number|null, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>, applyPatch: (patch: string, label: string, cx: any) => void}} DiffState */
+/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, markdownDiff?: boolean, markdownDiffEnabled?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, picked?: Set<string>, pickAnchor?: number|null, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>, applyPatch: (patch: string, label: string, cx: any) => void}} DiffState */
 
 // diffEditor.ignoreTrimWhitespace (ED-29): hide leading/trailing whitespace changes. Off by default
 // here; hunks are not stageable while it is on, because the shown patch differs from the file.
@@ -89,6 +90,8 @@ export const diffMethods = /** @type {any} */ ({
     this.split = splitOf(localStorage.getItem(OLD_SPLIT_KEY) === OLD_SPLIT_ON ? DIFF_SPLIT : DIFF_INLINE);
     whenSettings(cx, () => {
       this.split = splitOf(this.split ? DIFF_SPLIT : DIFF_INLINE);
+      this.markdownDiffEnabled = getSetting("features", "markdownDiff", true) !== false;
+      cx.notify();
     });
     this.scroller = VirtualListScrollHandle.new();
     // The target is cheap to check: follow a click at once, reload git every POLL_MS.
@@ -653,6 +656,11 @@ export const diffMethods = /** @type {any} */ ({
     return editButtonOn() && this.split && editableTarget(target);
   },
 
+  toggleMarkdownDiff(/** @type {any} */ cx) {
+    this.markdownDiff = !this.markdownDiff;
+    cx.notify();
+  },
+
   /** @param {any} colors @param {any} target */
   diffHeader(colors, target) {
     const name = target.path.split("/").pop();
@@ -668,6 +676,7 @@ export const diffMethods = /** @type {any} */ ({
       .when(Boolean(this.rows), (el) => el.child(div().text_color(colors.ansi2).child(`+${this.adds}`)).child(div().text_color(colors.ansi1).child(`−${this.dels}`)))
       .when(Boolean(this.rows && this.hunks?.hunks.length && this.picked?.size), (el) => el.child(this.pickBar(colors)))
       .when(Boolean(this.rows && this.hunks?.hunks.length && !this.picked?.size), (el) => el.child(this.hunkBar(colors)))
+      .when(Boolean(this.markdownDiffEnabled && markdownDiffFor(target.path) && !this.truncated), (el) => el.child(IconButton({ id: "d-markdown", icon: "eye", label: this.markdownDiff ? "Show source diff" : "Show rendered Markdown", active: this.markdownDiff, size: 22, onClick: (cx) => this.toggleMarkdownDiff(cx) })))
       .when(this.canEdit(target), (el) => el.child(IconButton({ id: "d-edit", icon: "pencil", label: this.editing ? "Back to the aligned diff (read-only)" : "Edit the working file (not aligned with the left side)", active: this.editing, size: 22, onClick: (cx) => this.setEditing(!this.editing, cx) })))
       .child(div().id("d-ws").h(22).min_w(22).px(4).flex().items_center().justify_center().rounded(4).cursor_pointer().text_size(TEXT.caption).font_medium()
         .tooltip(ignoreWhitespace() ? "Show Leading/Trailing Whitespace Differences" : "Hide Leading/Trailing Whitespace Differences")
@@ -787,8 +796,25 @@ export const diffMethods = /** @type {any} */ ({
         .child(Editor.new(this.editor).size_full()));
   },
 
+  /** @param {any} colors */
+  markdownDiffBody(colors) {
+    const versions = markdownDiffVersions(this.lines);
+    return h_flex().flex_1().min_h(0).p(12).gap(12).bg(colors.background)
+      .child(v_flex().flex_1().min_w(0).gap(6)
+        .child(div().text_size(TEXT.caption).text_color(colors.muted).child("Before"))
+        .child(div().id("d-markdown-old").flex_1().overflow_y_scrollbar().p(12).rounded(6).bg(colors.raised)
+          .child(TextView.markdown("d-markdown-old", versions.old).w_full().selectable(true).scrollable(false))))
+      .child(v_flex().flex_1().min_w(0).gap(6)
+        .child(div().text_size(TEXT.caption).text_color(colors.muted).child("After"))
+        .child(div().id("d-markdown-new").flex_1().overflow_y_scrollbar().p(12).rounded(6).bg(colors.raised)
+          .child(TextView.markdown("d-markdown-new", versions.next).w_full().selectable(true).scrollable(false))));
+  },
+
   /** @param {any} colors @param {any} target */
   diffBody(colors, target) {
+    if (this.markdownDiffEnabled && this.markdownDiff && !this.truncated) {
+      return this.markdownDiffBody(colors);
+    }
     const syntax = syntaxColors(colors);
     const lang = languageOf(target.path);
     const size = /** @type {number} */ (codeSize());

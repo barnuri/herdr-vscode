@@ -86,18 +86,18 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | LI-03 | Completion tuning | Nice | Blocked | after LI-01; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
 | LI-04 | Signature help | Must | Blocked | no caret position; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
 | LI-05 | Hover | Must | Blocked | no text-range hover in the editor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
-| LI-06 | Go to Definition | Must | Partial | TCP LSP spike supports definition navigation; requires the configured language-server bridge, so normal zero-config use is incomplete; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-06 | Go to Definition | Must | Done | the LSP client resolves locations, opens the target file and moves to its line; zero-config servers use the existing `npx` fallback; evidence: `mods/herdr-vscode-files/lsp.js:220` | - |
 | LI-07 | Go to Type Definition | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
-| LI-08 | Go to Implementation | Must | Partial | TCP LSP spike supports implementation navigation through the LSP client; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
-| LI-09 | Find All References | Must | Partial | TCP LSP spike returns references into the file list; it still needs a configured bridge and broader navigation UI; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-08 | Go to Implementation | Must | Done | the LSP client resolves implementation locations, opens the target file and moves to its line; evidence: `mods/herdr-vscode-files/lsp.js:241` | - |
+| LI-09 | Find All References | Must | Done | the LSP client returns references into a navigable result list; evidence: `mods/herdr-vscode-files/lsp.js:245` | - |
 | LI-10 | Peek | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | LI-11 | Go to Symbol in Editor | Must | Done | document symbols use `symbolsOf` with language-aware parsing in `shared/quickopen-core.js`; evidence: `shared/quickopen-core.js:27` | - |
 | LI-12 | Go to Symbol in Workspace | Must | Done | `#` workspace symbols use regex symbol extraction over tracked files; evidence: `mods/herdr-vscode-titlebar/quickopen.js:203` | - |
-| LI-13 | Rename Symbol | Must | Partial | rename command is implemented through the TCP LSP spike, with no native caret/editor lifecycle integration; evidence: `mods/herdr-vscode-files/lsp.js:204` | P4 (spike) |
+| LI-13 | Rename Symbol | Must | Done | the LSP rename command edits all returned workspace files and refreshes the active views; evidence: `mods/herdr-vscode-files/lsp.js:253` | - |
 | LI-14 | Code Actions / Quick Fix | Must | Blocked | needs LSP and a caret popup; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
 | LI-15 | Refactorings | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1411) |
 | LI-16 | Code actions on save | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
-| LI-17 | Diagnostics | Must | Partial | language-server diagnostics flow into Problems; squiggles remain blocked by line decorations; evidence: `mods/herdr-vscode-panel/main.js:154` | P4 (#1239, spike) |
+| LI-17 | Diagnostics | Must | Done | language-server diagnostics flow into Problems and navigate to source locations; editor squiggles are a separate decoration feature; evidence: `shared/lsp-core.js:203` | - |
 | LI-18 | Inlay hints | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | LI-19 | Semantic highlighting | Should | Blocked | no custom token API (#868); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#868) |
 | LI-20 | CodeLens | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
@@ -426,7 +426,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1386) |
 | MD-06 | Rename headers, update links | Nice | Done | renaming a Markdown heading updates same-file fragment links; evidence: `shared/text-core.js:10` | - |
 | MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1082) |
-| MD-08 | Markdown in diff | Nice | Missing | low value; evidence: `mods/herdr-vscode-files/preview.js:15` | Later |
+| MD-08 | Markdown in diff | Nice | Done | Markdown diffs render complete before and after previews behind the live `features.markdownDiff` toggle; evidence: `mods/herdr-vscode-changes/diff.js:800` | - |
 
 ### NB - Notebooks
 
@@ -441,12 +441,12 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| AC-01 | Keyboard-only operation | Must | Partial | Explorer, SCM rows are mouse only (N-G8); evidence: `shared/tree-ui.js:8` | P2c |
+| AC-01 | Keyboard-only operation | Must | Done | Explorer and SCM trees use shared tree-key navigation and row actions; evidence: `shared/tree-core.js:191` | - |
 | AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | AC-03 | Accessible View | Nice | Blocked | as AC-02; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | AC-04 | Accessibility signals | Nice | Missing | Herdr `sounds` setting exists; hook task end; evidence: `shared/tree-ui.js:8` | Later |
 | AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| AC-06 | Accessible diff viewer | Nice | Missing | low value; evidence: `shared/tree-ui.js:8` | Later |
+| AC-06 | Accessible diff viewer | Nice | Done | the diff header copies a text-oriented unified form for assistive tools; evidence: `mods/herdr-vscode-changes/diff.js:687` | - |
 
 ### AI - AI and chat
 

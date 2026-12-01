@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { relativePath, folderEntry, editFolders, stringifyWorkspace, newWorkspace, rootsFromWorkspace } from "../shared/ws-core.js";
 import { accessibleDiffText, conflictChoice, mergeProblemChecks } from "../shared/explorer-core.js";
 import { recoverableBuffer, recoveryFile } from "../shared/buffer-recovery-core.js";
+import { markdownDiffFor, markdownDiffVersions } from "../shared/markdown-diff-core.js";
 
 test("relative paths", () => {
   assert.equal(relativePath("/w", "/w/srv"), "srv");
@@ -46,6 +47,18 @@ test("save conflicts classify clear, retry and choose states", () => {
   assert.deepEqual(conflictChoice("disk", "mine", "disk"), { kind: "clear" });
   assert.deepEqual(conflictChoice("mine", "mine", "old"), { kind: "retry" });
   assert.deepEqual(conflictChoice("other", "mine", "old"), { kind: "choose" });
+});
+
+test("markdown diffs reconstruct before and after content", () => {
+  assert.equal(markdownDiffFor("docs/readme.md"), true);
+  assert.equal(markdownDiffFor("docs/readme.txt"), false);
+  const rows = [
+    { kind: " ", text: "# Title" },
+    { kind: "-", text: "Old" },
+    { kind: "+", text: "New" },
+    { kind: "@@", text: "@@ -4 +4 @@" },
+  ];
+  assert.deepEqual(markdownDiffVersions(rows), { old: "# Title\nOld", next: "# Title\nNew" });
 });
 
 test("accessible diff text labels removed and added text", () => {

@@ -136,6 +136,7 @@ export const SETTINGS = Object.freeze([
   { section: "features", key: "ai", type: "boolean", default: true, description: "Enable agent, AI and tool integrations in terminals and views" },
   { section: "features", key: "fileLinks", type: "boolean", default: true, description: "Enable clickable file-link detection and existence subprocesses" },
   { section: "features", key: "notifications", type: "boolean", default: true, description: "Enable notifications, notification badges and progress decoration" },
+  { section: "features", key: "markdownDiff", type: "boolean", default: true, description: "Show rendered before and after previews for Markdown diffs" },
   { section: "polling", key: "activityMs", type: "number", default: 1500, min: 250, max: 300000, step: 250, description: "Activity Bar badge refresh interval in milliseconds" },
   { section: "polling", key: "ciMs", type: "number", default: 30000, min: 1000, max: 600000, step: 1000, description: "CI / CD list refresh interval in milliseconds" },
   { section: "polling", key: "sourceControlMs", type: "number", default: 10000, min: 1000, max: 600000, step: 1000, description: "Source Control refresh interval in milliseconds" },

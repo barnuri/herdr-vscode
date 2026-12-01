@@ -42,6 +42,7 @@ mods/*/local-buffer-recovery.js
 mods/*/local-history.js
 mods/*/log.js
 mods/*/lsp-core.js
+mods/*/markdown-diff-core.js
 mods/*/nav-core.js
 mods/*/notify-core.js
 mods/*/output-core.js

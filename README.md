@@ -241,6 +241,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
 | `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
+| `features.markdownDiff` | `true` | Show rendered before and after previews for Markdown diffs |
 | `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |
 | `polling.ciMs` | `30000` | CI / CD list refresh interval in milliseconds |
 | `polling.sourceControlMs` | `10000` | Source Control refresh interval in milliseconds |
