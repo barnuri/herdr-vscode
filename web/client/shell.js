@@ -5,6 +5,7 @@ import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar
 import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
 import { agentSessions, agentLaunchArgs, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { connectWsHost } from "./host-ws.js";
+import { views } from "./views/index.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
@@ -27,6 +28,8 @@ let line = emptyLine();
 let lastScreen = null;
 let status = "";
 let inputChain = Promise.resolve();
+let sidebarUnmount = null;
+let sidebarMount = 0;
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
 const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: { background: "#1f1f1f" } });
@@ -105,9 +108,42 @@ function renderLayout() {
 
 function renderSidebar(view) {
   const body = $("sidebar-body");
+  sidebarUnmount?.();
+  sidebarUnmount = null;
   body.replaceChildren();
+  const registration = views.get(view);
+  if (registration) {
+    const mount = ++sidebarMount;
+    const terminal = terminals.find((entry) => entry.address === active && entry.cwd) ?? terminals.find((entry) => entry.cwd) ?? null;
+    if (terminal?.cwd) {
+      void host.exec("git", ["rev-parse", "--show-toplevel"], { cwd: terminal.cwd }).then(async (result) => {
+        const repo = result.code === 0 ? result.stdout.trim() : "";
+        if (!repo || mount !== sidebarMount) {
+          body.textContent = "Open a terminal in a repository to use this view.";
+          return null;
+        }
+        return registration.mount(body, { host, repo });
+      }).then((cleanup) => {
+        if (!cleanup) {
+          return;
+        }
+        if (mount === sidebarMount) {
+          sidebarUnmount = cleanup;
+        } else {
+          cleanup();
+        }
+      }).catch((error) => {
+        if (mount === sidebarMount) {
+          body.textContent = String(error instanceof Error ? error.message : error);
+        }
+      });
+    } else {
+      body.textContent = "Open a terminal in a repository to use this view.";
+    }
+    return;
+  }
   if (view !== "chat") {
-    body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
+    body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} is not in the web version yet.`;
     return;
   }
   const sessions = agentSessions(terminals);
