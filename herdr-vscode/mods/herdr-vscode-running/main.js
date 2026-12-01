@@ -384,7 +384,8 @@ class HerdrVscodeRunning extends View {
       .on_click(() => RunningMenu.focusRow(resolveAttachRow(row, this.copies ?? [])))
       .on_mouse_down("right", (_event, cx) => {
         cx.stop_propagation();
-        RunningMenu.open(row.label, row.title || folder.name, row.attachOnly ? RunningMenu.attachItems(row, folder) : RunningMenu.paneItems(row, folder, this.prefs.confirmKill));
+        const items = row.attachOnly ? RunningMenu.attachItems(row, folder) : RunningMenu.paneItems(row, folder, this.prefs.confirmKill);
+        RunningMenu.open(row.label, row.title || folder.name, row.kind === "agent" ? RunningMenu.agentItems(row, items) : items);
       })
       .child(head)
       .when(twoRows, (el) => el.child(div().h(HerdrVscodeRunning.LINE_HEIGHT).pl(HerdrVscodeRunning.ICON_PX * 2 + 12).truncate()

@@ -171,7 +171,13 @@ export function terminalKeyCommand(id, address) {
   return { name: command.name, args: { ...command.args, terminal: address } };
 }
 
-/** @param {{harness?:string|null}} args */
-export function agentArgs({ harness = "opencode" } = {}) {
-  return [String(harness || "opencode").trim()];
+/** @param {{harness?:string|null, model?:string|null}} args */
+export function agentArgs({ harness = "opencode", model = "" } = {}) {
+  const name = String(harness || "opencode").trim();
+  const args = [name];
+  const selected = String(model).trim();
+  if (selected && ["opencode", "claude", "codex"].includes(name)) {
+    args.push("--model", selected);
+  }
+  return args;
 }

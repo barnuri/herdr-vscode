@@ -114,6 +114,8 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `features.extensions` | `true` | Enable extension discovery, recommendations and mod-folder watching |
 | `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
+| `ai.harness` | `"opencode"` | Agent harness used for new Chat and Quick Chat sessions |
+| `ai.model` | `""` (harness default) | Model passed to a new agent session when the selected harness supports it |
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
 | `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
 | `features.markdownDiff` | `true` | Show rendered before and after previews for Markdown diffs |

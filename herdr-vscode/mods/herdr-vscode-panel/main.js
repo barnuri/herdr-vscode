@@ -747,7 +747,10 @@ export default class HerdrVscodePanel extends View {
       cx.notify();
       return;
     }
-    run("terminal.open", { argv: agentArgs({}), folder: ctx().cwd ?? ctx().root?.path ?? home() });
+    run("terminal.open", {
+      argv: agentArgs({ harness: getSetting("ai", "harness", "opencode"), model: getSetting("ai", "model", "") }),
+      folder: ctx().cwd ?? ctx().root?.path ?? home(),
+    });
     cx.notify();
   }
 
