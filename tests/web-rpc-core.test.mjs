@@ -60,6 +60,10 @@ test("staticFile maps to web/client and shared, and refuses traversal and dotfil
   assert.deepEqual(staticFile("/"), { file: "web/client/index.html", type: "text/html; charset=utf-8" });
   assert.deepEqual(staticFile("/host-ws.js?v=1"), { file: "web/client/host-ws.js", type: "text/javascript; charset=utf-8" });
   assert.deepEqual(staticFile("/shared/host.js"), { file: "shared/host.js", type: "text/javascript; charset=utf-8" });
+  assert.deepEqual(staticFile("/mods/herdr-vscode-icons/icons.json"), { file: "mods/herdr-vscode-icons/icons.json", type: "application/json; charset=utf-8" });
+  assert.deepEqual(staticFile("/mods/herdr-vscode-icons/icons/f_typescript.svg"), { file: "mods/herdr-vscode-icons/icons/f_typescript.svg", type: "image/svg+xml" });
+  assert.equal(staticFile("/mods/herdr-vscode-icons/icons/../main.js"), null);
+  assert.equal(staticFile("/mods/herdr-vscode-icons/main.js"), null);
   assert.equal(staticFile("/../package.json"), null);
   assert.equal(staticFile("/shared/%2e%2e/package.json"), null);
   assert.equal(staticFile("/.git/config"), null);

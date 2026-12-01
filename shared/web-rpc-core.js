@@ -116,6 +116,7 @@ export function isAllowedOrigin(origin, hostHeader) {
 export const tokenCookie = (token) => `${TOKEN_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/`;
 
 const STATIC_ROOTS = Object.freeze({ shared: "shared", "": "web/client" });
+const ICON_ASSET_PREFIX = "mods/herdr-vscode-icons/icons/";
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -141,6 +142,17 @@ export function staticFile(urlPath) {
   }
   const parts = path.split("/").filter(Boolean);
   if (parts.some((part) => part.startsWith("."))) {
+    return null;
+  }
+  if (path === "/mods/herdr-vscode-icons/icons.json") {
+    return { file: "mods/herdr-vscode-icons/icons.json", type: CONTENT_TYPES[".json"] };
+  }
+  const joined = parts.join("/");
+  if (joined.startsWith(ICON_ASSET_PREFIX)) {
+    const iconName = joined.slice(ICON_ASSET_PREFIX.length);
+    return /^[a-z0-9_-]+\.svg$/u.test(iconName) ? { file: joined, type: CONTENT_TYPES[".svg"] } : null;
+  }
+  if (joined.startsWith("mods/")) {
     return null;
   }
   const rootKey = parts[0] === "shared" ? "shared" : "";

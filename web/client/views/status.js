@@ -1,4 +1,5 @@
 import { statusModel } from "/shared/web-mods-core.js";
+import { icon } from "../icons.js";
 
 export default function renderStatus(context) {
   const model = statusModel(context.host);
@@ -8,15 +9,22 @@ export default function renderStatus(context) {
     ["sync", `${model.ahead ? `↑${model.ahead} ` : ""}${model.behind ? `↓${model.behind}` : ""}`.trim()],
     ["changes", model.changed ? `${model.changed} changed` : "clean"],
   ].filter(([, value]) => value);
+  const itemIcons = { folder: "explorer", branch: "source-control", sync: "updates", changes: "git-history" };
   for (const [kind, value] of items) {
-    bar.append(context.el("span", `status-item ${kind}`, String(value)));
+    const item = context.el("span", `status-item ${kind}`);
+    item.append(icon(itemIcons[kind]), document.createTextNode(String(value)));
+    bar.append(item);
   }
   if (context.status) {
     bar.append(context.el("span", "status-item error", context.status));
   }
-  const problems = context.el("button", "status-action", `× ${model.errors}  ⚠ ${model.warnings}`);
+  const problems = context.el("button", "status-action");
+  problems.append(icon("problems"), document.createTextNode(`${model.errors}  ${model.warnings}`));
+  problems.title = `${model.errors} errors, ${model.warnings} warnings`;
   problems.addEventListener("click", () => context.showPanel("problems"));
-  const ports = context.el("button", "status-action", `${model.ports} ports`);
+  const ports = context.el("button", "status-action");
+  ports.append(icon("ports"), document.createTextNode(String(model.ports)));
+  ports.title = `${model.ports} listening ports`;
   ports.addEventListener("click", () => context.showPanel("ports"));
   bar.append(problems, ports);
   context.mount(bar);

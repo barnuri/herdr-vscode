@@ -1,4 +1,5 @@
 import { createQuickOpenVm } from "/shared/web-views-core.js";
+import { fileIcon } from "../icons.js";
 
 export function mountQuickOpen(element, context) {
   const vm = createQuickOpenVm(context.host);
@@ -38,7 +39,10 @@ export function mountQuickOpen(element, context) {
       name.textContent = file.rel.split("/").pop() || file.rel;
       const path = document.createElement("span");
       path.textContent = file.rel;
-      row.append(name, path);
+      const copy = document.createElement("span");
+      copy.className = "quick-open-copy";
+      copy.append(name, path);
+      row.append(fileIcon(file.rel), copy);
       results.append(row);
     }
   };

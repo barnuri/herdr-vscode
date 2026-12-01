@@ -12,7 +12,7 @@ button { background: none; border: 0; color: var(--fg); cursor: pointer; font: i
 button:hover, button:focus-visible { background: #ffffff1a; outline: 1px solid var(--accent); }
 .workbench { flex: 1; display: flex; min-height: 0; position: relative; }
 .activitybar { width: 48px; flex: 0 0 48px; background: var(--activity); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
-.activitybar button { width: 48px; min-height: 48px; font-size: 20px; color: var(--muted); border-radius: 0; border-left: 2px solid transparent; }
+.activitybar button { display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; color: var(--muted); border-radius: 0; border-left: 2px solid transparent; }
 .activitybar button.active { color: var(--fg); border-left-color: var(--fg); }
 .sidebar { width: 260px; flex: 0 0 260px; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; z-index: 2; }
 .sidebar.hidden, .panel.hidden { display: none; }
@@ -32,7 +32,7 @@ button:hover, button:focus-visible { background: #ffffff1a; outline: 1px solid v
 .panel-host, .web-panel-view { flex: 1; min-height: 0; display: flex; }
 .web-panel-view { flex-direction: column; width: 100%; }
 .web-panel-tabs { display: flex; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.web-panel-tab { border-radius: 0; min-height: 40px; white-space: nowrap; }
+.web-panel-tab { display: flex; align-items: center; gap: 6px; border-radius: 0; min-height: 40px; white-space: nowrap; }
 .web-panel-tab.active { border-bottom: 2px solid var(--fg); color: var(--fg); }
 .web-panel-content { display: flex; flex: 1; min-height: 0; overflow: auto; }
 .output-channels { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); }
@@ -102,7 +102,7 @@ button:hover, button:focus-visible { background: #ffffff1a; outline: 1px solid v
   .panel { height: 42vh; }
   .terminal-list { width: 110px; }
   .statusbar { overflow-x: auto; white-space: nowrap; min-height: 44px; height: 44px; }
-  .panel-tabs button, .panel-actions button { min-width: 44px; min-height: 44px; }
+  .web-panel-tab, .panel-tabs button, .panel-actions button { min-width: 44px; min-height: 44px; }
   .view-card { grid-template-columns: minmax(0, 1fr) auto; }
   .view-card button { grid-row: auto; }
 .terminal-list li { min-height: 44px; padding: 10px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -110,12 +110,12 @@ button:hover, button:focus-visible { background: #ffffff1a; outline: 1px solid v
 .statusbar { min-height: 24px; background: var(--status); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-x: auto; }
 .statusbar .error, .problem-row.error { color: var(--danger); }
 .web-status, .web-titlebar { display: flex; align-items: center; width: 100%; gap: 8px; min-width: 0; }
-.status-item { white-space: nowrap; }
-.status-action { min-height: 24px; padding: 2px 6px; white-space: nowrap; }
+.status-item, .status-action { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.status-action { min-height: 24px; padding: 2px 6px; }
 .web-titlebar { align-self: flex-start; justify-content: center; }
 .titlebar-workspace { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titlebar-search { flex: 1; max-width: 520px; color: var(--muted); background: #ffffff0a; }
-.icon-button { min-width: 44px; min-height: 44px; }
+.titlebar-search { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; max-width: 520px; color: var(--muted); background: #ffffff0a; }
+.icon-button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; }
 .view-card { margin: auto; display: flex; flex-direction: column; gap: 12px; max-width: 560px; width: 100%; padding: 24px; }
 .view-heading { color: var(--fg); font-size: 18px; }
 .view-copy, .empty-copy { color: var(--muted); line-height: 1.5; }

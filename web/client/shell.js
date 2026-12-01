@@ -3,6 +3,7 @@ import { clickActivity, commandForKey, initialShell, showPanelView, togglePanel,
 import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
 import { createTabsVm } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
+import { icon } from "./icons.js";
 import { viewById } from "./views/index.js";
 
 const POLL_SCREEN_MS = 400;
@@ -192,9 +193,11 @@ function renderActivity() {
   const entries = ["explorer", "search", "changes", "graph", "ci", "running", "scripts", "projects", "pending", "updates"]
     .map((id) => viewById(id));
   activity.replaceChildren(...entries.filter(Boolean).map((view) => {
-    const button = createElement("button", shell.view === view.id && shell.sidebar ? "active" : "", view.icon);
+    const button = createElement("button", shell.view === view.id && shell.sidebar ? "active" : "");
+    button.append(icon(view.icon, { size: 24 }));
     button.title = view.title;
     button.setAttribute("aria-label", view.title);
+    button.setAttribute("aria-pressed", String(shell.view === view.id && shell.sidebar));
     button.addEventListener("click", () => openView(view.id));
     return button;
   }));
@@ -397,6 +400,9 @@ window.addEventListener("hashchange", () => {
   const id = routeView();
   if (id) { openView(id); }
 });
+element("term-new").append(icon("plus"));
+element("term-kill").append(icon("close"));
+element("panel-close").append(icon("chevron-down"));
 element("term-new").addEventListener("click", commands["workbench.action.terminal.new"]);
 element("term-kill").addEventListener("click", commands["workbench.action.terminal.kill"]);
 element("panel-close").addEventListener("click", commands["workbench.action.togglePanel"]);

@@ -1,11 +1,14 @@
 import { PANEL_ITEMS, panelModel, runWebAction } from "/shared/web-mods-core.js";
 import { OUTPUT_CHANNELS } from "/shared/output-core.js";
+import { icon } from "../icons.js";
 
 export default async function renderPanel(context) {
   const root = context.el("div", "web-panel-view");
   const tabs = context.el("div", "web-panel-tabs");
+  const panelIcons = { problems: "problems", terminal: "terminal", ports: "ports", output: "output" };
   for (const item of PANEL_ITEMS) {
-    const button = context.el("button", `web-panel-tab${context.shell.panelView === item.id ? " active" : ""}`, item.title);
+    const button = context.el("button", `web-panel-tab${context.shell.panelView === item.id ? " active" : ""}`);
+    button.append(icon(panelIcons[item.id]), document.createTextNode(item.title));
     button.addEventListener("click", () => context.showPanel(item.id));
     tabs.append(button);
   }

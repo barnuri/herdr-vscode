@@ -1,11 +1,5 @@
 import { createWorkspaceVm } from "/shared/web-views-core.js";
-
-function icon(dir, expanded) {
-  if (!dir) {
-    return "·";
-  }
-  return expanded ? "▾" : "▸";
-}
+import { fileIcon, icon } from "../icons.js";
 
 export function mountWorkspace(element, context) {
   const vm = createWorkspaceVm(context.host);
@@ -44,7 +38,12 @@ export function mountWorkspace(element, context) {
       const button = document.createElement("button");
       button.className = `tree-row${state.selected?.path === `${root.path}/${childRel}` ? " selected" : ""}`;
       button.style.setProperty("--depth", String(depth));
-      button.textContent = `${icon(entry.dir, expanded)} ${entry.name}`;
+      const chevron = entry.dir ? icon(expanded ? "chevron-down" : "chevron-right", { className: "tree-chevron" }) : document.createElement("span");
+      chevron.setAttribute("class", "tree-chevron");
+      const label = document.createElement("span");
+      label.className = "tree-label";
+      label.textContent = entry.name;
+      button.append(chevron, fileIcon(childRel, { dir: entry.dir, open: expanded }), label);
       button.addEventListener("click", async () => {
         vm.select(root, childRel, entry.dir);
         if (entry.dir) {

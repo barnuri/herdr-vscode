@@ -1,4 +1,5 @@
 import { createFilesVm } from "/shared/web-views-core.js";
+import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
   const count = Math.max(1, text.split("\n").length);
@@ -29,7 +30,10 @@ export function mountFiles(element, context) {
     }
     const header = document.createElement("div");
     header.className = "file-preview-header";
-    header.textContent = state.file.rel || state.file.path;
+    const name = document.createElement("span");
+    name.className = "file-preview-name";
+    name.textContent = state.file.rel || state.file.path;
+    header.append(fileIcon(state.file.rel || state.file.path), name);
     const code = document.createElement("div");
     code.className = "code-scroll";
     const lines = document.createElement("pre");

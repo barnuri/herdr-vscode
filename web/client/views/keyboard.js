@@ -1,10 +1,12 @@
 import { emptyKeyState, press, TERMINAL_KEYS } from "/shared/web-keys-core.js";
+import { icon as svgIcon } from "../icons.js";
 
 export const id = "keyboard";
 export const title = "Terminal Keys";
 export const icon = "⌨";
 
 const ARROW_KEYS = new Set(["up", "down", "left", "right"]);
+const KEY_ICONS = { up: "key-up", down: "key-down", left: "key-left", right: "key-right", esc: "key-escape", ctrl: "key-control", tab: "key-tab" };
 
 export function mountKeyboard(root, context) {
   let keyState = emptyKeyState();
@@ -32,8 +34,14 @@ export function mountKeyboard(root, context) {
   for (const key of TERMINAL_KEYS) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = key.label;
     button.title = key.label;
+    button.setAttribute("aria-label", key.label);
+    const keyIcon = KEY_ICONS[key.id];
+    if (keyIcon) {
+      button.append(svgIcon(keyIcon));
+    } else {
+      button.textContent = key.label;
+    }
     button.className = key.id === "ctrl" ? "terminal-key modifier" : "terminal-key";
     button.dataset.key = key.id;
     button.addEventListener("click", () => send(key.id));
@@ -52,7 +60,9 @@ export function mountKeyboard(root, context) {
   const paste = document.createElement("button");
   paste.type = "button";
   paste.className = "terminal-key";
-  paste.textContent = "Paste";
+  paste.append(svgIcon("key-paste"));
+  paste.title = "Paste";
+  paste.setAttribute("aria-label", "Paste");
   paste.onclick = async () => {
     const text = await navigator.clipboard?.readText().catch(() => "");
     if (text) void context.sendTerminalInput([{ type: "send", text }]);
@@ -67,7 +77,9 @@ export function mountKeyboard(root, context) {
   const photo = document.createElement("button");
   photo.type = "button";
   photo.className = "terminal-key";
-  photo.textContent = "Photo";
+  photo.append(svgIcon("key-photo"));
+  photo.title = "Photo";
+  photo.setAttribute("aria-label", "Photo");
   photo.onclick = () => upload.click();
   bar.append(photo, upload);
 
@@ -80,7 +92,9 @@ export function mountKeyboard(root, context) {
   const camera = document.createElement("button");
   camera.type = "button";
   camera.className = "terminal-key";
-  camera.textContent = "Camera";
+  camera.append(svgIcon("key-camera"));
+  camera.title = "Camera";
+  camera.setAttribute("aria-label", "Camera");
   camera.onclick = () => cameraInput.click();
   bar.append(camera, cameraInput);
 

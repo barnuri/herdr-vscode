@@ -1,4 +1,5 @@
 import { browserProxyUrl, createBrowserViewModel, normalizeBrowserUrl } from "/shared/browser-core.js";
+import { iconButton as iconControl } from "../icons.js";
 
 /** @param {{ container: HTMLElement, onTitle?: (title: string) => void }} context */
 export function browserView({ container, onTitle = () => {} }) {
@@ -14,9 +15,9 @@ export function browserView({ container, onTitle = () => {} }) {
   container.className = "browser-view";
   const toolbar = document.createElement("div");
   toolbar.className = "browser-toolbar";
-  const back = iconButton("←", "Go back", () => navigateHistory(-1));
-  const forward = iconButton("→", "Go forward", () => navigateHistory(1));
-  const reload = iconButton("↻", "Reload page", () => loadFrame(frame.src));
+  const back = iconButton("key-left", "Go back", () => navigateHistory(-1));
+  const forward = iconButton("key-right", "Go forward", () => navigateHistory(1));
+  const reload = iconButton("refresh", "Reload page", () => loadFrame(frame.src));
   const form = document.createElement("form");
   form.className = "browser-address";
   const address = document.createElement("input");
@@ -116,13 +117,8 @@ export function browserView({ container, onTitle = () => {} }) {
 }
 
 /** @param {string} text @param {string} label @param {() => void} action */
-function iconButton(text, label, action) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "browser-icon-button";
-  button.textContent = text;
-  button.title = label;
-  button.setAttribute("aria-label", label);
+function iconButton(name, label, action) {
+  const button = iconControl(name, label, { className: "browser-icon-button" });
   button.addEventListener("click", action);
   return button;
 }

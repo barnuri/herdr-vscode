@@ -1,4 +1,5 @@
 import { createSearchVm } from "/shared/web-views-core.js";
+import { fileIcon } from "../icons.js";
 
 export function mountSearch(element, context) {
   const vm = createSearchVm(context.host);
@@ -34,7 +35,7 @@ export function mountSearch(element, context) {
       const group = document.createElement("section");
       group.className = "search-file";
       const title = document.createElement("h3");
-      title.textContent = file.rel;
+      title.append(fileIcon(file.rel), document.createTextNode(file.rel));
       group.append(title);
       for (const match of file.matches) {
         const row = document.createElement("button");
