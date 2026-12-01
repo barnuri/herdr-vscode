@@ -8,7 +8,7 @@ import { VSCODE_SYNTAX } from "./vscode-syntax-core.js";
 /** @typedef {{ text: string, kind: string | null }} Run
  * @typedef {{ kind?: string, until?: string, interp?: string | null, vars?: boolean, makeVars?: boolean, fence?: string, lang?: string, inner?: LexState | null, block?: number, run?: boolean, recipe?: boolean }} LexState
  * @typedef {{ line?: string, block?: string[], tpl?: string, triple?: boolean, kw?: Set<string>, prim?: Set<string>, control?: boolean | Set<string>, ids?: boolean, escapes?: boolean, regex?: boolean, jsx?: boolean, arrow?: boolean, pascalCalls?: boolean, anyCase?: boolean, wordComment?: boolean, vars?: boolean, commands?: boolean, prefixes?: boolean, keys?: boolean, data?: boolean, markup?: boolean, keyEq?: boolean, tables?: boolean, yaml?: boolean, css?: boolean, docker?: boolean, make?: boolean, md?: boolean, plain?: boolean, lifetimes?: boolean, macros?: boolean, makeVars?: boolean, lang?: string }} LexSpec
- * @typedef {{ line: string, at: number, plain: number, runs: Run[], prevWord: string, prevEnd?: number, inTag: boolean, tagBraces?: number, stringPrefix?: string | null, push: (end: number, kind: string | null) => void, append: (runs: Run[], end: number) => void, finish: () => Run[] }} Cursor
+ * @typedef {{ line: string, at: number, plain: number, runs: Run[], prevWord: string, prevEnd?: number, inTag: boolean, tagBraces?: number, closingTag?: boolean, jsxText?: boolean, jsxDepth?: number, stringPrefix?: string | null, push: (end: number, kind: string | null) => void, append: (runs: Run[], end: number) => void, finish: () => Run[] }} Cursor
  * @typedef {{ stop: boolean, state?: LexState | null }} ScanResult
  * @typedef {{ runs: Run[], state: LexState | null }} LexResult
  */
@@ -94,6 +94,8 @@ const SHELL_VAR = /\$(?:\{[^}]*\}|[A-Za-z_]\w*|[\d@#?*$!-])/y;
 const MAKE_VAR = /\$(?:\([^)]*\)|\{[^}]*\}|[@<^?*%+|])/y;
 const REGEX_BEFORE = /(?:^|[(,=:[!&|?{};]|\breturn|\btypeof)\s*$/;
 const JSX_BEFORE = /(?:^|[(,=:?&|{}>]|\breturn)\s*$/;
+// </name> or </>: never a JS operator, so a closing JSX tag wherever it stands.
+const JSX_CLOSING = /<\/(?:[A-Za-z_][\w:.-]*)?\s*>/y;
 const CSS_DECLARATION = /^\s*(?:--|\$)?[\w-]+\s*:(?!:)/;
 const CSS_TOKEN = /[\w-]+%?/y;
 const YAML_KEY = /^(\s*(?:-\s+)*)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#'"[\]{},][^#]*?)(\s*:)(?=\s|$)/;
@@ -335,10 +337,21 @@ function scanQuotedString(cursor, spec) {
   return CONSUMED;
 }
 
+// pattern.test(line.slice(0, at)) for REGEX_BEFORE and JSX_BEFORE, in constant time: both look
+// only at the last non-space char or word (return, typeof: 6 chars, plus 1 for the \b).
+/** @param {RegExp} pattern @param {string} line @param {number} at */
+function endsWith(pattern, line, at) {
+  let last = at - 1;
+  while (last >= 0 && /\s/.test(line[last])) {
+    last--;
+  }
+  return pattern.test(line.slice(Math.max(0, last - 6), last + 1));
+}
+
 /** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanRegex(cursor, spec) {
   const { line, at } = cursor;
-  if (!spec.regex || line[at] !== "/" || line[at + 1] === "/" || line[at + 1] === "*" || !REGEX_BEFORE.test(line.slice(0, at))) {
+  if (!spec.regex || line[at] !== "/" || line[at + 1] === "/" || line[at + 1] === "*" || !endsWith(REGEX_BEFORE, line, at)) {
     return null;
   }
   let inClass = false;
@@ -366,7 +379,7 @@ function scanRegex(cursor, spec) {
 /** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
 function scanTag(cursor, spec) {
   const { line, at } = cursor;
-  const isMarkup = spec.markup || (spec.jsx && JSX_BEFORE.test(line.slice(0, at)));
+  const isMarkup = spec.markup || (spec.jsx && (closesJsx(line, at) || endsWith(JSX_BEFORE, line, at)));
   if (!isMarkup || line[at] !== "<" || !/[A-Za-z/!]/.test(line[at + 1] ?? "")) {
     return null;
   }
@@ -379,6 +392,45 @@ function scanTag(cursor, spec) {
   cursor.push(cursor.at + name.length, spec.jsx && /^[A-Z]/.test(name) ? "component" : "tag");
   cursor.inTag = true;
   cursor.tagBraces = 0;
+  cursor.closingTag = opener === 2;
+  return CONSUMED;
+}
+
+/** @param {string} line @param {number} at */
+const closesJsx = (line, at) => {
+  JSX_CLOSING.lastIndex = at;
+  return JSX_CLOSING.test(line);
+};
+
+// JSX text: plain from an opening tag's > to the next < or {, and again after the {expression}.
+/** @param {Cursor} cursor @param {LexSpec} spec @returns {ScanResult | null} */
+function scanJsxText(cursor, spec) {
+  if (!spec.jsx || cursor.inTag) {
+    return null;
+  }
+  const { line, at } = cursor;
+  const char = line[at];
+  if (cursor.jsxDepth) {
+    if (char === "{") {
+      cursor.jsxDepth++;
+    } else if (char === "}" && --cursor.jsxDepth === 0) {
+      cursor.jsxText = true;
+    }
+    return null;
+  }
+  if (!cursor.jsxText) {
+    return null;
+  }
+  if (char === "<" || char === "{") {
+    cursor.jsxText = false;
+    cursor.jsxDepth = char === "{" ? 1 : 0;
+    return null;
+  }
+  let end = at;
+  while (end < line.length && line[end] !== "<" && line[end] !== "{") {
+    end++;
+  }
+  cursor.push(end, null);
   return CONSUMED;
 }
 
@@ -401,6 +453,7 @@ function scanInTag(cursor, _spec) {
   if (char === ">" || (char === "/" && line[at + 1] === ">")) {
     cursor.push(at + (char === ">" ? 1 : 2), "punct");
     cursor.inTag = false;
+    cursor.jsxText = char === ">" && !cursor.closingTag;
     return CONSUMED;
   }
   const name = /[A-Za-z_:@]/.test(char) && /[\s"'{]/.test(line[at - 1] ?? " ") ? matchAt(MARKUP_NAME, line, at) : null;
@@ -560,7 +613,7 @@ function scanWord(cursor, spec) {
 }
 
 /** @type {Array<(cursor: Cursor, spec: LexSpec) => ScanResult | null>} */
-const SCANNERS = [scanLineComment, scanBlockComment, scanTripleString, scanTemplateString, scanLifetime, scanQuotedString, scanRegex,
+const SCANNERS = [scanJsxText, scanLineComment, scanBlockComment, scanTripleString, scanTemplateString, scanLifetime, scanQuotedString, scanRegex,
   scanInTag, scanTag, scanEntity, scanVariable, scanArrow, scanNumber, scanWord];
 
 // Characters that start no token: skipped without asking every scanner.

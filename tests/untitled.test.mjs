@@ -30,6 +30,13 @@ test("resolveSaveAs: relative to the repo, ~, absolute, dots, and errors", () =>
   assert.ok(resolveSaveAs("~", "/r", "/h").error);
 });
 
+test("resolveSaveAs: a path that ends in . or .. is a folder", () => {
+  for (const answer of ["x/..", "sub/..", "a/.", "/tmp/..", "~/x/.."]) {
+    assert.ok(resolveSaveAs(answer, "/repo", "/h").error, answer);
+  }
+  assert.equal(resolveSaveAs("x/../y.txt", "/repo", "/h").path, "/repo/y.txt");
+});
+
 test("isEmptyEditorTab needs the empty mod as the only, non-terminal pane", async () => {
   const { isEmptyEditorTab, closeDetail } = await import("../shared/untitled-core.js");
   const empty = { id: "p1", tab: "t1", mod: "herdr-vscode-empty" };

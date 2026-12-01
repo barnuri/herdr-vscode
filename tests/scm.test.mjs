@@ -71,6 +71,12 @@ test("commitUrl and badBranchName", () => {
   assert.ok(badBranchName("a b"));
   assert.ok(badBranchName("a..b"));
   assert.ok(badBranchName("x.lock"));
+  for (const name of ["a/.b", ".a", "@", "a.lock/b", "a\u0001b", "a\u007fb"]) {
+    assert.ok(badBranchName(name), name);
+  }
+  for (const name of ["a@b", "a/b.c", "a.locker", "@a"]) {
+    assert.equal(badBranchName(name), null, name);
+  }
   assert.ok(badBranchName(""));
 });
 

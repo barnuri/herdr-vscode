@@ -13,6 +13,7 @@ import { TEXT, Icon, ConfirmView, FileIcon, RootIcon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
 import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
+import { pruneByAddress } from "./prune-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -337,6 +338,19 @@ export default class HerdrVscodePanel extends View {
     }
   }
 
+  // Drops the custom names of terminals that closed, so a new terminal that gets a reused
+  // address does not show an old name.
+  static pruneNames() {
+    const live = [
+      ...(terminals() ?? []).filter((terminal) => terminal.state === "live").map((terminal) => terminal.address),
+      ...(panes() ?? []).map((pane) => pane.terminal),
+    ].filter(Boolean);
+    const names = pruneByAddress(/** @type {Record<string, string>|undefined} */ (shared(HerdrVscodePanel.NAMES_KEY)), live);
+    if (names) {
+      setShared(HerdrVscodePanel.NAMES_KEY, names);
+    }
+  }
+
   // Forgets shells that ended, and starts one when TERMINAL shows with none.
   /** @param {any} cx */
   tidy(cx) {
@@ -367,6 +381,7 @@ export default class HerdrVscodePanel extends View {
     }
     this.rememberPanel(bottom, visible);
     this.arrangeList(state);
+    HerdrVscodePanel.pruneNames();
     if (list.join() !== state.list.join() || shown !== state.shown || split !== (state.split ?? null)) {
       setShared(HerdrVscodePanel.STATE_KEY, next);
       if (state.shown && !shown && visible && onTerminal) {
@@ -727,6 +742,12 @@ export default class HerdrVscodePanel extends View {
         const ports = parsePorts(result?.stdout);
         for (const port of ports) {
           await this.learnCwd(port.pid);
+        }
+        const listening = new Set(ports.map((port) => port.pid));
+        for (const pid of this.cwds.keys()) {
+          if (!listening.has(pid)) {
+            this.cwds.delete(pid);
+          }
         }
         this.ports = ports;
       } finally {

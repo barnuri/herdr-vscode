@@ -48,7 +48,7 @@ export function resolveSaveAs(answer, folder, home) {
   if (!text) {
     return { error: "Type a file name." };
   }
-  if (text.endsWith("/") || FOLDER_ONLY.has(text)) {
+  if (text.endsWith("/") || FOLDER_ONLY.has(text.split("/").pop() ?? "")) {
     return { error: "That is a folder: add a file name." };
   }
   let absolute = text;

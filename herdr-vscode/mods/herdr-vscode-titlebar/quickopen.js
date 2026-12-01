@@ -415,7 +415,7 @@ export const quickMethods = {
     if (this.currentText === null || this.currentText === undefined) {
       return note("Reading symbols…");
     }
-    const symbols = symbolsOf(this.currentText);
+    const symbols = symbolsOf(this.currentText, undefined, file.rel);
     const hits = query.text
       ? symbols.map((symbol) => ({ symbol, match: matchPath(symbol.name, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
       : symbols.map((symbol) => ({ symbol, match: /** @type {any} */ (null) }));
