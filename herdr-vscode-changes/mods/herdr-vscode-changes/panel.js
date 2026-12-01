@@ -2,8 +2,8 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
 import { theme, shared, setShared, exec, readTextFile } from "herdr";
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
-import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
+import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
@@ -65,53 +65,13 @@ const ID_SUFFIX_START = 2;
 const ID_SUFFIX_END = 7;
 const TRANSPARENT = "#00000000";
 const PRESSED_TINT = "#ffffff";
-const STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=all"];
-const NUMSTAT_ARGS = ["--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv"];
 const REMOTE_COMMANDS = new Set(["fetch", "pull", "push", "sync", "publish"]);
 const CONFLICT_SCOPE = "conflict";
-const MERGE = "merge";
-// Prints the git operation in progress (merge, rebase, cherry-pick, revert), or nothing. `git am` counts as none.
-const OPERATION_SCRIPT = [
-  'g=$(git rev-parse --git-dir 2>/dev/null) || exit 0',
-  '[ -e "$g/MERGE_HEAD" ] && { printf merge; exit 0; }',
-  '[ -d "$g/rebase-merge" ] && { printf rebase; exit 0; }',
-  '[ -d "$g/rebase-apply" ] && [ ! -e "$g/rebase-apply/applying" ] && { printf rebase; exit 0; }',
-  '[ -e "$g/CHERRY_PICK_HEAD" ] && { printf cherry-pick; exit 0; }',
-  '[ -e "$g/REVERT_HEAD" ] && printf revert',
-  'exit 0',
-].join("\n");
-const NO_EDITOR = ["-c", "core.editor=true"];
-/** @type {Record<string, {label: string, abort: string[], resume?: string[]}>} */
-const OPERATIONS = {
-  merge: { label: "Merge", abort: ["merge", "--abort"] },
-  rebase: { label: "Rebase", abort: ["rebase", "--abort"], resume: [...NO_EDITOR, "rebase", "--continue"] },
-  "cherry-pick": { label: "Cherry-Pick", abort: ["cherry-pick", "--abort"], resume: [...NO_EDITOR, "cherry-pick", "--continue"] },
-  revert: { label: "Revert", abort: ["revert", "--abort"], resume: [...NO_EDITOR, "revert", "--continue"] },
-};
-
-const plural = (/** @type {any} */ count, /** @type {any} */ word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const tone = (/** @type {any} */ colors) => (isLight(colors.background) ? "light" : "dark");
 const decorationColor = (/** @type {any} */ colors, /** @type {any} */ letter, /** @type {any} */ conflict) => /** @type {any} */ (DECORATION)[tone(colors)][conflict ? "conflict" : letter] ?? colors.foreground;
 
 const commandFailure = (/** @type {any} */ result) => new Error((result.stderr || result.stdout).trim());
-
-function stagedLetter(/** @type {any} */ file) {
-  if (file.x === "A" || file.x === "D") {
-    return file.x;
-  }
-  return "M";
-}
-
-function unstagedLetter(/** @type {any} */ file) {
-  if (file.untracked) {
-    return "U";
-  }
-  if (file.conflict) {
-    return "!";
-  }
-  return file.y === "D" ? "D" : "M";
-}
 
 function primaryIcon(/** @type {any} */ kind) {
   if (kind === "sync") {
@@ -121,56 +81,6 @@ function primaryIcon(/** @type {any} */ kind) {
     return "cloud-upload";
   }
   return kind === AMEND ? "pencil" : "commit-check";
-}
-
-function syncDetail(/** @type {any} */ behind, /** @type {any} */ ahead, /** @type {any} */ afterCommit) {
-  const pulls = behind ? `Pulls ${plural(behind, "commit")}${ahead ? ", replaying your unpushed commits on top" : ""}` : "Pulls anything new";
-  const pushes = ahead ? `, then pushes ${afterCommit ? "your commits" : plural(ahead, "commit")}. Other people will see them.` : ".";
-  return `${pulls}${pushes}`;
-}
-
-function discardDetail(/** @type {any} */ restore, /** @type {any} */ trash, /** @type {any} */ single) {
-  const restoreText = single ? "It goes" : `${plural(restore.length, "edited file")} go`;
-  const trashText = single ? "This new file goes" : `${plural(trash.length, "new file")} go`;
-  return [
-    restore.length ? `${restoreText} back to the last staged or committed version.` : "",
-    trash.length ? `${trashText} to the Trash.` : "",
-    "Staged changes stay.",
-  ].filter(Boolean).join(" ");
-}
-
-function buildTree(/** @type {any} */ files) {
-  const root = /** @type {any} */ ({ dirs: new Map(), files: [] });
-  for (const file of files) {
-    const parts = file.path.split("/");
-    parts.pop();
-    let node = root;
-    for (const part of parts) {
-      if (!node.dirs.has(part)) {
-        node.dirs.set(part, { dirs: new Map(), files: [] });
-      }
-      node = node.dirs.get(part);
-    }
-    node.files.push(file);
-  }
-  return root;
-}
-
-// Folds a chain of single-child folders into one label.
-/** @returns {any[]} */
-function filesUnder(/** @type {any} */ node) {
-  return [...node.files, ...[...node.dirs.values()].flatMap(filesUnder)];
-}
-
-function foldSingleChildren(/** @type {any} */ name, /** @type {any} */ node) {
-  let label = name;
-  let current = node;
-  while (current.files.length === 0 && current.dirs.size === 1) {
-    const [[childName, child]] = [...current.dirs];
-    label += `/${childName}`;
-    current = child;
-  }
-  return { label, node: current };
 }
 
 /** @typedef {{path: string, conflict?: boolean, conflictKind?: string, x?: string, y?: string, untracked?: boolean}} FileEntry */
@@ -248,8 +158,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   applyStatus(/** @type {any} */ top, /** @type {any} */ context, /** @type {any} */ results) {
-    const { status, staged, unstaged, head, operation } = results;
-    const parsed = parseStatus(status.stdout);
+    const next = statusState(results);
     if (top !== this.root) {
       this.amend = false;
     }
@@ -257,19 +166,19 @@ export const panelMethods = /** @type {any} */ ({
     this.noRepo = null;
     this.on = context.on;
     this.source = context.source;
-    this.pokeCiAfterPush(top, parsed, head.code === 0 ? head.stdout.trim() : null);
-    this.branch = parsed.detached ? null : parsed.branch;
+    this.pokeCiAfterPush(top, next, next.head);
+    this.branch = next.branch;
     this.syncPlaceholder();
-    this.detached = parsed.detached;
-    this.upstream = parsed.upstream;
-    this.ahead = parsed.ahead;
-    this.behind = parsed.behind;
-    this.files = parsed.files;
-    this.stats = [parseNumstat(staged.stdout), parseNumstat(unstaged.stdout)];
-    this.head = head.code === 0 ? head.stdout.trim() : null;
-    this.operation = Object.hasOwn(OPERATIONS, operation?.stdout?.trim() ?? "") ? operation.stdout.trim() : null;
+    this.detached = next.detached;
+    this.upstream = next.upstream;
+    this.ahead = next.ahead;
+    this.behind = next.behind;
+    this.files = next.files;
+    this.stats = next.stats;
+    this.head = next.head;
+    this.operation = next.operation;
     this.error = null;
-    return `${top}|${this.head}|${parsed.upstream}|${parsed.ahead}|${parsed.behind}|${status.stdout}`;
+    return `${top}|${this.head}|${next.signature}`;
   },
 
   // S-G13: a push (ahead went to 0 on the same HEAD, or the branch was published) asks the CI mod to
@@ -431,15 +340,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   stashPush(/** @type {any} */ command, /** @type {any} */ cx) {
-    const args = ["stash", "push"];
-    if (command.staged) {
-      args.push("--staged");
-    } else if (command.untracked) {
-      args.push("--include-untracked");
-    }
-    if (command.value) {
-      args.push("-m", command.value);
-    }
+    const args = stashArgs(command);
     this.runWrite(args, { doing: "Stash", done: "Stashed" }, cx);
   },
 
@@ -520,13 +421,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   indexArgs(/** @type {any} */ action, /** @type {any} */ paths) {
-    if (action === STAGE) {
-      return ["--literal-pathspecs", "add", "--", ...paths];
-    }
-    if (this.head) {
-      return ["--literal-pathspecs", "reset", "-q", "HEAD", "--", ...paths];
-    }
-    return ["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--", ...paths];
+    return indexArgs(action, paths, this.head);
   },
 
   async runIndex(/** @type {any} */ action, /** @type {any} */ files, { conflicts = false } = {}) {
@@ -702,13 +597,7 @@ export const panelMethods = /** @type {any} */ ({
       return;
     }
     const single = count === 1 ? baseName(restore[0] ?? trash[0]) : null;
-    const steps = [];
-    if (restore.length) {
-      steps.push({ cmd: "git", args: ["--literal-pathspecs", "restore", "--worktree", "--", ...restore] });
-    }
-    if (trash.length) {
-      steps.push({ cmd: "trash", args: trash });
-    }
+    const steps = discardSteps(restore, trash);
     askConfirm(MOD, {
       title: single ? `Discard changes in ${single}?` : `Discard ${count} changes?`,
       detail: discardDetail(restore, trash, single),
@@ -744,11 +633,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   groups() {
-    return {
-      conflicts: this.files.filter((/** @type {any} */ file) => file.conflict),
-      staged: this.files.filter((/** @type {any} */ file) => file.staged),
-      unstaged: this.files.filter((/** @type {any} */ file) => file.unstaged && !file.conflict),
-    };
+    return groupsOf(this.files);
   },
 
   primary() {

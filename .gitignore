@@ -70,6 +70,8 @@ mods/*/ui.js
 mods/*/untitled-core.js
 mods/*/updates-core.js
 mods/*/updates-worker.js
+mods/*/vm-diff.js
+mods/*/vm-scm.js
 mods/*/vscode-syntax-core.js
 mods/*/web-rpc-core.js
 mods/*/web-shell-core.js

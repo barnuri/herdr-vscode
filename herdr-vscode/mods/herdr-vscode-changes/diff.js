@@ -2,8 +2,9 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
-import { splitHunks, hunkPatch, linesPatch, lineKey, pickLines } from "./scm-core.js";
-import { READ, diffRows, splitRows, lineStartOffset } from "./git-core.js";
+import { linesPatch, lineKey, pickLines, hunkPatch } from "./scm-core.js";
+import { lineStartOffset } from "./git-core.js";
+import { MAX_ROWS, HUNK_ROW, ADDED, REMOVED, CONTEXT, FULL_CONTEXT, LOCAL_SCOPE, SAVE_PATCH, diffOk, applyPatchArgs, diffArgs, scopeLabel, changeRuns, lineNumber, editableTarget, targetKey, untrackedDiff, fullContextLines, trackedDiff, buildDiffView, stepHunk, hunkFirstLine } from "./vm-diff.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Badge, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint, SPIN_MS } from "./ui.js";
 import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
@@ -12,11 +13,8 @@ import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
 import { toast } from "./log.js";
 import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
-import { diffOptionArgs } from "./text-core.js";
 
 const MOD = "herdr-vscode-changes";
-const CONFLICT = "conflict";
-const MAX_ROWS = 6000;
 const DIFF_MIN_WIDTH = 400;
 const DIFF_CHAR_RATIO = 0.62;
 const DIFF_GUTTER = 12;
@@ -27,7 +25,6 @@ const OLD_SPLIT_KEY = "split";
 const OLD_SPLIT_ON = "1";
 const DIFF_SPLIT = "split";
 const DIFF_INLINE = "inline";
-const SHORT_SHA = 8;
 const ERROR_TAIL = 400;
 const SUCCESS_TIMEOUT_MS = 2000;
 const AUTOSAVE_TICK_MS = 250;
@@ -35,21 +32,8 @@ const STALE_WRITE = /stale|changed|expected/i;
 const ERROR_TIMEOUT_MS = 6000;
 const NUMBER_WIDTH_FACTOR = 3;
 const MARK_WIDTH_FACTOR = 1.6;
-const HUNK_ROW = "@";
-const ADDED = "+";
-const REMOVED = "-";
-const CONTEXT = " ";
 const HUNK_KEY_PREFIX = "h";
 const ROW_KEY_PREFIX = "r";
-const PLAIN_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"];
-const LOCAL_SCOPE = "local";
-// `git diff --no-index` exits 1 when the files differ.
-/** @param {{ scope?: string }} target @param {number} code */
-// git diff --no-index exits 1 when the files differ.
-const diffOk = (target, code) => code === 0 || ((target.scope === LOCAL_SCOPE || target.scope === CONFLICT || target.scope === "files") && code === 1);
-// Side by side shows the whole file: the diff is read again with every line as context (display only;
-// hunks, staging and the hunk count keep the normal diff).
-const FULL_CONTEXT = 1000000;
 // Side by side: the left side's share of the row (scm.splitRatio), kept between SPLIT_MIN and SPLIT_MAX.
 const SPLIT_MIN = 0.15;
 const SPLIT_MAX = 0.85;
@@ -66,74 +50,10 @@ const RULER_ALPHA = "cc";
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
 /** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>}} DiffState */
 
-/** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
-function diffArgs(target, context = null) {
-  const args = baseDiffArgs(target);
-  const extra = [...diffOptionArgs({ ignoreTrimWhitespace: ignoreWhitespace() }), ...(context ? [`-U${context}`] : [])];
-  if (!extra.length) {
-    return args;
-  }
-  const at = args.indexOf("--");
-  return [...args.slice(0, at), ...extra, ...args.slice(at)];
-}
-
 // diffEditor.ignoreTrimWhitespace (ED-29): hide leading/trailing whitespace changes. Off by default
 // here; hunks are not stageable while it is on, because the shown patch differs from the file.
 const ignoreWhitespace = () => getSetting("diffEditor", "ignoreTrimWhitespace", false) === true;
-
-// Applies a patch to the index from a temp file; the patch travels as an argument, never as script.
-const APPLY = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f"; shift; git "$@" "$f"; c=$?; rm -f "$f"; exit $c';
-// Writes a patch to a temp file and prints its path, so a confirm dialog can show a short git command.
-const SAVE_PATCH = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f" && printf "%s" "$f"';
-
-/** @param {DiffTarget} target @returns {string[]} */
-function baseDiffArgs(target) {
-  if (target.scope === "commit") {
-    return ["--literal-pathspecs", "show", "--format=", "-m", "--first-parent", ...PLAIN_DIFF, target.sha, "--", target.path];
-  }
-  if (target.scope === "stash") {
-    return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, `${target.ref}^1`, target.ref, "--", target.path];
-  }
-  // hv --diff a b: two files anywhere (code --diff); exit code 1 means "they differ".
-  if (target.scope === "files") {
-    return ["diff", "--no-index", ...PLAIN_DIFF, "--", String(target.left), `${target.root}/${target.path}`];
-  }
-  if (target.scope === "compare") {
-    return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, `${target.base}...${target.head ?? "HEAD"}`, "--", target.path];
-  }
-  // EX-12 save conflict: the file on disk against the unsaved text in a temp file (target.base).
-  if (target.scope === CONFLICT) {
-    return ["diff", "--no-index", ...PLAIN_DIFF, "--", target.path, String(target.base)];
-  }
-  // GH-04: a local history copy (outside the repo) against the file now.
-  if (target.scope === LOCAL_SCOPE) {
-    return ["diff", "--no-index", ...PLAIN_DIFF, "--", target.copy ?? "", target.path];
-  }
-  return ["--literal-pathspecs", "diff", ...(target.scope === "staged" ? ["--cached"] : []), ...PLAIN_DIFF, "--", target.path];
-}
-
-/** @param {DiffTarget} target @returns {string} */
-function scopeLabel(target) {
-  if (target.untracked) {
-    return "new";
-  }
-  if (target.scope === "commit") {
-    return `commit ${String(target.sha).slice(0, SHORT_SHA)}`;
-  }
-  if (target.scope === "stash") {
-    return target.ref;
-  }
-  if (target.scope === "compare") {
-    return `${target.base}…${target.head ?? "HEAD"}`;
-  }
-  if (target.scope === CONFLICT) {
-    return "disk ↔ unsaved";
-  }
-  if (target.scope === LOCAL_SCOPE) {
-    return target.subject ? `local · ${target.subject}` : "local history";
-  }
-  return target.scope;
-}
+const diffOptions = () => ({ ignoreTrimWhitespace: ignoreWhitespace() });
 
 /** @param {any} colors @param {string} scope @returns {`#${string}`} */
 function scopeColor(colors, scope) {
@@ -151,84 +71,11 @@ function kindColor(colors, kind) {
   return kind === REMOVED ? colors.ansi1 : colors.dim;
 }
 
-/** @param {DiffRow} row @returns {string|null} */
-function changeKind(row) {
-  if (row.kind === ADDED) {
-    return "added";
-  }
-  if (row.kind === REMOVED) {
-    return "removed";
-  }
-  if (row.kind !== "pair") {
-    return null;
-  }
-  const removed = row.left?.kind === REMOVED;
-  const added = row.right?.kind === ADDED;
-  if (removed && added) {
-    return "modified";
-  }
-  return added ? "added" : removed ? "removed" : null;
-}
-
-// Runs of changed rows as { kind, start, end } over the row indexes.
-/** @param {DiffRow[]} items @returns {{kind: string, start: number, end: number}[]} */
-function changeRuns(items) {
-  /** @type {{kind: string, start: number, end: number}[]} */
-  const runs = [];
-  items.forEach((row, index) => {
-    const kind = changeKind(row);
-    const last = runs[runs.length - 1];
-    if (kind && last?.kind === kind && last.end === index) {
-      last.end = index + 1;
-    } else if (kind) {
-      runs.push({ kind, start: index, end: index + 1 });
-    }
-  });
-  return runs;
-}
-
-/** @param {any} value */
-const lineNumber = (value) => (value !== undefined ? String(value) : "");
-
-/** @param {any} target */
-const stageableScope = (target) => target.scope === "unstaged" || target.scope === "staged";
-
-// The working tree side is editable in the split layout (a local repo; writeTextFile has no `on`).
-/** @param {any} target */
-const editableTarget = (target) => Boolean(target && !target.on && (target.untracked || target.scope === "unstaged"));
 // scm.editButton (default on): the split diff header gets an Edit button that swaps the right side
 // for the whole working file in an editor. That editor does not line up with the left rows (no scroll
 // sync or line decorations in EditorState yet, see docs/split-diff-editing.md), so it is opt-in per
 // view. Delete the button, this flag and the editor path once herdr-app#1239 ships.
 const editButtonOn = () => getSetting("scm", "editButton", true) !== false;
-
-/** @param {any} head */
-const isMergeDiff = (head) => /^diff --(cc|combined)/.test(head[0] ?? "");
-
-// Puts each hunk's header row before the first side-by-side row at or after the hunk's new start, so
-// hunk navigation and staging keep working on the whole-file rows.
-/** @param {any} pairs @param {any} headers */
-function spliceHunks(pairs, headers) {
-  const out = [];
-  let next = 0;
-  let lastNew = 0;
-  const anchorOf = (/** @type {any} */ header) => {
-    const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(header.text);
-    const start = Number(match?.[1] ?? 0);
-    return start + (match?.[2] === "0" ? 1 : 0);
-  };
-  for (const row of pairs) {
-    // A side-by-side pair counts by its right side; a unified row by itself.
-    const side = row.kind === "pair" ? row.right : row;
-    const line = side?.next ?? lastNew + 1;
-    while (next < headers.length && anchorOf(headers[next]) <= line) {
-      out.push(headers[next++]);
-    }
-    out.push(row);
-    lastNew = side?.next ?? lastNew;
-  }
-  return [...out, ...headers.slice(next)];
-}
 
 export const diffMethods = /** @type {any} */ ({
   /** @this {DiffState} @param {{space?: any, target?: DiffTarget, fixed?: boolean}} options @param {any} cx */
@@ -277,7 +124,7 @@ export const diffMethods = /** @type {any} */ ({
     if (!target?.path) {
       return;
     }
-    const key = `${target.on ?? ""}|${target.root}|${target.scope}|${target.sha ?? target.ref ?? target.base ?? target.copy ?? ""}|${target.path}`;
+    const key = targetKey(target);
     const changed = key !== this.diffKey;
     if (!changed && !poll) {
       return;
@@ -319,17 +166,16 @@ export const diffMethods = /** @type {any} */ ({
       return null;
     }
     this.lastRaw = text;
-    if (text.includes("\0")) {
-      this.problem = "Binary file.";
-      return null;
+    const { lines, problem } = untrackedDiff(text);
+    if (problem) {
+      this.problem = problem;
     }
-    const all = text.replace(/\r/g, "").replace(/\n$/, "").split("\n");
-    return [`@@ -0,0 +1,${all.length} @@ new file`, ...all.map((/** @type {string} */ line) => `+${line}`)];
+    return lines;
   },
 
   /** @this {DiffState} @param {DiffTarget} target @param {number} seq @returns {Promise<string[]|null>} */
   async trackedLines(target, seq) {
-    const result = await git(diffArgs(target), { cwd: target.root, on: target.on });
+    const result = await git(diffArgs(target, null, diffOptions()), { cwd: target.root, on: target.on });
     if (seq !== this.loadSeq) {
       return null;
     }
@@ -339,61 +185,47 @@ export const diffMethods = /** @type {any} */ ({
     }
     // Every line of the file is shown (unified and side by side); hunks, staging and the hunk count keep the normal diff.
     this.fullLines = null;
-    const full = await git(diffArgs(target, FULL_CONTEXT), { cwd: target.root, on: target.on });
+    const full = await git(diffArgs(target, FULL_CONTEXT, diffOptions()), { cwd: target.root, on: target.on });
     if (seq !== this.loadSeq) {
       return null;
     }
-    const fullLines = diffOk(target, full.code) ? full.stdout.replace(/\n$/, "").split("\n") : [];
-    const firstFull = fullLines.findIndex((line) => line.startsWith("@@"));
-    this.fullLines = diffOk(target, full.code) && firstFull >= 0 ? fullLines.slice(firstFull) : null;
+    this.fullLines = fullContextLines(full, target);
     // Unchanged since the last poll: skip splitting and parsing.
     if (result.stdout === this.lastRaw && this.rows) {
       return null;
     }
     this.lastRaw = result.stdout;
-    const lines = result.stdout.replace(/\n$/, "").split("\n");
-    const first = lines.findIndex((line) => line.startsWith("@@"));
-    if (first < 0) {
-      this.problem = /^Binary files/m.test(result.stdout) ? "Binary file changed." : "No changes to show here any more.";
+    const parsed = trackedDiff(target, result.stdout, diffOptions());
+    if (!parsed.lines) {
+      this.problem = parsed.problem;
       this.rows = null;
       this.hunks = null;
       this.adds = 0;
       this.dels = 0;
       return null;
     }
-    const parts = splitHunks(lines);
-    this.hunks = stageableScope(target) && !target.untracked && !isMergeDiff(parts.head) && !ignoreWhitespace() ? parts : null;
-    return lines.slice(first);
+    this.hunks = parsed.hunks;
+    return parsed.lines;
   },
 
   /** @this {DiffState} @param {string[]} lines */
   applyLines(lines) {
+    const view = buildDiffView(lines, this.fullLines, { hunk: this.hunk ?? 0, tab: tabSpaces() });
     this.problem = null;
     // Line numbers move when the diff changes: picked lines start over.
     this.picked = new Set();
     this.pickAnchor = null;
-    this.truncated = lines.length > MAX_ROWS;
-    this.rows = diffRows(lines.slice(0, MAX_ROWS).map((line) => line.replace(/\t/g, tabSpaces())));
-    let hunkCount = 0;
-    for (const row of this.rows) {
-      if (row.kind === HUNK_ROW) {
-        row.hunk = hunkCount++;
-      }
-    }
+    this.truncated = view.truncated;
+    this.rows = view.rows;
     // A truncated diff no longer matches the patch.
     if (this.truncated && this.hunks) {
       this.hunks = null;
     }
-    this.hunk = Math.min(this.hunk ?? 0, Math.max(0, hunkCount - 1));
-    // Whole-file rows with the normal hunk headers spliced in; without them, the normal rows.
-    const headers = this.rows.filter((row) => row.kind === HUNK_ROW);
-    const whole = this.fullLines?.length
-      ? diffRows(this.fullLines.slice(0, MAX_ROWS).map((line) => line.replace(/\t/g, tabSpaces()))).filter((row) => row.kind !== HUNK_ROW)
-      : null;
-    this.lines = whole ? spliceHunks(whole, headers) : this.rows;
-    this.pairs = whole ? spliceHunks(splitRows(whole), headers) : splitRows(this.rows);
-    this.adds = this.rows.filter((row) => row.kind === ADDED).length;
-    this.dels = this.rows.filter((row) => row.kind === REMOVED).length;
+    this.hunk = view.hunk;
+    this.lines = view.lines;
+    this.pairs = view.pairs;
+    this.adds = view.adds;
+    this.dels = view.dels;
   },
 
   // force: start now and drop the result of any load in flight (S-F8). Without it a poll waits
@@ -460,11 +292,10 @@ export const diffMethods = /** @type {any} */ ({
     if (!count) {
       return;
     }
-    this.hunk = (this.hunk + step + count) % count;
-    const items = this.split ? this.pairs : this.lines;
-    const index = items.findIndex((/** @type {DiffRow} */ row) => row.kind === HUNK_ROW && row.hunk === this.hunk);
-    if (index >= 0) {
-      this.scroller.scroll_to_item(index, "top");
+    const moved = stepHunk({ hunk: this.hunk, count, items: this.split ? this.pairs : this.lines }, step);
+    this.hunk = moved.hunk;
+    if (moved.index >= 0) {
+      this.scroller.scroll_to_item(moved.index, "top");
     }
     this.revealWorkingLine(this.hunks.hunks[this.hunk]);
     cx.notify();
@@ -473,7 +304,7 @@ export const diffMethods = /** @type {any} */ ({
   // Line mapping: the editor scrolls to its cursor, so put it on the hunk's first new line.
   /** @this {DiffState} @param {any[]|undefined} hunk */
   revealWorkingLine(hunk) {
-    const line = Number(/^@@ -\d+(?:,\d+)? \+(\d+)/.exec(hunk?.[0] ?? "")?.[1]);
+    const line = hunkFirstLine(hunk);
     if (!this.editor || !line) {
       return;
     }
@@ -677,8 +508,7 @@ export const diffMethods = /** @type {any} */ ({
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const args = [...READ, "apply", "--cached", "--whitespace=nowarn", ...(unstage ? ["--reverse"] : [])];
-        const result = await exec("sh", ["-c", APPLY, "herdr-vscode-apply", patch, ...args], { cwd: target.root, on: target.on ?? null });
+        const result = await exec("sh", applyPatchArgs(patch, unstage), { cwd: target.root, on: target.on ?? null });
         if (result.code !== 0) {
           throw new Error((result.stderr || result.stdout).trim());
         }
