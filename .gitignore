@@ -21,6 +21,7 @@ mods/*/blocked-features.js
 mods/*/blocked-icons-core.js
 mods/*/blocked-merge-core.js
 mods/*/blocked-terminal-core.js
+mods/*/blocked-wiring.js
 mods/*/blocked-workbench-core.js
 mods/*/buffer-recovery-core.js
 mods/*/caps-blocked-accessibility.js

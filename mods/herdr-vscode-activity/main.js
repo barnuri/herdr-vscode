@@ -1,3 +1,4 @@
+import * as herdr from "herdr";
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes } from "herdr";
@@ -13,6 +14,7 @@ import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featu
 import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull } from "./settings-editor.js";
 import { extensionBisectSteps } from "./parity-workarounds.js";
 import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
+import { blockedOwnerRegistration } from "./blocked-features.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -149,7 +151,10 @@ class HerdrVscodeActivity extends View {
 
   // Every view: the built-in ones, then the installed extensions.
   static views() {
-    return mergeViews(HerdrVscodeActivity.VIEWS, extensions());
+    const debug = blockedOwnerRegistration("debug", herdr, featureEnabled);
+    const notebooks = blockedOwnerRegistration("notebooks", herdr, featureEnabled);
+    const prepared = [debug, notebooks].flatMap((registration) => registration?.views ?? []);
+    return mergeViews([...HerdrVscodeActivity.VIEWS, ...prepared], extensions());
   }
 
   /** @param {HostContext} cx */
@@ -189,6 +194,11 @@ class HerdrVscodeActivity extends View {
 
   /** @param {string} command @param {HostContext} cx */
   handleCommand(command, cx) {
+    const preparedCommands = [blockedOwnerRegistration("debug", herdr, featureEnabled), blockedOwnerRegistration("notebooks", herdr, featureEnabled)]
+      .flatMap((registration) => registration?.commands ?? []);
+    if (preparedCommands.some((item) => item.id === command)) {
+      this.show(command.startsWith("notebook.") ? "notebook" : "debug", cx);
+    }
     if (HerdrVscodeActivity.views().some((view) => view.id === command)) {
       this.show(command, cx);
     }

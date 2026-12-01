@@ -1,3 +1,7 @@
+import { debugAdapterCapability } from "./caps-debug.js";
+import { editorIntegrationsCapability } from "./caps-editor-integrations.js";
+import { notebookCapability } from "./caps-notebooks.js";
+import { buildBlockedRegistrations, registrationsForOwner } from "./blocked-wiring.js";
 import { editorDecorationsCapability } from "./caps-blocked-editor.js";
 import { mergeEditorCapability } from "./caps-blocked-merge.js";
 import { terminalEventsCapability } from "./caps-blocked-terminal.js";
@@ -48,3 +52,16 @@ export const blockedLanguageUi = (kind) => active("languageIntelligence", (host)
 export const blockedEditorNavigation = () => active("editorInlineUi", editorNavigationCapability);
 export const blockedInlineAi = () => active("inlineAi", (host) => editorLanguageCapability(host, "ghostText") ?? editorLanguageCapability(host, "inlineWidget"));
 export const blockedSemanticTokens = () => active("languageIntelligence", semanticTokenCapability);
+
+export function blockedFeatureRegistrations(host, enabled) {
+  const featureEnabled = enabled ?? (() => true);
+  return buildBlockedRegistrations({
+    debug: featureEnabled("debug") ? debugAdapterCapability(host) : null,
+    editorIntegrations: featureEnabled("editorIntegrations") ? editorIntegrationsCapability(host) : null,
+    notebooks: featureEnabled("notebooks") ? notebookCapability(host) : null,
+  });
+}
+
+export function blockedOwnerRegistration(owner, host, enabled) {
+  return registrationsForOwner(blockedFeatureRegistrations(host, enabled), owner);
+}

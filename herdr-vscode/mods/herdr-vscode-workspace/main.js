@@ -1,3 +1,4 @@
+import * as herdr from "herdr";
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, shared, setShared, run, panes, spaces, exec, watchFolder, props, pickFolder, checking, window, nextCommand, closeOverlay, readTextFile } from "herdr";
@@ -22,6 +23,7 @@ import { showInViewer } from "./tabs.js";
 import { explorerMethods } from "./explorer.js";
 import { revealMethods } from "./reveal.js";
 import { menuMethods, post } from "./menus.js";
+import { blockedOwnerRegistration } from "./blocked-features.js";
 
 // Popups and dialogs post commands (shared "herdr-vscode.ws.cmd") that this panel runs, so a closing popup never drops half an action.
 class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
@@ -216,6 +218,12 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   keyCommand(/** @type {string} */ command, /** @type {any} */ cx) {
     if (command === "focus") {
       this.treeFocus.focus();
+      return;
+    }
+    const notebook = blockedOwnerRegistration("notebooks", herdr, featureEnabled);
+    if (notebook?.commands.some((item) => item.id === command)) {
+      setShared("herdr-vscode.notebook.command", { id: command, at: Date.now() });
+      cx.notify();
       return;
     }
     const handler = HerdrVscodeWorkspace.KEY_COMMANDS[/** @type {keyof typeof HerdrVscodeWorkspace.KEY_COMMANDS} */ (command)];

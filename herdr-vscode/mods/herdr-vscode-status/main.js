@@ -1,3 +1,4 @@
+import * as herdr from "herdr";
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, home, openOverlay, closeOverlay, props, run, layout, checking, shared, setShared, window, nextCommand, spaces } from "herdr";
@@ -16,6 +17,7 @@ import { pickerMethods, activeEditor, openEditorPick, runIndentCommand } from ".
 import { indentLabel } from "./editor-status-core.js";
 import { NOTIFY_KEY, noteState, clearNotes, markRead, toggleDnd, PROGRESS_KEY, runningTasks, progressText } from "./notify-core.js";
 import { describeTab } from "./kinds.js";
+import { blockedOwnerRegistration } from "./blocked-features.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -418,6 +420,9 @@ class HerdrVscodeStatus extends View {
       left.push(this.chip(t, "st-ports", { icon: "plug", color: t.muted, tip: `${HerdrVscodeStatus.plural(ports, "listening port")} · open Ports`, onClick: () => openPanel("ports") }, String(ports)));
     }
     right.push(...this.editorChips(t));
+    const prepared = [blockedOwnerRegistration("debug", herdr, featureEnabled), blockedOwnerRegistration("editorIntegrations", herdr, featureEnabled), blockedOwnerRegistration("notebooks", herdr, featureEnabled)]
+      .flatMap((registration) => registration?.statusItems ?? []);
+    right.push(...prepared.map((item) => this.chip(t, `st-${item.id}`, { color: t.muted, tip: item.title }, item.title)));
     const ci = this.repo?.top ? /** @type {any} */ (shared("herdr-vscode.ci.summary"))?.[this.repo.top] : null;
     if (ci) {
       // S-G13: the runs of HEAD win over the branch's newest run when CI built this commit.

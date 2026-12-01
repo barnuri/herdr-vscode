@@ -1,4 +1,5 @@
-import { View } from "gpui-kit";
+import * as herdr from "herdr";
+import { View, div } from "gpui-kit";
 import { InputState } from "gpui-base";
 import { props, checking, nextCommand, window, shared } from "herdr";
 import { PollPacer } from "./poll-core.js";
@@ -19,6 +20,7 @@ import * as blockedHost from "herdr";
 import { blockedEditorNavigation, blockedInlineAi, blockedLanguageService, blockedLanguageUi, blockedSemanticTokens, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { languageRegistrations, preparedLanguageRuntime, preparedPeekRuntime } from "./blocked-feature-wiring.js";
 import { preparedCommandRuntime } from "./blocked-feature-palettes.js";
+import { blockedOwnerRegistration } from "./blocked-features.js";
 
 class HerdrVscodeFiles extends View {
   static FOLLOW_MS = 400;
@@ -99,6 +101,18 @@ class HerdrVscodeFiles extends View {
 
   /** @param {string} command @param {any} cx */
   handleCommand(command, cx) {
+    const editor = blockedOwnerRegistration("editorIntegrations", herdr, featureEnabled);
+    if (editor?.commands.some((item) => item.id === command)) {
+      /** @type {any} */ (this).preparedEditorCommand = { command, at: Date.now() };
+      cx.notify();
+      return;
+    }
+    const notebook = blockedOwnerRegistration("notebooks", herdr, featureEnabled);
+    if (notebook?.commands.some((item) => item.id === command)) {
+      /** @type {any} */ (this).preparedNotebookCommand = { command, at: Date.now() };
+      cx.notify();
+      return;
+    }
     if (command === "save") {
       /** @type {any} */ (this).save(cx);
     }
@@ -173,6 +187,11 @@ class HerdrVscodeFiles extends View {
       return /** @type {any} */ (this).renderMenu();
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
+      const notebook = blockedOwnerRegistration("notebooks", herdr, featureEnabled);
+      const file = /** @type {any} */ (this).file;
+      if (notebook && file?.rel?.endsWith(".ipynb")) {
+        return div().id("notebook-editor").size_full().child(notebook.views[0].title);
+      }
       return /** @type {any} */ (this).renderPreview();
     }
     if (this.mode === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
