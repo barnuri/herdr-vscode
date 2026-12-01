@@ -50,7 +50,7 @@ export async function importSettingsJson() {
   }
 }
 
-export function switchProfile(name) {
+export function switchProfile(/** @type {string} */ name) {
   const profiles = allSettings().profiles?.items;
   if (name && (!profiles || typeof profiles !== "object" || !profiles[name])) {
     return logError("herdr-vscode-activity", "profile not found", name);

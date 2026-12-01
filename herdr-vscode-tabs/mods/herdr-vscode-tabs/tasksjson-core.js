@@ -320,6 +320,7 @@ export function taskGraph(tasks, label) {
     levels.set(task.id, level);
     return level;
   };
+  /** @type {WorkspaceTask[][]} */
   const stages = [];
   for (const task of ordered) {
     if (emitted.has(task.id)) {

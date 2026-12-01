@@ -110,7 +110,7 @@ export function renameSteps(path, name) {
 }
 
 // The steps that reverse a drop: moves go back in reverse order, copies go to the Trash.
-/** @param {{ moves?: { from: string, to: string }[], copy?: boolean } | null | undefined} record */
+/** @param {{ moves?: { from?: string, to: string }[], copy?: boolean } | null | undefined} record */
 export function undoDropSteps(record) {
   const moves = record?.moves ?? [];
   if (!moves.length) {

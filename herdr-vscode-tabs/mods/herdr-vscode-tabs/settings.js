@@ -106,7 +106,7 @@ export const pollInterval = (key, fallback, minimum = 100) => {
 /** @param {any} cx @param {string} feature @param {string} setting @param {number} fallback @param {(cx: any) => void} callback @param {number} [tickMs] */
 export const livePoll = (cx, feature, setting, fallback, callback, tickMs = 250) => {
   let lastRunAt = 0;
-  cx.timer.every(tickMs, (timerCx) => {
+  cx.timer.every(tickMs, (/** @type {any} */ timerCx) => {
     const now = Date.now();
     if (featureEnabled(feature) && now - lastRunAt >= pollInterval(setting, fallback)) {
       lastRunAt = now;

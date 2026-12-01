@@ -19,11 +19,17 @@ const HIGH_SURROGATE_MAX = 0xdbff;
 const LOW_SURROGATE_MIN = 0xdc00;
 const LOW_SURROGATE_MAX = 0xdfff;
 
+/** @type {{ line: string | null, block: string[] | null }} */
 const C_LIKE = { line: "//", block: ["/*", "*/"] };
+/** @type {{ line: string | null, block: string[] | null }} */
 const HASH = { line: "#", block: null };
+/** @type {{ line: string | null, block: string[] | null }} */
 const DASHES = { line: "--", block: null };
+/** @type {{ line: string | null, block: string[] | null }} */
 const CSS = { line: null, block: ["/*", "*/"] };
+/** @type {{ line: string | null, block: string[] | null }} */
 const MARKUP = { line: null, block: ["<!--", "-->"] };
+/** @type {{ line: string | null, block: string[] | null }} */
 const NO_COMMENT = { line: null, block: null };
 /** @type {Record<string, { line: string | null, block: string[] | null }>} */
 const COMMENTS = {};

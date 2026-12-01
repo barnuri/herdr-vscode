@@ -183,11 +183,11 @@ export async function findTasks(start, top, on) {
   const tasksJson = await readTextFile(`${found.root}/${TASKS_FILE}`, { on }).catch(() => /** @type {any} */ (null));
   const workspaceTasks = typeof tasksJson === "string" ? parseTasksJson(tasksJson, { root: found.root, context: { cwd: start } }) : [];
   const result = { root: found.root, on, project, start, workspaceTasks, tasks: [.../** @type {any[]} */ (workspaceTasks), ...detectTasks(found)] };
-  const opened = shared(TASK_OPEN_KEY) ?? {};
+  const opened = /** @type {Record<string, any>} */ (shared(TASK_OPEN_KEY) ?? {});
   if (!opened[found.root]) {
     setShared(TASK_OPEN_KEY, { ...opened, [found.root]: Date.now() });
     for (const task of tasksOnOpen(workspaceTasks)) {
-      runTask(result, task);
+      runTask(result, /** @type {any} */ (task));
     }
   }
   return result;

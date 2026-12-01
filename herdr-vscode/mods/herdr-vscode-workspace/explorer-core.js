@@ -1,9 +1,11 @@
+/** @type {Record<string, number>} */
 const LEVEL_RANK = { warning: 1, error: 2 };
 
 /** @param {unknown} problems @param {unknown} lsp */
 export function mergeProblemChecks(problems, lsp) {
   const checks = problems && typeof problems === "object" ? /** @type {Record<string, any>} */ (problems) : {};
   const diagnostics = lsp && typeof lsp === "object" ? /** @type {Record<string, Record<string, any[]>>} */ (lsp) : {};
+  /** @type {Record<string, Record<string, any>>} */
   const merged = {};
   for (const [root, check] of Object.entries(checks)) {
     merged[root] = { ...check, items: Array.isArray(check?.items) ? [...check.items] : [] };

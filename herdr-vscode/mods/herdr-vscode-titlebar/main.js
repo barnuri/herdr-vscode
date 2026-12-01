@@ -81,7 +81,7 @@ class HerdrVscodeTitlebar extends View {
     const center = getSetting("quickOpen", "position", "top") === "center";
     openOverlay({
       mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height,
-      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round(window()?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query } },
+      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query } },
     });
   }
 
