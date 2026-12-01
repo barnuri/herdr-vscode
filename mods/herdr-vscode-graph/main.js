@@ -12,8 +12,9 @@ import { viewerValue, showInViewer } from "./tabs.js";
 import { loadIcons } from "./icons.js";
 import { logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { filterGraphCommits } from "./gitops-c3-core.js";
 
-/** @typedef {{foreground?: string, accent?: string, ansi1?: string, ansi2?: string, ansi3?: string, ansi4?: string, ansi5?: string, ansi6?: string, selected?: string, muted?: string, dim?: string, background?: string, border?: string, chrome?: string, hover?: string, raised?: string}} Theme */
+/** @typedef {{foreground?: string, accent?: string, ansi1?: string, ansi2?: string, ansi3?: string, ansi4?: string, ansi5?: string, ansi6?: string, selected?: string, muted?: string, dim?: string, background?: string, input?: string, border?: string, chrome?: string, hover?: string, raised?: string}} Theme */
 /** @typedef {{root: string, on?: string|null}} GraphRepo */
 /** @typedef {{hash: string, subject: string, author: string, at: number, parents: string[], refs: string[]}} GraphCommit */
 
@@ -108,6 +109,8 @@ class HerdrVscodeGraph extends View {
     this.tops = new Map();
     this.fixed = initProps.root ? { root: initProps.root, on: initProps.on ?? null } : null;
     this.all = getSetting("graph", "allBranches", localStorage.getItem(HerdrVscodeGraph.OLD_KEY_ALL) !== "0") !== false;
+    this.queryInput = InputState.new({ placeholder: "Search commits" });
+    this.queryInput.on("change", (_e, cx) => cx.notify());
     whenSettings(cx, () => {
       this.all = getSetting("graph", "allBranches", this.all) !== false;
     });
@@ -278,6 +281,7 @@ class HerdrVscodeGraph extends View {
       .child(div().w(10).text_size(TEXT.caption).text_color(color).child(file.status));
   }
 
+  /** @param {string} kind @param {GraphCommit} commit */
   action(kind, commit) {
     const title = `${kind} ${commit.hash.slice(0, HerdrVscodeGraph.DETAIL_SHA)}?`;
     const danger = kind !== "cherry-pick";
@@ -293,6 +297,7 @@ class HerdrVscodeGraph extends View {
     }));
   }
 
+  /** @param {GraphCommit} commit @param {string} mode */
   reset(commit, mode) {
     askConfirm(HerdrVscodeGraph.MOD, /** @type {any} */ ({
       title: `Reset ${mode} to ${commit.hash.slice(0, HerdrVscodeGraph.DETAIL_SHA)}?`,
@@ -307,10 +312,12 @@ class HerdrVscodeGraph extends View {
     }));
   }
 
+  /** @param {string} kind @param {GraphCommit} commit */
   openAsk(kind, commit) {
     openOverlay({ mod: HerdrVscodeGraph.MOD, kind: "dialog", width: 420, height: 180, props: { graphAsk: { kind, hash: commit.hash, short: commit.hash.slice(0, HerdrVscodeGraph.SHORT_SHA), root: this.repo.root, on: this.repo.on ?? null } } });
   }
 
+  /** @param {any} cx */
   askSubmit(cx) {
     const ask = this.graphAsk;
     const value = this.askInput.value().trim();
@@ -348,6 +355,7 @@ class HerdrVscodeGraph extends View {
 
   /** @param {Theme} t @param {GraphCommit} commit @returns {any} */
   actionBar(t, commit) {
+    /** @param {string} id @param {string} icon @param {string} label @param {() => void} click @param {boolean} [danger] */
     const action = (id, icon, label, click, danger = false) => h_flex().id(`ga-${id}`).h(24).px(7).gap(4).items_center().rounded(5).cursor_pointer()
       .text_size(TEXT.caption).text_color(/** @type {any} */ (danger ? t.ansi1 : t.muted)).hover((style) => style.bg(/** @type {any} */ (t.hover)).text_color(/** @type {any} */ (danger ? t.ansi1 : t.foreground)))
       .on_click(() => click()).child(Icon(icon, 11)).child(label);
@@ -411,7 +419,12 @@ class HerdrVscodeGraph extends View {
     if (!this.commits) {
       return "";
     }
-    return `${this.commits.length} commits${this.commits.length >= HerdrVscodeGraph.COUNT ? " (latest)" : ""}`;
+    const shown = this.visibleCommitIndexes().length;
+    return shown === this.commits.length ? `${shown} commits${shown >= HerdrVscodeGraph.COUNT ? " (latest)" : ""}` : `${shown} of ${this.commits.length} commits`;
+  }
+
+  visibleCommitIndexes() {
+    return filterGraphCommits(this.commits ?? [], this.queryInput?.value() ?? "");
   }
 
   /** @param {any} cx */
@@ -426,6 +439,8 @@ class HerdrVscodeGraph extends View {
     return h_flex().h(32).flex_none().px(10).gap(8).items_center().border_b(1).border_color(/** @type {any} */ (t.border)).text_size(TEXT.small)
       .child(Icon("pipeline", 14).text_color(/** @type {any} */ (t.accent)))
       .child(this.fixed ? div().font_medium().child(baseName(repo.root)) : RepoButton(this, HerdrVscodeGraph.MOD, repo?.root ?? null))
+      .child(h_flex().h(24).w(170).px(7).items_center().rounded(5).border_1().border_color(/** @type {any} */ (t.border)).bg(/** @type {any} */ (t.input ?? t.background))
+        .child(Icon("search", 11).text_color(/** @type {any} */ (t.dim))).child(Input.new(this.queryInput).flex_1().h(22).pl(5).text_size(TEXT.caption)))
       .child(div().flex_1().text_color(/** @type {any} */ (t.dim)).child(this.commitCountText()))
       .child(h_flex().id("scope").h(22).px(8).items_center().rounded(11).cursor_pointer().text_size(TEXT.caption)
         .text_color(/** @type {any} */ (t.accent)).hover((style) => style.bg(/** @type {any} */ (t.hover))).tooltip("Show every branch, or only the current one")
@@ -442,16 +457,20 @@ class HerdrVscodeGraph extends View {
 
   /** @param {Theme} t @returns {any} */
   commitList(t) {
-    const listId = `graph-${this.key}`;
+    const indexes = this.visibleCommitIndexes();
+    const listId = `graph-${this.key}-${this.queryInput?.value() ?? ""}`;
     const renderRange = (/** @type {{start: number, end: number}} */ range) => {
       const out = [];
-      for (let i = range.start; i < range.end; i++) {
-        out.push(this.row(t, i));
+      for (let visible = range.start; visible < range.end; visible++) {
+        out.push(this.row(t, indexes[visible]));
       }
       return out;
     };
+    if (!indexes.length) {
+      return Message("No commits match the search.");
+    }
     return div().id("g-list").flex_1().min_w(0).h_full().relative()
-      .child(v_virtual_list(listId, this.rows.length, HerdrVscodeGraph.ROW, (i) => this.commits[i].hash, renderRange)
+      .child(v_virtual_list(listId, indexes.length, HerdrVscodeGraph.ROW, (visible) => this.commits[indexes[visible]].hash, renderRange)
         .on_item_click((hash, cx) => this.select(hash, cx)).size_full())
       .child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0());
   }

@@ -20,6 +20,7 @@ mods/*/extensions.js
 mods/*/fileops-core.js
 mods/*/find-core.js
 mods/*/git-core.js
+mods/*/gitops-c3-core.js
 mods/*/gitops-core.js
 mods/*/graph-core.js
 mods/*/hidden.js
