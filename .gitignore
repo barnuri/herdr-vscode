@@ -40,6 +40,8 @@ mods/*/blocked-wiring.js
 */mods/*/blocked-wiring.js
 mods/*/blocked-workbench-core.js
 */mods/*/blocked-workbench-core.js
+mods/*/browser-core.js
+*/mods/*/browser-core.js
 mods/*/buffer-recovery-core.js
 */mods/*/buffer-recovery-core.js
 mods/*/caps-blocked-accessibility.js
@@ -281,3 +283,5 @@ mods/*/ws-core.js
 mods/*/ws.js
 */mods/*/ws.js
 # end shared copies
+
+.playwright-cli/

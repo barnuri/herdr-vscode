@@ -25,6 +25,7 @@ import {
   staticFile,
   tokenCookie,
 } from "../../shared/web-rpc-core.js";
+import { handleBrowserRequest } from "./browser-proxy.js";
 import { createNodeHost } from "./host-node.js";
 import { createTerminalService } from "./terminal-service.mjs";
 
@@ -92,6 +93,9 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
       // Keep the token in a cookie and drop it from the address bar and history.
       url.searchParams.delete("token");
       response.writeHead(303, { "set-cookie": tokenCookie(token), location: `${url.pathname}${url.search}` }).end();
+      return;
+    }
+    if (await handleBrowserRequest(request, response)) {
       return;
     }
     const target = request.method === "GET" || request.method === "HEAD" ? staticFile(url.pathname) : null;

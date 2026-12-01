@@ -5,6 +5,7 @@ import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar
 import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
 import { agentSessions, agentLaunchArgs, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { connectWsHost } from "./host-ws.js";
+import { renderView } from "./views/index.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
@@ -66,6 +67,7 @@ function renderLayout() {
       const button = document.createElement("button");
       button.textContent = view.icon;
       button.title = view.title;
+      button.setAttribute("aria-label", view.title);
       button.className = shell.sidebar && shell.view === view.id ? "active" : "";
       button.onclick = () => update(clickActivity(shell, view.id));
       return button;
@@ -95,9 +97,21 @@ function renderLayout() {
   tabs.className = "tab active";
   tabs.textContent = "Welcome";
   $("tabs").replaceChildren(tabs);
-  $("editor-body").textContent = shell.view === "chat"
-    ? active ? "Loading agent session…" : "Select an agent session, or double-click here to start one."
-    : "Open a view from the activity bar. Terminals are in the panel (⌃`).";
+  const rendered = renderView(shell.view, {
+    container: $("editor-body"),
+    onTitle: (title) => {
+      const activeTab = $("tabs").querySelector(".tab");
+      if (activeTab) {
+        activeTab.textContent = title;
+      }
+    },
+  });
+  if (!rendered) {
+    $("editor-body").className = "editor-body";
+    $("editor-body").textContent = shell.view === "chat"
+      ? active ? "Loading agent session…" : "Select an agent session, or double-click here to start one."
+      : "Open a view from the activity bar. Terminals are in the panel (⌃`).";
+  }
   if (shell.view === "chat" && active) {
     void pollScreen();
   }
@@ -106,6 +120,10 @@ function renderLayout() {
 function renderSidebar(view) {
   const body = $("sidebar-body");
   body.replaceChildren();
+  if (view === "browser") {
+    body.textContent = "Open any web page in the main editor.";
+    return;
+  }
   if (view !== "chat") {
     body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
     return;
