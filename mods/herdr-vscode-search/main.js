@@ -1,8 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, nextCommand, checking, readTextFile, writeTextFile } from "herdr";
+import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec } from "herdr";
 import { workspace, git, ctx, baseName } from "./ws.js";
-import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
+import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson } from "./search-core.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
@@ -14,7 +14,7 @@ import { getSetting, setSetting, whenSettings } from "./settings.js";
 
 /** @typedef {{caseSensitive: boolean, word: boolean, regex: boolean, ignoreFiles: boolean}} SearchOptions */
 /** @typedef {{path: string, name: string}} SearchRoot */
-/** @typedef {{line: number, col: number, text: string}} SearchMatch */
+/** @typedef {{line: number, col: number, text: string, len?: number}} SearchMatch */
 /** @typedef {{rel: string, matches: SearchMatch[]}} SearchFile */
 /** @typedef {{root: SearchRoot, files: SearchFile[], total: number, truncated: boolean}} SearchGroup */
 /** @typedef {{groups: SearchGroup[], total: number, files: number, truncated: boolean, q: string, opts: SearchOptions}} SearchResult */
@@ -35,6 +35,9 @@ export default class HerdrVscodeSearch extends View {
   static HIT_ALPHA = "40";
   static OPTION_ALPHA = "33";
   static OLD_OPTS_KEY = "opts";
+  static HISTORY_KEY = "herdr-vscode.search.history";
+  static SCOPE_KEY = "herdr-vscode.search.scope";
+  static MAX_HISTORY = 30;
 
   /** @param {string} text @returns {string} */
   static escapeRegex(text) {
@@ -85,6 +88,8 @@ export default class HerdrVscodeSearch extends View {
     this.collapsed = new Set();
     this.showInclude = false;
     this.showReplace = false;
+    this.history = /** @type {string[]} */ (Array.isArray(shared(HerdrVscodeSearch.HISTORY_KEY)) ? shared(HerdrVscodeSearch.HISTORY_KEY) : []);
+    this.historyIndex = -1;
     this.active = null;
     this.confirmAll = false;
     this.query = InputState.new({ placeholder: "Search" });
@@ -110,6 +115,13 @@ export default class HerdrVscodeSearch extends View {
       for (;;) {
         const command = await nextCommand();
         if (command === "focus") {
+          const scope = /** @type {{root?: string, rel?: string, at?: number}|null} */ (shared(HerdrVscodeSearch.SCOPE_KEY));
+          if (scope?.at && scope.at !== this.scopeSeen) {
+            this.scopeSeen = scope.at;
+            this.include.set_value(scope.rel ? `${scope.rel}/**` : "");
+            this.rootScope = scope.root ?? null;
+            this.runSearch(cx);
+          }
           this.query.focus();
         }
         cx.notify();
@@ -140,6 +152,12 @@ export default class HerdrVscodeSearch extends View {
     /** @type {{ roots?: SearchRoot[] } | null} */
     const workspaceState = workspace();
     const roots = workspaceState?.roots ?? [];
+    if (this.rootScope) {
+      const scoped = roots.find((root) => root.path === this.rootScope);
+      if (scoped) {
+        return [scoped];
+      }
+    }
     if (roots.length) {
       return roots;
     }
@@ -175,6 +193,11 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} cx @returns {void} */
   runSearch(cx) {
     const query = this.query.value();
+    if (query.trim()) {
+      this.history = [query, ...this.history.filter((candidate) => candidate !== query)].slice(0, HerdrVscodeSearch.MAX_HISTORY);
+      this.historyIndex = -1;
+      setShared(HerdrVscodeSearch.HISTORY_KEY, this.history);
+    }
     const gen = ++this.gen;
     if (!query.trim()) {
       this.clearResult();
@@ -206,6 +229,13 @@ export default class HerdrVscodeSearch extends View {
   async searchRoot(root, query, include, exclude) {
     /** @param {string[]} args @returns {Promise<any>} */
     const grep = (/** @type {string[]} */ args) => git(args, { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
+    // SR-08: a match across lines needs ripgrep (-U); rg exits 1 when nothing matched.
+    if (isMultiline(query, this.opts.regex)) {
+      const rg = await exec("rg", rgArgs(query, { ...this.opts, include, exclude }), { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
+      if (rg && (rg.code === 0 || rg.code === 1)) {
+        return { root, ...parseRgJson(rg.code === 0 ? rg.stdout : "", { maxMatches: HerdrVscodeSearch.MAX_MATCHES_PER_REPO }) };
+      }
+    }
     let result = await grep(grepArgs(query, { ...this.opts, include, exclude }));
     // A git without PCRE gets the same search with POSIX extended regexes.
     if (result?.code === HerdrVscodeSearch.GIT_USAGE_ERROR && /perl|pcre/i.test(result.stderr ?? "")) {
@@ -279,8 +309,11 @@ export default class HerdrVscodeSearch extends View {
     return rows;
   }
 
-  /** @param {string} text @param {number} col @returns {number} */
-  matchLength(text, col) {
+  /** @param {string} text @param {number} col @param {number} [len] the length rg reported (multiline) @returns {number} */
+  matchLength(text, col, len = 0) {
+    if (len) {
+      return len;
+    }
     /** @type {SearchResult} */
     const result = this.result;
     try {
@@ -348,7 +381,7 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} t @param {SearchRow} row @param {number} pad @returns {any} */
   drawMatchRow(t, row, pad) {
     const match = row.m;
-    const snippet = matchSnippet(match.text, match.col, this.matchLength(match.text, match.col), { before: HerdrVscodeSearch.SNIPPET_CONTEXT });
+    const snippet = matchSnippet(match.text, match.col, this.matchLength(match.text, match.col, match.len), { before: HerdrVscodeSearch.SNIPPET_CONTEXT });
     const part = () => div().flex_none().whitespace_nowrap();
     const runs = lexCached(match.text, languageOf(row.f.rel));
     const syntax = syntaxColors(t);
@@ -532,9 +565,40 @@ export default class HerdrVscodeSearch extends View {
       .child(this.textButton(t, "s-rep-all", all, "Replace all matches in every listed file (Enter in the Replace box)", (cx) => this.replaceAllAsk(cx), this.confirmAll));
   }
 
+  /** @param {any} cx */
+  dismissActive(cx) {
+    const row = this.activeRow();
+    const result = this.result;
+    if (!row || !result || row.kind === "root") {
+      return;
+    }
+    for (const group of result.groups) {
+      if (group !== row.g) {
+        continue;
+      }
+      if (row.kind === "file") {
+        group.files = group.files.filter((file) => file !== row.f);
+      } else {
+        row.f.matches = row.f.matches.filter((match) => match !== row.m);
+        if (!row.f.matches.length) {
+          group.files = group.files.filter((file) => file !== row.f);
+        }
+      }
+      result.groups = result.groups.filter((candidate) => candidate.files.length);
+      break;
+    }
+    result.total = result.groups.reduce((sum, group) => sum + group.files.reduce((fileSum, file) => fileSum + file.matches.length, 0), 0);
+    result.files = result.groups.reduce((sum, group) => sum + group.files.length, 0);
+    this.active = null;
+    this.rowsCache = this.rows();
+    this.resultGen = (this.resultGen ?? 0) + 1;
+    cx.notify();
+  }
+
   /** @returns {any} */
   searchTools() {
     return h_flex().gap(0).items_center().flex_none()
+      .when(Boolean(this.activeRow() && this.activeRow()?.kind !== "root"), (el) => el.child(IconButton({ id: "s-dismiss", icon: "close", label: "Dismiss Selected Result", size: 20, onClick: (cx) => this.dismissActive(cx) })))
       .child(IconButton({ id: "s-refresh", icon: "refresh", label: "Refresh", size: 20, onClick: (cx) => this.runSearch(cx) }))
       .child(IconButton({ id: "s-collapse", icon: "collapse", label: "Collapse / Expand All", size: 20, onClick: (cx) => this.collapseAll(cx) }))
       .child(IconButton({ id: "s-clear", icon: "trash", label: "Clear Search Results", size: 20, onClick: (cx) => this.clearAll(cx) }));
@@ -566,6 +630,19 @@ export default class HerdrVscodeSearch extends View {
       .child(Input.new(state).flex_1().h(height - 2).text_size(TEXT.small));
   }
 
+  // VS Code's arrow-key search history, shared with other Search copies.
+  /** @param {any} event @param {any} cx */
+  searchHistoryKey(event, cx) {
+    if ((event.keystroke !== "up" && event.keystroke !== "down") || !this.history?.length) {
+      return;
+    }
+    cx.stop_propagation();
+    const delta = event.keystroke === "up" ? 1 : -1;
+    this.historyIndex = Math.max(-1, Math.min(this.history.length - 1, this.historyIndex + delta));
+    this.query.set_value(this.historyIndex < 0 ? "" : this.history[this.historyIndex]);
+    cx.notify();
+  }
+
   /** @param {any} t @returns {any} */
   searchBox(t) {
     const note = this.note();
@@ -581,6 +658,7 @@ export default class HerdrVscodeSearch extends View {
         .child(v_flex().flex_1().min_w(0).gap(4)
           .child(h_flex().gap(4).items_center()
             .child(h_flex().flex_1().min_w(0).h(26).pl(6).pr(3).gap(2).items_center().rounded(5).border_1().border_color(this.badRegex ? t.ansi1 : t.border).bg(t.background)
+              .on_key_down((event, cx) => this.searchHistoryKey(event, cx))
               .child(Input.new(this.query).flex_1().h(24).text_size(TEXT.small))
               .child(this.optionToggle(t, "caseSensitive", "Aa", "Match Case"))
               .child(this.optionToggle(t, "word", "ab", "Match Whole Word"))

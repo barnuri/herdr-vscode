@@ -14,6 +14,7 @@ import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 
 const MOD = "herdr-vscode-changes";
+const CONFLICT = "conflict";
 const MAX_ROWS = 6000;
 const DIFF_MIN_WIDTH = 400;
 const DIFF_CHAR_RATIO = 0.62;
@@ -85,6 +86,10 @@ function baseDiffArgs(target) {
   if (target.scope === "compare") {
     return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, `${target.base}...${target.head ?? "HEAD"}`, "--", target.path];
   }
+  // EX-12 save conflict: the file on disk against the unsaved text in a temp file (target.base).
+  if (target.scope === CONFLICT) {
+    return ["diff", "--no-index", ...PLAIN_DIFF, "--", target.path, String(target.base)];
+  }
   return ["--literal-pathspecs", "diff", ...(target.scope === "staged" ? ["--cached"] : []), ...PLAIN_DIFF, "--", target.path];
 }
 
@@ -101,6 +106,9 @@ function scopeLabel(target) {
   }
   if (target.scope === "compare") {
     return `${target.base}…${target.head ?? "HEAD"}`;
+  }
+  if (target.scope === CONFLICT) {
+    return "disk ↔ unsaved";
   }
   return target.scope;
 }
@@ -303,7 +311,8 @@ export const diffMethods = /** @type {any} */ ({
     if (seq !== this.loadSeq) {
       return null;
     }
-    if (result.code !== 0) {
+    // git diff --no-index exits 1 when the files differ.
+    if (result.code !== 0 && !(target.scope === CONFLICT && result.code === 1)) {
       this.problem = result.stderr.trim() || "git diff failed";
       return null;
     }
@@ -313,9 +322,10 @@ export const diffMethods = /** @type {any} */ ({
     if (seq !== this.loadSeq) {
       return null;
     }
-    const fullLines = full.code === 0 ? full.stdout.replace(/\n$/, "").split("\n") : [];
+    const fullOk = full.code === 0 || (target.scope === CONFLICT && full.code === 1);
+    const fullLines = fullOk ? full.stdout.replace(/\n$/, "").split("\n") : [];
     const firstFull = fullLines.findIndex((line) => line.startsWith("@@"));
-    this.fullLines = full.code === 0 && firstFull >= 0 ? fullLines.slice(firstFull) : null;
+    this.fullLines = fullOk && firstFull >= 0 ? fullLines.slice(firstFull) : null;
     // Unchanged since the last poll: skip splitting and parsing.
     if (result.stdout === this.lastRaw && this.rows) {
       return null;

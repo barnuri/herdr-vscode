@@ -75,6 +75,21 @@
                   "type": "column",
                   "children": [
                     {
+                      "id": "open-editors",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-vscode-files",
+                        "props": {
+                          "section": "openEditors",
+                          "block": "open-editors"
+                        }
+                      },
+                      "size": {
+                        "px": 22
+                      },
+                      "min": 22
+                    },
+                    {
                       "id": "explorer-tree",
                       "type": "block",
                       "content": {

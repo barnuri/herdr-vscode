@@ -6,12 +6,14 @@ import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
-import { activeGuideLevel } from "./tree-core.js";
+import { activeGuideLevel, excludeMatcher, treeKeyAction, compactChain, problemMarks } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 
 const ROW = 22;
 const MAX_ROWS = 2500;
+const COMPACT_DEPTH = 16;
+const CHECKS_KEY = "herdr-vscode.checks";
 const MAX_IGNORED = 5000;
 const MAX_FILTER_HITS = 300;
 const PER_FOLDER = 2000;
@@ -160,6 +162,8 @@ export const explorerMethods = {
     this.selection = new Set();
     this.anchor = null;
     this.rowOrder = [];
+    this.keyRows = [];
+    this.keyEntries = new Map();
     this.drag = null;
     /** @type {DragState|null} */
     this.dnd = null;
@@ -168,8 +172,11 @@ export const explorerMethods = {
     this.ignored = new Map();
     this.index = new Map();
     this.showDots = getSetting("explorer", "showHidden", localStorage.getItem(OLD_DOTS_KEY) !== "0") !== false;
+    this.excluded = excludeMatcher(getSetting("files", "exclude", {}));
     whenSettings(cx, () => {
       this.showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
+      this.excluded = excludeMatcher(getSetting("files", "exclude", {}));
+      cx.notify();
     });
   },
 
@@ -363,13 +370,37 @@ export const explorerMethods = {
     cx.notify();
   },
 
+  // A folder's loaded entries without hidden or excluded ones; undefined while not loaded.
+  /** @param {string} root @param {string} rel @returns {ListingEntry[]|undefined} @this {any} */
+  visibleEntries(root, rel) {
+    const list = this.entries.get(entryKey(root, rel));
+    return list?.filter((/** @type {ListingEntry} */ entry) => {
+      const path = childPath(rel, entry.name);
+      return (this.showDots || !entry.name.startsWith(".")) && !this.excluded?.(path) && !(entry.dir && this.excluded?.(`${path}/`));
+    });
+  },
+
+  // Opening a folder that holds only one folder opens that one too (up to COMPACT_DEPTH), so the
+  // compact row "a/b/c" opens at once, like VS Code.
   /** @param {string} root @param {string} rel @param {any} cx @this {any} */
   loadMissingDir(root, rel, cx) {
-    if (this.entries.has(entryKey(root, rel))) {
-      return;
-    }
     cx.spawn(async (/** @type {any} */ cx) => {
-      await this.loadDir(root, rel).catch(() => {});
+      let current = rel;
+      for (let depth = 0; depth < COMPACT_DEPTH; depth++) {
+        if (!this.entries.has(entryKey(root, current))) {
+          const loaded = await this.loadDir(root, current).then(() => true, () => false);
+          if (!loaded) {
+            break;
+          }
+        }
+        const children = this.visibleEntries(root, current);
+        if (children?.length !== 1 || !children[0].dir) {
+          break;
+        }
+        current = childPath(current, children[0].name);
+        this.open.add(entryKey(root, current));
+      }
+      this.saveOpen();
       cx.notify();
     });
   },
@@ -507,7 +538,10 @@ export const explorerMethods = {
     const mark = marks?.[path];
     const below = entry.dir && !mark && marks && Object.keys(marks).some((changed) => changed.startsWith(`${path}/`));
     const ignored = !mark && this.isIgnored(root.path, path);
-    const color = entryColor(t, mark, below, ignored);
+    // EX-09: a file or folder with problems is red (errors) or yellow (warnings), with the count.
+    const problem = this.problems?.get(`${root.path}/${path}`);
+    const problemColor = problem ? (problem.level === "error" ? t.ansi1 : t.ansi3) : null;
+    const color = problemColor ?? entryColor(t, mark, below, ignored);
     const selected = this.selection.has(key);
     const target = entry.dir ? folderTarget(root, path, !open) : folderTarget(root, rel, false);
     const drop = this.dropLook(key);
@@ -529,6 +563,7 @@ export const explorerMethods = {
       .child(twistieSlot(entry.dir ? Icon(open ? "chevron-down" : "chevron-right", 14).text_color(t.dim) : null))
       .child(FileIcon(this.icons, `${root.path}/${path}`, { dir: entry.dir, open, size: 16 }))
       .child(div().flex_1().min_w(0).truncate().text_color(/** @type {`#${string}`} */ (color)).child(entry.name))
+      .when(Boolean(problem), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (problemColor)).child(String(problem?.count))))
       .when(Boolean(mark), (el) => el.child(div().w(10).flex_none().text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (color)).child(mark)))
       .when(Boolean(below), (el) => el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)));
     return withTreeIndent(row, t, { depth, height: ROW, hovered: this.treeHovered, activeLevel: this.activeGuide(root, path) });
@@ -553,23 +588,28 @@ export const explorerMethods = {
   /** @param {Record<string, any>} t @param {any[]} rows @param {ExplorerRoot} root @param {number} firstDepth @this {any} */
   pushRootTree(t, rows, root, firstDepth = 1) {
     const marks = this.marksOf(root);
+    /** @param {string} rel */
+    const listing = (rel) => this.visibleEntries(root.path, rel);
     /** @param {string} rel @param {number} depth */
     const walk = (rel, depth) => {
-      const list = this.entries.get(entryKey(root.path, rel));
+      const list = listing(rel);
       if (!list) {
         rows.push(div().h(ROW).pl(treePadding(depth) + 22).text_size(TEXT.caption).text_color(t.dim).child("Loading…"));
         return;
       }
-      for (const entry of list) {
+      for (const shown of list) {
         if (rows.length >= MAX_ROWS) {
           return;
         }
-        if (!this.showDots && entry.name.startsWith(".")) {
-          continue;
-        }
+        // EX-08 compact folders: "a/b/c" in one row when a and b each hold only one folder.
+        const chained = shown.dir ? compactChain(childPath(rel, shown.name), listing) : "";
+        const entry = chained ? { ...shown, name: rel ? chained.slice(rel.length + 1) : chained } : shown;
         const path = childPath(rel, entry.name);
-        this.noteRevealRow(entryKey(root.path, path), rows.length);
-        this.rowOrder.push(entryKey(root.path, path));
+        const key = entryKey(root.path, path);
+        this.noteRevealRow(key, rows.length);
+        this.rowOrder.push(key);
+        this.keyRows.push({ key, dir: entry.dir, open: entry.dir && this.open.has(key), parent: rel ? entryKey(root.path, rel) : null });
+        this.keyEntries.set(key, { root, path, entry });
         rows.push(this.entryRow(t, root, rel, entry, depth, marks));
         if (entry.dir && this.open.has(entryKey(root.path, path))) {
           walk(path, depth + 1);
@@ -584,6 +624,9 @@ export const explorerMethods = {
     /** @type {any[]} */
     const rows = [];
     this.rowOrder = [];
+    this.keyRows = [];
+    this.keyEntries = new Map();
+    this.problems = problemMarks(shared(CHECKS_KEY));
     const roots = this.ws?.roots ?? [];
     // One folder: like VS Code, its contents sit at the top level with no folder row.
     if (roots.length === 1) {
@@ -752,6 +795,30 @@ export const explorerMethods = {
 
   /** @param {any} event @param {any} cx @this {any} */
   treeKeyDown(event, cx) {
+    if (!this.dnd && ["up", "down", "left", "right", "home", "end", "enter", "space"].includes(event.keystroke)) {
+      const action = treeKeyAction(this.keyRows ?? [], this.selected, event.keystroke);
+      if (action) {
+        cx.stop_propagation();
+        if ("select" in action) {
+          this.selected = action.select;
+          this.selection = new Set([action.select]);
+          this.anchor = action.select;
+        } else if ("toggle" in action) {
+          const entry = this.keyEntries.get(action.toggle);
+          if (entry) {
+            this.toggle(entry.root.path, entry.path, cx);
+          }
+        } else if ("open" in action) {
+          const entry = this.keyEntries.get(action.open);
+          if (entry) {
+            setActive(entry.root, "pick");
+            showInViewer(VIEWER_MOD, { root: entry.root.path, on: entry.root.on ?? null, rel: entry.path }, entry.entry.name);
+          }
+        }
+        cx.notify();
+        return;
+      }
+    }
     if (event.keystroke === "escape" && this.dnd) {
       cx.stop_propagation();
       this.cancelDrag(cx);

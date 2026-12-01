@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
-import { theme, exec, watchFolder, openOverlay, closeOverlay, props, hc, panes, focused, run, shared } from "herdr";
+import { theme, exec, watchFolder, openOverlay, closeOverlay, props, hc, panes, focused, run, shared, setShared } from "herdr";
+import { CLIPBOARD_KEY, treeOpItems } from "./fileops-core.js";
 import { REVEAL_KEY } from "./links.js";
 import { parentDirs } from "./links-core.js";
 import { ctx, contextKey, git, repoTop, changedAt, baseName } from "./ws.js";
@@ -22,7 +23,12 @@ const MAX_IGNORED = 5000;
 const MENU_WIDTH = 250;
 const MENU_ITEM_HEIGHT = 28;
 const MENU_PADDING = 14;
-const MENU_FIXED_ITEMS = 5;
+const WS_MOD = "herdr-vscode-workspace";
+const WS_COMMAND_KEY = "herdr-vscode.ws.cmd";
+const WS_DIALOG_WIDTH = 460;
+const WS_DIALOG_HEIGHTS = { newFile: 190, renameFile: 180 };
+const ID_RADIX = 36;
+const ID_SUFFIX_END = 7;
 const NAME_HIT_SCORE = 1000;
 const NAME_PREFIX_BONUS = 200;
 const PATH_HIT_SCORE = 500;
@@ -140,6 +146,16 @@ function reportAgentError(body) {
  * @property {boolean} dir
  * @property {{ terminal: string, name: string }[]} agents
  */
+
+// The workspace mod reads its command channel and runs the file operation (as menus.js posts it).
+/** @param {Record<string, unknown>|undefined} command */
+const postWorkspaceCommand = (command) => setShared(WS_COMMAND_KEY, { ...command, id: `${Date.now()}-${Math.random().toString(ID_RADIX).slice(2, ID_SUFFIX_END)}` });
+
+/** @param {Record<string, unknown>} dialog */
+const openWorkspaceDialog = (dialog) => openOverlay({
+  mod: WS_MOD, kind: "dialog", width: WS_DIALOG_WIDTH,
+  height: /** @type {Record<string, number>} */ (WS_DIALOG_HEIGHTS)[String(dialog.kind)] ?? WS_DIALOG_HEIGHTS.newFile, props: { dialog },
+});
 
 /** @type {Object<string, any>} */
 export const treeMethods = {
@@ -560,10 +576,11 @@ export const treeMethods = {
     }
     this.selected = row.rel;
     const agents = this.tabAgents().map((/** @type {any} */ pane) => ({ terminal: pane.terminal, name: pane.title || pane.app || pane.terminal }));
-    const itemCount = MENU_FIXED_ITEMS + agents.length;
+    const menu = { root: this.root, on: this.on ?? null, rel: row.rel, dir: row.dir, agents };
+    const itemCount = this.menuItems(menu).length;
     openOverlay({
       mod: MOD, kind: "popup", width: MENU_WIDTH, height: itemCount * MENU_ITEM_HEIGHT + MENU_PADDING,
-      props: { menu: { root: this.root, on: this.on ?? null, rel: row.rel, dir: row.dir, agents } },
+      props: { menu },
     });
   },
 
@@ -581,6 +598,10 @@ export const treeMethods = {
     }
     items.push({ id: "rel", icon: "copy", label: "Copy relative path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(menu.rel) });
     items.push({ id: "abs", icon: "copy", label: "Copy full path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(abs) });
+    // N-G4: the Explorer's file operations; the workspace mod runs them and opens their dialogs.
+    for (const op of treeOpItems(menu, /** @type {any} */ (shared(CLIPBOARD_KEY)))) {
+      items.push({ id: op.id, icon: op.icon, label: op.label, run: () => (op.dialog ? openWorkspaceDialog(op.dialog) : postWorkspaceCommand(op.cmd)) });
+    }
     for (const agent of menu.agents ?? []) {
       items.push({ id: `agent-${agent.terminal}`, icon: "terminal", label: `Insert @${baseName(menu.rel)} into ${agent.name}`, run: () => this.sendToAgent(agent.terminal, abs) });
     }

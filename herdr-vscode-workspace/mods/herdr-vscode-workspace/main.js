@@ -85,6 +85,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     fetch: "commandFetch",
     openSide: "commandOpenSide",
     fileHistory: "commandFileHistory",
+    findInFolder: "commandFindInFolder",
     clip: "commandClip",
     paste: "commandPaste",
     delete: "commandDelete",
@@ -525,6 +526,13 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   commandPreview(/** @type {any} */ command) {
     showInViewer("herdr-vscode-files", { root: command.root, on: this.onFor(command.root), rel: command.rel }, baseName(command.rel));
+  }
+
+  commandFindInFolder(/** @type {any} */ command) {
+    setShared("herdr-vscode.search.scope", { root: command.root, rel: command.rel ?? "", at: Date.now() });
+    run("layout.select", { stack: "sidebar-views", child: "search" });
+    run("layout.show", { id: "sidebar" });
+    run("herdr-vscode-search.focus");
   }
 
   static activeSpaceId() {

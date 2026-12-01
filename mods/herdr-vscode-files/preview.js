@@ -29,6 +29,7 @@ const LINE_HISTORY_COUNT = 50;
 const MS_PER_SECOND = 1000;
 const ISO_DATE_LENGTH = 10;
 const SHORT_SHA = 8;
+const CONFLICT_SCOPE = "conflict";
 const GUTTER_RATIO = 3.6;
 const GUTTER_PAD_RATIO = 0.9;
 const CHAR_WIDTH_RATIO = 0.62;
@@ -732,6 +733,7 @@ export const previewMethods = /** @type {any} */ ({
         logInfo(MOD, quiet ? "auto saved" : "saved", `${file.root}/${file.rel}`);
         this.saved = next;
         this.text = next;
+        this.conflict = null;
         // Format on save: show the formatted text, unless the user typed while the formatter ran.
         if (next !== text && this.editor?.value() === text) {
           const range = this.editor.selected_range();
@@ -744,8 +746,11 @@ export const previewMethods = /** @type {any} */ ({
         }
       } catch (error) {
         logError(MOD, "save failed", `${file.root}/${file.rel}: ${error}`);
-        const body = STALE_WRITE.test(String(error))
-          ? "The file changed on disk since you opened it. Revert to load it, then edit again."
+        const stale = STALE_WRITE.test(String(error));
+        // EX-12: keep the choice in a bar above the editor: compare with the disk copy, or overwrite it.
+        this.conflict = stale ? { key: this.fileKey } : null;
+        const body = stale
+          ? "The file changed on disk since you opened it. Compare or Overwrite in the bar above the editor."
           : String(/** @type {any} */ (error)?.message ?? error);
         toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS }));
       } finally {
@@ -753,6 +758,65 @@ export const previewMethods = /** @type {any} */ ({
       }
       cx.notify();
     });
+  },
+
+  // The unsaved text goes to a temp file; the Changes viewer shows disk (left) against it (right).
+  compareConflict(/** @type {any} */ cx) {
+    const file = this.file;
+    if (!this.editor || !file || file.on) {
+      return;
+    }
+    const text = this.editor.value();
+    cx.spawn(async () => {
+      try {
+        const made = await exec("mktemp", ["-d", "-t", "herdr-vscode-conflict"]);
+        if (made.code !== 0) {
+          throw new Error(made.stderr.trim() || "mktemp failed");
+        }
+        const mine = `${made.stdout.trim()}/${fileName(file.rel)}`;
+        await writeTextFile(mine, text, null);
+        showInViewer("herdr-vscode-changes", { root: file.root, on: null, path: file.rel, scope: CONFLICT_SCOPE, base: mine }, `${fileName(file.rel)} (disk ↔ unsaved)`);
+      } catch (error) {
+        logError(MOD, "compare failed", String(error));
+        toast("herdr-vscode-files", /** @type {any} */ ({ title: "Can't compare", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: SAVE_ERROR_TOAST_MS }));
+      }
+    });
+  },
+
+  // Writes the editor text over the disk copy without the stale check.
+  overwriteConflict(/** @type {any} */ cx) {
+    const file = this.file;
+    if (!this.editor || !file || this.saving) {
+      return;
+    }
+    const text = this.editor.value();
+    this.saving = true;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        await writeTextFile(`${file.root}/${file.rel}`, text, null);
+        logInfo(MOD, "overwrote", `${file.root}/${file.rel}`);
+        this.saved = text;
+        this.text = text;
+        this.conflict = null;
+        this.setDirty(false);
+        bump(file.root);
+        toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
+      } catch (error) {
+        logError(MOD, "overwrite failed", `${file.root}/${file.rel}: ${error}`);
+        toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: SAVE_ERROR_TOAST_MS }));
+      } finally {
+        this.saving = false;
+      }
+      cx.notify();
+    });
+  },
+
+  conflictBar(/** @type {any} */ t, /** @type {any} */ file) {
+    return h_flex().h(30).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).bg(/** @type {any} */ (tint(t.ansi3, "22"))).text_size(TEXT.caption)
+      .child(Icon("alert", 12).text_color(t.ansi3))
+      .child(div().flex_1().min_w(0).truncate().child("The file changed on disk. Your changes are not saved."))
+      .when(!file.on, (el) => el.child(toolbarLink(t, "pv-conflict-compare", "Compare", (/** @type {any} */ cx) => this.compareConflict(cx), false)))
+      .child(toolbarLink(t, "pv-conflict-overwrite", "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true));
   },
 
   setMdCode(/** @type {any} */ on, /** @type {any} */ cx) {
@@ -872,6 +936,9 @@ export const previewMethods = /** @type {any} */ ({
     }
     const isMarkdown = MARKDOWN.test(file.rel);
     root.child(this.previewToolbar(t, file, isMarkdown));
+    if (this.conflict?.key === this.fileKey && this.editor) {
+      root.child(this.conflictBar(t, file));
+    }
     if (this.blameOn && this.blameError && !isMarkdown) {
       root.child(div().px(10).py(4).text_size(TEXT.caption).text_color(t.dim).child(this.blameError));
     }
