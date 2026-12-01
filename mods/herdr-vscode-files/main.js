@@ -15,6 +15,10 @@ import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
 import { lspMethods } from "./lsp.js";
 import { featureEnabled, whenSettings } from "./settings.js";
+import * as blockedHost from "herdr";
+import { blockedEditorNavigation, blockedInlineAi, blockedLanguageService, blockedLanguageUi, blockedSemanticTokens, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
+import { languageRegistrations, preparedLanguageRuntime, preparedPeekRuntime } from "./blocked-feature-wiring.js";
+import { preparedCommandRuntime } from "./blocked-feature-palettes.js";
 
 class HerdrVscodeFiles extends View {
   static FOLLOW_MS = 400;
@@ -71,6 +75,16 @@ class HerdrVscodeFiles extends View {
   /** @param {any} initProps @param {any} cx */
   initViewMode(initProps, cx) {
     this.mode = HerdrVscodeFiles.MODE_VIEW;
+    installBlockedFeatureToggle(featureEnabled);
+    installBlockedFeatureHost("languageIntelligence", blockedHost);
+    installBlockedFeatureHost("editorInlineUi", blockedHost);
+    installBlockedFeatureHost("inlineAi", blockedHost);
+    const service = blockedLanguageService();
+    const ui = blockedLanguageUi("popup") ?? blockedLanguageUi("hover") ?? blockedLanguageUi("inlineWidget") ?? blockedLanguageUi("decoration") ?? blockedLanguageUi("ghostText");
+    this.blockedLanguage = languageRegistrations({ service, ui }).length ? { service, ui } : null;
+    this.blockedLanguageNavigation = blockedEditorNavigation();
+    this.blockedInlineAi = blockedInlineAi();
+    this.blockedSemanticTokens = blockedSemanticTokens();
     if (checking()) {
       return;
     }
@@ -93,6 +107,15 @@ class HerdrVscodeFiles extends View {
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && /** @type {any} */ (this).isLspCommand(command)) {
       /** @type {any} */ (this).lspCommand(command, cx);
+    }
+    if (this.blockedLanguage && languageRegistrations(this.blockedLanguage).some((entry) => entry.id === command)) {
+      const capability = preparedCommandRuntime(command);
+      if (capability) {
+        preparedLanguageRuntime({ service: this.blockedLanguage.service, ui: capability }, this.editor, /** @type {any} */ (this).blockedLanguageRequest ?? {});
+      }
+    }
+    if (command === "showPeek" && this.blockedLanguageNavigation) {
+      preparedPeekRuntime(this.blockedLanguageNavigation, /** @type {any} */ (this).blockedPeekRows ?? []);
     }
     const file = /** @type {any} */ (this).file;
     if (command === "eol" && file && shared(EOL_TARGET_KEY) === `${file.root}/${file.rel}`) {

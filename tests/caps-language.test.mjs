@@ -17,7 +17,7 @@ test("all missing APIs are unavailable today", () => {
 });
 
 test("future UI API shape is feature-detected", () => {
-  const editor = { capabilities: ["popup", "hover", "inlineWidget", "decoration", "ghostText"] };
+  const editor = { capabilities: ["popup", "hover", "inlineWidget", "decoration", "ghostText"], showPopup() {}, showInline() {}, decorate() {}, ghost() {} };
   const api = { editor };
   assert.equal(languagePopupCapability(api), editor);
   assert.equal(languageHoverCapability(api), editor);

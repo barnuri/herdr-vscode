@@ -208,6 +208,15 @@ Adapter: `shared/caps-blocked-editor.js` through the editor capability boundary.
 
 Every prepared feature has a `features.*` setting that defaults to `true`. The wiring calls only the matching adapter. It performs no render, poll, process spawn or host call until both the setting and the complete capability are available.
 
+## parity4/w2: language intelligence wiring
+
+- Rows: LI-01, LI-02, LI-03, LI-04, LI-05, LI-07, LI-10, LI-14, LI-15, LI-16, LI-18, LI-19, LI-20, LI-21, LI-22, LI-25, PR-04, PR-07, PB-05, AI-02, AI-03.
+- Owners: `mods/herdr-vscode-files/main.js`, `mods/herdr-vscode-changes/main.js`, and `mods/herdr-vscode-panel/main.js`.
+- Facade: `shared/blocked-features.js` and `shared/blocked-feature-wiring.js`.
+- Assumed semantic API: `editor.capabilities` includes `semanticTokens`, and `editor.setSemanticTokens(spans)` applies normalized token spans.
+- Upstream: herdrdev/herdr-app#868 for LI-19; #723, #1398, #1411, #1583, #1239, and #1358 cover the remaining rows listed above.
+- Activation: `features.languageIntelligence`, `features.editorInlineUi`, `features.reviewDecorations`, or `features.inlineAi` plus the matching complete adapter.
+
 # Upstream issues (herdrdev/herdr-app)
 
 | Blocker | Issue |

@@ -21,6 +21,9 @@ import { toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
+import * as blockedHost from "herdr";
+import { blockedLanguageUi, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
+import { preparedQuickFixRuntime } from "./blocked-feature-wiring.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -338,6 +341,15 @@ export default class HerdrVscodePanel extends View {
     }
     if (command in HerdrVscodePanel.PROBLEM_STEPS) {
       HerdrVscodePanel.stepProblem(/** @type {any} */ (HerdrVscodePanel.PROBLEM_STEPS)[command]);
+    }
+    if (command === "quickFix") {
+      installBlockedFeatureToggle(featureEnabled);
+      installBlockedFeatureHost("languageIntelligence", blockedHost);
+      const capability = blockedLanguageUi("popup");
+      const problem = /** @type {any} */ (this).blockedProblem;
+      if (capability && problem) {
+        preparedQuickFixRuntime(capability, problem, /** @type {any} */ (this).blockedEditor);
+      }
     }
     if (command === "clear") {
       await this.clear();

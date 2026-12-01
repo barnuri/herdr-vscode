@@ -11,7 +11,14 @@ export function editorLanguageCapability(api, name) {
   if (!editor.capabilities.includes(capability)) {
     return null;
   }
-  return editor;
+  const requiredMethods = {
+    popup: "showPopup",
+    hover: "showPopup",
+    inlineWidget: "showInline",
+    decoration: "decorate",
+    ghostText: "ghost",
+  };
+  return typeof editor[requiredMethods[capability]] === "function" ? editor : null;
 }
 
 export function languagePopupCapability(api) {
