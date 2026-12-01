@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses } from "../mods/herdr-vscode-running/running-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses } from "../shared/running-web-core.js";
 import { pruneEntries } from "../shared/perf-core.js";
-import { pickPrefs, DEFAULT_PREFS } from "../mods/herdr-vscode-running/running-core.js";
+import { pickPrefs, DEFAULT_PREFS } from "../shared/running-web-core.js";
 
 const spaces = [{ id: "s1", name: "work", tabs: [{ id: "t1", name: "fix" }, { id: "t2", name: "" }] }];
 const pane = (overrides) => ({ pane: "p", terminal: "t9", tab: "t1", cwd: "/r/a", title: "", status: null, program: { name: "zsh" }, focused: false, branch: null, ...overrides });
@@ -163,7 +163,7 @@ test("pickPrefs keeps typed keys and fills defaults", () => {
 });
 
 test("formatGitLine counts like the minimal-git prompt", async () => {
-  const { gitCounts, formatGitLine } = await import("../mods/herdr-vscode-running/running-core.js");
+  const { gitCounts, formatGitLine } = await import("../shared/running-web-core.js");
   const { parseStatus } = await import("../mods/herdr-vscode-running/git-core.js");
   const clean = parseStatus("## main...origin/main\0");
   assert.equal(formatGitLine(gitCounts(clean)), "main =");
@@ -173,7 +173,7 @@ test("formatGitLine counts like the minimal-git prompt", async () => {
 });
 
 test("orch: an idle agent with fresh orch activity or live child jobs shows as orch", async () => {
-  const { parseActivity, parseOrchJobs, orchLookup } = await import("../mods/herdr-vscode-running/running-core.js");
+  const { parseActivity, parseOrchJobs, orchLookup } = await import("../shared/running-web-core.js");
   const now = 1_000_000_000;
   const activity = parseActivity([
     JSON.stringify({ active: true, updated_at: now / 1000 - 10, summary: "2 of 5 nodes", pane: "p1" }),

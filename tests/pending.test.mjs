@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../mods/herdr-vscode-pending/pending-core.js";
+import { markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
 
 const status = (overrides) => ({ branch: "master", upstream: true, behind: 0, ahead: 0, new: 0, untracked: 0, modify: 0, deleted: 0, merges: 0, ...overrides });
 

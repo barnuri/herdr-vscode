@@ -88,15 +88,19 @@ mods/*/notify-core.js
 mods/*/output-core.js
 mods/*/panel-core.js
 mods/*/parity-workarounds.js
+mods/*/pending-web-core.js
 mods/*/perf-core.js
 mods/*/poll-core.js
 mods/*/ports-core.js
 mods/*/problem-filter-core.js
+mods/*/projects-web-core.js
 mods/*/prune-core.js
 mods/*/quickopen-core.js
 mods/*/remote-url.js
 mods/*/repo-picker.js
+mods/*/running-web-core.js
 mods/*/scm-core.js
+mods/*/scripts-core.js
 mods/*/scripts.js
 mods/*/search-core.js
 mods/*/search-history-core.js
@@ -126,6 +130,9 @@ mods/*/vscode-syntax-core.js
 mods/*/web-rpc-core.js
 mods/*/web-shell-core.js
 mods/*/web-terminal-core.js
+mods/*/web-view-models.js
 mods/*/ws-core.js
 mods/*/ws.js
 # end shared copies
+
+.playwright-cli/

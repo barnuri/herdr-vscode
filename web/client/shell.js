@@ -5,7 +5,10 @@ import { ACTIVITY_VIEWS, PANEL_VIEWS, initialShell, clickActivity, toggleSidebar
 import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js";
 import { agentSessions, agentLaunchArgs, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { connectWsHost } from "./host-ws.js";
+import * as registeredViews from "./views/index.js";
 
+const VIEW_REGISTRY = Object.fromEntries(Object.values(registeredViews).map((view) => [view.id, view]));
+let unmountView = () => {};
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
@@ -73,7 +76,8 @@ function renderLayout() {
   );
   $("sidebar").classList.toggle("hidden", !shell.sidebar);
   const view = ACTIVITY_VIEWS.find((entry) => entry.id === shell.view);
-  $("sidebar-title").textContent = view?.title ?? "";
+  const registered = VIEW_REGISTRY[shell.view];
+  $("sidebar-title").textContent = registered?.title ?? view?.title ?? "";
   renderSidebar(view?.id ?? "");
   $("panel").classList.toggle("hidden", !shell.panel);
   $("panel-tabs").replaceChildren(
@@ -105,7 +109,13 @@ function renderLayout() {
 
 function renderSidebar(view) {
   const body = $("sidebar-body");
+  unmountView();
   body.replaceChildren();
+  const registered = VIEW_REGISTRY[view];
+  if (registered) {
+    unmountView = registered.mount(body, host);
+    return;
+  }
   if (view !== "chat") {
     body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
     return;

@@ -6,6 +6,9 @@ import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, wit
 import { TASKS_FILE, parseTasksJson, taskShellLine } from "./tasksjson-core.js";
 import { getSetting, featureEnabled } from "./settings.js";
 import { workspaceTrusted } from "./parity-workarounds.js";
+import { allScripts, keyOf } from "./scripts-core.js";
+
+export { allScripts, keyOf };
 
 const MOD = "herdr-vscode-scripts";
 const STORE_KEY = "herdr-vscode.scripts";
@@ -123,12 +126,6 @@ export const pmOf = (project) => {
   const pick = store().pm?.[project.root];
   return pick && project.installed.includes(pick) ? pick : project.detected;
 };
-/** @param {any} group @param {any} script @returns {string} */
-export const keyOf = (group, script) => `${group.rel ?? ""}::${script.name}`;
-/** @param {any} project @returns {{ g: any, s: any, key: string }[]} */
-export const allScripts = (project) => project.groups.flatMap((/** @type {any} */ group) => group.scripts.map((/** @type {any} */ script) => ({ g: group, s: script, key: keyOf(group, script) })));
-
-/** @param {any} project */
 export function chosenOf(project) {
   const all = allScripts(project);
   const pick = store().chosen?.[project.root];

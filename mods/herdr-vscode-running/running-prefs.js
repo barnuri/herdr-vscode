@@ -1,7 +1,7 @@
 // Shares ~/.local/state/herdr-folders/state.json with herdr-folders, so a setting changed in one
 // shows in the other. Only keys of the right type are read; every other key is kept on write.
 import { home, readTextFile, writeTextFile } from "herdr";
-import { pickPrefs, DEFAULT_PREFS } from "./running-core.js";
+import { pickPrefs, DEFAULT_PREFS } from "./running-web-core.js";
 import { logError } from "./log.js";
 
 export { DEFAULT_PREFS };

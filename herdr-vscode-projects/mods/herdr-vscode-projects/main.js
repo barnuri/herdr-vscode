@@ -10,10 +10,10 @@ import ProjectsMenu from "./projects-menu.js";
 import {
   CONFIG_FILE, CACHE_FILE, DEFAULT_CONFIG, MANUAL, normalizeConfig, addManualProject, removeManualProject, pickCache, discovered, mergeProjects,
   sortProjects, parseConfigText, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, baseName,
-} from "./projects-core.js";
+} from "./projects-web-core.js";
 import { featureEnabled, livePoll } from "./settings.js";
 
-/** @typedef {import("./projects-core.js").Project} Project */
+/** @typedef {import("./projects-web-core.js").Project} Project */
 
 class HerdrVscodeProjects extends View {
   static MOD = "herdr-vscode-projects";

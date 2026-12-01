@@ -8,7 +8,7 @@ import { setActive } from "./ws.js";
 import { askConfirm } from "./actions.js";
 import { terminalsInPanel } from "./settings.js";
 import { TEXT, Icon } from "./ui.js";
-import { findShownPane, terminalAddress } from "./running-core.js";
+import { findShownPane, terminalAddress } from "./running-web-core.js";
 import { markHidden } from "./hidden.js";
 import { agentSlashCommand, aiReviewPrompt, harnessOf } from "./ai-core.js";
 import { featureEnabled } from "./settings.js";
