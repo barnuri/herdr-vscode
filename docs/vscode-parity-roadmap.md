@@ -179,7 +179,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | SC-15 | Worktrees | Should | Done | worktree list, add and remove are implemented in Source Control; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
 | SC-16 | Multiple repositories | Should | Done | repository group and picker show multiple discovered repositories in Source Control; evidence: `mods/herdr-vscode-changes/sections.js:183` | - |
 | SC-17 | Clone, init, remotes | Should | Done | Clone Repository and Initialize Repository are implemented in the empty SCM view; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
-| SC-18 | Commit message editor | Nice | Partial | the current message can be opened in an editor and returned to the commit flow, but it is not a dedicated long-lived commit-message buffer; evidence: `mods/herdr-vscode-changes/panel.js:276` | Later |
+| SC-18 | Commit message editor | Nice | Done | the current message is saved to `.git/COMMIT_EDITMSG`, opened in the editor, and returned to the commit flow; live toggle: `features.commitMessageEditor`; evidence: `mods/herdr-vscode-changes/panel.js:276` | - |
 | SC-19 | AI commit message | Nice | Done | Generate Message with AI hands the staged diff to the focused agent terminal; evidence: `mods/herdr-vscode-changes/panel.js:276` | - |
 | SC-20 | Tags, cherry-pick, revert | Nice | Done | graph actions implement cherry-pick, revert, reset, branch and tag actions; evidence: `shared/gitops-core.js:1` | - |
 | SC-21 | Git output log | Nice | Done | Git commands and errors are written to the Output Log channel; evidence: `shared/output-core.js:1` | - |
@@ -194,7 +194,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | MC-04 | 3-way merge editor | Should | Blocked | needs decorations and scroll sync; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239, #1315) |
 | MC-05 | Manual edits and layouts | Nice | Blocked | after MC-04; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | MC-06 | Complete or abort | Must | Done | resolved, continue and abort commands are wired in Source Control; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
-| MC-07 | Resolve with AI | Nice | Missing | hand the file to an agent terminal; evidence: `shared/conflict-core.js:120` | Later |
+| MC-07 | Resolve with AI | Nice | Done | conflicted files can be handed to the focused agent terminal without granting mutation commands; live toggle: `features.resolveConflictWithAi`; evidence: `mods/herdr-vscode-changes/panel.js:276` | - |
 
 ### GH - Git history, timeline and blame
 
@@ -205,12 +205,12 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | GH-03 | Compare with branch or tag | Nice | Done | Compare With Selected works across branches, remotes, tags and commits; evidence: `mods/herdr-vscode-graph/main.js:16` | - |
 | GH-04 | Timeline view | Should | Done | Timeline includes file Git history and local save history; evidence: `mods/herdr-vscode-files/timeline.js:4` | - |
 | GH-05 | Local history restore | Should | Done | local history copies are saved and can be restored from Timeline; evidence: `shared/local-history.js:39` | - |
-| GH-06 | Inline and status bar blame | Should | Partial | blame column works; inline/status blame remain blocked by editor and caret APIs; evidence: `mods/herdr-vscode-files/preview.js:286` | P4 (#1239, #1411) |
+| GH-06 | Inline and status bar blame | Should | Partial | blame column and current-line status summary work with live toggle `features.statusBlame`; true inline blame remains blocked by editor decorations/caret APIs; evidence: `mods/herdr-vscode-files/preview.js:1012` | P4 (#1239, #1411) |
 | GH-07 | Blame hover | Nice | Done | blame-column hover shows author, date, sha and message; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | GH-08 | File and line history | Nice | Done | files/preview.js, file-menu.js; evidence: `mods/herdr-vscode-graph/main.js:16` | - |
-| GH-09 | GitLens Commit Graph | Nice | Partial | commit search is implemented; GitLens-style graph tooling remains incomplete, including interactive rebase; evidence: `mods/herdr-vscode-graph/main.js:427` | Later |
-| GH-10 | Launchpad, interactive rebase | Nice | Missing | low value; evidence: `mods/herdr-vscode-graph/main.js:16` | Later |
-| GH-11 | Compare and worktree views | Nice | Partial | Search & Compare section; evidence: `mods/herdr-vscode-graph/main.js:16` | Later |
+| GH-09 | GitLens Commit Graph | Nice | Partial | commit search, compare-with-HEAD, terminal interactive rebase and detached worktree actions exist; a native graphical rebase editor remains blocked by terminal/editor orchestration APIs; live toggle: `features.graphTools`; evidence: `mods/herdr-vscode-graph/main.js:284` | Later |
+| GH-10 | Launchpad, interactive rebase | Nice | Partial | selected commits can start `git rebase -i --rebase-merges` in a terminal; Launchpad and a native graphical rebase editor need terminal/editor orchestration APIs; live toggle: `features.graphTools`; evidence: `mods/herdr-vscode-graph/main.js:297` | P4 |
+| GH-11 | Compare and worktree views | Nice | Done | Search & Compare exists, graph commits compare with HEAD, and selected commits create detached worktrees with a live `features.graphTools` toggle; evidence: `mods/herdr-vscode-graph/main.js:284` | - |
 | GH-12 | Open on remote | Should | Done | shared/remote-url.js; evidence: `mods/herdr-vscode-graph/main.js:65` | - |
 
 ### PR - GitHub pull requests

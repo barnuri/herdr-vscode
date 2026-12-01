@@ -3,6 +3,7 @@ import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollH
 import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window } from "herdr";
 import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
+import { blameStatusText } from "./gitops-c3-core.js";
 import { parseLog, LOG_FORMAT, parseHunks } from "./git-core.js";
 import { LexCache, syntaxColors, editorSyntax } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, codeWrap, tint } from "./ui.js";
@@ -10,7 +11,7 @@ import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
 import { saveTransform, eolLabel, convertEol } from "./text-core.js";
-import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 import { editorModeMethods } from "./editor-mode.js";
@@ -1018,7 +1019,7 @@ export const previewMethods = /** @type {any} */ ({
       .child(div().font_family(codeFont()).child(uncommitted ? "uncommitted" : blame.sha.slice(0, SHORT_SHA)))
       .child(div().child(uncommitted ? "You" : blame.author))
       .child(div().child(date))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(uncommitted ? "Not committed yet" : blame.summary))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).tooltip(blameStatusText(blame)).child(uncommitted ? "Not committed yet" : blame.summary))
       .when(!uncommitted, (el) => el.child(h_flex().id("pv-sb-open").px(6).h(18).items_center().rounded(4).cursor_pointer().text_color(t.accent).hover((style) => style.bg(t.hover))
         .on_click(() => showInViewer("herdr-vscode-changes", commitDiffValue(file, blame.sha, blame.summary), fileName(file.rel)))
         .child("open commit diff")));
@@ -1084,7 +1085,7 @@ export const previewMethods = /** @type {any} */ ({
       root.child(div().px(10).py(4).text_size(TEXT.caption).text_color(t.dim).child(this.blameError));
     }
     const selectedBlame = this.blameOn && this.selLine ? this.blame?.[this.selLine - 1] : null;
-    if (selectedBlame) {
+    if (selectedBlame && featureEnabled("statusBlame")) {
       root.child(this.selectedBlameBar(t, file, selectedBlame));
     }
     const body = this.previewBody(t, file, isMarkdown);

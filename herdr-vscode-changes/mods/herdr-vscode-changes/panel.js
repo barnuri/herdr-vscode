@@ -7,7 +7,7 @@ import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural,
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
-import { aiHandoffPrompt, commitEditorMessage } from "./gitops-c3-core.js";
+import { aiHandoffPrompt, commitEditorMessage, commitMessageBuffer } from "./gitops-c3-core.js";
 import { isLight } from "./icons-core.js";
 import { workspace, setActive } from "./ws.js";
 import { showInViewer } from "./tabs.js";
@@ -15,7 +15,7 @@ import { RepoButton } from "./repo-picker.js";
 import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
 import { toast as toastRaw, logError, progress } from "./log.js";
-import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { treeKey } from "./tree-core.js";
 
@@ -267,13 +267,20 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   openCommitEditor() {
-    if (!this.root) {
+    if (!this.root || !featureEnabled("commitMessageEditor")) {
       return;
     }
-    showInViewer(FILES_MOD, { root: this.root, on: this.on ?? null, rel: ".git/COMMIT_EDITMSG", edit: true }, "Commit Message");
+    const value = commitMessageBuffer(this.message.value());
+    const target = `${this.root}/.git/COMMIT_EDITMSG`;
+    const open = () => showInViewer(FILES_MOD, { root: this.root, on: this.on ?? null, rel: ".git/COMMIT_EDITMSG", edit: true }, "Commit Message");
+    const prepare = value ? writeText(target, value, true) : Promise.resolve();
+    prepare.then(open).catch((error) => logError(MOD, "open commit message editor failed", String(/** @type {any} */ (error)?.message ?? error)));
   },
 
   async handoffAi(/** @type {"commit"|"conflict"} */ kind, /** @type {string} */ subject = "") {
+    if (!featureEnabled("ai") || (kind === "conflict" && !featureEnabled("resolveConflictWithAi"))) {
+      return;
+    }
     const tab = focused()?.tab;
     const agent = panes().find((pane) => pane.tab === tab && pane.terminal && (pane.program?.agent || pane.app || pane.status));
     if (!agent?.terminal) {
@@ -738,7 +745,7 @@ export const panelMethods = /** @type {any} */ ({
       let committed = false;
       try {
         const editorText = message ? "" : await readTextFile(`${root}/.git/COMMIT_EDITMSG`).catch(() => "");
-        const finalMessage = message || commitEditorMessage(editorText);
+        const finalMessage = commitMessageBuffer(message, commitEditorMessage(editorText));
         if (!this.canCommit(mode, finalMessage, groups)) {
           throw new Error("Enter a commit message first");
         }
@@ -824,7 +831,7 @@ export const panelMethods = /** @type {any} */ ({
     openScmMenu(this.uid, [
       { id: "diff", icon: "split", label: "Open Changes", cmd: { cmd: "openDiff", path: file.path, scope } },
       { id: "file", icon: "file-code", label: "Open File", cmd: { cmd: "openFile", path: file.path }, disabled: deleted },
-      ...(file.conflict ? [{ id: "ai-conflict", icon: "sparkle", label: "Resolve with AI", cmd: { cmd: "aiConflict", path: file.path } }] : []),
+      ...(file.conflict ? [{ id: "ai-conflict", icon: "sparkle", label: "Resolve with AI", cmd: { cmd: "aiConflict", path: file.path }, disabled: !featureEnabled("ai") || !featureEnabled("resolveConflictWithAi") }] : []),
       { sep: true, id: "s1" },
       indexItem,
       { id: "discard", icon: "discard", label: "Discard Changes…", color: theme().ansi1, cmd: { cmd: "discard", path: file.path }, disabled: isStaged || file.conflict },
@@ -879,7 +886,7 @@ export const panelMethods = /** @type {any} */ ({
     const all = !groups.staged.length;
     const kind = all ? COMMIT_ALL : COMMIT;
     openScmMenu(this.uid, [
-      { id: "editor", icon: "external", label: "Open Message in Editor", cmd: { cmd: "commitEditor" } },
+      { id: "editor", icon: "external", label: "Open Message in Editor", cmd: { cmd: "commitEditor" }, disabled: !featureEnabled("commitMessageEditor") },
       { id: "ai", icon: "sparkle", color: colors.accent, label: "Generate Message with AI", sub: "uses staged diff", cmd: { cmd: "aiCommit" }, disabled: !groups.staged.length },
       { id: "c", icon: "commit-check", color: colors.accent, label: all ? "Commit All" : "Commit", sub: all ? `${groups.unstaged.length}` : `${groups.staged.length} staged`, cmd: { cmd: COMMIT, kind }, disabled: noMessage || this.amend },
       // oxlint-disable-next-line unicorn/no-thenable -- `then` is the follow-up step name ("push"/"sync"), never awaited

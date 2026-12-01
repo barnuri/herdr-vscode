@@ -221,6 +221,10 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.search` | `true` | Enable the Search view and file link checks |
 | `features.sourceControl` | `true` | Enable Source Control views, repository polling and SCM integrations |
 | `features.gitHistory` | `true` | Enable Git History views and refreshes |
+| `features.commitMessageEditor` | `true` | Enable the commit message editor buffer |
+| `features.resolveConflictWithAi` | `true` | Enable Resolve with AI for merge-conflicted files |
+| `features.statusBlame` | `true` | Enable the current-line blame summary in the file view |
+| `features.graphTools` | `true` | Enable Git graph compare, rebase and worktree tools |
 | `features.ci` | `true` | Enable CI / CD views and provider subprocess polling |
 | `features.running` | `true` | Enable the Running view, agent probes and repository status polling |
 | `features.projects` | `true` | Enable Projects discovery and refresh |

@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, Input, InputState } from "gpui-base";
-import { theme, props, checking, openOverlay, closeOverlay } from "herdr";
+import { theme, props, checking, openOverlay, closeOverlay, hc, run } from "herdr";
 import { git, changedAt, baseName, ctx, contextKey, repoTop } from "./ws.js";
 import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { parseGraphLog, layoutGraph, refLabels, GRAPH_FORMAT } from "./graph-core.js";
@@ -11,8 +11,9 @@ import { badBranchName } from "./scm-core.js";
 import { viewerValue, showInViewer } from "./tabs.js";
 import { loadIcons } from "./icons.js";
 import { logError } from "./log.js";
-import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { filterGraphCommits } from "./gitops-c3-core.js";
+import { rebaseTerminalArgs, shellWord, worktreePathFor } from "./gitops-graph-core.js";
 
 /** @typedef {{foreground?: string, accent?: string, ansi1?: string, ansi2?: string, ansi3?: string, ansi4?: string, ansi5?: string, ansi6?: string, selected?: string, muted?: string, dim?: string, background?: string, input?: string, border?: string, chrome?: string, hover?: string, raised?: string}} Theme */
 /** @typedef {{root: string, on?: string|null}} GraphRepo */
@@ -281,6 +282,51 @@ class HerdrVscodeGraph extends View {
       .child(div().w(10).text_size(TEXT.caption).text_color(color).child(file.status));
   }
 
+  compareCommit(commit) {
+    if (!featureEnabled("graphTools")) {
+      return;
+    }
+    showInViewer("herdr-vscode-changes", { root: this.repo.root, on: this.repo.on ?? null, scope: "compare", left: commit.hash, right: "HEAD", subject: commit.subject }, `Compare ${commit.hash.slice(0, HerdrVscodeGraph.SHORT_SHA)}`);
+  }
+
+  async interactiveRebase(commit) {
+    if (!featureEnabled("graphTools")) {
+      return;
+    }
+    if (!commit.parents.length) {
+      this.error = "Interactive rebase needs a commit with a parent";
+      return;
+    }
+    const result = await hc(["run", "--bg", "--json", "--keep", "--no-parent", "--outlive-parent", "--cwd", this.repo.root, ...(this.repo.on ? ["--on", this.repo.on] : [])]);
+    if (result.code !== 0) {
+      this.error = (result.stderr || result.stdout).trim() || "Could not start interactive rebase terminal";
+      return;
+    }
+    let address = "";
+    try {
+      address = JSON.parse(result.stdout).address ?? "";
+    } catch {
+      this.error = "Could not read interactive rebase terminal";
+      return;
+    }
+    const command = ["git", ...rebaseTerminalArgs(commit.hash)].map(shellWord).join(" ");
+    await hc(["send", address, command]);
+    run("pane.focus", { terminal: address });
+  }
+
+  commitWorktree(commit) {
+    if (!featureEnabled("graphTools")) {
+      return;
+    }
+    const path = worktreePathFor(this.repo.root, commit.hash);
+    askConfirm(HerdrVscodeGraph.MOD, /** @type {any} */ ({
+      title: `Create worktree at ${commit.hash.slice(0, HerdrVscodeGraph.DETAIL_SHA)}?`,
+      detail: `git worktree add --detach ${path} ${commit.hash}`,
+      label: "Create Worktree",
+      action: { cmd: "git", args: ["worktree", "add", "--detach", path, commit.hash], cwd: this.repo.root, on: this.repo.on ?? null, doing: "Creating worktree", done: `Worktree at ${path}`, root: this.repo.root },
+    }));
+  }
+
   /** @param {string} kind @param {GraphCommit} commit */
   action(kind, commit) {
     const title = `${kind} ${commit.hash.slice(0, HerdrVscodeGraph.DETAIL_SHA)}?`;
@@ -365,6 +411,10 @@ class HerdrVscodeGraph extends View {
         .child(action("revert", "discard", "Revert", () => this.action("revert", commit), true))
         .child(action("branch", "branch", "Create Branch…", () => this.openAsk("branch", commit)))
         .child(action("tag", "check", "Create Tag…", () => this.openAsk("tag", commit))))
+      .when(featureEnabled("graphTools"), (el) => el.child(h_flex().gap(3)
+        .child(action("compare", "compare", "Compare with HEAD", () => this.compareCommit(commit)))
+        .child(action("rebase", "pipeline", "Interactive Rebase…", () => this.interactiveRebase(commit)))
+        .child(action("worktree", "folder", "Create Worktree…", () => this.commitWorktree(commit)))))
       .child(h_flex().gap(3).child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child("Reset:"))
         .child(action("soft", "arrow-left", "Soft", () => this.reset(commit, "soft"), true))
         .child(action("mixed", "arrow-left", "Mixed", () => this.reset(commit, "mixed"), true))

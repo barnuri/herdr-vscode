@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aiHandoffPrompt, commitEditorMessage, filterGraphCommits, issueListArgs, parseIssueList } from "../shared/gitops-c3-core.js";
+import { aiHandoffPrompt, blameStatusText, commitEditorMessage, commitMessageBuffer, filterGraphCommits, issueListArgs, parseIssueList } from "../shared/gitops-c3-core.js";
 
 test("issueListArgs and parseIssueList map gh issue rows", () => {
   assert.deepEqual(issueListArgs().slice(0, 4), ["issue", "list", "--state", "open"]);
@@ -15,6 +15,14 @@ test("issueListArgs and parseIssueList map gh issue rows", () => {
 
 test("commitEditorMessage trims the Git editor file", () => {
   assert.equal(commitEditorMessage("  subject\n\nbody  \n"), "subject\n\nbody");
+  assert.equal(commitMessageBuffer("  input  ", "fallback"), "input");
+  assert.equal(commitMessageBuffer(" ", " fallback "), "fallback");
+});
+
+test("blameStatusText formats committed and uncommitted lines", () => {
+  assert.equal(blameStatusText({ author: "Ada", time: 0, sha: "1234567890", summary: "Fix" }), "Ada · 12345678 · Fix");
+  assert.equal(blameStatusText({ author: "Ada", time: 0, sha: "00000000", summary: "Working" }), "Ada · uncommitted · Working");
+  assert.equal(blameStatusText(null), "");
 });
 
 test("AI handoff prompts stay read-only at the delivery boundary", () => {

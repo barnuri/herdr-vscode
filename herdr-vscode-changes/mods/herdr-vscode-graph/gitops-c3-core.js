@@ -5,6 +5,21 @@ export function commitEditorMessage(text) {
   return text.trim();
 }
 
+/** @param {string} value @param {string} fallback */
+export function commitMessageBuffer(value, fallback = "") {
+  return String(value ?? "").trim() || String(fallback ?? "").trim();
+}
+
+/** @param {{author?: string, time?: number, summary?: string, sha?: string}|null|undefined} blame */
+export function blameStatusText(blame) {
+  if (!blame) {
+    return "";
+  }
+  const date = blame.time ? new Date(blame.time * 1000).toISOString().slice(0, 10) : "";
+  const short = /^0+$/.test(blame.sha ?? "") ? "uncommitted" : String(blame.sha ?? "").slice(0, 8);
+  return [blame.author, date, short, blame.summary].filter(Boolean).join(" · ");
+}
+
 /** @param {{state?: string, mine?: boolean}} [options] */
 export function issueListArgs({ state = "open", mine = false } = {}) {
   const args = ["issue", "list", "--state", state, "--limit", "50", "--json", ISSUE_FIELDS];
