@@ -930,7 +930,7 @@ export default class HerdrVscodePanel extends View {
           setShared(HerdrVscodePanel.TASK_PROBLEMS_KEY, next);
           for (const [id, entry] of Object.entries(next)) {
             if (entry.items && JSON.stringify(entry) !== JSON.stringify(known[id]) && entry.watching === false) {
-              playSound(entry.items.some((item) => item.level === "error") ? "blocked" : "done");
+              playSound(entry.items.some((/** @type {any} */ item) => item.level === "error") ? "blocked" : "done");
             }
           }
           const tracked = runningTasks();
@@ -1062,7 +1062,7 @@ export default class HerdrVscodePanel extends View {
       if (text !== this.outputText) {
         this.outputText = text;
         if (this.outputFollow) {
-          this.outputScroller?.scroll_to_bottom();
+          this.outputScroller?.scroll_to_item(Infinity);
         }
         cx.notify();
       }
@@ -1094,7 +1094,7 @@ export default class HerdrVscodePanel extends View {
         .on_click((_e, cx) => {
           this.outputFollow = !this.outputFollow;
           if (this.outputFollow) {
-            this.outputScroller?.scroll_to_bottom();
+            this.outputScroller?.scroll_to_item(Infinity);
           }
           cx.notify();
         })
@@ -1160,7 +1160,7 @@ export default class HerdrVscodePanel extends View {
             })
             .child(glyph);
         }))
-        .child(div().id("pr-layout").h(22).px(6).flex().items_center().rounded(4).cursor_pointer().bg(t.raised).tooltip("Toggle Problems tree / table view")
+        .child(div().id("pr-layout").h(22).px(6).flex().items_center().rounded(4).cursor_pointer().bg(/** @type {`#${string}`} */ (t.raised)).tooltip("Toggle Problems tree / table view")
           .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => {
             this.problemView = this.problemView === "tree" ? "table" : "tree";
             cx.notify();
@@ -1286,7 +1286,7 @@ export default class HerdrVscodePanel extends View {
     const checks = HerdrVscodePanel.checks();
     const body = v_flex().id("vp-problems").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
       .child(this.problemsToolbar(t, checks));
-    const rows = problemLayout([...this.workspaceProblemRows(t), ...this.checkRows(t, checks, roots)], this.problemView).map((item) => item);
+    const rows = problemLayout([...this.workspaceProblemRows(t), ...this.checkRows(t, checks, roots)], /** @type {"tree"|"table"} */ (this.problemView)).map((item) => item);
     if (!rows.length) {
       return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(HerdrVscodePanel.NO_PROBLEMS));
     }

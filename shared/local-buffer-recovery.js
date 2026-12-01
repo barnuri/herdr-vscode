@@ -7,8 +7,8 @@ const LOG_MOD = "buffer-recovery";
 
 /** @param {string} path */
 export async function loadRecovery(path) {
-  const disk = await readTextFile(path).catch(() => null);
-  const raw = await readTextFile(`${RECOVERY_DIR}/${recoveryFile(path)}.json`).catch(() => null);
+  const disk = await readTextFile(path).catch(/** @returns {null} */ () => null);
+  const raw = await readTextFile(`${RECOVERY_DIR}/${recoveryFile(path)}.json`).catch(/** @returns {null} */ () => null);
   if (!raw) {
     return null;
   }
@@ -24,7 +24,7 @@ export async function saveRecovery(path, saved, text) {
   try {
     await exec("mkdir", ["-p", RECOVERY_DIR]);
     const target = `${RECOVERY_DIR}/${recoveryFile(path)}.json`;
-    const expected = await readTextFile(target).catch(() => null);
+    const expected = await readTextFile(target).catch(/** @returns {null} */ () => null);
     const record = { path, saved, text, at: Date.now() };
     await writeTextFile(target, JSON.stringify(record), expected);
     return true;
@@ -37,5 +37,5 @@ export async function saveRecovery(path, saved, text) {
 /** @param {string} path */
 export async function clearRecovery(path) {
   const target = `${RECOVERY_DIR}/${recoveryFile(path)}.json`;
-  await exec("sh", ["-c", 'test ! -e "$1" || rm -f -- "$1"', "herdr-vscode-recovery", target]).catch(() => null);
+  await exec("sh", ["-c", 'test ! -e "$1" || rm -f -- "$1"', "herdr-vscode-recovery", target]).catch(/** @returns {null} */ () => null);
 }

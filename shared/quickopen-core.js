@@ -282,7 +282,7 @@ export function parseQuery(raw) {
 }
 
 /** @param {string} line @param {number} lineNumber @param {boolean} headings */
-function lineSymbol(line, lineNumber, headings) {
+function lineSymbol(line, lineNumber, headings = true) {
   for (const [pattern, kind] of /** @type {[RegExp, string][]} */ (SYMBOL_PATTERNS)) {
     if (kind === "heading" && !headings) {
       continue;

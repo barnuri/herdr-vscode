@@ -812,7 +812,7 @@ export const sectionMethods = {
     }));
   },
 
-  /** @param {any} colors @param {any} branches @returns {any} */
+  /** @param {any} colors @param {{name: string, subject?: string, at?: number}[]} branches @returns {any} */
   renderRemotes(colors, branches) {
     const out = [];
     for (const [remote, list] of groupByRemote(branches)) {

@@ -32,7 +32,7 @@ export const diffConflictMethods = {
       this.conflictFile = null;
       return;
     }
-    const text = await readTextFile(`${target.root}/${target.path}`).catch(() => null);
+    const text = await readTextFile(`${target.root}/${target.path}`).catch(/** @returns {null} */ () => null);
     if (target !== this.target) {
       return;
     }
