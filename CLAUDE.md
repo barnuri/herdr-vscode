@@ -46,6 +46,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `files.autoSave` | `"afterDelay"` | Auto Save: `"afterDelay"` or `"off"` |
 | `files.formatOnSave` | `false` | Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format |
 | `files.blame` | `false` | Blame column in the file viewer |
+| `files.exclude` | `{}` | Glob patterns of files and folders the Explorer hides (VS Code `files.exclude`: `{ "**/node_modules": true }`) |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
 | `explorer.restoreWorkspace` | `false` | Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo) |
@@ -70,12 +71,16 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `panel.view` | `"terminal"` | Bottom panel tab: `"problems"`, `"terminal"` or `"ports"` |
 | `panel.visible` | `true` | Bottom panel shown (⌘J / ⌃` toggle it) |
 | `panel.height` | `260` | Bottom panel height in px (drag its top edge) |
+| `panel.position` | `"bottom"` | Last View: Move Panel Left / Right / To Bottom choice (`"bottom"`, `"left"`, `"right"`) |
 | `terminal.inPanel` | `true` | Terminals live in the bottom panel: terminal tabs are hidden from the editor tab bar, and the panel lists and shows every terminal (`false`: only the panel's own shells, terminal tabs in the tab bar) |
 | `terminal.scope` | `"space"` | Terminals the panel lists: the active space's (`"space"`) or every space's (`"all"`) |
 | `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left"` or `"right"` |
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
 | `pending.auditScript` | `""` (bundled script) | Pending Repos audit script; falls back to its mod.json `settings` |
 | `pending.root` | `""` (`~/code`) | Pending Repos folder to scan; falls back to its mod.json `settings` |
+| `window.autoDetectColorScheme` | `false` | Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`) |
+| `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern`) | Theme for light appearance |
+| `window.preferredDarkColorTheme` | `""` (`herdr-vscode-dark-modern`) | Theme for dark appearance |
 <!-- settings-docs:end -->
 
 `node tools/import-vscode-settings.mjs` fills `editor`, `tabs`, `scm`, `files` and `explorer` from

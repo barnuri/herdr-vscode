@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, commandLabel, keyLabel, actionToRun, parseFindFiles } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles } from "../shared/quickopen-core.js";
 
 test("parseFindFiles normalizes paths from the non-git fallback", () => {
   assert.deepEqual(parseFindFiles("./a.js\nfolder/b.js\n\n"), ["a.js", "folder/b.js"]);
@@ -39,6 +39,7 @@ test("parseQuery: prefixes and file:line", () => {
   assert.deepEqual(parseQuery(":12:5"), { mode: "line", text: "", line: 12, col: 5 });
   assert.deepEqual(parseQuery("page.tsx:30"), { mode: "files", text: "page.tsx", line: 30, col: null });
   assert.deepEqual(parseQuery("%TODO"), { mode: "text", text: "TODO" });
+  assert.deepEqual(parseQuery("# Store"), { mode: "workspaceSymbols", text: "Store" });
   assert.equal(parseQuery("?").mode, "help");
   assert.deepEqual(parseQuery("card"), { mode: "files", text: "card" });
 });
@@ -89,4 +90,36 @@ test("actionToRun names the argument from the command list", () => {
   assert.equal(actionToRun("pane.split", list), null);
   assert.deepEqual(actionToRun("tab.new", list), { name: "tab.new", args: undefined });
   assert.deepEqual(actionToRun("herdr-vscode-activity.search", list), { name: "herdr-vscode-activity.search", args: undefined });
+});
+
+test("workspaceSymbols: keeps definition lines whose name matches, best first", () => {
+  const hits = [
+    { rel: "a.ts", line: 3, text: "const store = makeStore();" },
+    { rel: "b.ts", line: 7, text: "export class StoreLoader {" },
+    { rel: "c.ts", line: 1, text: "export function store() {" },
+    { rel: "d.md", line: 2, text: "we use the store here" },
+  ];
+  const out = workspaceSymbols(hits, "store");
+  assert.deepEqual(out.map((s) => `${s.rel}:${s.name}:${s.kind}`), ["a.ts:store:variable", "c.ts:store:function", "b.ts:StoreLoader:class"]);
+  assert.deepEqual(workspaceSymbols(hits, "zzz"), []);
+});
+
+test("WB-17 / MD-03 enclosingSymbol: the symbol or heading around a line", () => {
+  const symbols = symbolsOf("# Intro\ntext\n## Install\nmore\nfunction run() {\n  go();\n}\n");
+  assert.equal(enclosingSymbol(symbols, 2).name, "Intro");
+  assert.equal(enclosingSymbol(symbols, 4).name, "Install");
+  assert.equal(enclosingSymbol(symbols, 6).name, "run");
+  assert.equal(enclosingSymbol(symbols, null), null);
+  assert.equal(enclosingSymbol([{ name: "late", kind: "function", line: 9 }], 3), null);
+});
+
+test("QO-03 withRecent: most recent first, no repeats, capped", () => {
+  assert.deepEqual(withRecent(["a", "b", "c"], "b", 3), ["b", "a", "c"]);
+  assert.deepEqual(withRecent(["a", "b", "c"], "d", 3), ["d", "a", "b"]);
+  assert.deepEqual(withRecent([], "x", 2), ["x"]);
+});
+
+test("QO-03 prefixes: @ symbols and : line", () => {
+  assert.equal(parseQuery("@").mode, "symbols");
+  assert.deepEqual(parseQuery(":12:3"), { mode: "line", text: "", line: 12, col: 3 });
 });

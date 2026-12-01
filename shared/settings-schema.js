@@ -33,6 +33,7 @@ export const SECTION_TITLES = Object.freeze({
   panel: "Panel",
   terminal: "Terminal",
   pending: "Pending Repos",
+  window: "Window",
 });
 
 const IMPORTED = "Imported from VS Code; not applied (gpui's editor has no such options)";
@@ -50,6 +51,7 @@ export const SETTINGS = Object.freeze([
   { section: "files", key: "autoSave", type: "enum", enum: ["afterDelay", "off"], default: "afterDelay", description: "Auto Save: `\"afterDelay\"` or `\"off\"`" },
   { section: "files", key: "formatOnSave", type: "boolean", default: false, description: "Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format" },
   { section: "files", key: "blame", type: "boolean", default: false, description: "Blame column in the file viewer" },
+  { section: "files", key: "exclude", type: "object", default: {}, docDefault: "`{}`", description: "Glob patterns of files and folders the Explorer hides (VS Code `files.exclude`: `{ \"**/node_modules\": true }`)" },
   { section: "explorer", key: "showHidden", type: "boolean", default: true, description: "Show hidden (dot) files in the Explorer and Files trees" },
   { section: "explorer", key: "indent", type: "number", default: 16, min: 0, max: 40, description: "Tree indent per level in px (0–40), Explorer, Files and Source Control trees" },
   { section: "explorer", key: "restoreWorkspace", type: "boolean", default: false, description: "Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo)" },
@@ -82,12 +84,16 @@ export const SETTINGS = Object.freeze([
   { section: "panel", key: "view", type: "enum", enum: ["problems", "terminal", "ports"], default: "terminal", description: "Bottom panel tab: `\"problems\"`, `\"terminal\"` or `\"ports\"`" },
   { section: "panel", key: "visible", type: "boolean", default: true, description: "Bottom panel shown (⌘J / ⌃` toggle it)" },
   { section: "panel", key: "height", type: "number", default: 260, min: 80, max: 2000, description: "Bottom panel height in px (drag its top edge)" },
+  { section: "panel", key: "position", type: "enum", enum: ["bottom", "left", "right"], default: "bottom", description: "Last View: Move Panel Left / Right / To Bottom choice (`\"bottom\"`, `\"left\"`, `\"right\"`)" },
   { section: "terminal", key: "inPanel", type: "boolean", default: true, description: "Terminals live in the bottom panel: terminal tabs are hidden from the editor tab bar, and the panel lists and shows every terminal (`false`: only the panel's own shells, terminal tabs in the tab bar)" },
   { section: "terminal", key: "scope", type: "enum", enum: ["space", "all"], default: "space", description: "Terminals the panel lists: the active space's (`\"space\"`) or every space's (`\"all\"`)" },
   { section: "terminal", key: "tabs.location", type: "enum", enum: ["left", "right"], default: "left", description: "Side of the panel's terminal list (shown with 2+ terminals): `\"left\"` or `\"right\"`" },
   { section: "terminal", key: "tabs.width", type: "number", default: 170, min: 40, max: 600, description: "Width of that list in px (drag its edge; narrow shows icons only)" },
   { section: "pending", key: "auditScript", type: "string", default: "", docDefault: "`\"\"` (bundled script)", description: "Pending Repos audit script; falls back to its mod.json `settings`" },
   { section: "pending", key: "root", type: "string", default: "", docDefault: "`\"\"` (`~/code`)", description: "Pending Repos folder to scan; falls back to its mod.json `settings`" },
+  { section: "window", key: "autoDetectColorScheme", type: "boolean", default: false, description: "Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`)" },
+  { section: "window", key: "preferredLightColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-light-modern`)", description: "Theme for light appearance" },
+  { section: "window", key: "preferredDarkColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-dark-modern`)", description: "Theme for dark appearance" },
 ]);
 
 /** @param {SettingSpec} spec */

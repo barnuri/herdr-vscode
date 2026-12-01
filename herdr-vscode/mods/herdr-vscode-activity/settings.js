@@ -3,10 +3,12 @@
 // setSetting() updates the cache and writes the file (read-modify-write, so other keys stay).
 import { shared, setShared, home, exec, readTextFile, writeTextFile, checking, watchFolder } from "herdr";
 import { logError } from "./log.js";
-import { parseSettings, readSetting, withSettings, mergeSettingsText } from "./settings-core.js";
+import { parseSettings, readSetting, withSettings, mergeSettingsText, layerSettings } from "./settings-core.js";
 
 const MOD = "herdr-vscode-settings";
 const CACHE_KEY = "herdr-vscode.settings";
+// Workspace settings (ST-02), set by the workspace mod from the open workspace: read-only here.
+const WORKSPACE_CACHE_KEY = "herdr-vscode.settings.workspace";
 const SETTINGS_DIR = ".config/herdr-vscode";
 const SETTINGS_FILE = "settings.json";
 const MKDIR_TIMEOUT_MS = 5000;
@@ -72,7 +74,11 @@ export const allSettings = () => /** @type {Record<string, any>} */ (shared(CACH
  * @param {string} key
  * @param {unknown} [fallback]
  */
-export const getSetting = (section, key, fallback) => readSetting(shared(CACHE_KEY), section, key, fallback);
+export const getSetting = (section, key, fallback) => readSetting(layerSettings(shared(CACHE_KEY), shared(WORKSPACE_CACHE_KEY)), section, key, fallback);
+
+// Sets the workspace layer ({ section: { key: value } } or null); getSetting() reads it over the user file.
+/** @param {Record<string, any>|null} values */
+export const setWorkspaceSettings = (values) => setShared(WORKSPACE_CACHE_KEY, values && Object.keys(values).length ? values : null);
 
 // terminal.inPanel: terminals show in the bottom panel, not in the editor tab bar.
 export const terminalsInPanel = () => getSetting("terminal", "inPanel", true) !== false;

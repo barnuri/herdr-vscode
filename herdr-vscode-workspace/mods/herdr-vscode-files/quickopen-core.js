@@ -26,7 +26,7 @@ const DEFAULT_FILE_LIMIT = 60;
 const DEFAULT_SYMBOL_LIMIT = 2000;
 const NO_MATCH = -1;
 
-const QUERY_PREFIXES = { ">": "commands", "@": "symbols", "%": "text" };
+const QUERY_PREFIXES = { ">": "commands", "@": "symbols", "#": "workspaceSymbols", "%": "text" };
 
 // Symbols of a source file, the way an outline would list them.
 const SYMBOL_PATTERNS = [
@@ -255,7 +255,7 @@ export function runsOf(text, at = [], offset = 0) {
 /** @param {string|undefined} text */
 const optionalNumber = (text) => (text ? Number(text) : null);
 
-// Prefixes as in VS Code: > commands, @ symbols, : line, % text, ? help.
+// Prefixes as in VS Code: > commands, @ symbols, # workspace symbols, : line, % text, ? help.
 /** @param {unknown} raw */
 export function parseQuery(raw) {
   /** @type {Record<string, string>} */
@@ -295,6 +295,22 @@ function lineSymbol(line, lineNumber, headings) {
     return { name: match[1], kind, line: lineNumber };
   }
   return null;
+}
+
+// Grep hits ({ root, rel, line, text }) -> workspace symbols whose name matches the query, best first:
+// [{ root, rel, line, name, kind, at }]. A hit line that defines no symbol is dropped.
+/** @param {{root?: any, rel: string, line: number, text: string}[]} hits @param {string} query @param {number} [max] */
+export function workspaceSymbols(hits, query, max = DEFAULT_FILE_LIMIT) {
+  const found = [];
+  for (const hit of hits) {
+    const symbol = lineSymbol(String(hit.text ?? ""), hit.line);
+    const match = symbol && matchPath(symbol.name, query);
+    if (symbol && match) {
+      found.push({ root: hit.root, rel: hit.rel, line: hit.line, name: symbol.name, kind: symbol.kind, at: match.at, score: match.score });
+    }
+  }
+  found.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
+  return found.slice(0, max).map(({ score: _score, ...rest }) => rest);
 }
 
 // -> [{ name, kind, line }]. "# x" is a heading only in Markdown (or when `path` is not known):
@@ -379,4 +395,26 @@ export function actionToRun(action, list = []) {
     return null;
   }
   return { name, args: { [target.name]: /^-?\d+$/.test(arg) ? Number(arg) : arg } };
+}
+
+// Breadcrumbs (WB-17): the last symbol that starts at or above `line`, or null.
+/** @param {{name: string, kind: string, line: number}[]} symbols @param {number | null | undefined} line */
+export function enclosingSymbol(symbols, line) {
+  if (!line) {
+    return null;
+  }
+  let found = null;
+  for (const symbol of symbols) {
+    if (symbol.line > line) {
+      break;
+    }
+    found = symbol;
+  }
+  return found;
+}
+
+// Command Palette "recently used" (QO-03): `action` first, no repeats, at most `max`.
+/** @param {string[]} recent @param {string} action @param {number} max */
+export function withRecent(recent, action, max) {
+  return [action, ...recent.filter((candidate) => candidate !== action)].slice(0, max);
 }

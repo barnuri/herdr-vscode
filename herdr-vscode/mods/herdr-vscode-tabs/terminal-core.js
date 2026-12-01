@@ -108,3 +108,45 @@ export function openEditorTabs(space, panes, hideTerminals) {
     .filter((tab) => !tab.settled && !(hideTerminals && isTerminalTab(tab.id, panes)))
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
 }
+
+// POSIX single-quote a path for a shell command line ("a b's" -> 'a b'\''s').
+/** @param {string} text */
+export const shellQuote = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${String(text).replace(/'/g, "'\\''")}'`);
+
+// Terminal: Run Active File In Active Terminal (TM-10): the line VS Code sends, the file's path.
+/** @param {{ root: string, rel: string } | null | undefined} file */
+export const runFileLine = (file) => (file?.root && file.rel ? shellQuote(`${file.root}/${file.rel}`) : null);
+
+// Terminal: Run Recent Command / Go to Recent Directory (TM-12): a zsh or bash history file ->
+// { commands, dirs }, newest first, no repeats. zsh's ": <time>:<secs>;" prefix and "\" line
+// continuations are handled; `cd <dir>` lines name the directories.
+/** @param {unknown} text @param {number} [max] @returns {{ commands: string[], dirs: string[] }} */
+export function parseShellHistory(text, max = 20) {
+  /** @type {string[]} */
+  const entries = [];
+  let pending = "";
+  for (const raw of String(text ?? "").split("\n")) {
+    const line = pending ? raw : raw.replace(/^: \d+:\d+;/, "");
+    if (line.endsWith("\\")) {
+      pending += `${line.slice(0, -1)}\n`;
+      continue;
+    }
+    entries.push(`${pending}${line}`.trim());
+    pending = "";
+  }
+  /** @param {string[]} list */
+  const newestUnique = (list) => [...new Set(list.reverse())].slice(0, max);
+  const commands = entries.filter((entry) => entry && !/^(cd|ls|clear|exit)\b\s*$/.test(entry));
+  const dirs = entries.map((entry) => /^cd\s+(.+)$/.exec(entry)?.[1]?.trim() ?? "").filter((dir) => dir && dir !== "-" && !dir.includes("\n"));
+  return { commands: newestUnique(commands), dirs: newestUnique(dirs) };
+}
+
+// Where a new panel terminal starts (TM-13): a split starts in the shown terminal's folder (VS Code's
+// terminal.integrated.splitCwd "inherited"); a new one in the context repo, else its folder, else home.
+/** @param {{ split?: boolean, shownCwd?: string | null, rootPath?: string | null, contextCwd?: string | null, home: string }} args */
+export function newTerminalCwd({ split = false, shownCwd = null, rootPath = null, contextCwd = null, home }) {
+  if (split && shownCwd) {
+    return shownCwd;
+  }
+  return rootPath ?? contextCwd ?? home;
+}

@@ -13,9 +13,10 @@ import { showInViewer } from "./tabs.js";
 import { RepoButton } from "./repo-picker.js";
 import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
-import { toast as toastRaw, logError } from "./log.js";
+import { toast as toastRaw, logError, progress } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
+import { treeKey } from "./tree-core.js";
 
 const tint = /** @type {(color: any, alpha?: string) => `#${string}`} */ (tintRaw);
 const toast = /** @type {(...args: any[]) => any} */ (toastRaw);
@@ -177,6 +178,9 @@ export const panelMethods = /** @type {any} */ ({
     this.tops = new Map();
     this.files = [];
     this.stats = [{}, {}];
+    this.scmFocus = cx.focus_handle();
+    /** @type {Map<string, { file: FileEntry, scope: string }>} */
+    this.rowFiles = new Map();
     try {
       this.closed = new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "[]"));
     } catch {
@@ -391,6 +395,7 @@ export const panelMethods = /** @type {any} */ ({
     this.busy = true;
     this.note = null;
     cx.notify();
+    const endProgress = progress("herdr-vscode-changes", `${doing}…`);
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         const result = await git(args, { cwd: root, on: this.on, timeout: WRITE_TIMEOUT_MS });
@@ -403,6 +408,7 @@ export const panelMethods = /** @type {any} */ ({
         logError("herdr-vscode-changes", `${doing} failed`, String(/** @type {any} */ (error)?.message ?? error));
         this.note = `${doing} failed: ${/** @type {any} */ (error).message}`;
       } finally {
+        endProgress();
         this.busy = false;
         this.refresh(cx);
       }
@@ -486,10 +492,12 @@ export const panelMethods = /** @type {any} */ ({
     this.busy = true;
     this.note = null;
     cx.notify();
+    const endProgress = progress("herdr-vscode-changes", `${resolvedKind[0].toUpperCase()}${resolvedKind.slice(1)}…`);
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await runAction(this.gitSpec(resolvedKind, options).action);
       } finally {
+        endProgress();
         this.busy = false;
         this.refresh(cx);
       }
@@ -1010,6 +1018,39 @@ export const panelMethods = /** @type {any} */ ({
     cx.notify();
   },
 
+  // AC-01: Up / Down (Home, End, Page Up / Down) select a change and show its diff; Enter opens the
+  // file; Space stages or unstages it; Shift+F10 opens its menu.
+  scmKey(/** @type {any} */ event, /** @type {any} */ cx) {
+    const keystroke = String(event.keystroke ?? "").replace(/^page-?/, "page");
+    const picked = this.selected ? this.rowFiles.get(this.selected) : null;
+    if (picked && keystroke === "shift-f10") {
+      cx.stop_propagation();
+      this.fileMenu(picked.file, picked.scope);
+      return;
+    }
+    if (picked && keystroke === "space") {
+      cx.stop_propagation();
+      if (!picked.file.conflict) {
+        this.index(picked.scope === STAGED ? UNSTAGE : STAGE, [picked.file], cx);
+      }
+      return;
+    }
+    const plan = treeKey({ key: keystroke, order: [...this.rowFiles.keys()], selected: this.selected, isDir: () => false, isOpen: () => false, parentOf: () => null });
+    if (!plan) {
+      return;
+    }
+    cx.stop_propagation();
+    const target = this.rowFiles.get(plan.select ?? plan.open ?? "");
+    if (plan.select && target) {
+      this.selected = plan.select;
+      this.openDiff(target.file, target.scope);
+    }
+    if (plan.open && target) {
+      this.openFile(target.file.path);
+    }
+    cx.notify();
+  },
+
   /** @param {PanelColors} colors @param {FileEntry} file @param {string} scope @param {number} depth */
   fileRow(colors, file, scope, depth = 0) {
     const stat = scope === STAGED ? this.stats[0][file.path] : this.stats[1][file.path];
@@ -1019,6 +1060,7 @@ export const panelMethods = /** @type {any} */ ({
     const name = file.path.slice(slash + 1);
     const dir = this.view === VIEW_FLAT && slash > 0 ? file.path.slice(0, slash) : "";
     const key = `${scope}:${file.path}`;
+    this.rowFiles.set(key, { file, scope });
     const selected = this.selected === key;
     const hot = this.hot === key;
     const deleted = letter === "D";
@@ -1253,7 +1295,10 @@ export const panelMethods = /** @type {any} */ ({
       return panel.child(Message(this.error ?? "Pick a repo in Workspace, or focus a terminal inside one."))
         .when(Boolean(this.noRepo?.cwd), (el) => el.child(this.noRepoActions()));
     }
+    this.rowFiles = new Map();
     const body = v_flex().id("c-body").flex_1().min_h(0).overflow_y_scrollbar().pb(8).gap(1)
+      .track_focus(this.scmFocus)
+      .on_key_down((/** @type {any} */ event, /** @type {any} */ cx) => this.scmKey(event, cx))
       .on_hover((hovered, cx) => {
         this.treeHovered = hovered;
         cx.notify();

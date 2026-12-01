@@ -19,6 +19,7 @@ export const LAYOUT_CARDS = {
       "layout:herdr-vscode": {
         "cmd-p": "herdr-vscode-titlebar.goto",
         "cmd-shift-o": "herdr-vscode-titlebar.symbols",
+        "cmd-t": "herdr-vscode-titlebar.workspaceSymbols",
         "cmd-shift-f": "herdr-vscode-activity.search",
         "cmd-shift-e": "herdr-vscode-activity.explorer",
         "cmd-shift-g": "herdr-vscode-activity.scm",
@@ -26,7 +27,8 @@ export const LAYOUT_CARDS = {
         "cmd-j": "herdr-vscode-activity.panel",
         "ctrl-`": "herdr-vscode-activity.panel",
         "cmd-e": "herdr-vscode-tabs.switch",
-        "cmd-\\": "pane.split:right",
+        "cmd-\\": "herdr-vscode-tabs.splitright",
+        "cmd-alt-b": "herdr-vscode-activity.secondary",
         "cmd-s": "herdr-vscode-files.save",
         "cmd-f": "herdr-vscode-files.find",
         "cmd-alt-f": "herdr-vscode-files.replace",

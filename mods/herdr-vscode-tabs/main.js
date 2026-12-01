@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, run, openOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home } from "herdr";
+import { spaces, panes, focused, run, openOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
 import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } from "./ws.js";
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
 import { Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
@@ -8,13 +8,14 @@ import { showInViewer, keptTabs, viewerValue } from "./tabs.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { popupMethods, postTabs, visibleTabs } from "./popups.js";
 import { loadIcons } from "./icons.js";
-import { findNode } from "./layout-core.js";
+import { findNode, tabSizing, tabDropSide } from "./layout-core.js";
 import { logInfo, toast } from "./log.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
-import { whenSettings, terminalsInPanel } from "./settings.js";
+import { whenSettings, terminalsInPanel, getSetting } from "./settings.js";
 import { editorTabs } from "./terminal-core.js";
 import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, NAV_KEY, NAV_LINE_KEY, CLOSED_KEY } from "./nav-core.js";
+import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -30,9 +31,12 @@ class HerdrVscodeTabs extends View {
   static emptyOpenedAt;
 
   static MOD = "herdr-vscode-tabs";
+  static SHRINK_MIN_WIDTH = 60;
   static PANELS = [["files", "Files", "file"], ["changes", "Changes", "branch"], ["ci", "CI", "ci"]];
   static VIEWER_MODS = ["herdr-vscode-files", "herdr-vscode-changes"];
   static FOLLOW_MS = 400;
+  static CURSOR_KEY = "herdr-vscode-files.cursor";
+  static CRUMB_SYMBOLS_MS = 5000;
   static SCRIPTS_RESCAN_MS = 15000;
   static PRUNE_MS = 5000;
   static PANEL_SETTLE_MS = 1000;
@@ -151,6 +155,22 @@ class HerdrVscodeTabs extends View {
     }));
   }
 
+  // View: Split Editor Right / Down (WB-06): a file opens again in the new group, beside the
+  // first; any other tab splits off a new terminal (Herdr panes are the editor groups).
+  /** @param {"right" | "down"} direction */
+  static splitEditor(direction) {
+    const space = HerdrVscodeTabs.activeSpace();
+    const tab = space?.tabs?.find((candidate) => candidate.active);
+    const described = tab ? describeTab(/** @type {any} */ (tab), space.id) : null;
+    const value = described?.value;
+    const rel = value?.rel ?? value?.path;
+    if (described?.kind === "preview" && value?.root && rel) {
+      run("pane.split", { direction, mod: HerdrVscodeTabs.FILES_MOD, props: { mode: "view", space: space.id, fixed: true, file: { root: value.root, on: value.on ?? null, rel } } });
+      return;
+    }
+    run("pane.split", { direction });
+  }
+
   static activeSpace() {
     return /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
   }
@@ -190,6 +210,7 @@ class HerdrVscodeTabs extends View {
   initBar(options, cx) {
     this.style = options.style === "vscode" ? "vscode" : "pill";
     this.pressed = null;
+    this.dropOver = null;
     this.project = null;
     this.scroll = ScrollHandle.new();
     this.tops = new Map();
@@ -213,6 +234,9 @@ class HerdrVscodeTabs extends View {
         }
         if (command === "list") {
           this.openList();
+        }
+        if (command === "splitright" || command === "splitdown") {
+          HerdrVscodeTabs.splitEditor(command === "splitright" ? "right" : "down");
         }
         if (command === "untitled") {
           HerdrVscodeTabs.openUntitled(HerdrVscodeTabs.activeSpace());
@@ -661,6 +685,7 @@ class HerdrVscodeTabs extends View {
   releaseTab(tab, index, shown) {
     const from = this.pressed;
     this.pressed = null;
+    this.dropOver = null;
     if (from !== null && from !== index) {
       const moving = shown[from];
       const pinned = /** @type {{ [tabId: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {});
@@ -671,10 +696,11 @@ class HerdrVscodeTabs extends View {
     }
   }
 
-  /** @param {any} tabId @param {any} hovering @param {any} cx */
-  hoverTab(tabId, hovering, cx) {
+  /** @param {any} tabId @param {any} hovering @param {any} cx @param {number} index */
+  hoverTab(tabId, hovering, cx, index) {
     if (hovering) {
       this.hovered = tabId;
+      this.dropOver = this.pressed === null || this.pressed === undefined ? null : index;
     } else if (this.hovered === tabId) {
       this.hovered = null;
     }
@@ -716,24 +742,32 @@ class HerdrVscodeTabs extends View {
     const dirty = Boolean(file && /** @type {{ [key: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_DIRTY) ?? {})[file]) || HerdrVscodeTabs.untitledDirty(tab);
     const showClose = !pinned && (this.hovered === tab.id || (tab.active && !dirty));
     const status = HerdrVscodeTabs.statusMark(t, tab);
-    const el = h_flex().id(`tab-${tab.id}`).flex_none().items_center().gap(6).text_size(12.8)
+    const sizing = tabSizing(getSetting("tabs", "sizing", "fit"));
+    const el = h_flex().id(`tab-${tab.id}`).items_center().gap(6).text_size(12.8)
+      .when(!sizing.shrink, (/** @type {any} */ inner) => inner.flex_none())
+      .when(sizing.shrink, (/** @type {any} */ inner) => inner.flex_shrink_1().min_w(HerdrVscodeTabs.SHRINK_MIN_WIDTH))
+      .when(Boolean(sizing.width) && !pinned, (/** @type {any} */ inner) => inner.w(/** @type {number} */ (sizing.width)))
       .when(index <= active, (/** @type {any} */ inner) => inner.on_size_change((/** @type {any} */ _s, /** @type {any} */ cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
       .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic))
-      .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx))
+      .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx, index))
       .on_mouse_down("left", (/** @type {any} */ event, /** @type {any} */ cx) => this.pressTab(event, cx, tab, index, italic))
       .on_mouse_up("left", () => this.releaseTab(tab, index, shown))
       .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
         cx.stop_propagation();
         openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 300, props: { menu: { tab: tab.id, preview: italic } } });
       });
+    // WB-08: while a tab is dragged, an accent bar marks where it lands.
+    const dropSide = this.dropOver === index ? tabDropSide(this.pressed, index) : null;
     this.styleTab(el, t, tab, pinned)
+      .when(Boolean(dropSide), (/** @type {any} */ inner) => inner.relative().child(div().absolute().top_0().bottom_0().w(2).bg(t.accent)
+        .when(dropSide === "before", (/** @type {any} */ bar) => bar.left_0()).when(dropSide === "after", (/** @type {any} */ bar) => bar.right_0())))
       .when(Boolean(color) && !pinned, (/** @type {any} */ inner) => inner.child(div().w(3).h(14).flex_none().rounded(2).bg(color)))
       .child(tabIcon(described, /** @type {any} */ (this).icons, 14));
     if (pinned) {
       return el.when(Boolean(status), (/** @type {any} */ inner) => inner.child(status));
     }
     return el
-      .child(div().max_w(170).truncate().when(italic, (/** @type {any} */ inner) => inner.italic()).child(tab.zoomed ? `${described.label} Z` : described.label))
+      .child(div().max_w(sizing.labelMax).min_w(0).flex_shrink_1().truncate().when(italic, (/** @type {any} */ inner) => inner.italic()).child(tab.zoomed ? `${described.label} Z` : described.label))
       .when(Boolean(described.context) && described.context !== described.label,
         (/** @type {any} */ inner) => inner.child(div().max_w(140).truncate().text_size(11.5).text_color(t.dim).child(described.context)))
       .child(div().w(18).flex_none().flex().items_center().justify_center()
@@ -814,10 +848,41 @@ class HerdrVscodeTabs extends View {
       }
       items.push(HerdrVscodeTabs.crumb(t, `cr-${index}`, part, { last, icon: last && fileIcon ? FileIcon(/** @type {any} */ (this).icons, fileIcon, { size: 13 }) : null }));
     });
+    if (described.kind === "preview" && described.value?.root && described.file) {
+      items.push(...this.symbolCrumbs(t, space.id, described.value.root, described.file, described.value.on ?? null));
+    }
     if (described.kind === "diff" && described.value?.scope) {
       items.push(div().pl(6).text_size(TEXT.caption).text_color(t.dim).child(HerdrVscodeTabs.diffScope(described.value)));
     }
     return bar.children(items);
+  }
+
+  // WB-17: the symbol around the selected line (or "Symbols") after the file; a click opens Go to Symbol.
+  /** @param {any} t @param {string} spaceId @param {string} root @param {string} rel @param {string | null} on */
+  symbolCrumbs(t, spaceId, root, rel, on) {
+    const abs = `${root}/${rel}`;
+    const cached = /** @type {any} */ (this).crumbSymbols;
+    if (!checking() && (cached?.abs !== abs || Date.now() - cached.at > HerdrVscodeTabs.CRUMB_SYMBOLS_MS) && !(/** @type {any} */ (this).crumbLoading)) {
+      /** @type {any} */ (this).crumbLoading = true;
+      readTextFile(abs, { on }).then((text) => {
+        /** @type {any} */ (this).crumbSymbols = { abs, at: Date.now(), symbols: symbolsOf(text ?? "") };
+      }).finally(() => { /** @type {any} */ (this).crumbLoading = false; });
+    }
+    const symbols = cached?.abs === abs ? cached.symbols : [];
+    if (!symbols.length) {
+      return [];
+    }
+    const cursor = /** @type {Record<string, any>} */ (shared(HerdrVscodeTabs.CURSOR_KEY) ?? {})[spaceId];
+    const here = cursor?.root === root && cursor?.rel === rel ? enclosingSymbol(symbols, cursor.line) : null;
+    return [
+      Icon("chevron-right", 12).text_color(t.dim),
+      HerdrVscodeTabs.crumb(t, "cr-symbol", here?.name ?? "…", {
+        last: Boolean(here),
+        icon: Icon(here?.kind === "heading" ? "list" : "file-code", 13).text_color(t.dim),
+        tip: `Go to Symbol in Editor (⇧⌘O)\n${symbols.length} symbols`,
+        onClick: () => run("herdr-vscode-titlebar.symbols"),
+      }),
+    ];
   }
 
   /** @param {any} root @param {any} win @param {any} vs */
@@ -890,7 +955,7 @@ class HerdrVscodeTabs extends View {
     this.syncPanel(space, findNode(root, "panel"), findNode(root, "panel-body"));
     const panelButtons = this.panelButtons(t, root, stop);
     return h_flex().size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
-      .on_mouse_up("left", () => { this.pressed = null; })
+      .on_mouse_up("left", () => { this.pressed = null; this.dropOver = null; })
       .on_scroll_wheel((event) => this.wheel(event))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(vs ? 0 : 3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_s, cx) => {
@@ -907,7 +972,7 @@ class HerdrVscodeTabs extends View {
             }
           }))))
       .child(button("tab-new", Icon("plus", 14), () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }), "New terminal or agent"))
-      .when(vs, (el) => el.child(button("tab-split", Icon("split", 14), () => run("pane.split", { direction: "right" }), "Split Right")))
+      .when(vs, (el) => el.child(button("tab-split", Icon("split", 14), () => HerdrVscodeTabs.splitEditor("right"), "Split Editor Right (⌘\\)")))
       .child(button("tab-list", Icon(vs ? "more" : "chevron-down", 14), () => this.openList(), `All tabs (${shown.length})`))
       .when(Boolean(this.project), (el) => el.child(div().w(6)).child(this.scriptsControl(t, stop)))
       .when(panelButtons.length > 0, (el) => el

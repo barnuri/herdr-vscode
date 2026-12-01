@@ -1,10 +1,11 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes } from "herdr";
+import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes } from "herdr";
+import { OS_SCHEME_ARGS, osScheme, themeForScheme } from "./theme-core.js";
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { IconAt } from "./ui.js";
-import { findNode } from "./layout-core.js";
+import { findNode, zenToggle, withPanelAt, withViewMoved, stackOf, SECONDARY } from "./layout-core.js";
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
@@ -23,6 +24,11 @@ class HerdrVscodeActivity extends View {
   static STACK = "sidebar-views";
   static SIDEBAR = "sidebar";
   static BOTTOM = "bottom";
+  static ZEN_KEY = "herdr-vscode.zen";
+  static OS_THEME_MS = 3000;
+  /** @type {Promise<void> | null} */
+  static themeCheck = null;
+  static ZEN_BLOCKS = ["activity", "sidebar", "sidebar2", "bottom", "status"];
   static PANEL_KEY = "herdr-vscode.panel";
   static TITLE_REFRESH_MS = 300;
   static BADGE_REFRESH_MS = 1500;
@@ -45,6 +51,8 @@ class HerdrVscodeActivity extends View {
   static COLOR_PREFIX = "#";
   static EXTENSIONS_RESCAN_MS = 30000;
   static SELECT_AFTER_SET_MS = 150;
+  /** @type {Record<string, string>} */
+  static PANEL_MOVES = { panelleft: "left", panelright: "right", panelbottom: "bottom" };
   static MOD = "herdr-vscode-activity";
   // Editor-tab pages, by command: the tab name, and the props.page its copy renders.
   static PAGES = { settings: "Settings", keybindings: "Keyboard Shortcuts" };
@@ -98,6 +106,7 @@ class HerdrVscodeActivity extends View {
     }
     if (options.title) {
       this.title = true;
+      this.titleStack = options.stack ?? HerdrVscodeActivity.STACK;
       if (!checking()) {
         cx.timer.every(HerdrVscodeActivity.TITLE_REFRESH_MS, (/** @type {HostContext} */ cx) => cx.notify());
       }
@@ -113,6 +122,7 @@ class HerdrVscodeActivity extends View {
     });
     this.watchExtensions(cx);
     watchSettings(cx);
+    cx.timer.every(HerdrVscodeActivity.OS_THEME_MS, () => HerdrVscodeActivity.followOsTheme());
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -176,6 +186,27 @@ class HerdrVscodeActivity extends View {
     if (command === "panel") {
       this.togglePanel();
     }
+    if (command === "zen") {
+      HerdrVscodeActivity.toggleZen();
+    }
+    if (command === "followos") {
+      const on = !getSetting("window", "autoDetectColorScheme", false);
+      setSetting("window", "autoDetectColorScheme", on);
+      toast("herdr-vscode-activity", { title: on ? "The theme follows the OS appearance" : "The theme no longer follows the OS appearance", level: "info" });
+      if (on) {
+        HerdrVscodeActivity.followOsTheme();
+      }
+    }
+    if (command === "secondary") {
+      HerdrVscodeActivity.toggleSecondary();
+    }
+    if (command === "moveview" || command === "moveback") {
+      HerdrVscodeActivity.moveActiveView(command === "moveview" ? HerdrVscodeActivity.STACK : SECONDARY.stack);
+    }
+    const panelAt = HerdrVscodeActivity.PANEL_MOVES[command];
+    if (panelAt) {
+      HerdrVscodeActivity.movePanel(panelAt);
+    }
     // The bottom panel's tabs and actions, from anywhere (its header only hears keys while shown).
     if (HerdrVscodeActivity.PANEL_VIEWS.includes(command)) {
       this.panelView(command);
@@ -186,6 +217,67 @@ class HerdrVscodeActivity extends View {
     if (command === "newterm") {
       this.panelView("terminal", "herdr-vscode-panel.new", cx);
     }
+    if (command === "runfile") {
+      this.panelView("terminal", "herdr-vscode-panel.runFile", cx);
+    }
+    if (command === "clearterm") {
+      this.panelView("terminal", "herdr-vscode-panel.clear", cx);
+    }
+    if (command === "recentcmd") {
+      this.panelView("terminal", "herdr-vscode-panel.recent", cx);
+    }
+    if (command === "recentdir") {
+      this.panelView("terminal", "herdr-vscode-panel.recentDir", cx);
+    }
+  }
+
+  // TH-02: with window.autoDetectColorScheme on, switch to the preferred light or dark theme when
+  // the OS appearance changes.
+  static followOsTheme() {
+    if (!getSetting("window", "autoDetectColorScheme", false) || HerdrVscodeActivity.themeCheck) {
+      return;
+    }
+    HerdrVscodeActivity.themeCheck = exec("defaults", OS_SCHEME_ARGS).catch(() => /** @type {any} */ (null)).then(/** @returns {void} */ (result) => {
+      const prefs = { light: String(getSetting("window", "preferredLightColorTheme", "")), dark: String(getSetting("window", "preferredDarkColorTheme", "")) };
+      const next = themeForScheme(osScheme(result), /** @type {string | undefined} */ (settings().theme), themes(), prefs);
+      if (next) {
+        run("app.theme", { name: next });
+      }
+    }).finally(() => { HerdrVscodeActivity.themeCheck = null; });
+  }
+
+  // View: Toggle Secondary Side Bar Visibility (⌥⌘B).
+  static toggleSecondary() {
+    if (!findNode(/** @type {any} */ (layout()), SECONDARY.column)) {
+      return toast("herdr-vscode-activity", { title: "The Secondary Side Bar is empty", body: "Run View: Move View to Secondary Side Bar to put the open view there." });
+    }
+    run("layout.toggle", { id: SECONDARY.column });
+  }
+
+  // View: Move View to Secondary Side Bar / Move View to Primary Side Bar: the active view of `fromStack`.
+  /** @param {string} fromStack */
+  static moveActiveView(fromStack) {
+    const root = /** @type {any} */ (layout());
+    const viewId = /** @type {string | undefined} */ (findNode(root, fromStack)?.active);
+    const next = viewId ? withViewMoved(root, viewId, { primaryStack: HerdrVscodeActivity.STACK, primaryColumn: HerdrVscodeActivity.SIDEBAR }) : null;
+    if (!next) {
+      return toast("herdr-vscode-activity", { title: "No view to move", body: "The side bar keeps at least one view." });
+    }
+    run("layout.set", { layout: next });
+    const shownColumn = fromStack === HerdrVscodeActivity.STACK ? SECONDARY.column : HerdrVscodeActivity.SIDEBAR;
+    if (findNode(next, shownColumn)) {
+      run("layout.show", { id: shownColumn });
+    }
+  }
+
+  // View: Move Panel Left / Right / To Bottom (WB-04); panel.position remembers the last choice.
+  /** @param {string} position */
+  static movePanel(position) {
+    const next = withPanelAt(/** @type {any} */ (layout()), position);
+    setSetting("panel", "position", position);
+    if (next) {
+      run("layout.set", { layout: next });
+    }
   }
 
   shown() {
@@ -195,6 +287,11 @@ class HerdrVscodeActivity extends View {
       return null;
     }
     return findNode(/** @type {any} */ (root), HerdrVscodeActivity.STACK)?.active ?? null;
+  }
+
+  shownSecondary() {
+    const column = findNode(/** @type {any} */ (layout()), SECONDARY.column);
+    return column && !column.hidden ? findNode(column, SECONDARY.stack)?.active ?? null : null;
   }
 
   // An extension's view joins the side-bar stack the first time it is shown.
@@ -212,8 +309,9 @@ class HerdrVscodeActivity extends View {
 
   /** @param {string} id */
   select(id) {
-    run("layout.select", { stack: HerdrVscodeActivity.STACK, child: id });
-    run("layout.show", { id: HerdrVscodeActivity.SIDEBAR });
+    const secondary = stackOf(/** @type {any} */ (layout()), id, HerdrVscodeActivity.STACK) === SECONDARY.stack;
+    run("layout.select", { stack: secondary ? SECONDARY.stack : HerdrVscodeActivity.STACK, child: id });
+    run("layout.show", { id: secondary ? SECONDARY.column : HerdrVscodeActivity.SIDEBAR });
     if (id === "search") {
       run("herdr-vscode-search.focus");
     }
@@ -224,7 +322,9 @@ class HerdrVscodeActivity extends View {
 
   /** @param {string} id @param {HostContext} cx */
   click(id, cx) {
-    if (this.shown() === id) {
+    if (this.shownSecondary() === id) {
+      run("layout.hide", { id: SECONDARY.column });
+    } else if (this.shown() === id) {
       run("layout.hide", { id: HerdrVscodeActivity.SIDEBAR });
     } else {
       this.show(id, cx);
@@ -232,6 +332,14 @@ class HerdrVscodeActivity extends View {
   }
 
   // herdr-vscode-panel starts a shell when it appears with none.
+  // View: Toggle Zen Mode. Herdr has no full-screen window command, so Zen hides the blocks only.
+  static toggleZen() {
+    const plan = zenToggle(/** @type {any} */ (layout()), /** @type {string[] | null} */ (shared(HerdrVscodeActivity.ZEN_KEY)), HerdrVscodeActivity.ZEN_BLOCKS);
+    plan.hide.forEach((id) => run("layout.hide", { id }));
+    plan.show.forEach((id) => run("layout.show", { id }));
+    setShared(HerdrVscodeActivity.ZEN_KEY, plan.saved);
+  }
+
   togglePanel() {
     const bottom = findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.BOTTOM);
     if (!bottom) {
@@ -512,7 +620,7 @@ class HerdrVscodeActivity extends View {
 
   renderTitle() {
     const t = theme();
-    const view = HerdrVscodeActivity.views().find((candidate) => candidate.id === findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.STACK)?.active);
+    const view = HerdrVscodeActivity.views().find((candidate) => candidate.id === findNode(/** @type {any} */ (layout()), this.titleStack ?? HerdrVscodeActivity.STACK)?.active);
     return div().id("herdr-vscode-side-title").size_full().pl(20).pr(8).flex().items_center().bg(/** @type {`#${string}`} */ (t.chrome))
       .text_size(11).font_medium().text_color(/** @type {`#${string}`} */ (t.foreground)).child((view?.name ?? "").toUpperCase());
   }
@@ -534,9 +642,9 @@ class HerdrVscodeActivity extends View {
       return this.renderTitle();
     }
     const t = theme();
-    const stack = findNode(/** @type {any} */ (layout()), HerdrVscodeActivity.STACK);
-    const present = new Set((stack?.children ?? []).map((child) => child.id));
-    const on = this.shown();
+    const root = /** @type {any} */ (layout());
+    const present = new Set([HerdrVscodeActivity.STACK, SECONDARY.stack].flatMap((id) => (findNode(root, id)?.children ?? []).map((child) => child.id)));
+    const shownIds = [this.shown(), this.shownSecondary()];
     const badges = this.badges(t);
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
     return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
@@ -552,7 +660,7 @@ class HerdrVscodeActivity extends View {
         this.openVisibilityMenu();
       })
       .children(this.orderedViews().filter((view) => (present.has(view.id) || view.extension) && !hidden.has(view.id))
-        .map((view) => this.draggable(this.item(t, view.id, view.icon, view.title, on === view.id, (cx) => this.click(view.id, cx), badges[view.id] ?? null), t, view.id)))
+        .map((view) => this.draggable(this.item(t, view.id, view.icon, view.title, shownIds.includes(view.id), (cx) => this.click(view.id, cx), badges[view.id] ?? null), t, view.id)))
       .child(this.draggable(div().id("act-end").w_full().flex_1().relative(), t, HerdrVscodeActivity.END_TARGET))
       .child(this.item(t, "graph", "git-commit", "Commit Graph of the context repo", false, (cx) => this.openGraph(cx), null))
       .child(this.item(t, "settings", "gear", "Manage", false, () => this.openManageMenu(), null));

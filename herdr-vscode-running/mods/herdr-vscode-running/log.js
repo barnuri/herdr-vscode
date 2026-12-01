@@ -1,6 +1,7 @@
 // Appends to ~/Library/Logs/herdr-vscode/herdr-vscode.log, and errors also to herdr-vscode-error.log, so a failed
 // action leaves a trace after its toast is gone.
-import { exec, home, notify } from "herdr";
+import { exec, home, notify, shared, setShared } from "herdr";
+import { NOTIFY_KEY, addNote, PROGRESS_KEY, startTask, endTask } from "./notify-core.js";
 
 const LOG_DIR = "Library/Logs/herdr-vscode";
 const LOG_FILE = "herdr-vscode.log";
@@ -60,5 +61,15 @@ export function toast(mod, spec) {
   } else {
     logInfo(mod, spec.title, detail);
   }
-  return notify(spec);
+  const { state, show } = addNote(shared(NOTIFY_KEY), { title: spec.title, body: detail, level: spec.level, mod, at: Date.now() });
+  setShared(NOTIFY_KEY, state);
+  return show ? notify(spec) : undefined;
+}
+
+// Shows `label` with a spinner in the status bar (NT-04) until the returned function runs.
+/** @param {string} mod @param {string} label @returns {() => void} */
+export function progress(mod, label) {
+  const id = `${mod}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+  setShared(PROGRESS_KEY, startTask(shared(PROGRESS_KEY), id, { label, mod, at: Date.now() }));
+  return () => setShared(PROGRESS_KEY, endTask(shared(PROGRESS_KEY), id));
 }
