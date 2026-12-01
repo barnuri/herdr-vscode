@@ -211,6 +211,11 @@ export async function connectWsHost(url, hooks = {}) {
     openUrl: async (link) => {
       openUrlLocally(link);
     },
+    proxy: {
+      open: (target) => call("proxy.open", target),
+      list: () => call("proxy.list"),
+      close: (port) => call("proxy.close", port),
+    },
     clipboard: {
       read: async () => (clipboard ? clipboard.readText() : null),
       write: async (text) => {

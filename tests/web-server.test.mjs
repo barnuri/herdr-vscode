@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { tmpdir } from "node:os";
+import { WebSocketServer } from "ws";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { connectWsHost } from "../web/client/host-ws.js";
@@ -82,6 +84,63 @@ test("a client lists git status, reads and writes files, and sets settings over 
   } finally {
     host.close();
   }
+});
+
+test("port mappings forward loopback HTTP and close with their client", async () => {
+  const target = createHttpServer((_request, response) => {
+    response.writeHead(200, { "x-target": "yes" }).end("mapped target");
+  });
+  await new Promise((resolve) => target.listen(0, "127.0.0.1", resolve));
+  const targetPort = /** @type {import("node:net").AddressInfo} */ (target.address()).port;
+  const host = await connectWsHost(`ws://127.0.0.1:${server.port}/rpc?token=${encodeURIComponent(server.token)}`);
+  try {
+    const mapping = await host.proxy.open(targetPort);
+    assert.match(mapping.url, /^http:\/\/127\.0\.0\.1:334\d$/u);
+    assert.equal(mapping.target, targetPort);
+    const response = await fetch(mapping.url);
+    assert.equal(await response.text(), "mapped target");
+    assert.equal(response.headers.get("x-target"), "yes");
+    await assert.rejects(host.proxy.open(server.port), /not allowed/u);
+    host.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await assert.rejects(fetch(mapping.url), /fetch failed/u);
+  } finally {
+    host.close();
+    await new Promise((resolve) => target.close(resolve));
+  }
+});
+
+test("port mappings pipe WebSocket upgrades to the loopback target", async () => {
+  const target = createHttpServer();
+  const sockets = new WebSocketServer({ server: target });
+  sockets.on("connection", (socket) => socket.send("proxied socket"));
+  await new Promise((resolve) => target.listen(0, "127.0.0.1", resolve));
+  const targetPort = /** @type {import("node:net").AddressInfo} */ (target.address()).port;
+  const host = await connectWsHost(`ws://127.0.0.1:${server.port}/rpc?token=${encodeURIComponent(server.token)}`);
+  try {
+    const mapping = await host.proxy.open(targetPort);
+    const message = await new Promise((resolve, reject) => {
+      const socket = new WebSocket(mapping.url.replace("http:", "ws:"));
+      socket.addEventListener("message", (event) => {
+        socket.close();
+        resolve(String(event.data));
+      });
+      socket.addEventListener("error", reject);
+    });
+    assert.equal(message, "proxied socket");
+  } finally {
+    host.close();
+    sockets.close();
+    await new Promise((resolve) => target.close(resolve));
+  }
+});
+
+test("a cross-origin WebSocket from a mapped origin cannot open the RPC endpoint", async () => {
+  await assert.rejects(new Promise((resolve, reject) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/rpc?token=${encodeURIComponent(server.token)}`, { headers: { origin: "http://127.0.0.1:3340" } });
+    socket.addEventListener("open", () => resolve(socket));
+    socket.addEventListener("error", () => reject(new Error("WebSocket origin rejected")));
+  }), /origin rejected/u);
 });
 
 test("shared values reach other clients, and a folder watch reports a change", async () => {

@@ -127,6 +127,11 @@ kbd { color: var(--muted); font: inherit; }
 .icon-sample img { width: 28px; height: 28px; }
 .icon-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .problem-row, .port-row { width: 100%; min-height: 44px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 12px; text-align: left; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; }
+.port-details, .port-actions { display: flex; align-items: center; gap: 8px; }
+.port-details { min-width: 0; flex-wrap: wrap; }
+.port-actions { flex-shrink: 0; }
+.port-action { min-height: 32px; padding: 4px 8px; }
+.port-phone-url { color: var(--accent); overflow-wrap: anywhere; }
 .web-panel-content { flex-direction: column; }
 .problem-row.warning { color: #d7ba7d; }
 .problem-root { color: var(--muted); white-space: nowrap; }
@@ -147,4 +152,5 @@ kbd { color: var(--muted); font: inherit; }
   .status-action { min-height: 40px; }
   .view-card { padding: 12px; }
   .problem-row, .port-row { flex-direction: column; gap: 4px; }
+  .port-actions { width: 100%; justify-content: flex-end; }
 }
