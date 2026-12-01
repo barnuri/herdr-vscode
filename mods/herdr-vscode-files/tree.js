@@ -11,7 +11,7 @@ import { showInViewer } from "./tabs.js";
 import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
-import { activeGuideLevel } from "./tree-core.js";
+import { activeGuideLevel, treeKeyAction } from "./tree-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { compareFilesTarget } from "./text-core.js";
 
@@ -167,6 +167,7 @@ export const treeMethods = {
   initTree(cx) {
   /** @param {any} cx */
     this.treeScroller = VirtualListScrollHandle.new();
+    this.treeFocus = cx.focus_handle();
     this.revealSeen = /** @type {{at: number, abs: string} | null} */ (shared(REVEAL_KEY))?.at ?? 0;
     this.tops = new Map();
     this.entries = new Map();
@@ -542,6 +543,29 @@ export const treeMethods = {
     return (this.lastRows ?? []).find((/** @type {TreeRow} */ row) => row.key === key);
   },
 
+  /** @param {any} event @param {any} cx */
+  treeKeyDown(event, cx) {
+    const rows = (this.lastRows ?? []).map((/** @type {TreeRow} */ row) => ({
+      key: row.rel,
+      dir: row.dir,
+      open: Boolean(row.open),
+      parent: parentFolder(row.rel) || null,
+    }));
+    const action = treeKeyAction(rows, this.selected, event.keystroke);
+    if (!action) {
+      return;
+    }
+    cx.stop_propagation();
+    if ("select" in action) {
+      this.selected = action.select;
+    } else if ("toggle" in action) {
+      this.toggleDir(action.toggle, cx);
+    } else if ("open" in action) {
+      this.preview(action.open);
+    }
+    cx.notify();
+  },
+
   /** @param {string} key @param {any} cx */
   press(key, cx) {
   /** @param {any} key */
@@ -747,6 +771,9 @@ export const treeMethods = {
   renderTree() {
     const t = /** @type {any} */ (theme());
     return v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground)
+      .track_focus(this.treeFocus)
+      .on_key_down((event, cx) => this.treeKeyDown(event, cx))
+      .on_mouse_down("left", () => this.treeFocus.focus())
       .child(this.treeHeader(t)).child(this.treeSearch(t)).child(this.treeBody(t))
       .child(h_flex().h(22).flex_none().px(10).items_center().border_t(1).border_color(t.border).text_size(TEXT.caption).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(this.footerText())));
