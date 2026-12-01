@@ -311,12 +311,16 @@ export function withViewMoved(tree, viewId, ids) {
   return moved;
 }
 
-// Tab drag (WB-08): which edge of the tab under the pointer shows the drop marker while tab `from`
-// is dragged over tab `over` (indexes in the bar). null when nothing would move.
-/** @param {number | null | undefined} from @param {number} over @returns {"before" | "after" | null} */
-export function tabDropSide(from, over) {
-  if (from === null || from === undefined || from === over) {
+// Tab drag (WB-08): the target index and marker edge for a tab dropped over another tab.
+/** @param {number | null | undefined} from @param {number} over @param {"before" | "after"} [side] @returns {{ index: number, side: "before" | "after" } | null} */
+export function tabDropTarget(from, over, side = "before") {
+  if (from === null || from === undefined) {
     return null;
   }
-  return over < from ? "before" : "after";
+  const insertion = over + (side === "after" ? 1 : 0);
+  const index = Math.max(0, insertion - (from < insertion ? 1 : 0));
+  return index === from ? null : { index, side };
 }
+
+/** @param {number | null | undefined} from @param {number} over @param {"before" | "after"} [side] */
+export const tabDropSide = (from, over, side = "before") => tabDropTarget(from, over, side)?.side ?? null;

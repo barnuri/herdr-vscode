@@ -348,13 +348,13 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ST-02 | settings.json and scopes | Must | Done | user settings layer with workspace and folder settings from `.code-workspace`/`.vscode`; evidence: `shared/settings.js:54` | - |
 | ST-03 | Language-specific settings | Should | Done | language-specific settings are layered by the active editor language; evidence: `shared/settings.js:80` | - |
 | ST-04 | Modified indicators, reset | Should | Done | modified indicators and reset-to-default actions are implemented in the Settings editor; evidence: `mods/herdr-vscode-activity/settings-editor.js:110` | - |
-| ST-05 | Settings Sync | Should | Partial | settings export/import backup the local profile set; cloud sync is not implemented; evidence: `mods/herdr-vscode-activity/settings-editor.js:38` | Later |
+| ST-05 | Settings Sync | Should | Partial | local settings/profile export and import are implemented; cloud sync is blocked because Herdr exposes no authenticated settings-sync storage provider or conflict/merge service; evidence: `mods/herdr-vscode-activity/settings-editor.js:38` | Later |
 | ST-06 | Profiles | Nice | Done | named settings profiles can be stored and selected at runtime; evidence: `shared/settings.js:80` | - |
 | ST-07 | Keyboard Shortcuts editor | Must | Done | Keyboard Shortcuts view is searchable and grouped from `keys.json`; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:38` | - |
-| ST-08 | keybindings.json | Must | Partial | Herdr keys.json; no when-clauses, no command args (#835); evidence: `shared/settings.js:8` | P4 (#835) |
+| ST-08 | keybindings.json | Must | Partial | Herdr reads `keys.json`, but exposes no keybinding `when` predicate evaluator and no command-argument binding for mod commands; evidence: `~/.config/herdr-app/herdr.d.ts:502` | P4 (#835) |
 | ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | ST-10 | Command line | Must | Done | `hv` supports path:line, `--diff` and `--wait`; evidence: `tools/hv:3` | - |
-| ST-11 | Extension recommendations | Nice | Missing | low value; evidence: `shared/settings.js:8` | Later |
+| ST-11 | Extension recommendations | Nice | Blocked | installed manifests can declare `recommended`, but Herdr exposes no catalog or recommendation-source API from which a mod can list uninstalled extensions; evidence: `shared/extensions.js:7` | Later |
 
 ### TH - Themes and icons
 
@@ -376,18 +376,18 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | WB-02 | Primary Side Bar | Must | Done | layout + activity toggle; evidence: `shared/layout-core.js:239` | - |
 | WB-03 | Secondary Side Bar | Should | Done | secondary side bar visibility and layout are implemented; evidence: `shared/layout-core.js:118` | - |
 | WB-04 | Panel | Must | Done | panel toggle, resize and bottom/left/right positions are implemented; evidence: `shared/layout-core.js:152` | - |
-| WB-05 | Drag views between bars | Should | Missing | layout edits; low value; evidence: `shared/layout-core.js:236` | Later |
-| WB-06 | Editor groups and grid | Must | Partial | split and move-to-split are wired on Herdr panes; full VS Code editor groups remain limited by the pane model; evidence: `mods/herdr-vscode-tabs/main.js:11` | P2c |
+| WB-05 | Drag views between bars | Should | Partial | view icons reorder by drag and commands move the active view between primary/secondary stacks; cross-bar drag remains blocked because gpui-kit exposes element mouse events but no in-app drag session or drop-target payload; evidence: `mods/herdr-vscode-activity/main.js:606` | P4 |
+| WB-06 | Editor groups and grid | Must | Partial | split and move-to-split are wired on Herdr panes; a VS Code group grid remains blocked because pane and tab models expose no pane-to-group identity, group mutation, or group layout API; evidence: `~/.config/herdr-app/herdr.d.ts:210` | P4 |
 | WB-07 | Tabs | Must | Done | tabs/main.js, popups.js; evidence: `shared/layout-core.js:1` | - |
-| WB-08 | Tab drag and drop | Must | Partial | tab reorder and split-target movement exist; visual drop marker coverage is incomplete; evidence: `mods/herdr-vscode-tabs/main.js:11` | P2c |
+| WB-08 | Tab drag and drop | Must | Done | tabs reorder within the bar with live before/after drop markers and exact insertion indexes; pane split targets remain available through existing split actions; evidence: `mods/herdr-vscode-tabs/main.js:689` | - |
 | WB-09 | Pinned tabs | Should | Done | tabs/main.js; evidence: `shared/layout-core.js:1` | - |
 | WB-10 | Wrapped tabs, sizing | Nice | Done | `tabs.sizing` and wrap settings are applied by the tab renderer; evidence: `mods/herdr-vscode-tabs/main.js:1` | - |
 | WB-11 | Maximize group | Should | Done | Herdr `pane.zoom`; evidence: `shared/layout-core.js:1` | - |
 | WB-12 | Split in group | Nice | Blocked | one `EditorState` per buffer, no shared model; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | WB-13 | Floating windows | Nice | Blocked | no extra window API; evidence: `~/.config/herdr-app/herdr.d.ts:270` | P4 |
-| WB-14 | Locked groups | Nice | Missing | after WB-06; evidence: `shared/layout-core.js:1` | Later |
+| WB-14 | Locked groups | Nice | Blocked | Herdr exposes no editor-group object or group-level locked state, so a mod cannot preserve a tab while other groups accept opens; evidence: `~/.config/herdr-app/herdr.d.ts:210` | P4 |
 | WB-15 | Zen and centered layout | Nice | Done | Zen Mode hides and restores the activity, side bar, panel and status regions; evidence: `shared/layout-core.js:210` | - |
-| WB-16 | Status bar | Must | Partial | language, indentation, branch and counts are shown; line/column remains blocked by caret API and EOL is not shown; evidence: `shared/editor-status-core.js:1` | P1b |
+| WB-16 | Status bar | Must | Partial | language, indentation, EOL conversion/display, branch and counts are shown; line/column remains blocked because the editor API exposes no caret position/selection-change event; evidence: `mods/herdr-vscode-status/main.js:447` | P4 (#1411) |
 | WB-17 | Breadcrumbs | Should | Done | breadcrumbs include path and current symbol names from the editor parser; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | WB-18 | Reopen closed editor | Must | Done | closed-tab stack in tabs/main.js (W-G13); evidence: `shared/layout-core.js:131` | - |
 | WB-19 | Session restore | Must | Done | Herdr restores tabs; `explorer.restoreWorkspace`; evidence: `shared/layout-core.js:1` | - |
@@ -408,11 +408,11 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| XT-01 | Marketplace | Must | Partial | Herdr mod gallery; extension views by `herdr-vscode-extension.json`; evidence: `shared/extensions.js:7` | Later |
-| XT-02 | Manage extensions | Must | Partial | Herdr installs / removes mods; evidence: `shared/extensions.js:1` | Later |
-| XT-03 | Extension details | Nice | Partial | Herdr gallery cards; evidence: `shared/extensions.js:1` | Later |
-| XT-04 | VSIX, pre-release | Nice | Partial | Herdr mod manifests support recommendations and extension records, but VSIX/pre-release packages are not applicable; evidence: `shared/extensions-core.js:18` | Later |
-| XT-05 | Extension bisect | Nice | Partial | extension bisect computes install/disable test groups, but no end-to-end gallery workflow is exposed; evidence: `shared/extensions-core.js:123` | Later |
+| XT-01 | Marketplace | Must | Blocked | installed extension views are discovered from `herdr-vscode-extension.json`; marketplace search, feeds and acquisition are blocked because mods have no gallery catalog/query or install API; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| XT-02 | Manage extensions | Must | Blocked | mods can scan installed manifests, but cannot install, uninstall, enable or disable a mod at runtime because Herdr exposes no mod lifecycle commands; evidence: `~/.config/herdr-app/herdr.d.ts:55` | P4 |
+| XT-03 | Extension details | Nice | Partial | installed manifest metadata is available; gallery cards/screens are blocked because no gallery item-detail or metadata query API is exposed; evidence: `shared/extensions-core.js:18` | P4 |
+| XT-04 | VSIX, pre-release | Nice | Blocked | Herdr has a folder/mod package model, not a VSIX import/package query API, and exposes no pre-release channel metadata; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| XT-05 | Extension bisect | Nice | Partial | pure logic computes stable bisect halves, but an end-to-end workflow is blocked by the missing mod enable/disable/restart API; evidence: `shared/extensions-core.js:123` | P4 |
 | XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, #1411) |
 
 ### MD - Markdown
