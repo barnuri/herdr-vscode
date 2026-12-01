@@ -11,7 +11,7 @@ before you start an item, so that names, keys and settings match VS Code.
 
 ## 1. Status
 
-**303 features: Done 190, Partial 22, Missing (feasible) 6, Blocked by API 85.**
+**303 features: Done 204, Partial 12, Missing (feasible) 0, Blocked by API 87.**
 **Must (110): Done 73 (66%), Partial 16, Missing 0, Blocked 21. Done or Partial: 89 (81%).
 Highest Must coverage the current API allows: 89 of 110 (81%).** (2026-12-01, re-rated against master.)
 
