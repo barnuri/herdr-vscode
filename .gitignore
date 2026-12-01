@@ -266,8 +266,14 @@ mods/*/updates-core.js
 */mods/*/updates-core.js
 mods/*/updates-worker.js
 */mods/*/updates-worker.js
+mods/*/vm-ci.js
+*/mods/*/vm-ci.js
 mods/*/vm-diff.js
 */mods/*/vm-diff.js
+mods/*/vm-graph.js
+*/mods/*/vm-graph.js
+mods/*/vm-scm-web.js
+*/mods/*/vm-scm-web.js
 mods/*/vm-scm.js
 */mods/*/vm-scm.js
 mods/*/vscode-syntax-core.js
