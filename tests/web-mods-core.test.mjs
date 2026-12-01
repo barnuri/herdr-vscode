@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createFakeHost } from "./fake-host.mjs";
+import { activityModel, EMPTY_SHORTCUTS, ICON_SAMPLES, panelModel, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
+
+test("activity model exposes every real destination and derives badges", () => {
+  const host = createFakeHost({
+    shared: {
+      "herdr-vscode.workspace": { roots: [{ path: "/r" }] },
+      "herdr-vscode.git": { "/r": { changed: 1200 } },
+      "herdr-vscode.ci.summary": { "/r": { kind: "failure" } },
+    },
+    terminals: [{ address: "t1", name: "agent", cwd: "/r", status: "working", live: true, agent: true }],
+  });
+  const model = activityModel(host);
+  assert.equal(model.views.length, 9);
+  assert.equal(model.badges.scm, "999+");
+  assert.equal(model.badges.ci, "error");
+  assert.equal(model.badges.agents, "1");
+});
+
+test("status and titlebar models read shared state and settings", () => {
+  const host = createFakeHost({
+    shared: {
+      "herdr-vscode.workspace": { name: "repo", roots: [{ name: "repo", path: "/r" }] },
+      "herdr-vscode.git": { "/r": { branch: "main", ahead: 2, behind: 1, changed: 3 } },
+      "herdr-vscode.checks": { "/r": { items: [{ level: "warning" }] } },
+      "herdr-vscode.ports": 2,
+    },
+    settings: { panel: { visible: false } },
+  });
+  assert.deepEqual(statusModel(host), { folder: "repo", branch: "main", ahead: 2, behind: 1, changed: 3, errors: 0, warnings: 2, ports: 2 });
+  assert.deepEqual(titlebarModel(host), { label: "repo", panelVisible: false, sidebarVisible: true });
+});
+
+test("panel model combines shared problems and filtered listening ports", async () => {
+  const host = createFakeHost({
+    shared: {
+      "herdr-vscode.workspace": { roots: [{ name: "repo", path: "/r" }] },
+      "herdr-vscode.git": { "/r": { behind: 2 } },
+      "herdr-vscode.checks": { "/r": { items: [{ rel: "a.js", line: 4, level: "error", message: "bad" }] } },
+    },
+    settings: { ports: { visible: ["3000-4000"] } },
+    exec: () => ({ stdout: "p1\ncnode\nn127.0.0.1:3000\np2\ncother\nn127.0.0.1:8000\n" }),
+  });
+  const model = await panelModel(host);
+  assert.equal(model.problems.length, 2);
+  assert.deepEqual(model.ports.map((port) => port.port), [3000]);
+});
+
+test("shared action model and static presentation data stay host-testable", async () => {
+  const host = createFakeHost({ pickedFolder: "/picked" });
+  await runWebAction(host, { panel: "ports" });
+  await runWebAction(host, { view: "files" });
+  assert.equal(host.settings.get("panel", "view"), "ports");
+  assert.equal(host.calls.at(-1).type, "pickFolder");
+  assert.equal(EMPTY_SHORTCUTS[0].action, "goto");
+  assert.equal(ICON_SAMPLES.at(-1)[0], "Dockerfile");
+});

@@ -286,6 +286,8 @@ mods/*/vm-scm.js
 */mods/*/vm-scm.js
 mods/*/vscode-syntax-core.js
 */mods/*/vscode-syntax-core.js
+mods/*/web-mods-core.js
+*/mods/*/web-mods-core.js
 mods/*/web-rpc-core.js
 */mods/*/web-rpc-core.js
 mods/*/web-shell-core.js

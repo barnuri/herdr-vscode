@@ -2,15 +2,11 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, run } from "herdr";
 import { TEXT } from "./ui.js";
+import { EMPTY_SHORTCUTS } from "./web-mods-core.js";
 
 // The placeholder herdr-vscode-tabs opens when the last tab closes, so the space stays open (VS Code's empty editor).
 class HerdrVscodeEmpty extends View {
-  static SHORTCUTS = [
-    { id: "goto", label: "Quick Open", keys: "⌘ P", action: "herdr-vscode-titlebar.goto" },
-    { id: "newterm", label: "New Terminal", keys: "⌃ `", action: "herdr-vscode-activity.newterm" },
-    { id: "untitled", label: "New Untitled File", keys: "Double-click tab bar", action: "herdr-vscode-tabs.untitled" },
-    { id: "projects", label: "Open Project", keys: "Projects view", action: "herdr-vscode-activity.projects" },
-  ];
+  static SHORTCUTS = EMPTY_SHORTCUTS.map((shortcut) => ({ ...shortcut, action: `herdr-vscode-${shortcut.action === "goto" ? "titlebar.goto" : shortcut.action === "newterm" ? "activity.newterm" : shortcut.action === "untitled" ? "tabs.untitled" : "activity.projects"}` }));
   static LABEL_WIDTH = 170;
 
   render() {

@@ -30,6 +30,7 @@ import { blockedTerminalEvents } from "./blocked-features.js";
 import { watchBlockedTerminal } from "./blocked-wiring-core.js";
 import { partialAccessibility } from "./blocked-features.js";
 import { accessibilitySignal } from "./partial-feature-core.js";
+import { PANEL_ITEMS } from "./web-mods-core.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
 /** @typedef {{address: string, cwd?: string|null, title?: string|null, label?: string|null, program?: {icon?: string, tint?: boolean, name?: string, agent?: boolean}|null}} TermEntry */
@@ -107,6 +108,7 @@ export default class HerdrVscodePanel extends View {
     const extras = debug?.views.map((view) => [view.id, view.title]) ?? [];
     return [...HerdrVscodePanel.VIEWS, ...extras];
   }
+  static VIEWS = [...PANEL_ITEMS.map((item) => [item.id, item.title]), ["output", "Output"], ["tests", "Testing"]];
   // Problems a running task's matchers found (TK-07, PB-01): { [task id]: { root, label, items, watching } }.
   static TASK_PROBLEMS_KEY = "herdr-vscode.tasks.problems";
   static TASK_POLL_MS = 2000;
