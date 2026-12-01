@@ -30,7 +30,7 @@ mods/*/log.js
 mods/*/nav-core.js
 mods/*/panel-core.js
 mods/*/poll-core.js
-mods/*/problems-core.js
+mods/*/problem-filter-core.js
 mods/*/quickopen-core.js
 mods/*/remote-url.js
 mods/*/repo-picker.js
@@ -42,6 +42,7 @@ mods/*/settings.js
 mods/*/side-sections.js
 mods/*/syntax-core.js
 mods/*/tabs.js
+mods/*/tasks-core.js
 mods/*/tasksjson-core.js
 mods/*/terminal-core.js
 mods/*/tests-core.js

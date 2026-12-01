@@ -2,6 +2,7 @@
 // (packageManager, else the lockfile, else npm; switchable per project), and running a script.
 import { readTextFile, exec, run, shared, setShared, home, spaces } from "herdr";
 import { baseName } from "./ws.js";
+import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent } from "./tasks-core.js";
 
 const MOD = "herdr-vscode-scripts";
 const STORE_KEY = "herdr-vscode.scripts";
@@ -144,4 +145,52 @@ export function runScript(project, entry, beside = false) {
   }
   const name = entry.g.rel ? `${baseName(entry.g.rel)}:${entry.s.name}` : entry.s.name;
   run("tab.new", { name, folder: entry.g.dir, argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id });
+}
+
+// Tasks (Run Task / Run Build Task / Run Test Task): package.json scripts plus the nearest
+// Makefile, justfile, Cargo.toml and go.mod from `start` up to the repo top (tasks-core.js).
+const TASK_STORE_KEY = "herdr-vscode.tasks";
+const MAX_RECENT_TASKS = 5;
+
+/** @param {string[]} dirs @param {string[]} names @param {string | null | undefined} on @returns {Promise<{ text: string, dir: string } | null>} */
+async function nearestFile(dirs, names, on) {
+  for (const dir of dirs) {
+    for (const name of names) {
+      const text = await readTextFile(`${dir}/${name}`, { on }).catch(() => /** @type {any} */ (null));
+      if (typeof text === "string") {
+        return { text, dir };
+      }
+    }
+  }
+  return null;
+}
+
+/** @param {string} start @param {string | null | undefined} top @param {string | null | undefined} on */
+export async function findTasks(start, top, on) {
+  const dirs = searchDirs(start, top, MAX_LEVELS_UP);
+  const project = await findProject(start, on);
+  const found = {
+    root: top ?? start,
+    project,
+    pm: project ? pmOf(project) : DEFAULT_PM,
+    make: await nearestFile(dirs, MAKEFILES, on),
+    just: await nearestFile(dirs, JUSTFILES, on),
+    cargo: await nearestFile(dirs, [CARGO_FILE], on),
+    go: await nearestFile(dirs, [GO_FILE], on),
+  };
+  return { root: found.root, on, project, tasks: detectTasks(found) };
+}
+
+/** @param {string} root @returns {string[]} */
+export const recentTasks = (root) => /** @type {Record<string, string[]>} */ (shared(TASK_STORE_KEY) ?? {})[root] ?? [];
+
+/** @param {{ root: string, project: any }} found @param {import("./tasks-core.js").Task} task */
+export function runTask(found, task) {
+  const saved = /** @type {Record<string, string[]>} */ (shared(TASK_STORE_KEY) ?? {});
+  setShared(TASK_STORE_KEY, { ...saved, [found.root]: withRecent(recentTasks(found.root), task.id, MAX_RECENT_TASKS) });
+  if (task.script && found.project) {
+    runScript(found.project, task.script);
+    return;
+  }
+  run("tab.new", { name: task.label, folder: task.cwd, argv: task.argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id });
 }

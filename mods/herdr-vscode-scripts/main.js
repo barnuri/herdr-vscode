@@ -1,10 +1,11 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, props, openOverlay, closeOverlay, exec, home, checking } from "herdr";
+import { theme, props, openOverlay, closeOverlay, exec, home, checking, nextCommand } from "herdr";
 import { ctx, contextKey, repoTop } from "./ws.js";
 import { TEXT, Icon, IconButton, codeFont } from "./ui.js";
 import { SectionHead, sectionOpen } from "./side-sections.js";
 import { PM_ICON, store, save, findProject, pmOf, keyOf, allScripts, chosenOf, runScript } from "./scripts.js";
+import { TaskCommands, TasksPicker } from "./tasks-picker.js";
 
 /** @typedef {{root: string, name: string, on?: string|null, detected?: string, declared?: boolean, installed: string[], groups: ScriptGroup[], pm?: string, chosen?: Record<string, string>, recent?: Record<string, string[]>}} ScriptProject */
 /** @typedef {{dir: string, name: string, rel?: string|null, scripts: ScriptInfo[]}} ScriptGroup */
@@ -38,6 +39,10 @@ export default class HerdrVscodeScripts extends View {
   init(given, cx) {
     const initProps = props() ?? given ?? {};
     this.tops = new Map();
+    if (initProps.tasks) {
+      this.tasksPicker = new TasksPicker(/** @type {any} */ (initProps.tasks), initProps.overlay);
+      return;
+    }
     if (initProps.menu || initProps.overlay) {
       this.initMenu(initProps, cx);
       return;
@@ -48,6 +53,13 @@ export default class HerdrVscodeScripts extends View {
     if (checking()) {
       return;
     }
+    // Tasks: Run Task / Run Build Task / Run Test Task arrive here (mod.json palette, keys.json).
+    const taskCommands = new TaskCommands();
+    cx.spawn(async (/** @type {any} */ loopCx) => {
+      for (;;) {
+        taskCommands.handle(await nextCommand(), loopCx);
+      }
+    });
     cx.timer.every(HerdrVscodeScripts.DETECT_MS, (/** @type {any} */ cx) => this.detect(cx));
     cx.timer.every(HerdrVscodeScripts.REDETECT_MS, (/** @type {any} */ cx) => {
       this.key = null;
@@ -277,6 +289,9 @@ export default class HerdrVscodeScripts extends View {
 
   /** @returns {any} */
   render() {
+    if (this.tasksPicker) {
+      return this.tasksPicker.render();
+    }
     if (this.isMenu) {
       return this.renderMenu();
     }
