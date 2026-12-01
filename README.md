@@ -249,6 +249,10 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.extensionBisect` | `true` | Enable extension bisect commands and restart preparation |
 | `features.portForwarding` | `true` | Enable SSH port-forwarding command actions |
 | `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
+| `features.languageIntelligence` | `true` | Enable prepared language-intelligence UI when Herdr provides the required editor capability |
+| `features.editorInlineUi` | `true` | Enable prepared inline widgets, decorations and ghost text when Herdr provides the required editor capability |
+| `features.reviewDecorations` | `true` | Enable prepared pull-request review decorations when Herdr provides the editor decoration capability |
+| `features.inlineAi` | `true` | Enable prepared inline AI and next-edit UI when Herdr provides the required editor capabilities |
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
 | `ai.harness` | `"opencode"` | Agent harness used for new Chat and Quick Chat sessions |
 | `ai.model` | `""` (harness default) | Model passed to a new agent session when the selected harness supports it |
