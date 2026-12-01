@@ -8,7 +8,7 @@ import { showInViewer, keptTabs, viewerValue } from "./tabs.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { popupMethods, postTabs, visibleTabs } from "./popups.js";
 import { loadIcons } from "./icons.js";
-import { findNode, tabSizing, tabDropSide } from "./layout-core.js";
+import { findNode, tabSizing, tabDropTarget } from "./layout-core.js";
 import { logInfo, toast } from "./log.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
@@ -211,6 +211,7 @@ class HerdrVscodeTabs extends View {
     this.style = options.style === "vscode" ? "vscode" : "pill";
     this.pressed = null;
     this.dropOver = null;
+    this.dropSide = null;
     this.project = null;
     this.scroll = ScrollHandle.new();
     this.tops = new Map();
@@ -686,16 +687,18 @@ class HerdrVscodeTabs extends View {
     }
   }
 
-  /** @param {any} tab @param {any} index @param {any} shown */
+  /** @param {any} tab @param {number} index @param {any} shown */
   releaseTab(tab, index, shown) {
     const from = this.pressed;
+    const target = tabDropTarget(from, this.dropOver ?? index, this.dropSide ?? "before");
     this.pressed = null;
     this.dropOver = null;
-    if (from !== null && from !== index) {
+    this.dropSide = null;
+    if (target) {
       const moving = shown[from];
       const pinned = /** @type {{ [tabId: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {});
       const lowest = pinned[moving.id] ? 1 : HerdrVscodeTabs.firstUnpinnedIndex(HerdrVscodeTabs.activeSpace(), moving.id, pinned);
-      run("tab.move", { id: moving.id, index: Math.max(tab.index, lowest) });
+      run("tab.move", { id: moving.id, index: Math.max(target.index + 1, lowest) });
     } else {
       run("tab.select", { id: tab.id });
     }
@@ -706,10 +709,24 @@ class HerdrVscodeTabs extends View {
     if (hovering) {
       this.hovered = tabId;
       this.dropOver = this.pressed === null || this.pressed === undefined ? null : index;
+      this.dropSide = this.dropOver === null ? null : "before";
     } else if (this.hovered === tabId) {
       this.hovered = null;
     }
     cx.notify();
+  }
+
+  /** @param {any} event @param {any} cx @param {number} index */
+  moveOverTab(event, cx, index) {
+    if (this.pressed === null || this.pressed === undefined || !event?.bounds) {
+      return;
+    }
+    const side = event.local_position.x < event.bounds.size.width / 2 ? "before" : "after";
+    if (this.dropOver !== index || this.dropSide !== side) {
+      this.dropOver = index;
+      this.dropSide = side;
+      cx.notify();
+    }
   }
 
   /** @param {any} el @param {any} t @param {any} tab @param {any} pinned */
@@ -755,6 +772,7 @@ class HerdrVscodeTabs extends View {
       .when(index <= active, (/** @type {any} */ inner) => inner.on_size_change((/** @type {any} */ _s, /** @type {any} */ cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
       .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic))
       .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx, index))
+      .on_mouse_move((/** @type {any} */ event, /** @type {any} */ cx) => this.moveOverTab(event, cx, index))
       .on_mouse_down("left", (/** @type {any} */ event, /** @type {any} */ cx) => this.pressTab(event, cx, tab, index, italic))
       .on_mouse_up("left", () => this.releaseTab(tab, index, shown))
       .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
@@ -762,7 +780,7 @@ class HerdrVscodeTabs extends View {
         openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 300, props: { menu: { tab: tab.id, preview: italic } } });
       });
     // WB-08: while a tab is dragged, an accent bar marks where it lands.
-    const dropSide = this.dropOver === index ? tabDropSide(this.pressed, index) : null;
+    const dropSide = this.dropOver === index ? tabDropTarget(this.pressed, index, this.dropSide)?.side ?? null : null;
     this.styleTab(el, t, tab, pinned)
       .when(Boolean(dropSide), (/** @type {any} */ inner) => inner.relative().child(div().absolute().top_0().bottom_0().w(2).bg(t.accent)
         .when(dropSide === "before", (/** @type {any} */ bar) => bar.left_0()).when(dropSide === "after", (/** @type {any} */ bar) => bar.right_0())))
@@ -960,7 +978,15 @@ class HerdrVscodeTabs extends View {
     this.syncPanel(space, findNode(root, "panel"), findNode(root, "panel-body"));
     const panelButtons = this.panelButtons(t, root, stop);
     return h_flex().size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
-      .on_mouse_up("left", () => { this.pressed = null; this.dropOver = null; })
+      .on_mouse_up("left", () => {
+        if (this.pressed !== null && this.dropOver !== null) {
+          this.releaseTab(shown[this.dropOver], this.dropOver, shown);
+        } else {
+          this.pressed = null;
+          this.dropOver = null;
+          this.dropSide = null;
+        }
+      })
       .on_scroll_wheel((event) => this.wheel(event))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(vs ? 0 : 3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_s, cx) => {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findNode, panelPosition, withPanelAt, withViewMoved, stackOf, tabDropSide, SECONDARY } from "../shared/layout-core.js";
+import { findNode, panelPosition, withPanelAt, withViewMoved, stackOf, tabDropSide, tabDropTarget, SECONDARY } from "../shared/layout-core.js";
 import { treeKey } from "../shared/tree-core.js";
 
 const layout = JSON.parse(readFileSync(new URL("../layouts/herdr-vscode.json", import.meta.url), "utf8"));
@@ -49,11 +49,14 @@ test("WB-03: the active view of the primary side bar moves and the next one show
   assert.equal(findNode(moved, "sidebar-views").active, "search");
 });
 
-test("WB-08 tab drop marker side", () => {
+test("WB-08 tab drop marker and destination", () => {
   assert.equal(tabDropSide(null, 2), null);
-  assert.equal(tabDropSide(2, 2), null);
-  assert.equal(tabDropSide(3, 1), "before");
-  assert.equal(tabDropSide(1, 3), "after");
+  assert.equal(tabDropTarget(2, 2, "before"), null);
+  assert.equal(tabDropTarget(2, 2, "after"), null);
+  assert.deepEqual(tabDropTarget(3, 1, "before"), { index: 1, side: "before" });
+  assert.deepEqual(tabDropTarget(1, 3, "after"), { index: 3, side: "after" });
+  assert.deepEqual(tabDropTarget(3, 1, "after"), { index: 2, side: "after" });
+  assert.deepEqual(tabDropTarget(1, 3, "before"), { index: 2, side: "before" });
 });
 
 test("AC-01 tree keys: move, expand, collapse, open", () => {
