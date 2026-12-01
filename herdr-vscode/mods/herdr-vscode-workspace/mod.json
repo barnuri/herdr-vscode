@@ -4,6 +4,8 @@
   "focusable": true,
   "overlay": { "kind": "popup", "width": 260, "height": 360 },
   "palette": [
-    { "title": "Explorer: Undo", "command": "herdr-vscode-workspace.undoDrop", "args": {}, "words": "undo drag drop move copy paste rename delete new file explorer" }
+    { "title": "Explorer: Undo", "command": "herdr-vscode-workspace.undoDrop", "args": {}, "words": "undo drag drop move copy paste rename delete new file explorer" },
+    { "title": "Workspaces: Trust Workspace", "command": "herdr-vscode-workspace.trust", "args": {}, "words": "workspace trust security tasks" },
+    { "title": "Workspaces: Do Not Trust Workspace", "command": "herdr-vscode-workspace.untrust", "args": {}, "words": "workspace untrust restricted security" }
   ]
 }

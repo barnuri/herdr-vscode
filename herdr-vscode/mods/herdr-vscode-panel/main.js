@@ -5,6 +5,7 @@ import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } fr
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
 import { portVisible } from "./ports-core.js";
+import { sshForward } from "./parity-workarounds.js";
 import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
 import { showInViewer, viewerValue } from "./tabs.js";
@@ -1050,6 +1051,17 @@ export default class HerdrVscodePanel extends View {
       .child(action(`port-open-${port.port}`)
         .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Open ${url}`)
         .on_click(() => exec("open", [url]).catch(() => {})).child(Icon("globe", 13)))
+      .child(action(`port-forward-${port.port}`)
+        .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Show SSH forwarding command for ${port.port}`)
+        .on_click(() => {
+          if (!featureEnabled("portForwarding")) {
+            return;
+          }
+          const forward = sshForward(port.port);
+          if (forward) {
+            toast(HerdrVscodePanel.MOD, { title: "SSH forwarding command", body: `${forward.command} ${forward.args.join(" ")} HOST`, level: "info" });
+          }
+        }).child(Icon("remote", 13)))
       .child(action(`port-stop-${port.port}`)
         .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.ansi1))).tooltip(`Stop ${port.cmd} (pid ${port.pid})…`)
         .on_click(() => this.confirmStop(port, folder))

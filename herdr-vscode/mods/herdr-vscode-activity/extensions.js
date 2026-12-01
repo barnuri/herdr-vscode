@@ -3,6 +3,7 @@
 import { exec, appHome, readTextFile, shared, setShared } from "herdr";
 import { MANIFEST_FILE, LEGACY_MANIFEST_FILE, parseManifest } from "./extensions-core.js";
 import { logError } from "./log.js";
+import { getSetting } from "./settings.js";
 
 const EXTENSIONS_KEY = "herdr-vscode.extensions";
 const SCRIPT_NAME = "herdr-vscode-ext";
@@ -22,11 +23,12 @@ export async function scanExtensions() {
   const manifests = [];
   /** @type {(string | undefined)[]} */
   const errors = [];
+  const disabled = new Set(/** @type {string[]} */ (getSetting("extensions", "disabled", [])));
   for (const entry of folders) {
     const folder = entry.split("/")[0];
     const source = await readTextFile(`${modsDir()}/${entry}`).catch(/** @returns {null} */ () => null);
     const parsed = parseManifest(source ?? "", folder);
-    if (parsed.manifest) {
+    if (parsed.manifest && !disabled.has(parsed.manifest.id)) {
       manifests.push(parsed.manifest);
     } else {
       errors.push(parsed.error);

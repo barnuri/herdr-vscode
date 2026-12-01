@@ -6,6 +6,10 @@
     { "title": "Preferences: Open User Settings (JSON)", "command": "herdr-vscode-activity.settingsJson", "args": {}, "words": "settings json preferences configuration" },
     { "title": "Preferences: Export Settings", "command": "herdr-vscode-activity.settingsExport", "args": {}, "words": "settings export backup sync" },
     { "title": "Preferences: Import Settings", "command": "herdr-vscode-activity.settingsImport", "args": {}, "words": "settings import restore sync" },
+    { "title": "Preferences: Sync Settings to Git", "command": "herdr-vscode-activity.settingsSyncPush", "args": {}, "words": "settings sync git push" },
+    { "title": "Preferences: Sync Settings from Git", "command": "herdr-vscode-activity.settingsSyncPull", "args": {}, "words": "settings sync git pull" },
+    { "title": "Extensions: Show Installed Extension Details", "command": "herdr-vscode-activity.extensionDetails", "args": {}, "words": "extensions details installed manifest" },
+    { "title": "Extensions: Bisect Extensions", "command": "herdr-vscode-activity.extensionBisect", "args": {}, "words": "extensions bisect troubleshoot disable" },
     { "title": "Profiles: Use Default Profile", "command": "herdr-vscode-activity.profileDefault", "args": {}, "words": "profile default settings" },
     { "title": "Preferences: Open Keyboard Shortcuts", "command": "herdr-vscode-activity.keybindings", "args": {}, "words": "keybindings keys shortcuts hotkeys" },
     { "title": "Preferences: Open Keyboard Shortcuts (JSON)", "command": "herdr-vscode-activity.keybindingsJson", "args": {}, "words": "keybindings keys json shortcuts" }

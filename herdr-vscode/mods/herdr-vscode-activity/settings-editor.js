@@ -5,10 +5,10 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { theme, exec, readTextFile, writeTextFile, checking } from "herdr";
 import { SETTINGS, settingId } from "./settings-schema.js";
 import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, MODIFIED_FILTER } from "./settings-editor-core.js";
-import { allSettings, exportUserSettings, importUserSettings, setSetting, setSettings, settingsDir, settingsPath, SETTINGS_BACKUP_FILE, whenSettings } from "./settings.js";
+import { allSettings, exportUserSettings, importUserSettings, setSetting, setSettings, settingsDir, settingsPath, SETTINGS_BACKUP_FILE, whenSettings, loadSettings, featureEnabled } from "./settings.js";
 import { showInViewer } from "./tabs.js";
 import { Icon, IconButton, TEXT } from "./ui.js";
-import { logError } from "./log.js";
+import { logError, toast } from "./log.js";
 
 const SYNC_MS = 500;
 const TOC_WIDTH = 170;
@@ -49,6 +49,52 @@ export async function importSettingsJson() {
     logError("herdr-vscode-activity", "could not import settings", error);
   }
 }
+
+async function syncSettings(direction) {
+  if (!featureEnabled("settingsSync")) {
+    return;
+  }
+  const repo = String(allSettings().settingsSync?.repo ?? "").trim();
+  if (!repo) {
+    toast("herdr-vscode-activity", { title: "Settings sync has no repository", body: "Set settingsSync.repo first.", level: "warning" });
+    return;
+  }
+  const target = `${repo}/settings.json`;
+  if (direction === "pull") {
+    const pulled = await exec("git", ["pull", "--ff-only"], { cwd: repo, timeout: 120000 });
+    if (pulled.code !== 0) {
+      return toast("herdr-vscode-activity", { title: "Settings sync pull failed", body: pulled.stderr.trim(), level: "error" });
+    }
+    const text = await readTextFile(target);
+    const expected = await readTextFile(settingsPath());
+    if (text === null) {
+      return toast("herdr-vscode-activity", { title: "Settings sync file is missing", body: target, level: "error" });
+    }
+    await writeTextFile(settingsPath(), text, expected);
+    await loadSettings({ force: true });
+    toast("herdr-vscode-activity", { title: "Settings synced from Git", body: target, level: "success" });
+    return;
+  }
+  const current = await readTextFile(settingsPath());
+  if (current === null) {
+    return toast("herdr-vscode-activity", { title: "Settings file is missing", body: settingsPath(), level: "error" });
+  }
+  const expected = await readTextFile(target);
+  await writeTextFile(target, current, expected);
+  const committed = await exec("git", ["add", "settings.json"], { cwd: repo });
+  if (committed.code !== 0) {
+    return toast("herdr-vscode-activity", { title: "Settings sync add failed", body: committed.stderr.trim(), level: "error" });
+  }
+  const commit = await exec("git", ["commit", "-m", "Sync herdr-vscode settings"], { cwd: repo });
+  if (commit.code !== 0 && !/nothing to commit/u.test(`${commit.stdout}\n${commit.stderr}`)) {
+    return toast("herdr-vscode-activity", { title: "Settings sync commit failed", body: commit.stderr.trim(), level: "error" });
+  }
+  const pushed = await exec("git", ["push"], { cwd: repo, timeout: 120000 });
+  toast("herdr-vscode-activity", { title: pushed.code === 0 ? "Settings synced to Git" : "Settings sync push failed", body: (pushed.stderr || pushed.stdout).trim(), level: pushed.code === 0 ? "success" : "error" });
+}
+
+export const syncSettingsPush = () => syncSettings("push");
+export const syncSettingsPull = () => syncSettings("pull");
 
 export function switchProfile(/** @type {string} */ name) {
   const profiles = allSettings().profiles?.items;
