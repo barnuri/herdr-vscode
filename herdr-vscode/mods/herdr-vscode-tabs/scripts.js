@@ -2,7 +2,7 @@
 // (packageManager, else the lockfile, else npm; switchable per project), and running a script.
 import { readTextFile, exec, run, shared, setShared, home, spaces } from "herdr";
 import { baseName } from "./ws.js";
-import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent } from "./tasks-core.js";
+import { MAKEFILES, JUSTFILES, CARGO_FILE, GO_FILE, searchDirs, detectTasks, withRecent, taskPresentation, taskReuse, tasksOnOpen } from "./tasks-core.js";
 import { TASKS_FILE, parseTasksJson, taskShellLine } from "./tasksjson-core.js";
 
 const MOD = "herdr-vscode-scripts";
@@ -152,6 +152,7 @@ export function runScript(project, entry, beside = false) {
 // Makefile, justfile, Cargo.toml and go.mod from `start` up to the repo top (tasks-core.js).
 const TASK_STORE_KEY = "herdr-vscode.tasks";
 const MAX_RECENT_TASKS = 5;
+const TASK_OPEN_KEY = "herdr-vscode.tasks.opened";
 
 /** @param {string[]} dirs @param {string[]} names @param {string | null | undefined} on @returns {Promise<{ text: string, dir: string } | null>} */
 async function nearestFile(dirs, names, on) {
@@ -181,7 +182,15 @@ export async function findTasks(start, top, on) {
   };
   const tasksJson = await readTextFile(`${found.root}/${TASKS_FILE}`, { on }).catch(() => /** @type {any} */ (null));
   const workspaceTasks = typeof tasksJson === "string" ? parseTasksJson(tasksJson, { root: found.root, context: { cwd: start } }) : [];
-  return { root: found.root, on, project, start, workspaceTasks, tasks: [.../** @type {any[]} */ (workspaceTasks), ...detectTasks(found)] };
+  const result = { root: found.root, on, project, start, workspaceTasks, tasks: [.../** @type {any[]} */ (workspaceTasks), ...detectTasks(found)] };
+  const opened = shared(TASK_OPEN_KEY) ?? {};
+  if (!opened[found.root]) {
+    setShared(TASK_OPEN_KEY, { ...opened, [found.root]: Date.now() });
+    for (const task of tasksOnOpen(workspaceTasks)) {
+      runTask(result, task);
+    }
+  }
+  return result;
 }
 
 // Tasks started from Run Task, newest last: { [task id]: { id, label, start, root, on, at, log?,
@@ -195,7 +204,8 @@ export const runningTasks = () => /** @type {Record<string, any>} */ (shared(TAS
 
 /** @param {any} entry */
 function rememberRun(entry) {
-  const kept = Object.values(runningTasks()).filter((other) => other.id !== entry.id).sort((a, b) => a.at - b.at).slice(1 - MAX_RUNNING);
+  const same = Object.values(runningTasks()).filter((other) => other.id !== entry.id);
+  const kept = same.sort((a, b) => a.at - b.at).slice(1 - MAX_RUNNING);
   setShared(TASKS_RUNNING_KEY, Object.fromEntries([...kept, entry].map((item) => [item.id, item])));
 }
 
@@ -206,21 +216,34 @@ export const recentTasks = (root) => /** @type {Record<string, string[]>} */ (sh
 export function runTask(found, task) {
   const saved = /** @type {Record<string, string[]>} */ (shared(TASK_STORE_KEY) ?? {});
   setShared(TASK_STORE_KEY, { ...saved, [found.root]: withRecent(recentTasks(found.root), task.id, MAX_RECENT_TASKS) });
-  const entry = { id: task.id, label: task.label, start: found.start ?? found.root, root: found.root, on: found.on ?? null, at: Date.now() };
+  const presentation = taskPresentation(/** @type {any} */ (task).presentation);
+  const reuse = taskReuse(Object.values(runningTasks()), task);
+  const focus = presentation.focus || presentation.reveal === "always";
+  if (reuse.reuse) {
+    if (presentation.showReuseMessage) {
+      setShared("herdr-vscode.tasks.reuse", { id: task.id, at: Date.now() });
+    }
+    return;
+  }
+  const entry = { id: task.id, label: task.label, start: found.start ?? found.root, root: found.root, on: found.on ?? null, at: Date.now(), active: true };
   if (task.source === "workspace") {
     const workspaceTask = /** @type {any} */ (task);
     const log = workspaceTask.matchers?.length && !found.on ? `/tmp/herdr-vscode-task-${entry.at}.log` : "";
-    rememberRun({ ...entry, log, cwd: task.cwd, matchers: workspaceTask.matchers ?? [], isBackground: Boolean(workspaceTask.isBackground) });
+    rememberRun({ ...entry, log, cwd: task.cwd, matchers: workspaceTask.matchers ?? [], isBackground: Boolean(workspaceTask.isBackground), presentation });
     const line = taskShellLine(found.workspaceTasks ?? [task], task.label, { log });
-    run("tab.new", { name: task.label, folder: task.cwd, argv: ["sh", "-c", line], space: spaces().find((/** @type {any} */ space) => space.active)?.id });
+    if (presentation.reveal !== "never") {
+      run("tab.new", { name: task.label, folder: task.cwd, argv: ["sh", "-c", line], space: spaces().find((/** @type {any} */ space) => space.active)?.id, focus });
+    }
     return;
   }
-  rememberRun(entry);
+  rememberRun({ ...entry, presentation });
   if (task.script && found.project) {
     runScript(found.project, task.script);
     return;
   }
-  run("tab.new", { name: task.label, folder: task.cwd, argv: task.argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id });
+  if (presentation.reveal !== "never") {
+    run("tab.new", { name: task.label, folder: task.cwd, argv: task.argv, space: spaces().find((/** @type {any} */ space) => space.active)?.id, focus });
+  }
 }
 
 // Tasks: Restart Running Task (TK-10): closes the newest task's tab, then runs it again with the

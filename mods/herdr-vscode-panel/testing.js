@@ -2,13 +2,13 @@
 // with a machine-readable reporter, and shows the results as a file > suite > test tree with
 // Run All Tests and Rerun Failed Tests. Results live in shared "herdr-vscode.tests" per repo top.
 import { div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { exec, readTextFile, shared, setShared } from "herdr";
+import { v_flex, h_flex, Input, InputState } from "gpui-base";
+import { exec, readTextFile, shared, setShared, playSound, watchFolder } from "herdr";
 import { ctx, baseName, repoTop } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { TEXT, Icon } from "./ui.js";
 import { toast } from "./log.js";
-import { detectRunners, testCommand, parseTestOutput, summarize, failedTests, mergeResults, testTree } from "./tests-core.js";
+import { detectRunners, testCommand, parseTestOutput, summarize, failedTests, mergeResults, testTree, filterTests, continuousChanges } from "./tests-core.js";
 
 export const TESTS_KEY = "herdr-vscode.tests";
 const TEST_TIMEOUT_MS = 600000;
@@ -89,13 +89,39 @@ export const testingMethods = {
     const tail = String(result.stderr || result.stdout).trim().split("\n").slice(-2).join(" ");
     const note = parsed.length ? null : `${runner} exited ${result.code} with no results: ${tail}`;
     setResults(top, { at: Date.now(), runner, results, note, running: null });
+    const changed = continuousChanges(previous?.results ?? [], results);
     const sum = summarize(results);
+    if (changed.length) {
+      setShared("herdr-vscode.tests.changed", { top, at: Date.now(), ids: changed.map((test) => test.id) });
+    }
+    playSound(sum.failed ? "blocked" : "done");
     toast("herdr-vscode-panel", /** @type {any} */ ({
       title: `Tests done in ${baseName(top)}`,
       body: `${sum.passed} passed, ${sum.failed} failed, ${sum.skipped} skipped`,
       level: sum.failed || note ? "error" : "success",
       timeout: NOTIFY_MS,
     }));
+  },
+
+  /** @param {any} cx */
+  watchTests(cx) {
+    const self = /** @type {any} */ (this);
+    if (self.testingWatch) {
+      return;
+    }
+    self.testingWatch = true;
+    cx.spawn(async (/** @type {any} */ watchCx) => {
+      for (;;) {
+        const context = ctx();
+        if (!context.cwd) {
+          await new Promise((resolve) => watchCx.timer.after(1000, resolve));
+          continue;
+        }
+        const top = (await repoTop(self.tops ?? new Map(), context.cwd, context.on)) ?? context.cwd;
+        await watchFolder(top).catch(() => null);
+        await self.testRepo(top, context.on, false);
+      }
+    });
   },
 
   /** @param {any} t @param {string} top @param {any} node @param {number} depth @param {any[]} rows */
@@ -141,6 +167,14 @@ export const testingMethods = {
     const button = (/** @type {string} */ id, /** @type {string} */ label, /** @type {string} */ tip, /** @type {(cx: any) => void} */ act) =>
       div().id(id).h(22).px(8).gap(5).flex().items_center().rounded(5).cursor_pointer().bg(t.raised).text_color(t.foreground)
         .hover((style) => style.bg(t.hover)).tooltip(tip).on_click((/** @type {any} */ _e, /** @type {any} */ cx) => act(cx)).child(label);
+    if (!self.testFilterInput) {
+      self.testFilterInput = InputState.new({ placeholder: "Filter tests" });
+      self.testFilterInput.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
+        self.testFilter = self.testFilterInput.value();
+        cx.notify();
+      });
+    }
+    self.testFilter = self.testFilterInput.value();
     const running = Object.entries(all).find(([, entry]) => entry.running);
     const toolbar = h_flex().h(28).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().id("ts-run").h(22).px(8).gap(5).flex().items_center().rounded(5).cursor_pointer()
@@ -148,10 +182,17 @@ export const testingMethods = {
         .tooltip("Run All Tests of the repo you are in").on_click((/** @type {any} */ _e, /** @type {any} */ cx) => self.runTests(cx))
         .child(Icon(running ? "spinner" : "play", 11)).child(running ? `Running ${baseName(running[0])}…` : "Run All Tests"))
       .child(button("ts-failed", "Rerun Failed Tests", "Run only the tests that failed in the last run", (cx) => self.runTests(cx, { failedOnly: true })))
+      .child(button("ts-watch", self.testingWatch ? "Watching…" : "Watch Tests", "Run tests again whenever the workspace changes", (cx) => self.watchTests(cx)))
+      .child(div().w(180).flex_none().child(Input.new(self.testFilterInput).id("ts-filter")))
+      .children(["all", "passed", "failed", "skipped"].map((status) => button(`ts-status-${status}`, status, `Show ${status} tests`, (cx) => {
+        self.testStatus = status;
+        cx.notify();
+      })))
       .child(div().flex_1());
     const body = v_flex().id("vp-tests").size_full().bg(t.background).text_size(TEXT.small).text_color(t.foreground).child(toolbar);
     const rows = [];
     for (const [top, entry] of Object.entries(all)) {
+      const filtered = filterTests(entry.results ?? [], { text: self.testFilter ?? "", status: self.testStatus ?? "all" });
       const sum = summarize(entry.results ?? []);
       rows.push(h_flex().id(`ts-h-${top}`).h(22).flex_none().px(10).gap(6).items_center().text_color(t.muted)
         .child(div().child(`${baseName(top)} · ${entry.runner ?? "no runner"}`))
@@ -159,7 +200,7 @@ export const testingMethods = {
       if (entry.note) {
         rows.push(div().id(`ts-note-${top}`).pl(28).pr(10).py(2).text_size(TEXT.caption).text_color(t.dim).child(entry.note));
       }
-      for (const node of testTree(entry.results ?? [])) {
+      for (const node of testTree(filtered)) {
         self.testRows(t, top, node, 1, rows);
       }
     }

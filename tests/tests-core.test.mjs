@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  continuousChanges,
   detectRunners,
   failedTests,
+  filterTests,
   mergeResults,
   parseJestJson,
   parseJunit,
@@ -91,4 +93,12 @@ test("merge a partial run and build the tree", () => {
   assert.equal(tree[0].status, "failed");
   assert.deepEqual(tree[0].children.map((node) => [node.label, node.status]), [["math", "failed"], ["top level", "passed"]]);
   assert.equal(testTree(merged)[0].status, "passed");
+});
+
+test("filter tests by text and status and report continuous-run transitions", () => {
+  const all = parseJunit(fixture("node-junit.xml"), { root: "/repo" });
+  assert.deepEqual(filterTests(all, { text: "math fails", status: "failed" }).map((item) => item.name), ["fails"]);
+  assert.equal(filterTests(all, { status: "skipped" }).length, 1);
+  const next = all.map((item) => item.name === "fails" ? { ...item, status: "passed" } : item);
+  assert.deepEqual(continuousChanges(all, next).map((item) => [item.name, item.status]), [["fails", "passed"]]);
 });

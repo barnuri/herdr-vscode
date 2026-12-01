@@ -1,10 +1,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile } from "herdr";
+import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound } from "herdr";
 import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
-import { filterProblems } from "./problem-filter-core.js";
+import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
@@ -288,6 +288,7 @@ export default class HerdrVscodePanel extends View {
       this.problemFilter = InputState.new({ placeholder: "Filter (e.g. text, !exclude, rule)" });
       this.problemFilter.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
       this.problemLevels = { errors: true, warnings: true, infos: true };
+      this.problemView = "tree";
       cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
     }
     if (view === HerdrVscodePanel.TESTS) {
@@ -901,6 +902,22 @@ export default class HerdrVscodePanel extends View {
         }
         if (JSON.stringify(next) !== JSON.stringify(known)) {
           setShared(HerdrVscodePanel.TASK_PROBLEMS_KEY, next);
+          for (const [id, entry] of Object.entries(next)) {
+            if (entry.items && JSON.stringify(entry) !== JSON.stringify(known[id]) && entry.watching === false) {
+              playSound(entry.items.some((item) => item.level === "error") ? "blocked" : "done");
+            }
+          }
+          const tracked = runningTasks();
+          let changedRunning = false;
+          for (const [id, entry] of Object.entries(next)) {
+            if (entry.items && entry.watching === false && tracked[id]?.active) {
+              tracked[id] = { ...tracked[id], active: false };
+              changedRunning = true;
+            }
+          }
+          if (changedRunning) {
+            setShared("herdr-vscode.tasks.running", tracked);
+          }
         }
       } finally {
         this.pollingTasks = false;
@@ -1096,7 +1113,13 @@ export default class HerdrVscodePanel extends View {
               cx.notify();
             })
             .child(glyph);
-        })));
+        }))
+        .child(div().id("pr-layout").h(22).px(6).flex().items_center().rounded(4).cursor_pointer().bg(t.raised).tooltip("Toggle Problems tree / table view")
+          .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => {
+            this.problemView = this.problemView === "tree" ? "table" : "tree";
+            cx.notify();
+          })
+          .child(this.problemView === "tree" ? "Tree" : "Table")));
   }
 
   // The Problems filter (PB-02) applied to a list; `rel` / `message` are what the terms match.
@@ -1166,6 +1189,7 @@ export default class HerdrVscodePanel extends View {
   /** @param {Theme} t @param {string} rootPath @param {string} rel @param {{item: any, index: number}[]} items @param {string} [key] @returns {any[]} */
   checkFileRows(t, rootPath, rel, items, key = rootPath) {
     const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+    const compact = this.problemView === "table";
     const fileRow = h_flex().id(`ck-f-${key}-${rel}`).h(22).flex_none().pl(24).pr(10).gap(6).items_center().text_color(/** @type {any} */ (t.foreground))
       .child(FileIcon(this.icons, rel, { size: 13 })).child(div().flex_none().max_w(260).truncate().child(baseName(rel)))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(dir))
@@ -1178,7 +1202,7 @@ export default class HerdrVscodePanel extends View {
       })
       .child(this.levelGlyph(t, item.level)).child(div().flex_1().min_w(0).truncate().child(item.message))
       .child(div().flex_none().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(`${item.rule ? `${item.rule}  ` : ""}[Ln ${item.line}, Col ${item.col}]`)));
-    return [fileRow, ...itemRows];
+    return compact ? itemRows : [fileRow, ...itemRows];
   }
 
   /** @param {Theme} t @param {Record<string, any>} checks @param {{name:string,path:string}[]} roots @returns {any[]} */
@@ -1216,7 +1240,7 @@ export default class HerdrVscodePanel extends View {
     const checks = HerdrVscodePanel.checks();
     const body = v_flex().id("vp-problems").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
       .child(this.problemsToolbar(t, checks));
-    const rows = [...this.workspaceProblemRows(t), ...this.checkRows(t, checks, roots)];
+    const rows = problemLayout([...this.workspaceProblemRows(t), ...this.checkRows(t, checks, roots)], this.problemView).map((item) => item);
     if (!rows.length) {
       return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(HerdrVscodePanel.NO_PROBLEMS));
     }

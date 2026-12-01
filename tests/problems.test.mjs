@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { filterProblems, filterSymbols, parseSymbols, SYMBOL_GREP } from "../shared/problem-filter-core.js";
+import { filterProblems, filterSymbols, parseSymbols, problemFileGroups, problemLayout, SYMBOL_GREP } from "../shared/problem-filter-core.js";
 
 const PROBLEMS = [
   { rel: "src/a.ts", message: "Type mismatch", rule: "2322", level: "error" },
@@ -40,6 +40,15 @@ test("workspace symbols from git grep output", () => {
   ]);
   assert.deepEqual(filterSymbols(symbols, "st").map((s) => s.name), ["Start", "Store", "makeStore"]);
   assert.deepEqual(filterSymbols(symbols, "mks").map((s) => s.name), ["makeStore"]);
+});
+
+test("problem file groups and table layout keep stable source keys", () => {
+  const rows = PROBLEMS.map((problem, index) => ({ ...problem, index }));
+  const groups = problemFileGroups(rows, (problem) => ({ rel: problem.rel, rootPath: "/r", source: "checks", title: "Checks" }));
+  assert.equal(groups.size, 3);
+  assert.equal([...groups.values()][0].items[0].index, 0);
+  assert.equal(problemLayout(rows, "table")[0].compact, true);
+  assert.equal(problemLayout(rows, "tree")[0].compact, false);
 });
 
 test("symbol grep runs on this repo", () => {
