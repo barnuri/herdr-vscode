@@ -25,6 +25,7 @@ import {
   tokenCookie,
 } from "../../shared/web-rpc-core.js";
 import { createNodeHost } from "./host-node.js";
+import { createTerminalService } from "./terminal-service.mjs";
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -44,7 +45,13 @@ const handlers = (host) => ({
   "terminals.send": (address, text) => host.terminals.send(String(address), String(text)),
   "terminals.read": (address, options) => host.terminals.read(String(address), options ?? {}),
   "terminals.kill": (address) => host.terminals.kill(String(address)),
+  ...webTerminalHandlers,
 });
+
+// The web terminal panel (W5): one params object per call, see terminal-service.mjs.
+const webTerminalHandlers = Object.fromEntries(
+  Object.entries(createTerminalService()).map(([name, handler]) => [name.replace(/^terminals\./u, "webterm."), (/** @type {any} */ params) => handler(params ?? {})]),
+);
 
 /**
  * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, settingsPath?: string, root?: string }} [options]

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>herdr-vscode web</title>
+  <style>
+    body { font: 13px system-ui, sans-serif; margin: 16px; background: #1e1e1e; color: #ccc; }
+    input { width: 480px; background: #252526; color: #ccc; border: 1px solid #3c3c3c; padding: 4px; }
+    button { background: #0e639c; color: #fff; border: 0; padding: 5px 10px; }
+    pre { background: #252526; padding: 8px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h3>herdr-vscode web (W1: connection check)</h3>
+  <form id="form">
+    <input id="folder" placeholder="Repo folder, absolute path">
+    <button>git status</button>
+  </form>
+  <pre id="out">connecting…</pre>
+  <script type="module">
+    import { connectWsHost } from "./host-ws.js";
+    const out = document.getElementById("out");
+    const folder = document.getElementById("folder");
+    try {
+      const host = await connectWsHost(`ws://${location.host}/rpc`, { notify: (note) => console.log(note) });
+      out.textContent = "connected";
+      folder.value = localStorage.getItem("herdr-vscode-web.folder") ?? "";
+      document.getElementById("form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        localStorage.setItem("herdr-vscode-web.folder", folder.value);
+        const result = await host.exec("git", ["status", "--short", "--branch"], { cwd: folder.value }).catch((error) => ({ code: -1, stdout: "", stderr: error.message }));
+        out.textContent = result.code === 0 ? result.stdout || "clean" : result.stderr;
+      });
+    } catch (error) {
+      out.textContent = String(error.message ?? error);
+    }
+  </script>
+</body>
+</html>

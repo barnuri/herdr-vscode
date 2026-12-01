@@ -20,6 +20,12 @@ export const RPC_METHODS = Object.freeze([
   "terminals.send",
   "terminals.read",
   "terminals.kill",
+  // The web terminal panel (W5, web/server/terminal-service.mjs).
+  "webterm.list",
+  "webterm.open",
+  "webterm.read",
+  "webterm.input",
+  "webterm.kill",
 ]);
 
 // Client → server: cancels an earlier `fs.watch` request by its id.
