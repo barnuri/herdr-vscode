@@ -359,7 +359,7 @@ class HerdrVscodeRunning extends View {
       .when(Boolean(folder.status), (el) => el.child(HerdrVscodeRunning.statusMark(folder.status, colors)))
       .child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(HerdrVscodeRunning.counts(folder)))
       .child(IconButton({ id: `new-${folder.path}`, icon: "plus", label: "New terminal here", onClick: () => this.newTerminal(folder) }))
-      .when(folder.rows.some((/** @type {any} */ row) => !row.attachOnly), (el) => el.child(IconButton({ id: `kill-${folder.path}`, icon: "x", label: "Close everything here", onClick: () => this.closeRows(`Close everything in ${folder.name}?`, folder.rows.filter((/** @type {any} */ row) => !row.attachOnly), true) })));
+      .when(folder.rows.length > 0, (el) => el.child(IconButton({ id: `kill-${folder.path}`, icon: "x", label: "Close everything here", onClick: () => this.closeRows(`Close everything in ${folder.name}?`, folder.rows, true) })));
   }
 
 
@@ -375,7 +375,7 @@ class HerdrVscodeRunning extends View {
       .child(HerdrVscodeRunning.programIcon(row.program))
       .child(div().flex_1().min_w(0).truncate().text_color(row.focused ? colors.foreground : colors.muted).child(name))
       .child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(row.orchSummary ? "orch" : ""))
-      .when(!row.attachOnly, (el) => el.child(IconButton({ id: `kill-${row.pane}`, icon: "x", label: "Close", onClick: () => this.closeRows(`Close ${row.label}?`, [row]) })));
+      .child(IconButton({ id: `kill-${row.pane}`, icon: "x", label: "Close", onClick: () => this.closeRows(`Close ${row.label}?`, [row]) }));
     const detailColor = row.orchSummary ? colors.ansi5 : colors.dim;
     return v_flex().id(`p-${row.pane}`).pl(6 + (depth + 1) * HerdrVscodeRunning.INDENT_PX).pr(6).cursor_pointer()
       .when(twoRows, (el) => el.py(HerdrVscodeRunning.CARD_PAD_PX))

@@ -1,4 +1,5 @@
 import { displayTitle } from "./terminal-core.js";
+import { HIDDEN_LABELS } from "./running-config.js";
 
 export { displayTitle };
 /** @typedef {{pane?: string, terminal?: string, tab?: string|null, space?: string|null, cwd?: string|null, title?: string, label?: string, name?: string, status?: string|null, app?: string|null, program?: any|null, branch?: string|null, focused?: boolean, labels?: Record<string, any>, attachOnly?: boolean}} RunningPane */
@@ -59,9 +60,16 @@ export function isOrchPane(pane) {
   return names.some((name) => /(?:^|[^a-z])orch(?:[^a-z]|$)/i.test(name));
 }
 
+/** @param {RunningPane|null|undefined} pane @returns {boolean} */
+export function hasHiddenLabel(pane) {
+  const labels = pane?.labels;
+  return Boolean(labels && typeof labels === "object") && HIDDEN_LABELS.some((key) => labels[key] !== undefined);
+}
+
 /** @param {RunningPane[]} panes @param {boolean} hideOrchTerminals @returns {RunningPane[]} */
 export function filterRunningPanes(panes, hideOrchTerminals) {
-  return hideOrchTerminals ? panes.filter((pane) => !isOrchPane(pane)) : panes;
+  const visible = panes.filter((pane) => !hasHiddenLabel(pane));
+  return hideOrchTerminals ? visible.filter((pane) => !isOrchPane(pane)) : visible;
 }
 
 // The terminal a command line attaches to: "hc attach [--observe] <address>", else null.

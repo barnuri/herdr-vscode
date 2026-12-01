@@ -222,6 +222,8 @@ mods/*/remote-url.js
 */mods/*/remote-url.js
 mods/*/repo-picker.js
 */mods/*/repo-picker.js
+mods/*/running-config.js
+*/mods/*/running-config.js
 mods/*/running-web-core.js
 */mods/*/running-web-core.js
 mods/*/scm-core.js
