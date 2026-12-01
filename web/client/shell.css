@@ -105,8 +105,6 @@ button:hover, button:focus-visible { background: #ffffff1a; outline: 2px solid v
   .view-card { grid-template-columns: minmax(0, 1fr) auto; }
   .view-card button { grid-row: auto; }
 }
-.terminal-list li { min-height: 44px; padding: 10px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.terminal-list li.active { background: var(--selected); }
 .statusbar { min-height: 24px; background: var(--status); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-x: auto; }
 .statusbar .error, .problem-row.error { color: var(--danger); }
 .web-status, .web-titlebar { display: flex; align-items: center; width: 100%; gap: 8px; min-width: 0; }
@@ -136,7 +134,7 @@ kbd { color: var(--muted); font: inherit; }
 .port-actions { flex-shrink: 0; }
 .port-action { min-height: 32px; padding: 4px 8px; }
 .port-phone-url { color: var(--accent); overflow-wrap: anywhere; }
-.web-panel-content { flex-direction: column; }
+.web-panel-content:not(:has(> .terminal-host)) { flex-direction: column; }
 .problem-row.warning { color: #d7ba7d; }
 .problem-root { color: var(--muted); white-space: nowrap; }
 
@@ -154,7 +152,7 @@ kbd { color: var(--muted); font: inherit; }
   .editor-body { padding: 8px; }
   .panel { width: 100%; height: min(42vh, 340px); }
   .terminal-list { width: 100px; }
-  .terminal-list li { min-height: 48px; }
+  .terminal-list li { min-height: 44px; padding: 10px 8px; }
   .statusbar { min-height: 44px; padding-bottom: env(safe-area-inset-bottom); }
   .status-action { min-height: 44px; }
   .panel-actions button { min-width: 44px; }
