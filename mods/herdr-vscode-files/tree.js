@@ -11,7 +11,8 @@ import { showInViewer } from "./tabs.js";
 import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
-import { activeGuideLevel } from "./tree-core.js";
+import { activeGuideLevel, problemMarks } from "./tree-core.js";
+import { mergeProblemChecks } from "./explorer-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { compareFilesTarget } from "./text-core.js";
 
@@ -519,7 +520,9 @@ export const treeMethods = {
     const mark = row.dir ? null : this.marks[row.rel];
     const below = row.dir && this.hasChangeBelow(row.rel);
     const ignored = this.isIgnoredPath(row.rel);
-    const color = this.rowColor(t, mark, below, ignored);
+    const problem = this.problems?.get(`${this.root}/${row.rel}`);
+    const problemColor = problem ? (problem.level === "error" ? t.ansi1 : t.ansi3) : null;
+    const color = problemColor ?? this.rowColor(t, mark, below, ignored);
     const selected = this.selected === row.rel;
     const chevron = row.dir ? Icon(row.open ? "chevron-down" : "chevron-right", 14).text_color(t.dim) : null;
     const el = h_flex()
@@ -527,8 +530,9 @@ export const treeMethods = {
       .bg(selected ? t.selected : TRANSPARENT).text_size(TEXT.body).cursor_pointer()
       .child(twistieSlot(chevron))
       .child(FileIcon(this.icons, `${this.root}/${row.rel}`, { dir: row.dir, open: row.open, size: 16 }))
-      .child(div().flex_1().min_w(0).truncate().text_color(color).when(ignored && !mark, (el) => el.opacity(0.6)).child(row.name))
+      .child(div().flex_1().min_w(0).truncate().text_color(color).when(ignored && !mark && !problem, (el) => el.opacity(0.6)).child(row.name))
       .when(Boolean(row.folder), (el) => el.child(div().max_w(140).truncate().text_size(TEXT.caption).text_color(t.dim).child(row.folder)))
+      .when(Boolean(problem), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(problemColor).child(String(problem.count))))
       .when(Boolean(mark), (el) => el.child(div().w(12).flex_none().text_size(TEXT.caption).text_color(color).child(mark)))
       .when(below && !mark, (el) => el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)));
     const selectedDir = this.selectedDir;
@@ -704,6 +708,7 @@ export const treeMethods = {
       return body.child(Message(this.error, true));
     }
     const rows = this.filter ? this.filterRows() : this.treeRows();
+    this.problems = problemMarks(mergeProblemChecks(shared("herdr-vscode.checks"), shared("herdr-vscode.lsp.diagnostics")));
     this.lastRows = rows;
     this.selectedDir = rows  .find((/** @type {TreeRow} */ row) => row.dir && row.rel === this.selected)?.rel ?? null;
     if (this.filter && !this.index) {

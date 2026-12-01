@@ -13,6 +13,7 @@ import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
 import { toast } from "./log.js";
 import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { accessibleDiffText } from "./explorer-core.js";
 
 const MOD = "herdr-vscode-changes";
 const DIFF_MIN_WIDTH = 400;
@@ -674,7 +675,8 @@ export const diffMethods = /** @type {any} */ ({
         .when(!ignoreWhitespace(), (el) => el.text_color(colors.muted).hover((style) => style.bg(colors.hover)))
         .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => this.setIgnoreWhitespace(!ignoreWhitespace(), cx)).child("¶"))
       .child(IconButton({ id: "d-inline", icon: "inline", label: "Inline", active: !this.split, size: 22, onClick: (cx) => this.setSplit(false, cx) }))
-      .child(IconButton({ id: "d-split", icon: "split", label: "Side by side", active: this.split, size: 22, onClick: (cx) => this.setSplit(true, cx) }));
+      .child(IconButton({ id: "d-split", icon: "split", label: "Side by side", active: this.split, size: 22, onClick: (cx) => this.setSplit(true, cx) }))
+      .child(IconButton({ id: "d-copy-text", icon: "copy", label: "Copy text-oriented diff", size: 22, disabled: !this.lines, onClick: (cx) => cx.write_to_clipboard(accessibleDiffText(this.lines)) }));
   },
 
   /** @param {any} colors @param {any} row @param {any} height */
