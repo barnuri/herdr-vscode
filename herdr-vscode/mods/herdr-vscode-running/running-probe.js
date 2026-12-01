@@ -16,6 +16,8 @@ class RunningProbe {
   // A repo read less than this long ago is not read again by the timer.
   static GIT_MIN_AGE_MS = 3000;
   static ORCH_REFRESH_MS = 3000;
+  // hc labels are re-read this often, so a label set while the panel runs shows up.
+  static HC_LABELS_TTL_MS = 10000;
   static ORCH_MAX_MS = 10000;
   static GIT_TIMEOUT_MS = 8000;
   static ORCH_TIMEOUT_MS = 5000;
@@ -38,7 +40,9 @@ class RunningProbe {
     /** @type {any[]} */
     this.terminals = [];
     this.attachLabels = new Map();
-    this.signature = "";
+    /** @type {Map<string, Record<string, string>>} hc labels of each terminal, from `hc get` */
+    this.hcLabels = new Map();
+    this.hcLabelsAt = new Map();
     this.fetchedAt = new Map();
     this.pacer = new PollPacer({ baseMs: RunningProbe.GIT_REFRESH_MS, maxMs: RunningProbe.GIT_MAX_MS });
     this.orchPacer = new PollPacer({ baseMs: RunningProbe.ORCH_REFRESH_MS, maxMs: RunningProbe.ORCH_MAX_MS });
@@ -83,24 +87,30 @@ class RunningProbe {
 
   /** @param {any[]} terminals @returns {Promise<void>} */
   async readAttachLabels(terminals) {
-    const todo = terminals.filter((terminal) => terminal.state === "live" && !this.attachLabels.has(terminal.address));
+    const now = Date.now();
+    const stale = (/** @type {string} */ address) => now - (this.hcLabelsAt.get(address) ?? 0) > RunningProbe.HC_LABELS_TTL_MS;
+    const todo = terminals.filter((terminal) => terminal.state === "live" && (!this.attachLabels.has(terminal.address) || stale(terminal.address)));
     await Promise.all(todo.map(async (terminal) => {
       const got = await hc(["get", terminal.address]).catch(/** @returns {null} */ () => null);
       let target = null;
+      let labels = {};
       try {
         const body = JSON.parse(got?.stdout ?? "{}");
         target = body.labels?.attach ?? attachTargetOf(body.argv);
+        labels = body.labels ?? {};
       } catch {
         target = null;
       }
       this.attachLabels.set(terminal.address, target);
+      this.hcLabels.set(terminal.address, labels);
+      this.hcLabelsAt.set(terminal.address, Date.now());
     }));
     for (const terminal of terminals) {
       const target = this.attachLabels.get(terminal.address);
-      if (target) {
-        terminal.labels = { ...terminal.labels, attach: target };
-      }
+      const labels = this.hcLabels.get(terminal.address) ?? {};
+      terminal.labels = { ...labels, ...terminal.labels, ...(target ? { attach: target } : {}) };
     }
+
   }
 
   /** @returns {(pane: import("./running-web-core.js").RunningPane) => (string|null)} */
