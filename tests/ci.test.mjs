@@ -47,3 +47,34 @@ build:
   ]);
   assert.deepEqual(gitlabVariables("build:\n  script: x\n"), []);
 });
+
+import { headStatus, headPollDue, HEAD_POLL_MS, PUSH_WAIT_MS } from "../shared/ci-core.js";
+
+test("headStatus: worst kind of HEAD's runs, null without runs (S-G13)", () => {
+  const runs = [
+    { sha: "abc", kind: "success", url: "u1", number: 1, workflow: "lint" },
+    { sha: "abc", kind: "running", url: "u2", number: 2, workflow: "test" },
+    { sha: "old", kind: "failure", url: "u3", number: 3 },
+  ];
+  const head = headStatus(runs, "abc");
+  assert.equal(head.kind, "running");
+  assert.equal(head.count, 2);
+  assert.equal(head.done, false);
+  assert.equal(head.url, "u2");
+  assert.deepEqual(head.runs.map((run) => run.name), ["lint", "test"]);
+  assert.equal(headStatus(runs, "nope"), null);
+  assert.equal(headStatus(runs, null), null);
+  assert.equal(headStatus([{ sha: "abc", kind: "success" }, { sha: "abc", kind: "failure" }], "abc").kind, "failure");
+  assert.equal(headStatus([{ sha: "abc", kind: "success" }], "abc").done, true);
+});
+
+test("headPollDue: polls while HEAD runs go, and after a push (S-G13)", () => {
+  const now = 1_000_000;
+  const lastAt = now - HEAD_POLL_MS;
+  assert.equal(headPollDue({ summary: { "/r": { head: { done: false } } }, poke: null, now, lastAt: now - 1 }), false);
+  assert.equal(headPollDue({ summary: { "/r": { head: { done: false } } }, poke: null, now, lastAt }), true);
+  assert.equal(headPollDue({ summary: { "/r": { head: { done: true }, at: now } }, poke: null, now, lastAt }), false);
+  assert.equal(headPollDue({ summary: { "/r": null }, poke: { root: "/r", at: now - 1000 }, now, lastAt }), true);
+  assert.equal(headPollDue({ summary: { "/r": { head: { done: true }, at: now } }, poke: { root: "/r", at: now - 1000 }, now, lastAt }), false);
+  assert.equal(headPollDue({ summary: {}, poke: { root: "/r", at: now - PUSH_WAIT_MS - 1 }, now, lastAt }), false);
+});

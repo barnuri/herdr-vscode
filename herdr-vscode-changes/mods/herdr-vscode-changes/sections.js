@@ -6,12 +6,12 @@ import { parseLog, LOG_FORMAT, timeAgo, parseRemote, providerOf, parseNameStatus
 import { GRAPH_FORMAT, parseGraphLog, refLabels, layoutGraph } from "./graph-core.js";
 import { initials, commitUrl, commitSearchArgs } from "./scm-core.js";
 import { colorSlot } from "./colors-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, markColor, tint } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, markColor, stateLook, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { askConfirm } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
 import { logError } from "./log.js";
-import { deleteBranchArgs, deleteRemoteBranchArgs, renameBranchArgs, integrateArgs, splitRemoteBranch, parseWorktreeList, worktreeAddArgs, prListArgs, parsePrList } from "./gitops-core.js";
+import { deleteBranchArgs, deleteRemoteBranchArgs, renameBranchArgs, integrateArgs, splitRemoteBranch, parseWorktreeList, worktreeAddArgs, prListArgs, parsePrList, prViewArgs, parsePrView, checksSummary } from "./gitops-core.js";
 
 const MOD = "herdr-vscode-changes";
 const GRAPH_MOD = "herdr-vscode-graph";
@@ -24,6 +24,10 @@ const TAGS = "tags";
 const COMPARE = "compare";
 const WORKTREES = "worktrees";
 const PULLS = "pulls";
+const PR_KIND = "pr";
+const PR_BODY_LINES = 8;
+const PR_TIMEOUT_MS = 30000;
+const PR_INDENT = 40;
 const STASH_KIND = "stash";
 const COMMIT_KIND = "commit";
 const INCOMING_KEY = "incoming";
@@ -599,6 +603,7 @@ export const sectionMethods = {
       case "worktreeAdd": return this.addWorktree(command.value);
       case "revealPath": return exec("open", [command.path]).catch(() => {});
       case "prCheckout": return this.checkoutPull(command.number, command.head);
+      case "prOverview": return this.togglePull(command.number, cx);
       case "createPull": return this.createPull();
       default: return undefined;
     }
@@ -973,22 +978,97 @@ export const sectionMethods = {
     if (!pulls.length) {
       return [Message("No open pull requests")];
     }
-    return pulls.map((/** @type {any} */ pr) => this.refRow(colors, `pr-${pr.number}`, {
+    return pulls.flatMap((/** @type {any} */ pr) => [this.refRow(colors, `pr-${pr.number}`, {
       icon: "merge",
       iconColor: pr.draft ? colors.dim : colors.ansi5,
       nameColor: pr.head === this.branch ? colors.accent : null,
       name: `#${pr.number} ${pr.title}`,
       sub: `${pr.author} · ${pr.head} → ${pr.base}${pr.draft ? " · draft" : ""}${pr.review ? ` · ${pr.review.toLowerCase().replace(/_/g, " ")}` : ""}`,
-      tip: `#${pr.number} ${pr.title}\n${pr.head} → ${pr.base} by ${pr.author}\nClick for actions`,
-      onClick: () => this.pullActions(pr),
+      tip: `#${pr.number} ${pr.title}\n${pr.head} → ${pr.base} by ${pr.author}\nClick for the overview, right-click for actions`,
+      onClick: (/** @type {any} */ cx) => this.togglePull(pr.number, cx),
       onMenu: () => this.pullActions(pr),
-    }));
+      right: [IconButton({ id: `pr-more-${pr.number}`, icon: "more", label: "Pull Request Actions…", size: 20, onClick: () => this.pullActions(pr) })],
+    }), ...this.pullOverview(colors, pr)]);
+  },
+
+  // PR-05: the overview reads `gh pr view` once per expand (click the row again to close, refresh to reread).
+  /** @param {number} number @param {any} cx */
+  togglePull(number, cx) {
+    const key = `${PR_KIND}:${number}`;
+    if (this.expanded.has(key)) {
+      this.expanded.delete(key);
+      cx.notify();
+      return;
+    }
+    this.expanded.set(key, null);
+    cx.notify();
+    const root = this.root;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await exec("gh", prViewArgs(number), { cwd: root, on: this.on ?? null, timeout: PR_TIMEOUT_MS }).catch((/** @type {any} */ error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
+      if (this.root !== root || !this.expanded.has(key)) {
+        return;
+      }
+      const view = result.code === 0 ? parsePrView(result.stdout) : null;
+      this.expanded.set(key, view ?? { error: `gh pr view failed: ${(result.stderr || result.stdout || "").trim().split("\n").pop() || "no data"}` });
+      cx.notify();
+    });
+  },
+
+  /** @param {any} colors @param {string} id @param {string} text @param {{ color?: any, icon?: string, iconColor?: any, url?: string|null, onClick?: () => void, tip?: string }} [options] */
+  overviewLine(colors, id, text, { color, icon, iconColor, url, onClick, tip } = {}) {
+    const click = onClick ?? (url ? () => exec("open", [url]).catch(() => {}) : null);
+    return h_flex().id(id).min_h(ROW_HEIGHT).flex_none().mx(4).pl(PR_INDENT).pr(8).gap(6).items_center().rounded(5).text_size(TEXT.small)
+      .when(Boolean(click), (el) => el.cursor_pointer().hover((style) => style.bg(colors.hover)).on_click(() => click?.()))
+      .when(Boolean(tip), (el) => el.tooltip(tip))
+      .when(Boolean(icon), (el) => el.child(Icon(/** @type {string} */ (icon), 12).text_color(iconColor ?? colors.dim)))
+      .child(div().flex_1().min_w(0).whitespace_normal().text_color(color ?? colors.foreground).child(text));
+  },
+
+  /** @param {any} colors @param {any} pr @returns {any[]} */
+  pullOverview(colors, pr) {
+    const key = `${PR_KIND}:${pr.number}`;
+    if (!this.expanded.has(key)) {
+      return [];
+    }
+    const view = this.expanded.get(key);
+    const id = `pro-${pr.number}`;
+    if (!view) {
+      return [this.overviewLine(colors, `${id}-loading`, "Loading pull request…", { color: colors.dim, icon: "spinner" })];
+    }
+    if (view.error) {
+      return [this.overviewLine(colors, `${id}-error`, view.error, { color: colors.ansi1, icon: "alert", iconColor: colors.ansi1 })];
+    }
+    const facts = [view.state.toLowerCase(), view.draft ? "draft" : "", view.review ? view.review.toLowerCase().replace(/_/g, " ") : "", view.mergeable === "CONFLICTING" ? "has conflicts" : view.mergeable === "MERGEABLE" ? "mergeable" : "", `+${view.additions} −${view.deletions}`].filter(Boolean).join(" · ");
+    const out = [this.overviewLine(colors, `${id}-state`, facts, { color: colors.muted ?? colors.foreground, icon: "merge", iconColor: colors.ansi5, url: view.url, tip: "Open on GitHub" })];
+    const body = view.body.split("\n").map((/** @type {string} */ line) => line.trimEnd()).filter(Boolean);
+    if (body.length) {
+      const shown = body.slice(0, PR_BODY_LINES).join("\n") + (body.length > PR_BODY_LINES ? "\n…" : "");
+      out.push(this.overviewLine(colors, `${id}-body`, shown, { color: colors.dim }));
+    }
+    const summary = checksSummary(view.counts);
+    out.push(this.overviewLine(colors, `${id}-checks`, summary ? `Checks: ${summary}` : "No checks", { icon: "ci", iconColor: stateLook(view.counts.failure ? "failure" : view.counts.running || view.counts.queued ? "running" : summary ? "success" : "skipped", colors).color, url: `${view.url}/checks` }));
+    view.checks.forEach((/** @type {any} */ check, /** @type {number} */ index) => {
+      const look = stateLook(check.kind, colors);
+      out.push(this.overviewLine(colors, `${id}-check-${index}`, `${look.glyph} ${check.name}`, { color: look.color, url: check.url, tip: check.url ? "Open this check" : undefined }));
+    });
+    for (const review of view.reviews) {
+      out.push(this.overviewLine(colors, `${id}-rv-${review.author}`, `${review.author} ${review.state.toLowerCase().replace(/_/g, " ")}`, { icon: "eye", color: review.state === "APPROVED" ? colors.ansi2 : review.state === "CHANGES_REQUESTED" ? colors.ansi1 : colors.muted }));
+    }
+    out.push(this.overviewLine(colors, `${id}-files`, `${view.files.length} changed file${view.files.length === 1 ? "" : "s"}`, { icon: "files", color: colors.muted ?? colors.foreground, url: `${view.url}/files` }));
+    for (const file of view.files) {
+      out.push(this.overviewLine(colors, `${id}-f-${file.path}`, `${file.path}  +${file.additions} −${file.deletions}`, {
+        icon: "file", tip: `Compare origin/${view.base}...origin/${view.head} (fetch first if the branch is not here)`,
+        onClick: () => showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, scope: COMPARE, base: `origin/${view.base}`, head: `origin/${view.head}` }, `${baseName(file.path)} (#${view.number})`),
+      }));
+    }
+    return out;
   },
 
   /** @param {any} pr @returns {any} */
   pullActions(pr) {
     const colors = theme();
     openScmMenu(this.uid, [
+      { id: "ov", icon: "eye", label: this.expanded.has(`${PR_KIND}:${pr.number}`) ? "Hide Overview" : "Show Overview", cmd: { cmd: "prOverview", number: pr.number } },
       { id: "co", icon: "download", color: colors.ansi2, label: "Checkout Pull Request…", cmd: { cmd: "prCheckout", number: pr.number, head: pr.head } },
       { id: "web", icon: "globe", color: colors.ansi4, label: "Open on GitHub", url: pr.url },
       { id: "files", icon: "files", label: "Review Changes on GitHub", url: `${pr.url}/files` },

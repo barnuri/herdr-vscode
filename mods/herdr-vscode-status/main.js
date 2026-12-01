@@ -32,6 +32,7 @@ class HerdrVscodeStatus extends View {
   static MENU_PADDING = 12;
   static COPY_TOAST_MS = 1500;
   static NO_UPSTREAM = "its upstream";
+  static SHORT_SHA = 7;
   static CI_WORDS = {
     success: "passed", failure: "failed", running: "running", queued: "queued",
     manual: "manual", canceled: "canceled", skipped: "skipped", warning: "warning",
@@ -318,9 +319,15 @@ class HerdrVscodeStatus extends View {
     }
     const ci = this.repo?.top ? /** @type {any} */ (shared("herdr-vscode.ci.summary"))?.[this.repo.top] : null;
     if (ci) {
-      const look = stateLook(ci.kind, t);
-      const word = HerdrVscodeStatus.CI_WORDS[/** @type {keyof typeof HerdrVscodeStatus.CI_WORDS} */ (ci.kind)] ?? ci.kind;
-      right.push(this.chip(t, "st-ci", { icon: "ci", color: look.color, tip: `CI: ${ci.label ?? word}${ci.number ? ` #${ci.number}` : ""} · open CI / CD`, onClick: () => this.showCi() },
+      // S-G13: the runs of HEAD win over the branch's newest run when CI built this commit.
+      const head = ci.head ?? null;
+      const kind = head?.kind ?? ci.kind;
+      const look = stateLook(kind, t);
+      const word = HerdrVscodeStatus.CI_WORDS[/** @type {keyof typeof HerdrVscodeStatus.CI_WORDS} */ (kind)] ?? kind;
+      const tip = head
+        ? `CI for HEAD ${String(head.sha).slice(0, HerdrVscodeStatus.SHORT_SHA)}: ${head.label} (${HerdrVscodeStatus.plural(head.count, "run")}) · open CI / CD`
+        : `CI: ${ci.label ?? word}${ci.number ? ` #${ci.number}` : ""} · open CI / CD`;
+      right.push(this.chip(t, "st-ci", { icon: "ci", color: look.color, tip, onClick: () => this.showCi() },
         div().child(`${look.glyph} ${word}`)));
     }
     const ws = workspace();

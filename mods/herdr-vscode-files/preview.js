@@ -11,6 +11,7 @@ import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
+import { recordSave } from "./local-history.js";
 
 const MOD = "herdr-vscode-files";
 const BLAME_W = 230;
@@ -699,6 +700,10 @@ export const previewMethods = /** @type {any} */ ({
         this.text = text;
         this.setDirty(false);
         bump(file.root);
+        // GH-04: keep a local history copy; the Timeline lists it and can restore it.
+        if (!file.on) {
+          recordSave(`${file.root}/${file.rel}`, text, quiet ? "autosave" : "save").then((entry) => entry && bump(file.root));
+        }
         if (!quiet) {
           toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
         }

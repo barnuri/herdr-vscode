@@ -50,6 +50,60 @@ export const labelOf = (kind) => LABELS[kind] ?? kind;
 /** @param {string} kind */
 export const isDone = (kind) => !ACTIVE_KINDS.includes(kind);
 
+// Worst first: the combined state of several runs is the first kind in this list that any run has.
+const HEAD_KIND_ORDER = ["failure", "running", "queued", "manual", "warning", "canceled", "success", "skipped"];
+
+/** @param {string} kind */
+function headRank(kind) {
+  const at = HEAD_KIND_ORDER.indexOf(kind);
+  return at < 0 ? HEAD_KIND_ORDER.length : at;
+}
+
+/**
+ * S-G13: every run of one commit (all its workflows) as one status, or null when no run built it.
+ * @param {{ sha?: string, kind: string, url?: string, number?: number, workflow?: string|null, title?: string|null }[]} runs
+ * @param {string|null|undefined} sha
+ */
+export function headStatus(runs, sha) {
+  if (!sha) {
+    return null;
+  }
+  const mine = (runs ?? []).filter((run) => run?.sha && run.sha === sha);
+  if (!mine.length) {
+    return null;
+  }
+  const worst = mine.reduce((best, run) => (headRank(run.kind) < headRank(best.kind) ? run : best));
+  return {
+    sha, kind: worst.kind, label: labelOf(worst.kind), count: mine.length, url: worst.url ?? null, number: worst.number ?? null,
+    done: mine.every((run) => isDone(run.kind)),
+    runs: mine.map((run) => ({ name: run.workflow ?? run.title ?? "", kind: run.kind, url: run.url ?? null })),
+  };
+}
+
+export const HEAD_POLL_MS = 15000;
+// After a push the runs show up on the server a few seconds later: keep asking this long.
+export const PUSH_WAIT_MS = 120000;
+
+/**
+ * S-G13: whether the CI summary should be read again now (more often than its normal minute) because
+ * HEAD's runs are still going, or a push happened and HEAD has no finished runs yet.
+ * @param {{ summary: Record<string, any>|null|undefined, poke: { root?: string, at: number }|null|undefined, now: number, lastAt: number }} state
+ */
+export function headPollDue({ summary, poke, now, lastAt }) {
+  if (now - lastAt < HEAD_POLL_MS) {
+    return false;
+  }
+  const entries = Object.values(summary ?? {});
+  if (entries.some((entry) => entry?.head && !entry.head.done)) {
+    return true;
+  }
+  if (!poke || now - poke.at > PUSH_WAIT_MS) {
+    return false;
+  }
+  const pushed = poke.root ? summary?.[poke.root] : null;
+  return !pushed?.head?.done || pushed.at < poke.at;
+}
+
 /** @param {any} pipeline */
 export function glRun(pipeline) {
   const kind = glKind(pipeline.status);

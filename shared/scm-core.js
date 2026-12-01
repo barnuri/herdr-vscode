@@ -179,6 +179,61 @@ export function subjectInfo(message) {
   return { len, level: subjectLevel(len) };
 }
 
+// S-G11: VS Code's git.inputValidation for the body. Line 2 must be blank, and body lines over 72
+// characters wrap badly in `git log`. Lines are 1-based like the editor.
+/** @param {string} message @returns {{ blankMissing: boolean, long: { line: number, len: number }[] }} */
+export function bodyInfo(message) {
+  const lines = String(message ?? "").split("\n");
+  const blankMissing = lines.length > 1 && lines[1].trim() !== "";
+  const long = [];
+  for (let index = 1; index < lines.length; index++) {
+    const len = lines[index].trimEnd().length;
+    if (len > SUBJECT_HARD_LIMIT) {
+      long.push({ line: index + 1, len });
+    }
+  }
+  return { blankMissing, long };
+}
+
+/** S-G11: one warning line for the commit box, or null. @param {string} message */
+export function bodyWarning(message) {
+  const { blankMissing, long } = bodyInfo(message);
+  const parts = [];
+  if (blankMissing) {
+    parts.push("Leave line 2 empty");
+  }
+  if (long.length === 1) {
+    parts.push(`Line ${long[0].line} has ${long[0].len} characters (limit ${SUBJECT_HARD_LIMIT})`);
+  } else if (long.length > 1) {
+    parts.push(`Lines ${long.map((item) => item.line).join(", ")} are over ${SUBJECT_HARD_LIMIT} characters`);
+  }
+  return parts.length ? parts.join(" · ") : null;
+}
+
+// SC-16: VS Code's Repositories section. roots = workspace roots, git = shared("herdr-vscode.git").
+/**
+ * @param {{ name: string, path: string, on?: string|null }[]} roots
+ * @param {Record<string, { branch?: string, ahead?: number, behind?: number, changed?: number, conflicts?: number, error?: string }>} git
+ * @param {string|null|undefined} current
+ */
+export function repoRows(roots, git, current) {
+  return (roots ?? []).map((root) => {
+    const status = git?.[root.path] ?? {};
+    return {
+      name: root.name,
+      path: root.path,
+      on: root.on ?? null,
+      active: root.path === current,
+      error: status.error ?? null,
+      branch: status.branch ?? "",
+      ahead: status.ahead ?? 0,
+      behind: status.behind ?? 0,
+      changed: status.changed ?? 0,
+      conflicts: status.conflicts ?? 0,
+    };
+  });
+}
+
 // A web link to a commit for GitHub / GitLab remotes, else null. remote = parseRemote(url) with
 // its host already resolved from an SSH alias.
 /**

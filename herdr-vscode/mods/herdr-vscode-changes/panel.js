@@ -1,14 +1,14 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
-import { theme, shared, exec, readTextFile } from "herdr";
+import { theme, shared, setShared, exec, readTextFile } from "herdr";
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { parseStatus, parseNumstat } from "./git-core.js";
 import { chooseContext } from "./ws-core.js";
-import { primaryAction, discardPlan, addGitIgnore, subjectInfo, hasConflictMarkers } from "./scm-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, Button, tint as tintRaw, SPIN_MS } from "./ui.js";
+import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers } from "./scm-core.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { isLight } from "./icons-core.js";
-import { workspace } from "./ws.js";
+import { workspace, setActive } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { RepoButton } from "./repo-picker.js";
 import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
@@ -44,6 +44,9 @@ const ROW_HEIGHT = 22;
 const GROUP_HEIGHT = 22;
 const GRAPH_GROUP = "graph";
 const COMMITS_SECTION = "commits";
+const REPOS_GROUP = "repositories";
+const CI_SUMMARY_KEY = "herdr-vscode.ci.summary";
+const CI_POKE_KEY = "herdr-vscode.ci.poke";
 // VS Code's gitDecoration colours (Dark Modern, Light Modern).
 const DECORATION = {
   dark: { M: "#E2C08D", A: "#73C991", U: "#73C991", R: "#73C991", C: "#73C991", D: "#C74E39", conflict: "#E4676B" },
@@ -54,6 +57,7 @@ const DISABLED_BUTTON_ALPHA = "80";
 const WRITE_TIMEOUT_MS = 120000;
 const SUCCESS_TIMEOUT_MS = 3000;
 const SHORT_SHA = 8;
+const CI_WAIT_SHOWN_MS = 120000;
 const COMMIT_MENU_WIDTH = 250;
 const ID_RADIX = 36;
 const ID_SUFFIX_START = 2;
@@ -249,6 +253,7 @@ export const panelMethods = /** @type {any} */ ({
     this.noRepo = null;
     this.on = context.on;
     this.source = context.source;
+    this.pokeCiAfterPush(top, parsed, head.code === 0 ? head.stdout.trim() : null);
     this.branch = parsed.detached ? null : parsed.branch;
     this.syncPlaceholder();
     this.detached = parsed.detached;
@@ -261,6 +266,16 @@ export const panelMethods = /** @type {any} */ ({
     this.operation = Object.hasOwn(OPERATIONS, operation?.stdout?.trim() ?? "") ? operation.stdout.trim() : null;
     this.error = null;
     return `${top}|${this.head}|${parsed.upstream}|${parsed.ahead}|${parsed.behind}|${status.stdout}`;
+  },
+
+  // S-G13: a push (ahead went to 0 on the same HEAD, or the branch was published) asks the CI mod to
+  // read HEAD's runs again soon instead of on its next minute.
+  pokeCiAfterPush(/** @type {string} */ top, /** @type {any} */ parsed, /** @type {string|null} */ head) {
+    const same = top === this.root && head && head === this.head;
+    const pushed = same && parsed.upstream && ((this.ahead > 0 && parsed.ahead === 0 && parsed.upstream === this.upstream) || (!this.upstream && parsed.upstream));
+    if (pushed) {
+      setShared(CI_POKE_KEY, { root: top, at: Date.now() });
+    }
   },
 
   async readRepo(/** @type {any} */ context, /** @type {any} */ key, /** @type {any} */ cx) {
@@ -1121,6 +1136,7 @@ export const panelMethods = /** @type {any} */ ({
 
   messageCard(/** @type {any} */ colors) {
     const info = subjectInfo(this.message.value());
+    const body = bodyWarning(this.message.value());
     const infoColor = info.level === "over" ? colors.ansi1 : info.level === "long" ? colors.ansi3 : colors.dim;
     return v_flex().id("c-card").flex_none().rounded(2).border_1().border_color(this.amend ? colors.ansi3 : colors.border).bg(colors.input ?? colors.background)
       .on_key_down((event, cx) => {
@@ -1143,7 +1159,69 @@ export const panelMethods = /** @type {any} */ ({
         .when(this.amend, (el) => el.child(h_flex().h(16).px(6).gap(4).items_center().rounded(8).bg(tint(colors.ansi3, "26")).text_size(TEXT.tiny).text_color(colors.ansi3)
           .child(Icon("pencil", 9)).child("AMEND")))
         .child(div().flex_1())
-        .when(info.len > 0, (el) => el.child(div().id("c-len").text_size(TEXT.tiny).text_color(infoColor).tooltip("Subject line length: 50 is tidy, 72 is the limit").child(`${info.len}`)))));
+        .when(info.len > 0, (el) => el.child(div().id("c-len").text_size(TEXT.tiny).text_color(infoColor).tooltip("Subject line length: 50 is tidy, 72 is the limit").child(`${info.len}`)))))
+      // S-G11: VS Code's body checks: a blank line 2, body lines up to 72 characters.
+      .when(Boolean(body), (el) => el.child(h_flex().id("c-body-warn").px(6).pb(3).gap(4).items_center().text_size(TEXT.tiny).text_color(colors.ansi3)
+        .child(Icon("alert", 9)).child(div().flex_1().min_w(0).whitespace_normal().child(/** @type {string} */ (body)))));
+  },
+
+  // S-G13: CI for the commit you are on, from the CI mod's summary (read again soon after a push).
+  ciHeadRow(/** @type {any} */ colors) {
+    const entry = /** @type {any} */ (shared(CI_SUMMARY_KEY))?.[this.root];
+    const head = entry?.head;
+    const poke = /** @type {any} */ (shared(CI_POKE_KEY));
+    const waiting = !head && poke?.root === this.root && Date.now() - poke.at < CI_WAIT_SHOWN_MS;
+    if (!this.head || (!waiting && head?.sha !== this.head)) {
+      return null;
+    }
+    const short = this.head.slice(0, SHORT_SHA);
+    if (!head || head.sha !== this.head) {
+      return h_flex().id("c-ci-head").h(20).px(2).gap(6).items_center().text_size(TEXT.small).text_color(colors.dim)
+        .child(Icon("spinner", 11).spin(SPIN_MS)).child(div().child(`Waiting for CI on ${short}…`));
+    }
+    const look = stateLook(head.kind, colors);
+    const tip = [`CI for HEAD ${short}: ${head.label}`, ...head.runs.map((/** @type {any} */ item) => `${stateLook(item.kind, colors).glyph} ${item.name}`), "Click to open the run in the browser"].join("\n");
+    return h_flex().id("c-ci-head").h(20).px(2).gap(6).items_center().rounded(4).cursor_pointer().text_size(TEXT.small)
+      .hover((style) => style.bg(colors.hover)).tooltip(tip)
+      .on_click(() => head.url && exec("open", [head.url]).catch(() => {}))
+      .child(Icon(head.done ? "ci" : "spinner", 11).text_color(look.color).when(!head.done, (el) => el.spin(SPIN_MS)))
+      .child(div().text_color(look.color).child(`${look.glyph} CI ${head.label}`))
+      .child(div().flex_1().min_w(0).truncate().text_color(colors.dim).child(`${short} · ${plural(head.count, "run")}`));
+  },
+
+  // SC-16: VS Code's Repositories section, shown when the workspace has more than one repo.
+  reposGroup(/** @type {any} */ colors) {
+    const roots = workspace()?.roots ?? [];
+    if (roots.length < 2) {
+      return [];
+    }
+    const rows = repoRows(roots, /** @type {any} */ (shared("herdr-vscode.git") ?? {}), this.root);
+    const out = [this.groupHead(colors, REPOS_GROUP, "Repositories", rows.length, null, null, [])];
+    if (this.closed.has(REPOS_GROUP)) {
+      return out;
+    }
+    for (const repo of rows) {
+      const key = `repo:${repo.path}`;
+      const sync = [repo.behind ? `${repo.behind}↓` : "", repo.ahead ? `${repo.ahead}↑` : ""].filter(Boolean).join(" ");
+      const row = h_flex().id(`repo-${repo.path}`).h(ROW_HEIGHT).flex_none().pl(treePadding(1)).pr(12).gap(6).items_center().cursor_pointer()
+        .bg(repo.active ? colors.selected ?? colors.hover : this.hot === key ? colors.hover : TRANSPARENT)
+        .tooltip(`${repo.path}${repo.error ? `\n${repo.error}` : ""}\nClick to show this repository`)
+        .on_click((_e, cx) => this.pickRepo(repo, cx))
+        .child(FileIcon(this.icons, repo.name, { dir: true, size: 14 }))
+        .child(div().flex_none().max_w(140).truncate().text_size(TEXT.body).text_color(repo.active ? colors.foreground : colors.muted ?? colors.foreground).child(repo.name))
+        .child(h_flex().flex_1().min_w(0).gap(4).items_center().text_size(TEXT.small).text_color(colors.dim)
+          .when(Boolean(repo.branch), (el) => el.child(Icon("branch", 11)).child(div().min_w(0).truncate().child(repo.branch)))
+          .when(Boolean(sync), (el) => el.child(div().flex_none().child(sync))))
+        .when(repo.conflicts > 0, (el) => el.child(this.pill(`${repo.conflicts} !`, colors.ansi1)))
+        .when(repo.changed > 0, (el) => el.child(this.countBadge(colors, repo.changed)));
+      out.push(this.hoverable(row, key));
+    }
+    return out;
+  },
+
+  pickRepo(/** @type {any} */ repo, /** @type {any} */ cx) {
+    setActive({ name: repo.name, path: repo.path, on: repo.on }, "pick");
+    this.refresh(cx);
   },
 
   // VS Code's primary action button: full width, blue, with a split dropdown.
@@ -1177,6 +1255,7 @@ export const panelMethods = /** @type {any} */ ({
     return v_flex().flex_none().pl(20).pr(12).pt(2).pb(6).gap(6)
       .child(this.messageCard(colors))
       .child(this.commitButton(colors))
+      .children([this.ciHeadRow(colors)].filter(Boolean))
       .when(Boolean(this.note), (el) => el.child(h_flex().gap(6).items_start().px(8).py(6).rounded(6).bg(tint(colors.ansi1, "1a"))
         .child(Icon("alert", 12).text_color(colors.ansi1))
         .child(div().flex_1().min_w(0).text_size(TEXT.small).text_color(colors.ansi1).whitespace_normal().child(this.note))
@@ -1236,6 +1315,7 @@ export const panelMethods = /** @type {any} */ ({
     if (this.part === HISTORY_PART) {
       return panel.child(body.children(this.renderSections(colors)));
     }
+    body.children(this.reposGroup(colors));
     body.child(this.commitBox(colors));
     const operation = OPERATIONS[this.operation ?? ""];
     body.children(this.group(colors, "conflicts", "Merge Changes", groups.conflicts, CONFLICT_SCOPE, colors.ansi1, "merge", [

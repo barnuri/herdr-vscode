@@ -20,6 +20,7 @@ mods/*/git-core.js
 mods/*/gitops-core.js
 mods/*/graph-core.js
 mods/*/hidden.js
+mods/*/history-core.js
 mods/*/icons-core.js
 mods/*/icons.js
 mods/*/jsonc.js
@@ -27,6 +28,7 @@ mods/*/kinds.js
 mods/*/layout-core.js
 mods/*/links-core.js
 mods/*/links.js
+mods/*/local-history.js
 mods/*/log.js
 mods/*/nav-core.js
 mods/*/output-core.js
