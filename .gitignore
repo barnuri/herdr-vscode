@@ -281,3 +281,5 @@ mods/*/ws-core.js
 mods/*/ws.js
 */mods/*/ws.js
 # end shared copies
+
+.playwright-cli/
