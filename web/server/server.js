@@ -204,11 +204,12 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   const address = /** @type {import("node:net").AddressInfo} */ (server.address());
   proxy = createPortProxy({ bind, pool: proxyPorts, selfPort: address.port });
   const urlHost = bind.includes(":") ? `[${bind}]` : bind;
+  const origin = `http://${urlHost}:${address.port}`;
   return {
     token,
     port: address.port,
-    origin: `http://${urlHost}:${address.port}`,
-    url: `http://${urlHost}:${address.port}/?token=${encodeURIComponent(token)}`,
+    origin,
+    url: noToken ? `${origin}/` : `${origin}/?token=${encodeURIComponent(token)}`,
     host: nodeHost,
     close: async () => {
       for (const client of clients) {
@@ -267,9 +268,12 @@ function parseArgs(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const started = await startServer(parseArgs(process.argv.slice(2)));
+    const options = parseArgs(process.argv.slice(2));
+    const started = await startServer(options);
     console.log(`herdr-vscode web: ${started.url}`);
-    console.log("Open that URL once; the token is then kept in a cookie. Anyone with the token can run commands as you.");
+    if (!options.noToken) {
+      console.log("Open that URL once; the token is then kept in a cookie. Anyone with the token can run commands as you.");
+    }
   } catch (error) {
     console.error(String(/** @type {Error} */ (error)?.message ?? error));
     process.exit(1);

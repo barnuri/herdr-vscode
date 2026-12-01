@@ -28,6 +28,16 @@ test("refuses a non-loopback bind without --allow-remote", async () => {
   await assert.rejects(startServer({ port: 0, host: "0.0.0.0" }), /--allow-remote/);
 });
 
+test("no-token mode publishes a token-free URL", async () => {
+  const open = await startServer({ port: 0, noToken: true });
+  try {
+    assert.equal(open.url, `${open.origin}/`);
+    assert.equal((await fetch(open.url)).status, 200);
+  } finally {
+    await open.close();
+  }
+});
+
 test("HTTP without the token gets 401", async () => {
   const response = await fetch(`${server.origin}/`);
   assert.equal(response.status, 401);
