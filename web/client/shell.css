@@ -63,4 +63,36 @@ button:hover { background: #ffffff1a; }
   .browser-toolbar { flex-wrap: wrap; }
   .browser-address { order: 2; flex-basis: 100%; }
   .browser-address button { min-width: 64px; }
+
+.mod-view { display: flex; flex-direction: column; min-height: 100%; gap: 8px; }
+.view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.view-toolbar input { flex: 1 1 140px; min-width: 0; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+.view-toolbar button, .view-card button, .view-card > button { min-width: 44px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); }
+.view-list { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.view-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; }
+.view-card header, .view-card > div { min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.view-card strong, .view-card small, .view-card code { min-width: 0; overflow-wrap: anywhere; }
+.view-card small, .view-card code, .muted { color: var(--muted); }
+.running-row { width: 100%; grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 8px; text-align: left; min-height: 44px; border: 0; border-top: 1px solid var(--border); }
+.script-row > div { flex-direction: column; align-items: flex-start; }
+.view-error { margin: 0; padding: 10px; color: #f48771; background: #3a1f1b; border-radius: 6px; white-space: pre-wrap; }
+.view-empty { padding: 16px 4px; color: var(--muted); }
+.repo-markers { color: #cca700; }
+.accent { color: var(--accent); }
+.update-toggles { display: flex; flex-direction: column; align-items: stretch; }
+.update-toggles label { display: flex; align-items: center; min-height: 44px; gap: 10px; }
+.update-toggles input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+@media (max-width: 720px) {
+  .workbench { position: relative; }
+  .activitybar { width: 52px; overflow-y: auto; }
+  .activitybar button { flex: 0 0 52px; width: 52px; height: 52px; }
+  .sidebar { width: min(72vw, 320px); position: absolute; inset: 0 auto 0 52px; z-index: 4; box-shadow: 8px 0 24px #0008; }
+  .sidebar-body { padding: 0 12px; }
+  .panel { height: 42vh; }
+  .terminal-list { width: 110px; }
+  .statusbar { overflow-x: auto; white-space: nowrap; min-height: 44px; height: 44px; }
+  .panel-tabs button, .panel-actions button { min-width: 44px; min-height: 44px; }
+  .view-card { grid-template-columns: minmax(0, 1fr) auto; }
+  .view-card button { grid-row: auto; }
 }

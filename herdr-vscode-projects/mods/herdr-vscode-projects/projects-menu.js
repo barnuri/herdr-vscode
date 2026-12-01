@@ -5,7 +5,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, run, props, closeOverlay, openOverlay, exec } from "herdr";
 import { repoWebPage } from "./remote-url.js";
 import { TEXT, Icon } from "./ui.js";
-import { MANUAL } from "./projects-core.js";
+import { MANUAL } from "./projects-web-core.js";
 import { toast } from "./log.js";
 
 class ProjectsMenu {

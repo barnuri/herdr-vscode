@@ -9,7 +9,10 @@ import { renderView } from "./views/index.js";
 import { createTabsVm } from "/shared/web-views-core.js";
 import { mountWebView, webViews } from "./views/index.js";
 import { views } from "./views/index.js";
+import * as registeredViews from "./views/index.js";
 
+const VIEW_REGISTRY = Object.fromEntries(Object.values(registeredViews).map((view) => [view.id, view]));
+let unmountView = () => {};
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
@@ -91,7 +94,8 @@ function renderLayout() {
   );
   $("sidebar").classList.toggle("hidden", !shell.sidebar);
   const view = ACTIVITY_VIEWS.find((entry) => entry.id === shell.view);
-  $("sidebar-title").textContent = view?.title ?? "";
+  const registered = VIEW_REGISTRY[shell.view];
+  $("sidebar-title").textContent = registered?.title ?? view?.title ?? "";
   renderSidebar(view?.id ?? "");
   $("panel").classList.toggle("hidden", !shell.panel);
   $("panel-tabs").replaceChildren(
@@ -200,6 +204,11 @@ function renderSidebar(view) {
     } else {
       body.textContent = "Open a terminal in a repository to use this view.";
     }
+  unmountView();
+  body.replaceChildren();
+  const registered = VIEW_REGISTRY[view];
+  if (registered) {
+    unmountView = registered.mount(body, host);
     return;
   }
   if (view !== "chat") {

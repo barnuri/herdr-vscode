@@ -202,6 +202,8 @@ mods/*/parity-workarounds.js
 */mods/*/parity-workarounds.js
 mods/*/partial-feature-core.js
 */mods/*/partial-feature-core.js
+mods/*/pending-web-core.js
+*/mods/*/pending-web-core.js
 mods/*/perf-core.js
 */mods/*/perf-core.js
 mods/*/poll-core.js
@@ -210,6 +212,8 @@ mods/*/ports-core.js
 */mods/*/ports-core.js
 mods/*/problem-filter-core.js
 */mods/*/problem-filter-core.js
+mods/*/projects-web-core.js
+*/mods/*/projects-web-core.js
 mods/*/prune-core.js
 */mods/*/prune-core.js
 mods/*/quickopen-core.js
@@ -218,8 +222,12 @@ mods/*/remote-url.js
 */mods/*/remote-url.js
 mods/*/repo-picker.js
 */mods/*/repo-picker.js
+mods/*/running-web-core.js
+*/mods/*/running-web-core.js
 mods/*/scm-core.js
 */mods/*/scm-core.js
+mods/*/scripts-core.js
+*/mods/*/scripts-core.js
 mods/*/scripts.js
 */mods/*/scripts.js
 mods/*/search-core.js
@@ -284,6 +292,8 @@ mods/*/web-shell-core.js
 */mods/*/web-shell-core.js
 mods/*/web-terminal-core.js
 */mods/*/web-terminal-core.js
+mods/*/web-view-models.js
+*/mods/*/web-view-models.js
 mods/*/web-views-core.js
 */mods/*/web-views-core.js
 mods/*/ws-core.js

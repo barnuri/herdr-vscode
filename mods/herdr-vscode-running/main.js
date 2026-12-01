@@ -5,7 +5,7 @@ import { repoTop, pruneShared } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
+import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, SORTS, GROUPINGS, CLOSE_MODES } from "./running-web-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
 import { hiddenSet, knownTitles, HIDDEN_KEY, TITLES_KEY } from "./hidden.js";

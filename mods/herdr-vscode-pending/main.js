@@ -8,7 +8,7 @@ import { timeAgo } from "./git-core.js";
 import { findNode } from "./layout-core.js";
 import { repoWebPage } from "./remote-url.js";
 import ContextMenu from "./context-menu.js";
-import { parseAudit, summaryText } from "./pending-core.js";
+import { parseAudit, summaryText } from "./pending-web-core.js";
 import { toast, logError } from "./log.js";
 import { runAction } from "./actions.js";
 import { featureEnabled, loadSettings, getSetting, pollInterval } from "./settings.js";
