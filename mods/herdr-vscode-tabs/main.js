@@ -13,6 +13,8 @@ import { logInfo, toast } from "./log.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
 import { featureEnabled, whenSettings, terminalsInPanel, getSetting } from "./settings.js";
+import { blockedFeatureCapabilities } from "./blocked-features.js";
+import { runBlockedCommand } from "./blocked-wiring-core.js";
 import { editorTabs } from "./terminal-core.js";
 import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, NAV_KEY, NAV_LINE_KEY, CLOSED_KEY } from "./nav-core.js";
 import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
@@ -254,7 +256,12 @@ class HerdrVscodeTabs extends View {
           this.openList();
         }
         if (command === "splitright" || command === "splitdown") {
-          HerdrVscodeTabs.splitEditor(command === "splitright" ? "right" : "down");
+          const blocked = blockedFeatureCapabilities();
+          if (blocked.workbench) {
+            runBlockedCommand(blocked, { command: "view.splitEditorGroup", groupId: HerdrVscodeTabs.activeSpace()?.id ?? "", side: command === "splitright" ? "right" : "down" });
+          } else {
+            HerdrVscodeTabs.splitEditor(command === "splitright" ? "right" : "down");
+          }
         }
         const groupDirections = { groupLeft: "left", groupRight: "right", groupUp: "up", groupDown: "down", swapGroupLeft: "swapLeft", swapGroupRight: "swapRight" };
         if (Object.hasOwn(groupDirections, command)) {

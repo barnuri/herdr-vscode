@@ -12,6 +12,8 @@ import { confirmMethods } from "./actions.js";
 import { loadIcons } from "./icons.js";
 import { RepoMenu } from "./repo-picker.js";
 import { ConfirmView } from "./ui.js";
+import { blockedFeatureCapabilities } from "./blocked-features.js";
+import { runBlockedCommand } from "./blocked-wiring-core.js";
 
 /** @typedef {{repoMenu?: any, confirm?: any, overlay?: any, scmMenu?: any, scmAsk?: any, mode?: string, part?: string}} ViewOptions */
 
@@ -56,6 +58,10 @@ class HerdrVscodeChanges extends View {
     }
     if (options.mode === HerdrVscodeChanges.VIEW_MODE) {
       this.mode = HerdrVscodeChanges.VIEW_MODE;
+      const blocked = blockedFeatureCapabilities();
+      if (blocked.merge) {
+        runBlockedCommand(blocked, { command: "view.mergeEditor", groupId: options.groupId, layout: options.layout });
+      }
       if (!checking()) {
         /** @type {any} */ (this).initDiff(options, cx);
       }

@@ -180,6 +180,7 @@ export const SETTINGS = Object.freeze([
   { section: "features", key: "blockedWorkbenchLayout", type: "boolean", default: true, description: "Enable floating windows and shared editor groups when Herdr exposes layout APIs" },
   { section: "features", key: "blockedAccessibility", type: "boolean", default: true, description: "Enable screen-reader and renderer accessibility features when Herdr exposes accessibility APIs" },
   { section: "features", key: "blockedProductIcons", type: "boolean", default: true, description: "Enable product icon themes when Herdr exposes an icon-theme API" },
+  { section: "features", key: "blockedModalInput", type: "boolean", default: true, description: "Enable keymap extensions when Herdr exposes a modal editor input API" },
   { section: "polling", key: "activityMs", type: "number", default: 1500, min: 250, max: 300000, step: 250, description: "Activity Bar badge refresh interval in milliseconds" },
   { section: "polling", key: "ciMs", type: "number", default: 30000, min: 1000, max: 600000, step: 1000, description: "CI / CD list refresh interval in milliseconds" },
   { section: "polling", key: "sourceControlMs", type: "number", default: 10000, min: 1000, max: 600000, step: 1000, description: "Source Control refresh interval in milliseconds" },

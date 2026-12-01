@@ -9,6 +9,8 @@ import { findNode, zenToggle, withPanelAt, withViewMoved, withViewMovedTo, stack
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
+import { blockedFeatureCapabilities } from "./blocked-features.js";
+import { blockedAccessibilityView, runBlockedCommand } from "./blocked-wiring-core.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
 import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile, syncSettingsPush, syncSettingsPull } from "./settings-editor.js";
 import { extensionBisectSteps } from "./parity-workarounds.js";
@@ -189,6 +191,10 @@ class HerdrVscodeActivity extends View {
 
   /** @param {string} command @param {HostContext} cx */
   handleCommand(command, cx) {
+    const blocked = command.startsWith("extension.") || command === "view.showExtensionsMarketplace" || command === "view.toggleAccessibleView" ? blockedFeatureCapabilities() : null;
+    if (blocked) {
+      runBlockedCommand(blocked, { command, ...props() }).then(() => cx.notify());
+    }
     if (HerdrVscodeActivity.views().some((view) => view.id === command)) {
       this.show(command, cx);
     }
@@ -712,12 +718,15 @@ class HerdrVscodeActivity extends View {
       return this.renderTitle();
     }
     const t = this.colors ?? theme();
+    const blocked = blockedFeatureCapabilities();
+    this.blockedA11y = blockedAccessibilityView(blocked);
     const root = /** @type {any} */ (layout());
     const present = new Set([HerdrVscodeActivity.STACK, SECONDARY.stack].flatMap((id) => (findNode(root, id)?.children ?? []).map((child) => child.id)));
     const shownIds = [this.shown(), this.shownSecondary()];
     const badges = this.badges(t);
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
     return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
+      .when(Boolean(this.blockedA11y), (el) => el.opacity(this.blockedA11y.opacity))
       .on_window_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         if (this.drag) {
           this.drag = null;

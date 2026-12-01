@@ -168,7 +168,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | SC-04 | Commit | Must | Done | Commit, All, & Push, & Sync, Amend; evidence: `mods/herdr-vscode-changes/panel.js:26` | - |
 | SC-05 | Amend and undo commit | Should | Done | Amend and Undo Last Commit are implemented with graph actions; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
 | SC-06 | Discard changes | Must | Done | file, all, hunk; new files to Trash; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
-| SC-07 | Gutter indicators, quick diff | Must | Blocked | no line decorations (S-G6); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-editor-core.js | P4 (#1239) |
+| SC-07 | Gutter indicators, quick diff | Must | Blocked | no line decorations (S-G6); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-editor-core.js; wired: mods/herdr-vscode-files/preview.js | P4 (#1239) |
 | SC-08 | Open change diff | Must | Done | changes/diff.js; evidence: `mods/herdr-vscode-changes/panel.js:4` | - |
 | SC-09 | Tree / list | Should | Done | `scm.view`; evidence: `mods/herdr-vscode-changes/panel.js:21` | - |
 | SC-10 | Branches | Must | Done | branch create, checkout, rename, safe/force delete and remote delete are implemented; evidence: `shared/gitops-core.js:1` | - |
@@ -188,11 +188,11 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| MC-01 | Conflict marker highlight | Must | Blocked | own tokenizer can colour markers in the read-only preview; edit mode needs decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-editor-core.js | P4 (#1239) |
+| MC-01 | Conflict marker highlight | Must | Blocked | own tokenizer can colour markers in the read-only preview; edit mode needs decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-editor-core.js; wired: mods/herdr-vscode-files/preview.js | P4 (#1239) |
 | MC-02 | Accept Current / Incoming / Both | Must | Done | per-block conflict parser accepts Current/Incoming/Both and whole-file actions exist; evidence: `shared/conflict-core.js:71` | - |
 | MC-03 | Next / previous conflict | Should | Done | next/previous conflict navigation is implemented in files and diff conflict bars; evidence: `mods/herdr-vscode-files/conflicts.js:76` | - |
-| MC-04 | 3-way merge editor | Should | Blocked | needs decorations and scroll sync; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-merge-core.js | P4 (#1239, #1315) |
-| MC-05 | Manual edits and layouts | Nice | Blocked | after MC-04; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-merge-core.js | P4 |
+| MC-04 | 3-way merge editor | Should | Blocked | needs decorations and scroll sync; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-merge-core.js; wired: mods/herdr-vscode-changes/main.js | P4 (#1239, #1315) |
+| MC-05 | Manual edits and layouts | Nice | Blocked | after MC-04; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-merge-core.js; wired: mods/herdr-vscode-changes/main.js | P4 |
 | MC-06 | Complete or abort | Must | Done | resolved, continue and abort commands are wired in Source Control; evidence: `mods/herdr-vscode-changes/panel.js:6` | - |
 | MC-07 | Resolve with AI | Nice | Done | conflicted files can be handed to the focused agent terminal without granting mutation commands; live toggle: `features.resolveConflictWithAi`; evidence: `mods/herdr-vscode-changes/panel.js:276` | - |
 
@@ -240,12 +240,12 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TM-08 | Copy, paste, select all | Must | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:27` | - |
 | TM-09 | Find in terminal | Must | Done | Herdr `terminal.search`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
 | TM-10 | Run selected text / file | Should | Done | Run Active File In Active Terminal sends the active file command through `hc`; evidence: `mods/herdr-vscode-panel/main.js:674` | - |
-| TM-11 | Shell integration marks | Should | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-terminal-core.js | P4 (#1597) |
+| TM-11 | Shell integration marks | Should | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 (#1597) |
 | TM-12 | Run recent command / directory | Should | Done | Run Recent Terminal Command reads shell history and sends the selected command; evidence: `shared/terminal-core.js:35` | - |
 | TM-13 | CWD detection | Should | Done | terminal creation uses the focused split/repository CWD and reports pane folders; evidence: `mods/herdr-vscode-panel/main.js:349` | - |
-| TM-14 | Terminal sticky scroll | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js | P4 |
-| TM-15 | Terminal IntelliSense | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js | P4 |
-| TM-16 | Terminal quick fixes | Nice | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js | P4 (#1597) |
+| TM-14 | Terminal sticky scroll | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 |
+| TM-15 | Terminal IntelliSense | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 |
+| TM-16 | Terminal quick fixes | Nice | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 (#1597) |
 | TM-17 | Drop paths into terminal | Should | Done | Herdr `drag_paths` to terminals; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
 | TM-18 | Keybinding passthrough | Should | Done | terminal select/copy/clear, mouse-menu and scroll commands target the shown terminal; evidence: `shared/terminal-core.js:45` | - |
 | TM-19 | Clear, kill, restart | Must | Done | Clear, kill and restart/duplicate terminal commands are exposed in the panel and palette; evidence: `mods/herdr-vscode-panel/main.js:349` | - |
@@ -352,9 +352,9 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ST-06 | Profiles | Nice | Done | named settings profiles can be stored and selected at runtime; evidence: `shared/settings.js:80` | - |
 | ST-07 | Keyboard Shortcuts editor | Must | Done | Keyboard Shortcuts view is searchable and grouped from `keys.json`; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:38` | - |
 | ST-08 | keybindings.json | Must | Partial | the shortcut viewer reads Herdr and mod bindings, displays object-form app-command arguments and readable section contexts; VS Code-compatible authoring still lacks a `when` predicate evaluator, mod-command argument dispatch, conflict resolution, and a keybinding mutation/write API; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:12` | P4 (#835) |
-| ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
+| ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-files/preview.js | P4 (#1398) |
 | ST-10 | Command line | Must | Done | `hv` supports path:line, `--diff` and `--wait`; evidence: `tools/hv:3` | - |
-| ST-11 | Extension recommendations | Nice | Blocked | installed manifests can declare `recommended`, but Herdr exposes no catalog or recommendation-source API from which a mod can list uninstalled extensions; evidence: `shared/extensions.js:7`; prepared: shared/blocked-extension-core.js | Later |
+| ST-11 | Extension recommendations | Nice | Blocked | installed manifests can declare `recommended`, but Herdr exposes no catalog or recommendation-source API from which a mod can list uninstalled extensions; evidence: `shared/extensions.js:7`; prepared: shared/blocked-extension-core.js; wired: mods/herdr-vscode-activity/main.js | Later |
 
 ### TH - Themes and icons
 
@@ -364,7 +364,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | TH-02 | Follow OS light / dark | Should | Done | macOS appearance polling switches the configured light/dark theme; evidence: `mods/herdr-vscode-activity/main.js:240` | - |
 | TH-03 | Color customization | Nice | Done | workbench color customizations validate and apply supported theme overrides; evidence: `mods/herdr-vscode-activity/main.js:210` | - |
 | TH-04 | File icon themes | Should | Done | herdr-vscode-icons; evidence: `shared/theme-core.js:4` | - |
-| TH-05 | Product icon themes | Nice | Blocked | Herdr UI icons; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-icons-core.js | Later |
+| TH-05 | Product icon themes | Nice | Blocked | Herdr UI icons; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-icons-core.js; wired: mods/herdr-vscode-icons/main.js | Later |
 | TH-06 | Fonts | Must | Done | `editor.font*`, Herdr font settings; evidence: `shared/theme-core.js:4` | - |
 | TH-07 | Window zoom | Must | Done | Herdr `app.zoom_in/out`; evidence: `shared/theme-core.js:1` | - |
 
@@ -383,9 +383,9 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | WB-09 | Pinned tabs | Should | Done | tabs/main.js; evidence: `shared/layout-core.js:1` | - |
 | WB-10 | Wrapped tabs, sizing | Nice | Done | `tabs.sizing` and wrap settings are applied by the tab renderer; evidence: `mods/herdr-vscode-tabs/main.js:1` | - |
 | WB-11 | Maximize group | Should | Done | Herdr `pane.zoom`; evidence: `shared/layout-core.js:1` | - |
-| WB-12 | Split in group | Nice | Blocked | one `EditorState` per buffer, no shared model; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-workbench-core.js | P4 |
-| WB-13 | Floating windows | Nice | Blocked | no extra window API; evidence: `~/.config/herdr-app/herdr.d.ts:270`; prepared: shared/blocked-workbench-core.js | P4 |
-| WB-14 | Locked groups | Nice | Blocked | Herdr exposes no editor-group object or group-level locked state, so a mod cannot preserve a tab while other groups accept opens; evidence: `~/.config/herdr-app/herdr.d.ts:210`; prepared: shared/blocked-workbench-core.js | P4 |
+| WB-12 | Split in group | Nice | Blocked | one `EditorState` per buffer, no shared model; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-workbench-core.js; wired: mods/herdr-vscode-tabs/main.js | P4 |
+| WB-13 | Floating windows | Nice | Blocked | no extra window API; evidence: `~/.config/herdr-app/herdr.d.ts:270`; prepared: shared/blocked-workbench-core.js; wired: mods/herdr-vscode-tabs/main.js | P4 |
+| WB-14 | Locked groups | Nice | Blocked | Herdr exposes no editor-group object or group-level locked state, so a mod cannot preserve a tab while other groups accept opens; evidence: `~/.config/herdr-app/herdr.d.ts:210`; prepared: shared/blocked-workbench-core.js; wired: mods/herdr-vscode-tabs/main.js | P4 |
 | WB-15 | Zen and centered layout | Nice | Done | Zen Mode hides and restores the activity, side bar, panel and status regions; evidence: `shared/layout-core.js:210` | - |
 | WB-16 | Status bar | Must | Done | status shows line, column, selection length, language, indentation, EOL, branch and counts; live toggle: `features.cursorPosition`; evidence: `mods/herdr-vscode-status/main.js:126` | - |
 | WB-17 | Breadcrumbs | Should | Done | breadcrumbs include path and current symbol names from the editor parser; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
@@ -408,10 +408,10 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| XT-01 | Marketplace | Must | Blocked | installed extension views are discovered from `herdr-vscode-extension.json`; marketplace search, feeds and acquisition are blocked because mods have no gallery catalog/query or install API; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| XT-02 | Manage extensions | Must | Blocked | mods can scan installed manifests, but cannot install, uninstall, enable or disable a mod at runtime because Herdr exposes no mod lifecycle commands; evidence: `~/.config/herdr-app/herdr.d.ts:55` | P4 |
+| XT-01 | Marketplace | Must | Blocked | installed extension views are discovered from `herdr-vscode-extension.json`; marketplace search, feeds and acquisition are blocked because mods have no gallery catalog/query or install API; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-activity/main.js | P4 |
+| XT-02 | Manage extensions | Must | Blocked | mods can scan installed manifests, but cannot install, uninstall, enable or disable a mod at runtime because Herdr exposes no mod lifecycle commands; evidence: `~/.config/herdr-app/herdr.d.ts:55`; wired: mods/herdr-vscode-activity/main.js | P4 |
 | XT-03 | Extension details | Nice | Partial | installed manifest details are shown from local extension metadata; Marketplace/gallery item details remain blocked by the missing extension gallery metadata query API; evidence: `mods/herdr-vscode-activity/main.js:218` | P4 |
-| XT-04 | VSIX, pre-release | Nice | Blocked | Herdr has a folder/mod package model, not a VSIX import/package query API, and exposes no pre-release channel metadata; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| XT-04 | VSIX, pre-release | Nice | Blocked | Herdr has a folder/mod package model, not a VSIX import/package query API, and exposes no pre-release channel metadata; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-activity/main.js | P4 |
 | XT-05 | Extension bisect | Nice | Partial | command computes stable halves and persists the disabled complement for the next restart, but full automated bisect remains blocked because Herdr lacks a mod enable/disable/restart lifecycle API; evidence: `mods/herdr-vscode-activity/main.js:222`, `shared/parity-workarounds.js:20` | P4 |
 | XT-06 | Language and debug extensibility | Must | Blocked | no LSP / DAP transport; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#723, #1411) |
 
@@ -442,10 +442,10 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
 | AC-01 | Keyboard-only operation | Must | Done | Explorer and SCM trees use shared tree-key navigation and row actions; evidence: `shared/tree-core.js:191` | - |
-| AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| AC-03 | Accessible View | Nice | Blocked | as AC-02; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-activity/main.js | P4 |
+| AC-03 | Accessible View | Nice | Blocked | as AC-02; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-activity/main.js | P4 |
 | AC-04 | Accessibility signals | Nice | Partial | tracked non-background tasks play Herdr success and failure sounds at end; live toggle: `features.taskSounds`; other accessibility signals still need event hooks; evidence: `mods/herdr-vscode-panel/main.js:934` | Later |
-| AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
+| AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-activity/main.js | P4 |
 | AC-06 | Accessible diff viewer | Nice | Done | the diff header copies a text-oriented unified form for assistive tools; evidence: `mods/herdr-vscode-changes/diff.js:687` | - |
 
 ### AI - AI and chat

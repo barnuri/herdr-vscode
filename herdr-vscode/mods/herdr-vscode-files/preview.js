@@ -15,6 +15,8 @@ import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 import { editorModeMethods } from "./editor-mode.js";
+import { blockedFeatureCapabilities } from "./blocked-features.js";
+import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
 import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
 import { conflictChoice } from "./explorer-core.js";
@@ -457,6 +459,10 @@ export const previewMethods = /** @type {any} */ ({
       this.saved = text;
     }
     this.text = text;
+    const blocked = blockedFeatureCapabilities();
+    if (this.editor && blocked.editor) {
+      setBlockedEditorDecorations(blocked, this.editor, text);
+    }
     this.publishEol(file, text);
     const laid = this.layoutText(file, text, MAX_LINES);
     this.lines = laid.lines;
@@ -1096,6 +1102,11 @@ export const previewMethods = /** @type {any} */ ({
           if (event.key === "s" && event.modifiers?.platform) {
             cx.stop_propagation();
             this.save(cx);
+            return;
+          }
+          const blocked = blockedFeatureCapabilities();
+          if (blocked.modalInput && sendBlockedModalInput(blocked, blocked.modalInput.state(), event.key) !== null) {
+            cx.stop_propagation();
             return;
           }
           this.findKey(event, cx);
