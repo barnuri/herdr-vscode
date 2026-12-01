@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes } from "herdr";
-import { OS_SCHEME_ARGS, osScheme, themeForScheme } from "./theme-core.js";
+import { OS_SCHEME_ARGS, osScheme, themeForScheme, applyColorOverrides } from "./theme-core.js";
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { IconAt } from "./ui.js";
@@ -10,7 +10,7 @@ import { extensions, scanExtensions, publishExtensions, modsDir } from "./extens
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings } from "./settings.js";
-import { settingsEditorMethods, openSettingsJson } from "./settings-editor.js";
+import { settingsEditorMethods, openSettingsJson, exportSettingsJson, importSettingsJson, switchProfile } from "./settings-editor.js";
 import { keybindingsEditorMethods, openKeybindingsJson } from "./keybindings-editor.js";
 
 /** @typedef {any} HostContext */
@@ -176,6 +176,15 @@ class HerdrVscodeActivity extends View {
     }
     if (command === "settingsJson") {
       openSettingsJson();
+    }
+    if (command === "settingsExport") {
+      exportSettingsJson();
+    }
+    if (command === "settingsImport") {
+      importSettingsJson();
+    }
+    if (command === "profileDefault") {
+      switchProfile("");
     }
     if (command === "keybindingsJson") {
       openKeybindingsJson();
@@ -632,6 +641,7 @@ class HerdrVscodeActivity extends View {
   }
 
   render() {
+    this.colors = applyColorOverrides(/** @type {Record<string, string>} */ (theme()), getSetting("workbench", "colorCustomizations", {}));
     if (this.page === "settings") {
       return /** @type {any} */ (this).renderSettingsEditor();
     }
@@ -647,7 +657,7 @@ class HerdrVscodeActivity extends View {
     if (this.title) {
       return this.renderTitle();
     }
-    const t = theme();
+    const t = this.colors ?? theme();
     const root = /** @type {any} */ (layout());
     const present = new Set([HerdrVscodeActivity.STACK, SECONDARY.stack].flatMap((id) => (findNode(root, id)?.children ?? []).map((child) => child.id)));
     const shownIds = [this.shown(), this.shownSecondary()];

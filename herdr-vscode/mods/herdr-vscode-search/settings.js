@@ -3,14 +3,16 @@
 // setSetting() updates the cache and writes the file (read-modify-write, so other keys stay).
 import { shared, setShared, home, exec, readTextFile, writeTextFile, checking, watchFolder } from "herdr";
 import { logError } from "./log.js";
-import { parseSettings, readSetting, withSettings, mergeSettingsText, layerSettings } from "./settings-core.js";
+import { parseSettings, readSetting, withSettings, mergeSettingsText, layerSettings, languageSettings, profileSettings, exportSettings, importSettings } from "./settings-core.js";
 
 const MOD = "herdr-vscode-settings";
 const CACHE_KEY = "herdr-vscode.settings";
 // Workspace settings (ST-02), set by the workspace mod from the open workspace: read-only here.
 const WORKSPACE_CACHE_KEY = "herdr-vscode.settings.workspace";
+const LANGUAGE_CACHE_KEY = "herdr-vscode.settings.language";
 const SETTINGS_DIR = ".config/herdr-vscode";
 const SETTINGS_FILE = "settings.json";
+export const SETTINGS_BACKUP_FILE = "settings-export.json";
 const MKDIR_TIMEOUT_MS = 5000;
 const SAVE_ATTEMPTS = 3;
 
@@ -20,6 +22,7 @@ let writing = Promise.resolve();
 
 export const settingsDir = () => `${home()}/${SETTINGS_DIR}`;
 export const settingsPath = () => `${settingsDir()}/${SETTINGS_FILE}`;
+export const settingsBackupPath = () => `${settingsDir()}/${SETTINGS_BACKUP_FILE}`;
 
 async function readSettingsFile() {
   const text = await readTextFile(settingsPath()).catch(/** @returns {null} */ () => null);
@@ -74,7 +77,15 @@ export const allSettings = () => /** @type {Record<string, any>} */ (shared(CACH
  * @param {string} key
  * @param {unknown} [fallback]
  */
-export const getSetting = (section, key, fallback) => readSetting(layerSettings(shared(CACHE_KEY), shared(WORKSPACE_CACHE_KEY)), section, key, fallback);
+export const getSetting = (section, key, fallback) => {
+  const user = shared(CACHE_KEY);
+  const profile = profileSettings(user, String(readSetting(user, "profiles", "active", "")));
+  const language = languageSettings(profile, /** @type {string | null} */ (shared(LANGUAGE_CACHE_KEY)));
+  return readSetting(layerSettings(language, shared(WORKSPACE_CACHE_KEY)), section, key, fallback);
+};
+
+/** @param {string | null | undefined} language */
+export const setLanguage = (language) => setShared(LANGUAGE_CACHE_KEY, language || null);
 
 // Sets the workspace layer ({ section: { key: value } } or null); getSetting() reads it over the user file.
 /** @param {Record<string, any>|null} values */
@@ -131,6 +142,28 @@ export function setSettings(section, values) {
  * @param {unknown} value
  */
 export const setSetting = (section, key, value) => setSettings(section, { [key]: value });
+
+export async function exportUserSettings() {
+  const exported = exportSettings(allSettings());
+  if ("error" in exported) {
+    return exported.error;
+  }
+  const expected = await readTextFile(settingsBackupPath()).catch(/** @returns {null} */ () => null);
+  await writeTextFile(settingsBackupPath(), `${JSON.stringify(exported, null, 2)}\n`, expected);
+  return null;
+}
+
+export async function importUserSettings() {
+  const text = await readTextFile(settingsBackupPath()).catch(/** @returns {null} */ () => null);
+  const imported = importSettings(text);
+  if (imported.error || !imported.settings) {
+    return imported.error ?? "settings export is empty";
+  }
+  const expected = await readTextFile(settingsPath()).catch(/** @returns {null} */ () => null);
+  await writeTextFile(settingsPath(), `${JSON.stringify(imported.settings, null, 2)}\n`, expected);
+  setShared(CACHE_KEY, imported.settings);
+  return null;
+}
 
 // Re-reads settings.json when it changes on disk (a hand edit, the VS Code importer), so every
 // view that reads getSetting() at render follows at once. One mod (activity) runs this.

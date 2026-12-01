@@ -33,3 +33,14 @@ export function themeForScheme(scheme, current, list, prefs = {}) {
   const pick = list.find((theme) => theme.name === preferred) ?? list.find((theme) => theme.light === wantLight);
   return pick && pick.name !== current ? pick.name : null;
 }
+
+const COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+
+/** @param {Record<string, string>} base @param {unknown} overrides */
+export function applyColorOverrides(base, overrides) {
+  if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) {
+    return base;
+  }
+  const valid = Object.entries(overrides).filter(([key, value]) => key in base && typeof value === "string" && COLOR.test(value));
+  return valid.length ? { ...base, ...Object.fromEntries(valid) } : base;
+}

@@ -81,6 +81,15 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
 | `pending.auditScript` | `""` (bundled script) | Pending Repos audit script; falls back to its mod.json `settings` |
 | `pending.root` | `""` (`~/code`) | Pending Repos folder to scan; falls back to its mod.json `settings` |
+| `quickOpen.position` | `"top"` | Command palette position |
+| `workbench.layoutControl` | `true` | Show the title bar layout toolbar controls |
+| `workbench.colorCustomizations` | `{}` | Theme color overrides keyed by Herdr theme color name |
+| `profiles.active` | `""` | Active settings profile name |
+| `profiles.items` | `{}` | Named settings profiles stored as section objects |
+| `languages.javascript` | `{}` | Language-specific overrides for JavaScript files |
+| `languages.typescript` | `{}` | Language-specific overrides for TypeScript files |
+| `languages.python` | `{}` | Language-specific overrides for Python files |
+| `extensions.ignoredRecommendations` | `[]` | Recommended extension ids hidden from extension recommendations |
 | `diffEditor.ignoreTrimWhitespace` | `false` | Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on |
 | `window.autoDetectColorScheme` | `false` | Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`) |
 | `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern`) | Theme for light appearance |

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText, sectionsOfFlat, layerSettings } from "../shared/settings-core.js";
+import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText, sectionsOfFlat, layerSettings, languageSettings, profileSettings, exportSettings, importSettings } from "../shared/settings-core.js";
 
 test("parseSettings: empty or missing text is no settings", () => {
   assert.deepEqual(parseSettings(null), { settings: {}, error: null });
@@ -71,4 +71,24 @@ test("layerSettings: workspace keys win, other user keys stay", () => {
   const user = { editor: { tabSize: 4, fontSize: 13 }, scm: { view: "tree" } };
   assert.deepEqual(layerSettings(user, { editor: { tabSize: 2 } }), { editor: { tabSize: 2, fontSize: 13 }, scm: { view: "tree" } });
   assert.equal(layerSettings(user, null), user);
+});
+
+test("languageSettings and profileSettings apply scoped overrides", () => {
+  const settings = {
+    editor: { tabSize: 4, wordWrap: false },
+    languages: { javascript: { editor: { tabSize: 2 } } },
+    profiles: { active: "web", items: { web: { editor: { wordWrap: true } } } },
+  };
+  assert.deepEqual(profileSettings(settings, "web").editor, { tabSize: 4, wordWrap: true });
+  assert.deepEqual(languageSettings(settings, "javascript").editor, { tabSize: 2, wordWrap: false });
+  assert.equal(languageSettings(settings, "rust"), settings);
+});
+
+test("settings export and import support wrapped and plain JSON", () => {
+  const settings = { files: { autoSave: "off" } };
+  const exported = exportSettings(settings);
+  assert.deepEqual(importSettings(JSON.stringify(exported)), { settings, error: null });
+  assert.deepEqual(importSettings(JSON.stringify(settings)), { settings, error: null });
+  assert.ok(importSettings("{bad").error);
+  assert.ok(exportSettings([]).error);
 });

@@ -1,18 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseManifest, mergeViews, badgeText, stackChild, withStackChild } from "../mods/herdr-vscode-activity/extensions-core.js";
+import { parseManifest, mergeViews, badgeText, stackChild, withStackChild, recommendedExtensions, extensionById, bisectExtensions } from "../mods/herdr-vscode-activity/extensions-core.js";
 
 test("parseManifest fills defaults and rejects bad manifests", () => {
   const { manifest } = parseManifest(JSON.stringify({ id: "hello", view: { props: { a: 1 } } }), "hello-ext");
   assert.deepEqual(manifest, {
     id: "hello", name: "hello", title: "hello", icon: "mods/hello-ext/icon.svg",
-    view: { mod: "hello-ext", props: { a: 1 } }, badge: null, folder: "hello-ext",
+    view: { mod: "hello-ext", props: { a: 1 } }, badge: null, description: null, publisher: null,
+    homepage: null, recommended: false, folder: "hello-ext",
   });
   assert.match(parseManifest("{bad", "x").error, /x\/herdr-vscode-extension.json/);
   assert.match(parseManifest("[]", "x").error, /not an object/);
   assert.match(parseManifest('{"id":"no spaces"}', "x").error, /"id"/);
   assert.match(parseManifest('{"id":"ok","view":{"mod":"../evil"}}', "x").error, /view.mod/);
-  assert.equal(parseManifest('{"id":"u","name":"Updates","title":"Tip","badge":"k"}', "x").manifest.badge, "k");
+  const detailed = parseManifest('{"id":"u","name":"Updates","title":"Tip","badge":"k","description":"Update mods","publisher":"Me","homepage":"https://example.test","recommended":true}', "x").manifest;
+  assert.deepEqual({ badge: detailed.badge, description: detailed.description, publisher: detailed.publisher, homepage: detailed.homepage, recommended: detailed.recommended },
+    { badge: "k", description: "Update mods", publisher: "Me", homepage: "https://example.test", recommended: true });
 });
 
 test("mergeViews appends extensions after built-ins, sorted, skipping taken ids", () => {
@@ -42,4 +45,22 @@ test("withStackChild adds or updates the extension's stack child", () => {
   const changed = { ...view, extension: { ...view.extension, view: { mod: "hi", props: { n: 2 } } } };
   assert.equal(withStackChild(added, "sidebar-views", stackChild(changed)).children[0].children[1].content.props.n, 2);
   assert.equal(withStackChild({ id: "root" }, "sidebar-views", stackChild(view)), null);
+});
+
+test("extension recommendations omit installed and ignored entries", () => {
+  const manifests = [
+    { id: "hello", recommended: true },
+    { id: "installed", recommended: true },
+    { id: "other", recommended: false },
+  ];
+  assert.deepEqual(recommendedExtensions(manifests, ["installed"]), [manifests[0]]);
+  assert.equal(extensionById(manifests, "other"), manifests[2]);
+  assert.equal(extensionById(manifests, "missing"), null);
+});
+
+test("extension bisect builds stable candidate halves", () => {
+  assert.deepEqual(bisectExtensions(["a", "b", "c", "d", "a"]), [["a", "b"], ["c", "d"]]);
+  assert.deepEqual(bisectExtensions(["a", "b", "c"], 1), [["a"], ["b", "c"]]);
+  assert.deepEqual(bisectExtensions([]), []);
+  assert.deepEqual(bisectExtensions(["only"]), [["only"]]);
 });
