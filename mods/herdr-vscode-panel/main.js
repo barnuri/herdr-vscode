@@ -17,6 +17,7 @@ import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines } from "./output-core.js";
+import { PollPacer } from "./poll-core.js";
 import { loadSettings, settingsLoaded, getSetting, setSetting, terminalsInPanel } from "./settings.js";
 
 /** @typedef {{view?: string, shown?: string|null, list: string[], split?: string|null}} PanelState */
@@ -54,6 +55,7 @@ export default class HerdrVscodePanel extends View {
   static SIZE = 260;
   static MAXIMIZED_WEIGHT = 20;
   static PORTS_POLL_MS = 3000;
+  static PORTS_POLL_MAX_MS = 30000;
   static PROBLEMS_REDRAW_MS = 1500;
   static TIDY_MS = 1000;
   static LIST_REDRAW_MS = 1000;
@@ -273,8 +275,8 @@ export default class HerdrVscodePanel extends View {
     }
     if (view === HerdrVscodePanel.PORTS) {
       this.cwds = new Map();
-      this.loadPorts(cx);
-      cx.timer.every(HerdrVscodePanel.PORTS_POLL_MS, (/** @type {any} */ cx) => this.loadPorts(cx));
+      this.portsPacer = new PollPacer({ baseMs: HerdrVscodePanel.PORTS_POLL_MS, maxMs: HerdrVscodePanel.PORTS_POLL_MAX_MS });
+      this.loadPorts(cx, () => this.schedulePorts(cx));
     }
     if (view === HerdrVscodePanel.OUTPUT) {
       this.outputChannel = "git";
@@ -898,13 +900,23 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
-  /** @param {any} cx */
-  loadPorts(cx) {
+  // One timer chain, not a fixed interval: the next read waits for the last one and backs off
+  // while the port list is unchanged or lsof is slow.
+  /** @param {any} cx @returns {void} */
+  schedulePorts(cx) {
+    cx.timer.after(this.portsPacer.nextMs(), (/** @type {any} */ cx) => this.loadPorts(cx, () => this.schedulePorts(cx)));
+  }
+
+  /** @param {any} cx @param {() => void} done */
+  loadPorts(cx, done = () => {}) {
     if (this.loadingPorts) {
+      done();
       return;
     }
     this.loadingPorts = true;
+    const startedAt = Date.now();
     cx.spawn(async (/** @type {any} */ cx) => {
+      let changed = false;
       try {
         const result = await HerdrVscodePanel.listListeningPorts();
         const ports = parsePorts(result?.stdout);
@@ -917,9 +929,12 @@ export default class HerdrVscodePanel extends View {
             this.cwds.delete(pid);
           }
         }
+        changed = JSON.stringify(ports) !== JSON.stringify(this.ports);
         this.ports = ports;
       } finally {
         this.loadingPorts = false;
+        this.portsPacer?.note({ changed, tookMs: Date.now() - startedAt });
+        done();
         cx.notify();
       }
     });

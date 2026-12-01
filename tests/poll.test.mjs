@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { PollPacer, stalest } from "../shared/poll-core.js";
 
 test("PollPacer starts at the base and grows while nothing changes", () => {
@@ -52,3 +53,21 @@ test("stalest skips keys younger than the minimum age", () => {
   assert.deepEqual(stalest(["a", "b"], fetchedAt, 10000, 3, 2000), ["b"]);
   assert.deepEqual(stalest(["a"], fetchedAt, 10000, 3, 2000), []);
 });
+
+// These polls run a process (lsof, git, python) on each tick, so each must back off through
+// PollPacer instead of a fixed cx.timer.every interval.
+const PACED_POLLS = [
+  { mod: "herdr-vscode-panel", base: "HerdrVscodePanel.PORTS_POLL_MS" },
+  { mod: "herdr-vscode-scripts", base: "HerdrVscodeScripts.DETECT_MS" },
+  { mod: "herdr-vscode-pending", base: "HerdrVscodePending.REFRESH_MS" },
+];
+
+for (const { mod, base } of PACED_POLLS) {
+  test(`${mod} paces ${base} with PollPacer, not a fixed timer`, () => {
+    const source = fs.readFileSync(new URL(`../mods/${mod}/main.js`, import.meta.url), "utf8");
+    assert.match(source, /import \{ PollPacer \} from "\.\/poll-core\.js";/);
+    assert.ok(source.includes(`new PollPacer({ baseMs: ${base},`), `${mod}: no PollPacer with base ${base}`);
+    assert.ok(!source.includes(`timer.every(${base},`), `${mod}: ${base} still drives a fixed timer.every`);
+    assert.match(source, /cx\.timer\.after\(this\.\w+Pacer\.nextMs\(\)/);
+  });
+}
