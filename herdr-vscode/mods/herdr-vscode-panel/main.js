@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay } from "herdr";
-import { ctx, baseName, workspace, rootFor, setActive, repoTop } from "./ws.js";
+import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf } from "./scripts.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
@@ -88,6 +88,15 @@ export default class HerdrVscodePanel extends View {
   static liveTerminals() {
     const own = (terminals() ?? []).filter((terminal) => terminal.labels?.[HerdrVscodePanel.TERMINAL_LABEL_KEY] === "1" && terminal.state === "live");
     return new Map(own.map((terminal) => [terminal.address, terminal]));
+  }
+
+  // Custom names of closed terminals go, so a new terminal at a reused address keeps its own name.
+  // An empty terminal list (startup) prunes nothing.
+  static pruneNames() {
+    const addresses = (terminals() ?? []).map((terminal) => terminal.address);
+    if (addresses.length) {
+      pruneShared(HerdrVscodePanel.NAMES_KEY, addresses);
+    }
   }
 
   static inPanel() {
@@ -341,6 +350,7 @@ export default class HerdrVscodePanel extends View {
     const visible = Boolean(bottom && !bottom.hidden);
     const appeared = visible && !this.wasVisible;
     this.wasVisible = visible;
+    HerdrVscodePanel.pruneNames();
     const live = HerdrVscodePanel.liveTerminals();
     const state = HerdrVscodePanel.state();
     const list = state.list.filter((address) => live.has(address));

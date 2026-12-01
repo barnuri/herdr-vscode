@@ -1,14 +1,14 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, panes, terminals, spaces, props, checking, watchFolder, home } from "herdr";
-import { repoTop } from "./ws.js";
+import { repoTop, pruneShared } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
+import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, SORTS, GROUPINGS, CLOSE_MODES } from "./running-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
-import { hiddenSet, knownTitles } from "./hidden.js";
+import { hiddenSet, knownTitles, HIDDEN_KEY, TITLES_KEY } from "./hidden.js";
 import RunningProbe from "./running-probe.js";
 
 class HerdrVscodeRunning extends View {
@@ -118,7 +118,18 @@ class HerdrVscodeRunning extends View {
     cx.timer.every(HerdrVscodeRunning.ROOTS_REFRESH_MS, (/** @type {any} */ cx) => {
       this.refreshRoots(cx);
       this.probe.kick(cx);
+      this.pruneSharedMaps();
     });
+  }
+
+  // Keeps the shared hidden and titles maps bounded: expired hides and titles of closed terminals
+  // go. Before Herdr and `hc ls` both list terminals (startup), the titles stay.
+  pruneSharedMaps() {
+    pruneShared(HIDDEN_KEY, hiddenSet());
+    const addresses = liveTerminalAddresses(terminals() ?? [], this.probe.terminals);
+    if (addresses) {
+      pruneShared(TITLES_KEY, addresses);
+    }
   }
 
   /** @param {any} cx @returns {void} */

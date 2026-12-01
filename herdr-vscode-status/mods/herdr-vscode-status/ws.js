@@ -4,7 +4,7 @@
 //   shared("herdr-vscode.changed")   = { root, at }                                someone changed a repo: reread
 import { spaces, panes, focused, shared, setShared, exec, readTextFile, watchFolder } from "herdr";
 import {
-  chooseContext, contextKey, rootsFromWorkspace, workspaceName, rootFor, baseName, editFolders, stringifyWorkspace, parentOf,
+  chooseContext, contextKey, rootsFromWorkspace, workspaceName, rootFor, rootTarget, baseName, editFolders, stringifyWorkspace, parentOf,
 } from "./ws-core.js";
 import { parseJsonc, stripJsonc } from "./jsonc.js";
 import { READ } from "./git-core.js";
@@ -157,6 +157,25 @@ export function watchGitDir(root, cx, { on = null } = {}) {
 /** @param {string[]} args @param {{ cwd?: string, on?: string | null, timeout?: number }} [options] */
 export const git = (args, { cwd, on = null, timeout } = {}) =>
   exec("git", [...READ, ...args], { cwd, on, ...(timeout ? { timeout } : {}) });
+
+// Runs a command in a workspace root on the machine that holds it (rules: rootTarget in ws-core.js),
+// so a caller never drops `on` for a remote root. `root` is a path or a { path, on } root.
+/** @param {string | { path?: string | null, on?: string | null }} root @param {string} cmd @param {string[]} args @param {{ timeout?: number }} [options] */
+export function rootExec(root, cmd, args, { timeout } = {}) {
+  const target = rootTarget(root, workspace()?.roots ?? [], active());
+  if (!target) {
+    return Promise.reject(new Error("rootExec: no root path"));
+  }
+  return exec(cmd, args, { cwd: target.cwd, on: target.on, ...(timeout ? { timeout } : {}) });
+}
+
+// The same for read-only git (READ flags as in git()).
+/** @param {string | { path?: string | null, on?: string | null }} root @param {string[]} args @param {{ timeout?: number }} [options] */
+export const rootGit = (root, args, options = {}) => rootExec(root, "git", [...READ, ...args], options);
+
+// The machine of a root (null: this Mac), for views that open its files.
+/** @param {string | { path?: string | null, on?: string | null }} root @returns {string | null} */
+export const rootOn = (root) => rootTarget(root, workspace()?.roots ?? [], active())?.on ?? null;
 
 // The repository top for a folder, or null. Cached per copy (pass the copy's own Map).
 /** @param {Map<string, string | null>} cache @param {string} cwd @param {string | null} [on] @returns {Promise<string | null>} */

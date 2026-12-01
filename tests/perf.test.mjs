@@ -68,3 +68,16 @@ test("topFiles keeps the same order with the bounded selection", () => {
   const expected = [...scored].sort((a, b) => b[0] - a[0] || prepared[a[1]].p.length - prepared[b[1]].p.length).slice(0, 20).map(([, i]) => prepared[i].it.rel);
   assert.deepEqual(topFiles(prepared, scored, "file1", 20).map((item) => item.rel), expected);
 });
+
+// W-F4 and C-F13: the id-keyed shared maps go through pruneShared (shared/ws.js) on a timer.
+test("pruneShared runs for panel names, running hidden and running titles", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = (file) => readFile(new URL(`../${file}`, import.meta.url), "utf8");
+  const panel = await read("mods/herdr-vscode-panel/main.js");
+  assert.match(panel, /pruneShared\(HerdrVscodePanel\.NAMES_KEY, /);
+  assert.match(panel, /tidy\(cx\) \{[\s\S]*?HerdrVscodePanel\.pruneNames\(\);/);
+  const running = await read("mods/herdr-vscode-running/main.js");
+  assert.match(running, /pruneShared\(HIDDEN_KEY, hiddenSet\(\)\)/);
+  assert.match(running, /pruneShared\(TITLES_KEY, addresses\)/);
+  assert.match(running, /timer\.every\(HerdrVscodeRunning\.ROOTS_REFRESH_MS[\s\S]*?this\.pruneSharedMaps\(\);/);
+});

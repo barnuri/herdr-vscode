@@ -727,7 +727,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       title: `Fetch ${command.name}?`,
       detail: "Downloads new commits and branches from the remote. Your files and branches don't change.",
       label: "Fetch",
-      action: { cmd: "git", args: ["fetch", "--prune"], cwd: command.path, doing: "Fetching", done: `Fetched ${command.name}`, root: command.path },
+      action: { cmd: "git", args: ["fetch", "--prune"], cwd: command.path, on: this.onFor(command.path), doing: "Fetching", done: `Fetched ${command.name}`, root: command.path },
     }));
   }
 

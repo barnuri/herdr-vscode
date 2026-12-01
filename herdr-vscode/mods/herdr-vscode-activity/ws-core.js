@@ -66,6 +66,25 @@ export function rootFor(cwd, roots) {
   return holding.reduce((best, root) => (!best || root.path.length > best.path.length ? root : best), null);
 }
 
+// Where a command for `root` runs: { cwd, on } (on null: this Mac). `root` is a path or a root
+// object. Its own `on` wins, then the workspace root holding it, then the active repo when it is
+// that folder. Null when there is no path.
+/** @param {string | { path?: string | null, on?: string | null } | null | undefined} root @param {any[] | null | undefined} roots @param {{ root?: string | null, on?: string | null } | null | undefined} active @returns {{ cwd: string, on: string | null } | null} */
+export function rootTarget(root, roots, active) {
+  const cwd = typeof root === "string" ? root : root?.path ?? null;
+  if (!cwd) {
+    return null;
+  }
+  if (root && typeof root === "object" && root.on) {
+    return { cwd, on: root.on };
+  }
+  const holding = rootFor(cwd, roots);
+  if (holding?.on) {
+    return { cwd, on: holding.on };
+  }
+  return { cwd, on: active?.root === cwd ? active.on ?? null : null };
+}
+
 /**
  * Which folder a mod shows, and why.
  * focus: { cwd, branch, on } for the focused terminal (cwd null for a mod pane or none).
