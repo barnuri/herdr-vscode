@@ -8,7 +8,7 @@ import { LexCache, languageOf, syntaxColors, editorSyntax, editorLanguageOf } fr
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint } from "./ui.js";
 import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
-import { saveTransform } from "./text-core.js";
+import { saveTransform, eolLabel, convertEol } from "./text-core.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
@@ -41,6 +41,10 @@ const HEAT_STEPS = [[0.9, "ansi1"], [0.7, "ansi3"], [0.45, "ansi2"], [0.2, "ansi
 const DIRTY_KEY = "herdr-vscode.dirty";
 const KEPT_KEY = "herdr-vscode.tabs.kept";
 const VIEW_KEY = `${MOD}.view`;
+// Line ending per open file ({ [abs]: "LF" | "CRLF" }) for the status bar item (ED-26), and the
+// file the status bar asked to switch (EOL_TARGET_KEY, then the "eol" command).
+export const EOL_KEY = `${MOD}.eol`;
+export const EOL_TARGET_KEY = `${MOD}.eolTarget`;
 // Before settings.json the blame toggle lived in this mod's localStorage: still the default.
 const OLD_BLAME_KEY = "blame";
 const HISTORY_FILE = "file";
@@ -344,6 +348,7 @@ export const previewMethods = /** @type {any} */ ({
       this.saved = text;
     }
     this.text = text;
+    this.publishEol(file, text);
     const all = text.replace(/\r/g, "").replace(/\t/g, tabSpaces()).split("\n");
     this.lines = all.slice(0, MAX_LINES);
     this.truncated = all.length > MAX_LINES;
@@ -359,6 +364,44 @@ export const previewMethods = /** @type {any} */ ({
       this.openHistory(this.wantHistory, cx);
       this.wantHistory = null;
     }
+  },
+
+  /** @param {any} file @param {string} text */
+  publishEol(file, text) {
+    const abs = `${file.root}/${file.rel}`;
+    const all = /** @type {Record<string, string>} */ (shared(EOL_KEY) ?? {});
+    const eol = eolLabel(text);
+    if (all[abs] !== eol) {
+      setShared(EOL_KEY, { ...all, [abs]: eol });
+    }
+  },
+
+  // Change End of Line Sequence (ED-26): rewrites the file with the other line ending. Unsaved
+  // edits must be saved first, because the editor keeps its own copy of the text.
+  toggleEol(/** @type {any} */ cx) {
+    const file = this.file;
+    if (!file || file.on || file.untitled || typeof this.text !== "string") {
+      return;
+    }
+    if (this.editor && this.editor.value() !== this.saved) {
+      toast("herdr-vscode-files", /** @type {any} */ ({ title: "Unsaved changes", body: "Save (⌘S) before you change the line endings.", timeout: UNSAVED_TOAST_MS }));
+      return;
+    }
+    const before = this.text;
+    const next = convertEol(before, eolLabel(before) === "LF" ? "CRLF" : "LF");
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        await writeTextFile(`${file.root}/${file.rel}`, next, before);
+        this.saved = next;
+        this.editor?.set_value(next);
+        this.applyText(file, next, cx);
+        bump(file.root);
+        toast("herdr-vscode-files", /** @type {any} */ ({ title: `Line endings: ${eolLabel(next)}`, level: "success", timeout: SAVED_TOAST_MS }));
+      } catch (error) {
+        toast("herdr-vscode-files", /** @type {any} */ ({ title: "Line endings not changed", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: SAVE_ERROR_TOAST_MS }));
+      }
+      cx.notify();
+    });
   },
 
   // True when the changed-lines gutter must be read again: another file, other text, a repo change, or too old.

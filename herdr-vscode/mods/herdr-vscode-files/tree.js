@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
-import { theme, exec, watchFolder, openOverlay, closeOverlay, props, hc, panes, focused, run, shared } from "herdr";
+import { theme, exec, watchFolder, openOverlay, closeOverlay, props, hc, panes, focused, run, shared, setShared } from "herdr";
 import { REVEAL_KEY } from "./links.js";
 import { parentDirs } from "./links-core.js";
 import { ctx, contextKey, git, repoTop, changedAt, baseName } from "./ws.js";
@@ -11,6 +11,10 @@ import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
 import { activeGuideLevel } from "./tree-core.js";
+import { compareFilesTarget } from "./text-core.js";
+
+// Explorer "Select for Compare" (ED-30): the absolute path of the left file.
+const COMPARE_KEY = "herdr-vscode-files.compareLeft";
 
 const MOD = "herdr-vscode-files";
 const ROW = 24;
@@ -580,6 +584,14 @@ export const treeMethods = {
     if (!menu.on) {
       items.push({ id: "open", icon: "external", label: menu.dir ? "Open in Finder" : "Open in default app", run: () => exec("open", ["--", abs]).catch(/** @returns {void} */ () => {}) });
       items.push({ id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", abs]).catch(/** @returns {void} */ () => {}) });
+    }
+    if (!menu.dir && !menu.on) {
+      const left = /** @type {string|null} */ (shared(COMPARE_KEY) ?? null);
+      const target = compareFilesTarget(left, menu.root, menu.rel);
+      if (target && left) {
+        items.push({ id: "compare", icon: "compare", label: `Compare with Selected (${baseName(left)})`, run: () => showInViewer("herdr-vscode-changes", target, `${baseName(left)} ↔ ${baseName(menu.rel)}`) });
+      }
+      items.push({ id: "select-compare", icon: "compare", label: "Select for Compare", run: () => setShared(COMPARE_KEY, abs) });
     }
     items.push({ id: "rel", icon: "copy", label: "Copy relative path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(menu.rel) });
     items.push({ id: "abs", icon: "copy", label: "Copy full path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(abs) });

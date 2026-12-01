@@ -1,5 +1,6 @@
 // Find and replace over plain text, for the file viewer's find bar and the Search view.
 // Offsets are UTF-16 code units, the same as the editor's selected_range().
+import { preserveCase as casePreserved, expandCaseTemplate } from "./text-core.js";
 
 const MAX_MATCHES = 20000;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -83,24 +84,26 @@ export function expandTemplate(template, found) {
   });
 }
 
-// The replacement for the match starting at `start`: a literal, or the template expanded in regex mode.
+// The replacement for the match starting at `start`: a literal, or the template expanded in regex mode
+// (with VS Code's \\u \\l \\U \\L case operators). `preserveCase` (ED-20) gives it the matched text's case.
 /**
  * @param {string} text @param {RegExp} pattern @param {number} start
- * @param {string} replacement @param {boolean} regex
+ * @param {string} replacement @param {boolean} regex @param {{ preserveCase?: boolean }} [options]
  */
-export function replacementAt(text, pattern, start, replacement, regex) {
-  if (!regex) {
-    return replacement;
-  }
+export function replacementAt(text, pattern, start, replacement, regex, { preserveCase = false } = {}) {
   const sticky = new RegExp(pattern.source, pattern.flags.replace("g", "") + "y");
   sticky.lastIndex = start;
   const found = sticky.exec(text);
-  return found ? expandTemplate(replacement, found) : replacement;
+  if (!found) {
+    return replacement;
+  }
+  const value = regex ? expandCaseTemplate(replacement, found) : replacement;
+  return preserveCase ? casePreserved(found[0], value) : value;
 }
 
 // The text with every match replaced (no MAX_MATCHES cap), and how many were.
-/** @param {string} text @param {RegExp|null} pattern @param {string} replacement @param {boolean} regex */
-export function replaceAll(text, pattern, replacement, regex) {
+/** @param {string} text @param {RegExp|null} pattern @param {string} replacement @param {boolean} regex @param {{ preserveCase?: boolean }} [options] */
+export function replaceAll(text, pattern, replacement, regex, options = {}) {
   const matches = findMatches(text, pattern, Infinity);
   if (!matches.length) {
     return { text, count: 0 };
@@ -108,7 +111,7 @@ export function replaceAll(text, pattern, replacement, regex) {
   let out = "";
   let last = 0;
   for (const match of matches) {
-    out += text.slice(last, match.start) + replacementAt(text, pattern, match.start, replacement, regex);
+    out += text.slice(last, match.start) + replacementAt(text, pattern, match.start, replacement, regex, options);
     last = match.end;
   }
   return { text: out + text.slice(last), count: matches.length };
@@ -117,8 +120,8 @@ export function replaceAll(text, pattern, replacement, regex) {
 // The text with only the match starting at `start` replaced.
 /**
  * @param {string} text @param {RegExp} pattern @param {number} start @param {number} end
- * @param {string} replacement @param {boolean} regex
+ * @param {string} replacement @param {boolean} regex @param {{ preserveCase?: boolean }} [options]
  */
-export function replaceOne(text, pattern, start, end, replacement, regex) {
-  return text.slice(0, start) + replacementAt(text, pattern, start, replacement, regex) + text.slice(end);
+export function replaceOne(text, pattern, start, end, replacement, regex, options = {}) {
+  return text.slice(0, start) + replacementAt(text, pattern, start, replacement, regex, options) + text.slice(end);
 }

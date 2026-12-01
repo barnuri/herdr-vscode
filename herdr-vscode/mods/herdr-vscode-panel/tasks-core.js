@@ -10,7 +10,7 @@ export const MAKEFILES = ["GNUmakefile", "makefile", "Makefile"];
 export const JUSTFILES = ["justfile", "Justfile", ".justfile"];
 export const CARGO_FILE = "Cargo.toml";
 export const GO_FILE = "go.mod";
-export const SOURCE_ORDER = ["npm", "make", "just", "rust", "go"];
+export const SOURCE_ORDER = ["workspace", "npm", "make", "just", "rust", "go"];
 
 // The npm extension's rule (extensions/npm/src/tasks.ts): a name with build / compile / watch is a
 // build task, a name equal to "test" is a test task.

@@ -28,7 +28,7 @@ class HerdrVscodeActivity extends View {
   static BADGE_REFRESH_MS = 1500;
   static PANEL_ACTION_DELAY_MS = 600;
   static BADGE_MAX = 999;
-  static PANEL_VIEWS = ["problems", "terminal", "ports"];
+  static PANEL_VIEWS = ["problems", "terminal", "ports", "tests"];
   static WAITING_STATUSES = ["blocked", "done"];
   static WORKING_STATUS = "working";
   static EXPLORER_SECTIONS = [
@@ -145,6 +145,12 @@ class HerdrVscodeActivity extends View {
     if (command === "checks") {
       this.panelView("problems", "herdr-vscode-panel.checks", cx);
     }
+    if (command === "runtests") {
+      this.panelView("tests", "herdr-vscode-panel.runTests", cx);
+    }
+    if (command === "rerunfailed") {
+      this.panelView("tests", "herdr-vscode-panel.rerunFailedTests", cx);
+    }
     if (command === "newterm") {
       this.panelView("terminal", "herdr-vscode-panel.new", cx);
     }
@@ -202,7 +208,7 @@ class HerdrVscodeActivity extends View {
   // herdr-vscode-panel starts a shell when it appears with none.
   // View: Toggle Zen Mode. Herdr has no full-screen window command, so Zen hides the blocks only.
   static toggleZen() {
-    const plan = zenToggle(/** @type {any} */ (layout()), shared(HerdrVscodeActivity.ZEN_KEY), HerdrVscodeActivity.ZEN_BLOCKS);
+    const plan = zenToggle(/** @type {any} */ (layout()), /** @type {any} */ (shared(HerdrVscodeActivity.ZEN_KEY)), HerdrVscodeActivity.ZEN_BLOCKS);
     plan.hide.forEach((id) => run("layout.hide", { id }));
     plan.show.forEach((id) => run("layout.show", { id }));
     setShared(HerdrVscodeActivity.ZEN_KEY, plan.saved);

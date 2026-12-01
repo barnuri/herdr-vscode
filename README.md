@@ -160,6 +160,9 @@ by hand; the list of keys and defaults is in [CLAUDE.md](CLAUDE.md).
   right-click menu (Auto Save) or the status bar. Off, ⌘S saves.
 - **Whitespace on save**: `files.trimTrailingWhitespace`, `files.insertFinalNewline` and
   `files.trimFinalNewlines` (VS Code's names, off by default) fix the text when the file editor saves.
+- **Diff whitespace**: `diffEditor.ignoreTrimWhitespace` (off by default) hides leading and trailing
+  whitespace changes in diffs. Toggle it with the ¶ button in the diff header. While it is on, hunks
+  cannot be staged from the diff.
 - **Shared configs**: herdr-vscode reads the same files as the Herdr plugins, so one config drives
   both:
   - Running shares herdr-folders' `~/.local/state/herdr-folders/state.json` (view settings).

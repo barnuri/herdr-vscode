@@ -11,6 +11,7 @@ import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
 import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
 import { toast } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
+import { diffOptionArgs } from "./text-core.js";
 
 const MOD = "herdr-vscode-changes";
 const MAX_ROWS = 6000;
@@ -60,12 +61,17 @@ const RULER_ALPHA = "cc";
 /** @param {DiffTarget} target @param {number|null} [context] @returns {string[]} */
 function diffArgs(target, context = null) {
   const args = baseDiffArgs(target);
-  if (!context) {
+  const extra = [...diffOptionArgs({ ignoreTrimWhitespace: ignoreWhitespace() }), ...(context ? [`-U${context}`] : [])];
+  if (!extra.length) {
     return args;
   }
   const at = args.indexOf("--");
-  return [...args.slice(0, at), `-U${context}`, ...args.slice(at)];
+  return [...args.slice(0, at), ...extra, ...args.slice(at)];
 }
+
+// diffEditor.ignoreTrimWhitespace (ED-29): hide leading/trailing whitespace changes. Off by default
+// here; hunks are not stageable while it is on, because the shown patch differs from the file.
+const ignoreWhitespace = () => getSetting("diffEditor", "ignoreTrimWhitespace", false) === true;
 
 // Applies a patch to the index from a temp file; the patch travels as an argument, never as script.
 const APPLY = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f"; shift; git "$@" "$f"; c=$?; rm -f "$f"; exit $c';
@@ -320,7 +326,7 @@ export const diffMethods = /** @type {any} */ ({
       return null;
     }
     const parts = splitHunks(lines);
-    this.hunks = stageableScope(target) && !target.untracked && !isMergeDiff(parts.head) ? parts : null;
+    this.hunks = stageableScope(target) && !target.untracked && !isMergeDiff(parts.head) && !ignoreWhitespace() ? parts : null;
     return lines.slice(first);
   },
 
@@ -637,6 +643,14 @@ export const diffMethods = /** @type {any} */ ({
     cx.notify();
   },
 
+  /** @param {boolean} on @param {any} cx */
+  setIgnoreWhitespace(on, cx) {
+    setSetting("diffEditor", "ignoreTrimWhitespace", on);
+    this.lastRaw = null;
+    this.loadDiff(cx);
+    cx.notify();
+  },
+
   // The Edit button: the right side becomes the working file's editor (saved on ⌘S / auto save), or back to the aligned rows.
   /** @param {any} editing @param {any} cx */
   setEditing(editing, cx) {
@@ -669,6 +683,11 @@ export const diffMethods = /** @type {any} */ ({
       .when(Boolean(this.rows), (el) => el.child(div().text_color(colors.ansi2).child(`+${this.adds}`)).child(div().text_color(colors.ansi1).child(`−${this.dels}`)))
       .when(Boolean(this.rows && this.hunks?.hunks.length), (el) => el.child(this.hunkBar(colors)))
       .when(this.canEdit(target), (el) => el.child(IconButton({ id: "d-edit", icon: "pencil", label: this.editing ? "Back to the aligned diff (read-only)" : "Edit the working file (not aligned with the left side)", active: this.editing, size: 22, onClick: (cx) => this.setEditing(!this.editing, cx) })))
+      .child(div().id("d-ws").h(22).min_w(22).px(4).flex().items_center().justify_center().rounded(4).cursor_pointer().text_size(TEXT.caption).font_medium()
+        .tooltip(ignoreWhitespace() ? "Show Leading/Trailing Whitespace Differences" : "Hide Leading/Trailing Whitespace Differences")
+        .when(ignoreWhitespace(), (el) => el.bg(/** @type {any} */ (tint(/** @type {any} */ (colors.accent), "33"))).text_color(colors.foreground))
+        .when(!ignoreWhitespace(), (el) => el.text_color(colors.muted).hover((style) => style.bg(colors.hover)))
+        .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => this.setIgnoreWhitespace(!ignoreWhitespace(), cx)).child("¶"))
       .child(IconButton({ id: "d-inline", icon: "inline", label: "Inline", active: !this.split, size: 22, onClick: (cx) => this.setSplit(false, cx) }))
       .child(IconButton({ id: "d-split", icon: "split", label: "Side by side", active: this.split, size: 22, onClick: (cx) => this.setSplit(true, cx) }));
   },

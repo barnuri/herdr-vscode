@@ -1,8 +1,11 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay } from "herdr";
+import { theme, layout, run, hc, exec, readTextFile, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay } from "herdr";
 import { ctx, baseName, workspace, rootFor, setActive, repoTop } from "./ws.js";
-import { findProject, pmOf } from "./scripts.js";
+import { findProject, pmOf, runningTasks } from "./scripts.js";
+import { taskProblems } from "./tasksjson-core.js";
+import { filterProblems } from "./problem-filter-core.js";
+import { testingMethods } from "./testing.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
@@ -71,14 +74,18 @@ export default class HerdrVscodePanel extends View {
   static TERMINAL = "terminal";
   static PROBLEMS = "problems";
   static PORTS = "ports";
+  static TESTS = "tests";
   static EMPTY = "empty";
-  static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"]];
+  static VIEWS = [["problems", "Problems"], ["terminal", "Terminal"], ["ports", "Ports"], ["tests", "Testing"]];
+  // Problems a running task's matchers found (TK-07, PB-01): { [task id]: { root, label, items, watching } }.
+  static TASK_PROBLEMS_KEY = "herdr-vscode.tasks.problems";
+  static TASK_POLL_MS = 2000;
   static LOCAL_HOSTS = ["127.0.0.1", "[::1]", "localhost"];
   static LSOF_LISTEN_ARGS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"];
   static NO_PROBLEMS = "No problems in the workspace: no conflicts, no failing pipelines, nothing behind. Run checks to type-check and lint the repo you're in.";
 
   static {
-    Object.assign(HerdrVscodePanel.prototype, confirmMethods);
+    Object.assign(HerdrVscodePanel.prototype, confirmMethods, testingMethods);
   }
 
   // Shared panel state: { view, shown: terminal address | null, list: [terminal address] }.
@@ -227,6 +234,7 @@ export default class HerdrVscodePanel extends View {
       this.restoreForEditor();
     });
     cx.timer.every(HerdrVscodePanel.PORT_COUNT_MS, (/** @type {any} */ cx) => this.countPorts(cx));
+    cx.timer.every(HerdrVscodePanel.TASK_POLL_MS, (/** @type {any} */ cx) => this.pollTaskProblems(cx));
     this.countPorts(cx);
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
@@ -248,6 +256,14 @@ export default class HerdrVscodePanel extends View {
       cx.timer.every(HerdrVscodePanel.PORTS_POLL_MS, (/** @type {any} */ cx) => this.loadPorts(cx));
     }
     if (view === HerdrVscodePanel.PROBLEMS) {
+      // The Problems filter box (PB-02): terms, !excludes, and the severity toggles.
+      this.problemFilter = InputState.new({ placeholder: "Filter (e.g. text, !exclude, rule)" });
+      this.problemFilter.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+      this.problemLevels = { errors: true, warnings: true, infos: true };
+      cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
+    }
+    if (view === HerdrVscodePanel.TESTS) {
+      this.tops = new Map();
       cx.timer.every(HerdrVscodePanel.PROBLEMS_REDRAW_MS, (/** @type {any} */ cx) => cx.notify());
     }
   }
@@ -265,6 +281,10 @@ export default class HerdrVscodePanel extends View {
     }
     if (command === "clear") {
       await this.clear();
+    }
+    if (command === "runTests" || command === "rerunFailedTests") {
+      this.pick(HerdrVscodePanel.TESTS);
+      /** @type {any} */ (this).runTests(cx, { failedOnly: command === "rerunFailedTests" });
     }
     if (command === "runFile") {
       await this.runActiveFile();
@@ -284,7 +304,7 @@ export default class HerdrVscodePanel extends View {
 
   /** @param {PanelState} state @returns {Record<string, unknown>} */
   want(state) {
-    if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS) {
+    if (state.view === HerdrVscodePanel.PROBLEMS || state.view === HerdrVscodePanel.PORTS || state.view === HerdrVscodePanel.TESTS) {
       return { mod: HerdrVscodePanel.MOD, props: { view: state.view } };
     }
     return state.shown ? { terminal: state.shown } : { mod: HerdrVscodePanel.MOD, props: { empty: true } };
@@ -738,6 +758,41 @@ export default class HerdrVscodePanel extends View {
     return { found, failure: `${name} exited ${result.code} with nothing parsed: ${tail}` };
   }
 
+  /** @returns {Record<string, any>} */
+  static taskProblems() {
+    return shared(HerdrVscodePanel.TASK_PROBLEMS_KEY) ?? {};
+  }
+
+  // Reads the log of each task run with problem matchers and keeps what they match. A watch
+  // task keeps its last finished cycle until the next one ends (PB-01).
+  /** @param {any} cx */
+  pollTaskProblems(cx) {
+    const running = Object.values(runningTasks()).filter((entry) => entry.log);
+    const known = HerdrVscodePanel.taskProblems();
+    if (this.pollingTasks || (!running.length && !Object.keys(known).length)) {
+      return;
+    }
+    this.pollingTasks = true;
+    cx.spawn(async () => {
+      try {
+        /** @type {Record<string, any>} */
+        const next = {};
+        for (const entry of running) {
+          const text = await readTextFile(entry.log).catch(() => /** @type {any} */ (null));
+          const items = typeof text === "string" ? taskProblems(text, entry, entry.root) : null;
+          next[entry.id] = items === null
+            ? { ...known[entry.id], root: entry.root, label: entry.label, watching: entry.isBackground }
+            : { root: entry.root, label: entry.label, items, watching: entry.isBackground };
+        }
+        if (JSON.stringify(next) !== JSON.stringify(known)) {
+          setShared(HerdrVscodePanel.TASK_PROBLEMS_KEY, next);
+        }
+      } finally {
+        this.pollingTasks = false;
+      }
+    });
+  }
+
   /** @param {any} cx */
   countPorts(cx) {
     cx.spawn(async () => {
@@ -858,7 +913,28 @@ export default class HerdrVscodePanel extends View {
         .tooltip(target ? `Run the typecheck and lint scripts of ${target}` : "Pick a repo first")
         .on_click(() => run("herdr-vscode-panel.checks"))
         .child(Icon(running ? "spinner" : "play", 11)).child(label))
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(HerdrVscodePanel.checksSummary(checks)));
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(HerdrVscodePanel.checksSummary(checks)))
+      .when(Boolean(this.problemFilter), (el) => el
+        .child(div().w(220).flex_none().child(Input.new(this.problemFilter).id("pr-filter")))
+        .children(/** @type {[string, string, string][]} */ ([["errors", "✕", "Show Errors"], ["warnings", "!", "Show Warnings"], ["infos", "i", "Show Infos"]]).map(([key, glyph, tip]) => {
+          const on = /** @type {any} */ (this.problemLevels)[key];
+          return div().id(`pr-lv-${key}`).size(22).flex_none().flex().items_center().justify_center().rounded(4).cursor_pointer().tooltip(tip)
+            .text_color(on ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.dim)).when(on, (d) => d.bg(/** @type {any} */ (t.raised)))
+            .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => {
+              this.problemLevels = { ...this.problemLevels, [key]: !on };
+              cx.notify();
+            })
+            .child(glyph);
+        })));
+  }
+
+  // The Problems filter (PB-02) applied to a list; `rel` / `message` are what the terms match.
+  /** @template T @param {T[]} items @returns {T[]} */
+  filtered(items) {
+    if (!this.problemFilter) {
+      return items;
+    }
+    return filterProblems(/** @type {any[]} */ (items), { text: this.problemFilter.value(), .../** @type {any} */ (this.problemLevels) });
   }
 
   /** @param {Theme} t @param {string} key @param {string} name @param {number} count @returns {any} */
@@ -903,7 +979,8 @@ export default class HerdrVscodePanel extends View {
   /** @param {Theme} t @returns {any[]} */
   workspaceProblemRows(t) {
     const rows = [];
-    for (const items of HerdrVscodePanel.groupBy(HerdrVscodePanel.problems(), (problem) => problem.root.path).values()) {
+    const shown = new Set(this.filtered(HerdrVscodePanel.problems().map((problem) => ({ ...problem, message: problem.text, rel: problem.root.name }))).map((problem) => problem.id));
+    for (const items of HerdrVscodePanel.groupBy(HerdrVscodePanel.problems().filter((problem) => shown.has(problem.id)), (problem) => problem.root.path).values()) {
       rows.push(this.rootRow(t, items[0].root.path, items[0].root.name, items.length));
       rows.push(...items.map((problem) => h_flex().id(`pr-${problem.id}`).h(22).flex_none().pl(28).pr(10).gap(6).items_center().cursor_pointer().bg(HerdrVscodePanel.problemRowBg(t, `pr-${problem.id}`)).hover((style) => style.bg(/** @type {any} */ (t.hover)))
         .on_click(() => {
@@ -915,17 +992,17 @@ export default class HerdrVscodePanel extends View {
     return rows;
   }
 
-  /** @param {Theme} t @param {string} rootPath @param {string} rel @param {any[]} items @returns {any[]} */
-  checkFileRows(t, rootPath, rel, items) {
+  /** @param {Theme} t @param {string} rootPath @param {string} rel @param {{item: any, index: number}[]} items @param {string} [key] @returns {any[]} */
+  checkFileRows(t, rootPath, rel, items, key = rootPath) {
     const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
-    const fileRow = h_flex().id(`ck-f-${rootPath}-${rel}`).h(22).flex_none().pl(24).pr(10).gap(6).items_center().text_color(/** @type {any} */ (t.foreground))
+    const fileRow = h_flex().id(`ck-f-${key}-${rel}`).h(22).flex_none().pl(24).pr(10).gap(6).items_center().text_color(/** @type {any} */ (t.foreground))
       .child(FileIcon(this.icons, rel, { size: 13 })).child(div().flex_none().max_w(260).truncate().child(baseName(rel)))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(dir))
       .child(div().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(String(items.length)));
-    const itemRows = items.map((item, index) => h_flex().id(`ck-${rootPath}-${rel}-${index}`).h(22).flex_none().pl(44).pr(10).gap(6).items_center().cursor_pointer().bg(HerdrVscodePanel.problemRowBg(t, `ck-${rootPath}-${rel}-${index}`)).hover((style) => style.bg(/** @type {any} */ (t.hover)))
+    const itemRows = items.map(({ item, index }) => h_flex().id(`ck-${key}-${rel}-${index}`).h(22).flex_none().pl(44).pr(10).gap(6).items_center().cursor_pointer().bg(HerdrVscodePanel.problemRowBg(t, `ck-${key}-${rel}-${index}`)).hover((style) => style.bg(/** @type {any} */ (t.hover)))
       .tooltip(`${rel}:${item.line}:${item.col}${item.rule ? ` · ${item.rule}` : ""}`)
       .on_click(() => {
-        setShared(HerdrVscodePanel.PROBLEM_KEY, `ck-${rootPath}-${rel}-${index}`);
+        setShared(HerdrVscodePanel.PROBLEM_KEY, `ck-${key}-${rel}-${index}`);
         showInViewer("herdr-vscode-files", { root: rootPath, on: null, rel, line: item.line }, baseName(rel));
       })
       .child(this.levelGlyph(t, item.level)).child(div().flex_1().min_w(0).truncate().child(item.message))
@@ -936,17 +1013,27 @@ export default class HerdrVscodePanel extends View {
   /** @param {Theme} t @param {Record<string, any>} checks @param {{name:string,path:string}[]} roots @returns {any[]} */
   checkRows(t, checks, roots) {
     const rows = [];
-    for (const [rootPath, entry] of Object.entries(checks)) {
-      if (!entry.items?.length && !entry.note) {
+    const sources = [
+      ...Object.entries(checks).map(([rootPath, entry]) => ({ key: rootPath, rootPath, entry, title: (entry.scripts ?? []).join(" + ") || "checks" })),
+      ...Object.entries(HerdrVscodePanel.taskProblems()).map(([id, entry]) => ({
+        key: `task-${id}`, rootPath: entry.root, title: `task: ${entry.label}${entry.watching ? " (watching)" : ""}`,
+        entry: { ...entry, note: entry.items ? null : "Waiting for the task's first finished cycle…" },
+      })),
+    ];
+    for (const { key, rootPath, entry, title } of sources) {
+      const all = entry.items ?? [];
+      const shown = this.filtered(all);
+      if (!shown.length && !entry.note) {
         continue;
       }
       const root = rootFor(rootPath, roots) ?? { name: baseName(rootPath), path: rootPath };
-      rows.push(this.rootRow(t, `ck-${rootPath}`, `${root.name} · ${(entry.scripts ?? []).join(" + ") || "checks"}`, entry.items?.length ?? 0));
+      rows.push(this.rootRow(t, `ck-${key}`, `${root.name} · ${title}`, shown.length));
       if (entry.note) {
-        rows.push(div().id(`ck-note-${rootPath}`).pl(28).pr(10).py(2).text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(entry.note));
+        rows.push(div().id(`ck-note-${key}`).pl(28).pr(10).py(2).text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(entry.note));
       }
-      for (const [rel, items] of HerdrVscodePanel.groupBy(entry.items ?? [], (item) => item.rel)) {
-        rows.push(...this.checkFileRows(t, rootPath, rel, items));
+      const indexed = shown.map((item) => ({ item, index: all.indexOf(item) }));
+      for (const [rel, items] of HerdrVscodePanel.groupBy(indexed, ({ item }) => item.rel)) {
+        rows.push(...this.checkFileRows(t, rootPath, rel, items, key));
       }
     }
     return rows;
@@ -1150,12 +1237,15 @@ export default class HerdrVscodePanel extends View {
     if (this.view === HerdrVscodePanel.PROBLEMS) {
       return this.renderProblems(t);
     }
+    if (this.view === HerdrVscodePanel.TESTS) {
+      return /** @type {any} */ (this).renderTests(t);
+    }
     if (this.view === HerdrVscodePanel.EMPTY) {
       return this.renderEmpty(t);
     }
     const state = HerdrVscodePanel.state();
     const big = HerdrVscodePanel.isMaximized(this.bottom());
-    const problemCounts = countProblems(HerdrVscodePanel.problems(), HerdrVscodePanel.checks());
+    const problemCounts = countProblems(HerdrVscodePanel.problems(), { ...HerdrVscodePanel.checks(), ...HerdrVscodePanel.taskProblems() });
     const counts = /** @type {Record<string, number>} */ ({ problems: problemCounts.errors + problemCounts.warnings, ports: /** @type {number} */ (shared(HerdrVscodePanel.PORTS_KEY) || 0) });
     return h_flex().id("herdr-vscode-panel").size_full().pl(4).pr(8).gap(2).items_center().bg(/** @type {any} */ (t.background)).text_size(TEXT.small)
       .children(HerdrVscodePanel.VIEWS.map((/** @type {string[]} */ view) => this.viewTab(t, /** @type {[string,string]} */ ([view[0], view[1]]), state, counts)))

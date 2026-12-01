@@ -65,3 +65,10 @@ test("parseGrep turns byte columns into string columns on non-ASCII lines", () =
     assert.equal(matchSnippet(match.text, match.col, 5).hit, "world");
   }
 });
+
+test("preserve case replace keeps each match's case (ED-20)", () => {
+  const p = pattern("foo");
+  assert.equal(replaceAll("foo Foo FOO", p, "bar", false, { preserveCase: true }).text, "bar Bar BAR");
+  assert.equal(replaceOne("x Foo", p, 2, 5, "bar", false, { preserveCase: true }), "x Bar");
+  assert.equal(replaceOne("x Foo", p, 2, 5, "bar", false), "x bar");
+});
