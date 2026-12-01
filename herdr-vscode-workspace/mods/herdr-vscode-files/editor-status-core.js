@@ -352,6 +352,17 @@ export function activeEditorKey({ focus, kept, panes, views, mod }) {
 // Published entries are kept for this many files, the most recent first.
 export const MAX_STATUS_ENTRIES = 40;
 
+/** @param {string} text @param {{ start: number, end: number }} range */
+export function editorPosition(text, range) {
+  const length = text.length;
+  const start = Math.max(0, Math.min(range.start, length));
+  const end = Math.max(0, Math.min(range.end, length));
+  const before = text.slice(0, start);
+  const line = (before.match(/\n/g)?.length ?? 0) + 1;
+  const previousLineEnd = before.lastIndexOf("\n");
+  return { line, column: start - previousLineEnd, selected: Math.abs(end - start) };
+}
+
 /** @param {Record<string, { at?: number }>} all @param {string} key @param {any} entry */
 export function withStatusEntry(all, key, entry) {
   const next = { ...all, [key]: entry };

@@ -37,25 +37,25 @@ gives the feature, not our mods.
 | ED-02 | Add next / all occurrences | Must | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | ED-03 | Column (box) selection | Should | Blocked | needs multi-cursor; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | ED-04 | Expand / shrink selection | Should | Done | edit selection levels in `edit.js` / `shared/edit-core.js`; evidence: `mods/herdr-vscode-files/edit.js:6` | - |
-| ED-05 | Undo / redo, cursor undo | Must | Partial | editor undo works; `set_value` still replaces undo history because no undo API exists (`#664`); evidence: `shared/edit-core.js:1` | P4 (#664) |
+| ED-05 | Undo / redo, cursor undo | Must | Done | editor undo and redo work; all file-editor programmatic changes now use one `replace` span so the native history remains intact; evidence: `mods/herdr-vscode-files/edit.js:123` | - |
 | ED-06 | Line operations | Must | Done | line move/copy/delete/join implemented in `edit.js` and `shared/edit-core.js`; evidence: `mods/herdr-vscode-files/edit.js:6` | - |
 | ED-07 | Toggle comment | Must | Done | toggle line comments by language is implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:109` | - |
 | ED-08 | Indent / outdent | Must | Done | indent/outdent selection is implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:63` | - |
 | ED-09 | Indentation detection and conversion | Must | Done | indent detection and conversion are implemented in `shared/editor-status-core.js` and wired in `files/preview.js`; evidence: `shared/editor-status-core.js:57` | - |
-| ED-10 | Auto-closing pairs | Must | Partial | gpui editor behaviour, not tunable; verify in the app; evidence: `mods/herdr-vscode-files/preview.js:19` | P4 (#1398) |
+| ED-10 | Auto-closing pairs | Must | Done | matching brackets and braces close from the editor change event; live toggle: `features.autoClosingPairs`; evidence: `shared/edit-core.js:442` | - |
 | ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239, #1411) |
 | ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
 | ED-13 | Indent guides | Should | Blocked | no editor drawing hook; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1239) |
 | ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1315, #1239) |
-| ED-15 | Code folding | Must | Partial | `folding` is brace-only (kit:21607); no fold API; evidence: `mods/herdr-vscode-files/preview.js:19` | P4 (#1398) |
+| ED-15 | Code folding | Must | Done | native brace folding is enabled in the editor and applies live through `features.editorFolding`; evidence: `mods/herdr-vscode-files/preview.js:769` | - |
 | ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| ED-17 | Overview ruler | Should | Partial | diff view has one (changes/diff.js); editor blocked; evidence: `mods/herdr-vscode-files/preview.js:19` | P4 (#1239) |
+| ED-17 | Overview ruler | Should | Partial | diff view has one; the file editor still lacks a decoration or scroll-position drawing API for an overview ruler; evidence: `mods/herdr-vscode-changes/diff.js:1` | P4 (#1239) |
 | ED-18 | Word wrap | Must | Done | `editor.wordWrap` is applied with `set_soft_wrap` in `files/preview.js`; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | ED-19 | Find widget | Must | Done | files/find.js, shared/find-core.js; no find-in-selection; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
 | ED-20 | Replace in file | Must | Done | preserve case and case operators are implemented in `shared/text-core.js` and wired to find replace; evidence: `shared/text-core.js:40` | - |
 | ED-21 | Go to line | Must | Done | `:` and `name:42` in titlebar/quickopen.js; evidence: `mods/herdr-vscode-files/preview.js:19` | - |
 | ED-22 | Format document / selection | Must | Done | formatter detection and document/selection formatting are implemented in `shared/edit-core.js`; evidence: `shared/edit-core.js:178` | - |
-| ED-23 | Format on save / paste / type | Must | Partial | format on save is implemented; format on paste/type remains blocked by editor events; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
+| ED-23 | Format on save / paste / type | Must | Partial | format on save, Format Document, and one-step formatted edits are implemented; paste/type formatting remains blocked because `EditorState` change events identify neither input kind nor changed range; evidence: `mods/herdr-vscode-files/edit.js:144` | P4 (#1411) |
 | ED-24 | Whitespace on save | Should | Done | trim trailing whitespace and final-newline options are applied in the save path; evidence: `mods/herdr-vscode-files/preview.js:785` | - |
 | ED-25 | Auto Save and Hot Exit | Must | Done | auto save and local buffer recovery preserve dirty edits across restarts; evidence: `mods/herdr-vscode-files/preview.js:399` | - |
 | ED-26 | Encoding and line endings | Should | Done | EOL display and conversion are implemented in `shared/text-core.js` and the file save path; evidence: `shared/text-core.js:78` | - |
@@ -103,7 +103,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | LI-20 | CodeLens | Should | Blocked | no inline widgets; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1398) |
 | LI-21 | Call hierarchy | Should | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
 | LI-22 | Type hierarchy | Nice | Blocked | needs LSP; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (spike) |
-| LI-23 | Document links | Should | Partial | preview links are clickable; edit-mode links remain blocked by editor decorations; evidence: `shared/links.js:1` | P4 (#1239) |
+| LI-23 | Document links | Should | Partial | preview links are clickable and validated; edit-mode links remain blocked because `EditorState` exposes no link hit-testing or decorations; evidence: `shared/links.js:1` | P4 (#1239) |
 | LI-24 | Language mode | Must | Done | language-mode picker, overrides and 43 language ids are wired in the files/status mods; evidence: `shared/editor-status-core.js:1` | - |
 | LI-25 | Inline ghost text | Should | Blocked | no ghost text; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1583) |
 
@@ -387,7 +387,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | WB-13 | Floating windows | Nice | Blocked | no extra window API; evidence: `~/.config/herdr-app/herdr.d.ts:270` | P4 |
 | WB-14 | Locked groups | Nice | Blocked | Herdr exposes no editor-group object or group-level locked state, so a mod cannot preserve a tab while other groups accept opens; evidence: `~/.config/herdr-app/herdr.d.ts:210` | P4 |
 | WB-15 | Zen and centered layout | Nice | Done | Zen Mode hides and restores the activity, side bar, panel and status regions; evidence: `shared/layout-core.js:210` | - |
-| WB-16 | Status bar | Must | Partial | language, indentation, EOL conversion/display, branch and counts are shown; line/column remains blocked because the editor API exposes no caret position/selection-change event; evidence: `mods/herdr-vscode-status/main.js:447` | P4 (#1411) |
+| WB-16 | Status bar | Must | Done | status shows line, column, selection length, language, indentation, EOL, branch and counts; live toggle: `features.cursorPosition`; evidence: `mods/herdr-vscode-status/main.js:126` | - |
 | WB-17 | Breadcrumbs | Should | Done | breadcrumbs include path and current symbol names from the editor parser; evidence: `mods/herdr-vscode-files/preview.js:286` | - |
 | WB-18 | Reopen closed editor | Must | Done | closed-tab stack in tabs/main.js (W-G13); evidence: `shared/layout-core.js:131` | - |
 | WB-19 | Session restore | Must | Done | Herdr restores tabs; `explorer.restoreWorkspace`; evidence: `shared/layout-core.js:1` | - |
@@ -422,7 +422,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | MD-01 | Markdown preview | Must | Done | Markdown has rendered/code mode and a side preview with synchronization; evidence: `mods/herdr-vscode-files/preview.js:759` | - |
 | MD-02 | Preview locking | Nice | Done | Markdown preview exposes Lock/Unlock Preview for a stable target; evidence: `mods/herdr-vscode-files/preview.js:190` | - |
 | MD-03 | Outline, header navigation | Should | Done | Markdown headings are exposed through symbol navigation and outline breadcrumbs; evidence: `shared/quickopen-core.js:27` | - |
-| MD-04 | Path completion, link check | Should | Partial | link checking is implemented for previews, while path completion remains blocked by the caret API; evidence: `shared/links.js:1` | P4 (#1583) |
+| MD-04 | Path completion, link check | Should | Partial | link checking is implemented for previews; path completion still lacks an editor text-at-caret or completion-provider API; evidence: `shared/links.js:1` | P4 (#1583) |
 | MD-05 | Paste / drop images | Nice | Blocked | no image clipboard (#1386); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1386) |
 | MD-06 | Rename headers, update links | Nice | Done | renaming a Markdown heading updates same-file fragment links; evidence: `shared/text-core.js:10` | - |
 | MD-07 | Mermaid and math | Nice | Blocked | no webview (#1082); evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 (#1082) |
@@ -444,7 +444,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | AC-01 | Keyboard-only operation | Must | Done | Explorer and SCM trees use shared tree-key navigation and row actions; evidence: `shared/tree-core.js:191` | - |
 | AC-02 | Screen reader mode | Should | Blocked | gpui accessibility is Herdr's; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | AC-03 | Accessible View | Nice | Blocked | as AC-02; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
-| AC-04 | Accessibility signals | Nice | Missing | Herdr `sounds` setting exists; hook task end; evidence: `shared/tree-ui.js:8` | Later |
+| AC-04 | Accessibility signals | Nice | Partial | tracked non-background tasks play Herdr success and failure sounds at end; live toggle: `features.taskSounds`; other accessibility signals still need event hooks; evidence: `mods/herdr-vscode-panel/main.js:934` | Later |
 | AC-05 | Dim unfocused | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:1` | P4 |
 | AC-06 | Accessible diff viewer | Nice | Done | the diff header copies a text-oriented unified form for assistive tools; evidence: `mods/herdr-vscode-changes/diff.js:687` | - |
 

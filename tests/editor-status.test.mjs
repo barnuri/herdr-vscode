@@ -2,10 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   detectIndent, resolveIndent, convertIndentation, indentLabel, clampTabSize, applyIndentAction, tabSizeRows,
-  languageModeOf, languageModeById, languagePickRows, LANGUAGE_MODES, activeEditorKey, editorFileKey, withStatusEntry, MAX_STATUS_ENTRIES,
+  languageModeOf, languageModeById, languagePickRows, LANGUAGE_MODES, activeEditorKey, editorFileKey, editorPosition, withStatusEntry, MAX_STATUS_ENTRIES,
 } from "../shared/editor-status-core.js";
 
 const lines = (...rows) => rows.join("\n");
+
+test("editorPosition reports UTF-16 line, column and selection length", () => {
+  assert.deepEqual(editorPosition("one\ntwo", { start: 6, end: 7 }), { line: 2, column: 3, selected: 1 });
+  assert.deepEqual(editorPosition("😀\n", { start: 99, end: -2 }), { line: 2, column: 1, selected: 3 });
+});
 
 test("detectIndent finds 2 and 4 spaces", () => {
   assert.deepEqual(detectIndent(lines("a {", "  b {", "    c", "  }", "}")), { insertSpaces: true, tabSize: 2 });

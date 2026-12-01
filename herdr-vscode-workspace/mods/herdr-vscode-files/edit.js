@@ -4,10 +4,10 @@
 import { exec } from "herdr";
 import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
-  expandSelection, shrinkSelection, diffSpan, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
+  expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
 } from "./edit-core.js";
 import { tabSpaces } from "./ui.js";
-import { getSetting } from "./settings.js";
+import { featureEnabled, getSetting } from "./settings.js";
 import { logError, toast } from "./log.js";
 
 const MOD = "herdr-vscode-files";
@@ -101,6 +101,17 @@ export const editMethods = {
     const result = transform({ text, sel: editor.selected_range(), rel: this.file.rel, unit: tabSpaces() });
     if (result) {
       this.applyEdit(text, result, cx);
+    }
+  },
+
+  /** @param {string} before @param {any} cx */
+  applyTypingAssist(before, cx) {
+    if (featureEnabled("autoClosingPairs") !== true) {
+      return;
+    }
+    const result = autoCloseEdit(before, this.editor?.value() ?? before);
+    if (result) {
+      this.applyEdit(this.editor.value(), result, cx);
     }
   },
 

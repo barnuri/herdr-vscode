@@ -126,6 +126,7 @@ class HerdrVscodeStatus extends View {
     }
     const { entry } = active;
     return [
+      ...(featureEnabled("cursorPosition") && entry.position ? [this.chip(t, "st-position", { color: t.muted, tip: entry.position.selected ? `${entry.position.selected} selected UTF-16 characters` : "Cursor position · click to go to line" }, `Ln ${entry.position.line}, Col ${entry.position.column}`)] : []),
       this.chip(t, "st-indent", { color: t.muted, tip: "Select Indentation", onClick: () => openEditorPick("indent", this.width) }, indentLabel(entry)),
       this.chip(t, "st-language", { color: t.muted, tip: "Select Language Mode", onClick: () => openEditorPick("language", this.width) }, entry.name),
     ];

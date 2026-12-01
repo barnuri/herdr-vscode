@@ -123,6 +123,22 @@ export const previewMethods = /** @type {any} */ ({
     this.mdCode = false;
     this.blameOn = initProps.blame === true || getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true;
     whenSettings(cx, (cx) => {
+      const folding = featureEnabled("editorFolding");
+      if (this.editorFolding !== folding && this.editor) {
+        const range = this.editor.selected_range();
+        const value = this.editor.value();
+        const saved = this.saved;
+        this.editor.release();
+        this.editor = null;
+        this.editorFolding = folding;
+        this.startEdit(cx, { auto: true });
+        if (this.editor) {
+          this.saved = saved;
+          this.applyEdit(this.editor.value(), { text: value, start: range.start, end: range.end }, cx);
+        }
+      } else {
+        this.editorFolding = folding;
+      }
       if (!this.blameOn && getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true) {
         this.blameOn = true;
         if (this.file) {
@@ -421,7 +437,8 @@ export const previewMethods = /** @type {any} */ ({
   applyText(/** @type {any} */ file, /** @type {any} */ text, /** @type {any} */ cx) {
     this.problem = null;
     if (this.editor && this.editor.value() === this.saved && text !== this.saved) {
-      this.editor.set_value(text);
+      const range = this.editor.selected_range();
+      this.applyEdit(this.editor.value(), { text, start: Math.min(range.start, text.length), end: Math.min(range.end, text.length) }, cx);
       this.saved = text;
     }
     this.text = text;
@@ -747,7 +764,7 @@ export const previewMethods = /** @type {any} */ ({
     }
     const colors = syntaxColors(/** @type {any} */ (theme()));
     this.editor = EditorState.new({
-      language: this.editorLanguage(), ...this.editorIndentOptions(), value: this.text, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(),
+      language: this.editorLanguage(), ...this.editorIndentOptions(), value: this.text, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(), folding: featureEnabled("editorFolding"),
       syntax: editorSyntax(colors),
     });
     this.saved = this.text;
@@ -759,13 +776,21 @@ export const previewMethods = /** @type {any} */ ({
       if (recovery.diskChanged) {
         this.conflict = { key: this.fileKey, recovery: true };
       } else {
-        this.editor.set_value(recovery.text);
+        this.applyEdit(this.editor.value(), { text: recovery.text, start: 0, end: 0 }, cx);
         this.setDirty(true);
         toast(MOD, { title: "Recovered unsaved edits", body: fileName(this.file.rel), level: "warning", timeout: UNSAVED_TOAST_MS });
       }
       cx.notify();
     });
+    let previousEditorValue = this.editor.value();
+    let applyingTypingAssist = false;
     this.editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
+      if (featureEnabled("autoClosingPairs") && !applyingTypingAssist) {
+        applyingTypingAssist = true;
+        this.applyTypingAssist(previousEditorValue, cx);
+        applyingTypingAssist = false;
+      }
+      previousEditorValue = this.editor.value();
       const dirty = this.editor.value() !== this.saved;
       this.editedAt = Date.now();
       if (dirty) {
@@ -810,7 +835,7 @@ export const previewMethods = /** @type {any} */ ({
       return;
     }
     this.overwriteConfirmed = false;
-    this.editor.set_value(this.saved);
+    this.applyEdit(this.editor.value(), { text: this.saved, start: 0, end: 0 }, cx);
     this.setDirty(false);
     cx.notify();
   },
@@ -835,7 +860,7 @@ export const previewMethods = /** @type {any} */ ({
       trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
     });
     if (text !== typed) {
-      this.editor.set_value(text);
+      this.applyEdit(typed, { text, start: Math.min(this.editor.selected_range().start, text.length), end: Math.min(this.editor.selected_range().end, text.length) }, cx);
     }
     if (this.saving) {
       return;
@@ -936,7 +961,7 @@ export const previewMethods = /** @type {any} */ ({
         this.conflict = null;
         clearRecovery(`${file.root}/${file.rel}`);
         if (next !== text) {
-          this.editor.set_value(next);
+          this.applyEdit(text, { text: next, start: 0, end: 0 }, cx);
         }
         this.setDirty(false);
         bump(file.root);

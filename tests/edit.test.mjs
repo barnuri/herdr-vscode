@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
-  expandRange, expandSelection, shrinkSelection, diffSpan, commentTokensFor, formatterFor, formatResult, FORMAT_MISSING,
+  expandRange, expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MISSING,
 } from "../shared/edit-core.js";
 
 const at = (start, end = start) => ({ start, end });
@@ -11,6 +11,12 @@ const viaSpan = (before, edit) => {
   const span = diffSpan(before, edit.text);
   return before.slice(0, span.start) + span.insert + before.slice(span.end);
 };
+
+test("autoCloseEdit adds a matching closer and puts the cursor inside", () => {
+  assert.deepEqual(autoCloseEdit("call", "call("), { text: "call()", start: 5, end: 5 });
+  assert.equal(autoCloseEdit("call(", "call()"), null);
+  assert.equal(autoCloseEdit("let x =", "let x = 42"), null);
+});
 
 test("comment tokens and formatters by extension", () => {
   assert.equal(commentTokensFor("src/a.ts").line, "//");

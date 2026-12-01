@@ -439,6 +439,19 @@ export function diffSpan(/** @type {string} */ before, /** @type {string} */ aft
   return { start: head, end: before.length - tail, insert: after.slice(head, after.length - tail) };
 }
 
+/** Returns an edit that inserts the matching closer after a newly typed opener. */
+export function autoCloseEdit(/** @type {string} */ before, /** @type {string} */ after) {
+  const span = diffSpan(before, after);
+  if (!span.insert || span.insert.length !== 1) {
+    return null;
+  }
+  const closer = OPENERS[span.insert];
+  if (!closer || after.slice(span.start + 1).startsWith(closer)) {
+    return null;
+  }
+  return { text: `${after.slice(0, span.start + 1)}${closer}${after.slice(span.start + 1)}`, start: span.start + 1, end: span.start + 1 };
+}
+
 // Formatters run as `sh -c <script> herdr-vscode-format <text> <rel>` in the file's repo: $1 is the text,
 // $2 the path for config lookup. Exit 127 means the tool is not installed.
 export const FORMAT_MISSING = 127;

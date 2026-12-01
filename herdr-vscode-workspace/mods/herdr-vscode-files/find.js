@@ -164,7 +164,8 @@ export const findMethods = {
     const { pattern } = this.findPattern();
     const result = replaceAll(this.editor.value(), pattern, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase });
     if (result.count) {
-      this.editor.set_value(result.text);
+      const range = this.editor.selected_range();
+      this.applyEdit(this.editor.value(), { text: result.text, start: Math.min(range.start, result.text.length), end: Math.min(range.end, result.text.length) }, cx);
       toast("herdr-vscode-files", /** @type {any} */ ({ title: `Replaced ${result.count} ${result.count === 1 ? "occurrence" : "occurrences"}`, level: "success", timeout: TOAST_MS }));
     }
     this.findRefresh(cx);

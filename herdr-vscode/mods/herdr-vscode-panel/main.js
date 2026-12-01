@@ -931,7 +931,9 @@ export default class HerdrVscodePanel extends View {
           setShared(HerdrVscodePanel.TASK_PROBLEMS_KEY, next);
           for (const [id, entry] of Object.entries(next)) {
             if (entry.items && JSON.stringify(entry) !== JSON.stringify(known[id]) && entry.watching === false) {
-              playSound(entry.items.some((/** @type {any} */ item) => item.level === "error") ? "blocked" : "done");
+              if (featureEnabled("taskSounds")) {
+                playSound(entry.items.some((/** @type {any} */ item) => item.level === "error") ? "blocked" : "done");
+              }
             }
           }
           const tracked = runningTasks();

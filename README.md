@@ -187,6 +187,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `editor.insertSpaces` | `true` | File editor: Tab inserts spaces when the file's indentation is not detected |
 | `editor.detectIndentation` | `true` | File editor: detect each file's tabs or spaces and size (status bar "Spaces: N" / "Tab Size: N") |
 | `editor.wordWrap` | `false` | Soft wrap in the file editor |
+| `editor.formatOnPaste` | `false` | Imported from VS Code; not applied because editor change events do not identify paste input |
+| `editor.formatOnType` | `false` | Imported from VS Code; not applied because editor change events do not identify typed characters |
 | `editor.fontLigatures`, `editor.renderWhitespace`, `editor.cursorStyle`, `editor.cursorBlink`, `editor.minimap` | VS Code's | Imported from VS Code; not applied (gpui's editor has no such options) |
 | `tabs.sizing`, `tabs.wrap`, `tabs.preview` | VS Code's | Imported from VS Code; not applied yet |
 | `search.caseSensitive` | `false` | Search: match case |
@@ -241,6 +243,10 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.lsp` | `false` | Enable language-server bridge subprocesses and diagnostics |
 | `features.ai` | `true` | Enable agent, AI and tool integrations in terminals and views |
 | `features.fileLinks` | `true` | Enable clickable file-link detection and existence subprocesses |
+| `features.autoClosingPairs` | `true` | Insert matching brackets and braces while typing in the file editor |
+| `features.editorFolding` | `true` | Show folding controls for brace-delimited code in the file editor |
+| `features.cursorPosition` | `true` | Show the active editor line, column and selection length in the status bar |
+| `features.taskSounds` | `true` | Play success and failure sounds when a tracked task ends |
 | `features.notifications` | `true` | Enable notifications, notification badges and progress decoration |
 | `features.markdownDiff` | `true` | Show rendered before and after previews for Markdown diffs |
 | `polling.activityMs` | `1500` | Activity Bar badge refresh interval in milliseconds |

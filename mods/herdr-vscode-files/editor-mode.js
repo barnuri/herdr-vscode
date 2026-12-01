@@ -5,9 +5,9 @@ import { shared, setShared } from "herdr";
 import { languageOf, editorLanguageOf } from "./syntax-core.js";
 import {
   EDITOR_STATUS_KEY, EDITOR_COMMAND_KEY, DEFAULT_TAB_SIZE, languageModeOf, languageModeById, resolveIndent,
-  applyIndentAction, convertIndentation, withStatusEntry,
+  applyIndentAction, convertIndentation, editorPosition, withStatusEntry,
 } from "./editor-status-core.js";
-import { getSetting } from "./settings.js";
+import { featureEnabled, getSetting } from "./settings.js";
 import { toast } from "./log.js";
 
 const MOD = "herdr-vscode-files";
@@ -73,7 +73,10 @@ export const editorModeMethods = /** @type {any} */ ({
     }
     const mode = this.languageMode();
     const indent = this.fileIndent(this.text);
-    const entry = { language: mode.id, name: mode.name, picked: Boolean(this.modePick().language), insertSpaces: indent.insertSpaces, tabSize: indent.tabSize, editable: Boolean(this.editor) };
+    const position = featureEnabled("cursorPosition") && this.editor
+      ? editorPosition(this.editor.value(), this.editor.selected_range())
+      : null;
+    const entry = { language: mode.id, name: mode.name, picked: Boolean(this.modePick().language), insertSpaces: indent.insertSpaces, tabSize: indent.tabSize, editable: Boolean(this.editor), position };
     const signature = JSON.stringify(entry);
     const all = /** @type {Record<string, any>} */ (shared(EDITOR_STATUS_KEY) ?? {});
     const seen = all[this.fileKey];
@@ -116,8 +119,7 @@ export const editorModeMethods = /** @type {any} */ ({
       const value = this.editor.value();
       const next = convertIndentation(value, convert);
       if (next !== value) {
-        this.editor.set_selected_range({ start: 0, end: value.length });
-        this.editor.replace(next);
+        this.applyEdit(value, { text: next, start: Math.min(this.editor.selected_range().start, next.length), end: Math.min(this.editor.selected_range().end, next.length) }, cx);
       }
     }
     this.relayout(cx, false);
@@ -149,8 +151,9 @@ export const editorModeMethods = /** @type {any} */ ({
     }
     this.saved = saved;
     if (value !== this.editor.value()) {
-      this.editor.set_value(value);
+      this.applyEdit(this.editor.value(), { text: value, start: range.start, end: range.end }, cx);
+    } else {
+      this.editor.set_selected_range(range);
     }
-    this.editor.set_selected_range(range);
   },
 });
