@@ -6,6 +6,8 @@ import { applyInput, emptyLine, screenFrame } from "/shared/web-terminal-core.js
 import { agentSessions, agentLaunchArgs, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { renderView } from "./views/index.js";
+import { createTabsVm } from "/shared/web-views-core.js";
+import { mountWebView, webViews } from "./views/index.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
@@ -28,6 +30,17 @@ let line = emptyLine();
 let lastScreen = null;
 let status = "";
 let inputChain = Promise.resolve();
+let disposeSidebar = null;
+let disposeFiles = null;
+let disposeTabs = null;
+const files = {};
+const tabs = createTabsVm(host);
+const openFile = (file) => {
+  const tab = tabs.open(file);
+  files.mount?.({ ...tab, ...file });
+  renderEditor();
+};
+const viewContext = { host, tabs, files, openFile };
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
 const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: { background: "#1f1f1f" } });
@@ -112,20 +125,50 @@ function renderLayout() {
       ? active ? "Loading agent session…" : "Select an agent session, or double-click here to start one."
       : "Open a view from the activity bar. Terminals are in the panel (⌃`).";
   }
+  renderEditor();
   if (shell.view === "chat" && active) {
     void pollScreen();
   }
 }
 
+function renderEditor() {
+  const editor = $("editor-body");
+  disposeTabs?.();
+  disposeFiles?.();
+  disposeTabs = mountWebView("tabs", $("tabs"), viewContext);
+  disposeFiles = mountWebView("files", editor, viewContext);
+  const activeTab = tabs.state.tabs.find((tab) => tab.id === tabs.state.active);
+  if (shell.view === "chat") {
+    editor.classList.add("empty");
+    return;
+  }
+  editor.classList.remove("empty");
+  if (activeTab) {
+    void files.mount?.(activeTab);
+    return;
+  }
+  editor.querySelector(".file-preview")?.replaceChildren();
+  const empty = document.createElement("p");
+  empty.className = "view-empty";
+  empty.textContent = "Open a view from the activity bar, or press ⌘P to find a file.";
+  editor.append(empty);
+}
+
 function renderSidebar(view) {
   const body = $("sidebar-body");
+  disposeSidebar?.();
+  disposeSidebar = null;
+  if (webViews[view]) {
+    disposeSidebar = mountWebView(view, body, viewContext);
+    return;
+  }
   body.replaceChildren();
   if (view === "browser") {
     body.textContent = "Open any web page in the main editor.";
     return;
   }
   if (view !== "chat") {
-    body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} comes with its web view (roadmap W2/W4).`;
+    body.textContent = `${ACTIVITY_VIEWS.find((entry) => entry.id === view)?.title ?? "This view"} is not in the web version yet.`;
     return;
   }
   const sessions = agentSessions(terminals);
@@ -211,7 +254,9 @@ async function refreshList() {
       select(null);
     }
     renderTerminalList();
-    renderSidebar(shell.view);
+    if (shell.view === "chat") {
+      renderSidebar(shell.view);
+    }
   } catch (error) {
     setStatus(String(error instanceof Error ? error.message : error));
   }
@@ -290,11 +335,24 @@ const commands = {
   "workbench.action.terminal.toggleTerminal": () => update(toggleTerminal(shell)),
   "workbench.action.terminal.new": () => void newTerminal(),
   "workbench.action.terminal.kill": () => void killTerminal(),
+  "workbench.action.quickOpen": () => {
+    const body = $("sidebar-body");
+    disposeSidebar?.();
+    shell = { ...shell, sidebar: true };
+    $("sidebar-title").textContent = webViews.quickOpen.title;
+    disposeSidebar = mountWebView("quickOpen", body, viewContext);
+  },
 };
 
 window.addEventListener(
   "keydown",
   (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      event.stopPropagation();
+      commands["workbench.action.quickOpen"]();
+      return;
+    }
     const command = commandForKey(event, mac);
     if (command) {
       event.preventDefault();

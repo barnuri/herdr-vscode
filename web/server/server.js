@@ -159,7 +159,7 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
       }
     });
     void nodeHost.refreshTerminals().then((terminals) => {
-      reply(rpcNotification("hello", { capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals }));
+      reply(rpcNotification("hello", { capabilities: ["exec", "fs", "watch", "terminals"].filter((name) => nodeHost.can(/** @type {any} */ (name))), settings: nodeHost.settingsSnapshot(), shared: nodeHost.sharedSnapshot(), terminals, app: { cwd: root } }));
     });
   }
 

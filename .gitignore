@@ -278,6 +278,8 @@ mods/*/web-shell-core.js
 */mods/*/web-shell-core.js
 mods/*/web-terminal-core.js
 */mods/*/web-terminal-core.js
+mods/*/web-views-core.js
+*/mods/*/web-views-core.js
 mods/*/ws-core.js
 */mods/*/ws-core.js
 mods/*/ws.js
