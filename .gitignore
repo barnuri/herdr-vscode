@@ -71,6 +71,7 @@ mods/*/untitled-core.js
 mods/*/updates-core.js
 mods/*/updates-worker.js
 mods/*/vscode-syntax-core.js
+mods/*/web-rpc-core.js
 mods/*/ws-core.js
 mods/*/ws.js
 # end shared copies
