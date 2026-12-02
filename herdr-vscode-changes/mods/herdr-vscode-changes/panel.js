@@ -112,6 +112,16 @@ export const panelMethods = /** @type {any} */ ({
     this.message.on("change", (/** @type {any} */ e, /** @type {any} */ cx) => this.onMessageChange(e, cx));
   },
 
+  // One Enter reaches both the key handler and the change handler: commit once per press.
+  commitOnce(/** @type {any} */ cx) {
+    const now = Date.now();
+    if (now - (this.msgCommitAt ?? 0) < 600) {
+      return;
+    }
+    this.msgCommitAt = now;
+    this.commit(cx);
+  },
+
   // The textarea types a plain Enter as a newline before any key handler runs. Undo that newline
   // and commit, unless Alt, Ctrl or Shift is held (they keep it as a new line).
   onMessageChange(/** @type {any} */ _e, /** @type {any} */ cx) {
@@ -123,7 +133,7 @@ export const panelMethods = /** @type {any} */ ({
     if (undone !== null && !(mods.alt || mods.control || mods.shift)) {
       this.msgPrev = undone;
       this.message.set_value(undone);
-      this.commit(cx);
+      this.commitOnce(cx);
       return;
     }
     cx.notify();
@@ -1172,7 +1182,7 @@ export const panelMethods = /** @type {any} */ ({
           cx.notify();
           return;
         }
-        this.commit(cx);
+        this.commitOnce(cx);
       })
       .child(h_flex().items_start()
         .child(Textarea.new(this.message).id("c-msg").flex_1().px(6).text_size(TEXT.body))
