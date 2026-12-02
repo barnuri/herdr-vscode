@@ -94,7 +94,7 @@ class HerdrVscodeChanges extends View {
   /** @param {string|null} branch @returns {any} */
   static messageState(branch) {
     const where = branch ? ` on "${branch}"` : "";
-    const state = TextareaState.new({ placeholder: `Message (Enter to commit${where})`, rows: HerdrVscodeChanges.MESSAGE_ROWS });
+    const state = TextareaState.new({ placeholder: `Message (Enter to commit, Alt+Enter for a new line${where})`, rows: HerdrVscodeChanges.MESSAGE_ROWS });
     state.set_auto_grow(HerdrVscodeChanges.MESSAGE_MIN_ROWS, HerdrVscodeChanges.MESSAGE_MAX_ROWS);
     return state;
   }
@@ -106,7 +106,7 @@ class HerdrVscodeChanges extends View {
     }
     this.placeholderBranch = /** @type {any} */ (this).branch;
     this.message = HerdrVscodeChanges.messageState(/** @type {any} */ (this).branch);
-    this.message.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.message.on("change", (/** @type {any} */ e, /** @type {any} */ cx) => /** @type {any} */ (this).onMessageChange(e, cx));
   }
 
   // One timer chain: the next read waits for the last one and backs off while the repo is

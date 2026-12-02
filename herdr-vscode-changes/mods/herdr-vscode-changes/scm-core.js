@@ -351,6 +351,42 @@ export function bodyInfo(message) {
   return { blankMissing, long };
 }
 
+/**
+ * Commit box Enter key: plain Enter commits, Alt, Ctrl or Shift + Enter adds a newline.
+ * @param {{ key?: string, modifiers?: { platform?: boolean, control?: boolean, shift?: boolean, alt?: boolean } }} event
+ * @returns {"commit" | "newline" | null}
+ */
+export function commitKeyAction(event) {
+  if (event.key !== "enter") {
+    return null;
+  }
+  const mods = event.modifiers ?? {};
+  if (mods.alt || mods.control || mods.shift) {
+    return "newline";
+  }
+  return mods.platform ? null : "commit";
+}
+
+/** A plain Enter in the textarea inserts one "\n". Returns the value without it, or null when `next` is not `prev` plus one "\n". @param {string} prev @param {string} next */
+export function enterNewlineUndone(prev, next) {
+  if (next.length !== prev.length + 1) {
+    return null;
+  }
+  let i = 0;
+  while (i < prev.length && prev[i] === next[i]) {
+    i++;
+  }
+  return next[i] === "\n" && next.slice(0, i) + next.slice(i + 1) === prev ? prev : null;
+}
+
+/** Split diff divider: pointer x inside the body to a left-side share, clamped. @param {number} localX @param {number} width @param {number} [min] @param {number} [max] */
+export function ratioFromPointer(localX, width, min = 0.15, max = 0.85) {
+  if (!(width > 0) || !Number.isFinite(localX)) {
+    return null;
+  }
+  return Math.min(max, Math.max(min, localX / width));
+}
+
 /** S-G11: one warning line for the commit box, or null. @param {string} message */
 export function bodyWarning(message) {
   const { blankMissing, long } = bodyInfo(message);

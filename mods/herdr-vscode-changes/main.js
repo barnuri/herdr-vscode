@@ -106,7 +106,7 @@ class HerdrVscodeChanges extends View {
     }
     this.placeholderBranch = /** @type {any} */ (this).branch;
     this.message = HerdrVscodeChanges.messageState(/** @type {any} */ (this).branch);
-    this.message.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.message.on("change", (/** @type {any} */ e, /** @type {any} */ cx) => /** @type {any} */ (this).onMessageChange(e, cx));
   }
 
   // One timer chain: the next read waits for the last one and backs off while the repo is

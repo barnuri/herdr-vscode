@@ -18,6 +18,7 @@ import { editorModeMethods } from "./editor-mode.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
+import { usesRecovery } from "./buffer-recovery-core.js";
 import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
 import { conflictChoice } from "./explorer-core.js";
 import { activeEditorCapability } from "./editor-capability-runtime.js";
@@ -811,7 +812,7 @@ export const previewMethods = /** @type {any} */ ({
     });
     this.saved = this.text;
     const recoveryEditor = this.editor;
-    loadRecovery(`${this.file.root}/${this.file.rel}`).then((recovery) => {
+    (usesRecovery(this.file) ? loadRecovery(`${this.file.root}/${this.file.rel}`) : Promise.resolve(null)).then((recovery) => {
       if (!recovery || this.editor !== recoveryEditor || this.editor.value() !== this.saved) {
         return;
       }
@@ -835,7 +836,11 @@ export const previewMethods = /** @type {any} */ ({
       previousEditorValue = this.editor.value();
       const dirty = this.editor.value() !== this.saved;
       this.editedAt = Date.now();
-      if (dirty) {
+      if (!usesRecovery(this.file)) {
+        if (dirty) {
+          this.keepTab();
+        }
+      } else if (dirty) {
         this.keepTab();
         this.recoveryWrite = (this.recoveryWrite ?? Promise.resolve()).then(() => saveRecovery(`${this.file.root}/${this.file.rel}`, this.saved, this.editor.value()));
       } else {

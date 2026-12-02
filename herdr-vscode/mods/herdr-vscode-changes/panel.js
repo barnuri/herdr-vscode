@@ -4,7 +4,7 @@ import { theme, shared, setShared, exec, readTextFile, hc, panes, focused, run }
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
-import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction } from "./scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction, enterNewlineUndone } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { aiHandoffPrompt, commitEditorMessage, commitMessageBuffer } from "./gitops-c3-core.js";
@@ -109,7 +109,24 @@ export const panelMethods = /** @type {any} */ ({
     this.amend = false;
     this.ahead = 0;
     this.behind = 0;
-    this.message.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.message.on("change", (/** @type {any} */ e, /** @type {any} */ cx) => this.onMessageChange(e, cx));
+  },
+
+  // The textarea types a plain Enter as a newline before any key handler runs. Undo that newline
+  // and commit, unless Alt, Ctrl or Shift is held (they keep it as a new line).
+  onMessageChange(/** @type {any} */ _e, /** @type {any} */ cx) {
+    const next = this.message.value();
+    const prev = this.msgPrev ?? "";
+    this.msgPrev = next;
+    const mods = this.msgMods ?? {};
+    const undone = enterNewlineUndone(prev, next);
+    if (undone !== null && !(mods.alt || mods.control || mods.shift)) {
+      this.msgPrev = undone;
+      this.message.set_value(undone);
+      this.commit(cx);
+      return;
+    }
+    cx.notify();
   },
 
   // The repo to show. A repo picked here wins until focus moves to another terminal (or its folder
@@ -1133,7 +1150,11 @@ export const panelMethods = /** @type {any} */ ({
     const body = bodyWarning(this.message.value());
     const infoColor = info.level === "over" ? colors.ansi1 : info.level === "long" ? colors.ansi3 : colors.dim;
     return v_flex().id("c-card").flex_none().rounded(2).border_1().border_color(this.amend ? colors.ansi3 : colors.border).bg(colors.input ?? colors.background)
+      .on_key_up((event) => {
+        this.msgMods = event.modifiers;
+      })
       .on_key_down((event, cx) => {
+        this.msgMods = event.modifiers;
         // S-G11: ↑ / ↓ recall earlier commit messages while the box is empty or shows one.
         if ((event.key === "up" || event.key === "down") && this.recallMessage(event.key === "up" ? 1 : -1)) {
           cx.stop_propagation();
@@ -1155,12 +1176,13 @@ export const panelMethods = /** @type {any} */ ({
       })
       .child(h_flex().items_start()
         .child(Textarea.new(this.message).id("c-msg").flex_1().px(6).text_size(TEXT.body))
+        .when(!this.amend && info.len > 0, (el) => el.child(div().id("c-len").h(20).flex_none().px(4).flex().items_center().text_size(TEXT.tiny).text_color(infoColor).tooltip("Subject line length: 50 is tidy, 72 is the limit").child(`${info.len}`)))
         .child(IconButton({ id: "c-editor", icon: "external", label: "Open Commit Message in Editor", size: 16, disabled: !this.root, onClick: () => this.openCommitEditor() })))
-      .when(this.amend || info.len > 0, (el) => el.child(h_flex().h(20).flex_none().px(6).gap(6).items_center()
+      .when(this.amend, (el) => el.child(h_flex().h(20).flex_none().px(6).gap(6).items_center()
         .when(this.amend, (el) => el.child(h_flex().h(16).px(6).gap(4).items_center().rounded(8).bg(tint(colors.ansi3, "26")).text_size(TEXT.tiny).text_color(colors.ansi3)
           .child(Icon("pencil", 9)).child("AMEND")))
         .child(div().flex_1())
-        .when(info.len > 0, (el) => el.child(div().id("c-len").text_size(TEXT.tiny).text_color(infoColor).tooltip("Subject line length: 50 is tidy, 72 is the limit").child(`${info.len}`)))))
+        .when(info.len > 0, (el) => el.child(div().id("c-len2").text_size(TEXT.tiny).text_color(infoColor).tooltip("Subject line length: 50 is tidy, 72 is the limit").child(`${info.len}`)))))
       // S-G11: VS Code's body checks: a blank line 2, body lines up to 72 characters.
       .when(Boolean(body), (el) => el.child(h_flex().id("c-body-warn").px(6).pb(3).gap(4).items_center().text_size(TEXT.tiny).text_color(colors.ansi3)
         .child(Icon("alert", 9)).child(div().flex_1().min_w(0).whitespace_normal().child(/** @type {string} */ (body)))));

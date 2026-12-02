@@ -367,6 +367,18 @@ export function commitKeyAction(event) {
   return mods.platform ? null : "commit";
 }
 
+/** A plain Enter in the textarea inserts one "\n". Returns the value without it, or null when `next` is not `prev` plus one "\n". @param {string} prev @param {string} next */
+export function enterNewlineUndone(prev, next) {
+  if (next.length !== prev.length + 1) {
+    return null;
+  }
+  let i = 0;
+  while (i < prev.length && prev[i] === next[i]) {
+    i++;
+  }
+  return next[i] === "\n" && next.slice(0, i) + next.slice(i + 1) === prev ? prev : null;
+}
+
 /** Split diff divider: pointer x inside the body to a left-side share, clamped. @param {number} localX @param {number} width @param {number} [min] @param {number} [max] */
 export function ratioFromPointer(localX, width, min = 0.15, max = 0.85) {
   if (!(width > 0) || !Number.isFinite(localX)) {

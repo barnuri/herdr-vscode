@@ -150,3 +150,11 @@ test("ratioFromPointer clamps and rejects bad width", () => {
   assert.equal(ratioFromPointer(99, 100), 0.85);
   assert.equal(ratioFromPointer(5, 0), null);
 });
+
+import { enterNewlineUndone } from "../shared/scm-core.js";
+test("enterNewlineUndone detects one inserted newline", () => {
+  assert.equal(enterNewlineUndone("nice", "nice\n"), "nice");
+  assert.equal(enterNewlineUndone("ni", "n\ni"), "ni");
+  assert.equal(enterNewlineUndone("nice", "nicex"), null);
+  assert.equal(enterNewlineUndone("a", "a\n\n"), null);
+});
