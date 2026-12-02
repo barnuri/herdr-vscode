@@ -113,13 +113,13 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   // One Enter reaches both the key handler and the change handler: commit once per press.
-  commitOnce(/** @type {any} */ cx) {
+  commitOnce(/** @type {any} */ cx, /** @type {string|undefined} */ text = undefined) {
     const now = Date.now();
-    if (now - (this.msgCommitAt ?? 0) < 600) {
+    if (this.busy || now - (this.msgCommitAt ?? 0) < 600) {
       return;
     }
     this.msgCommitAt = now;
-    this.commit(cx);
+    this.commit(cx, null, null, text);
   },
 
   // The textarea types a plain Enter as a newline before any key handler runs. Undo that newline
@@ -132,8 +132,8 @@ export const panelMethods = /** @type {any} */ ({
     const undone = enterNewlineUndone(prev, next);
     if (undone !== null && !(mods.alt || mods.control || mods.shift)) {
       this.msgPrev = undone;
+      this.commitOnce(cx, undone);
       this.message.set_value(undone);
-      this.commitOnce(cx);
       return;
     }
     cx.notify();
@@ -752,14 +752,14 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   // then: null | "push" | "sync"; kind forces "commit" / "commitAll" from the ⌄ menu.
-  commit(/** @type {any} */ cx, /** @type {any} */ then = null, /** @type {any} */ kind = null) {
+  commit(/** @type {any} */ cx, /** @type {any} */ then = null, /** @type {any} */ kind = null, /** @type {string|undefined} */ text = undefined) {
     const primary = this.primary();
     if (!kind && (primary.kind === "sync" || primary.kind === "publish")) {
       return primary.enabled && this.askGit(primary.kind, {}, cx);
     }
     const groups = this.groups();
     const mode = this.commitMode(primary, kind);
-    const message = this.message.value().trim();
+    const message = (text ?? this.message.value()).trim();
     const root = this.root;
     if (!this.canCommit(mode, message, groups) && message) {
       return undefined;
