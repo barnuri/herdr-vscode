@@ -773,7 +773,11 @@ export const panelMethods = /** @type {any} */ ({
       try {
         const editorText = message ? "" : await readTextFile(`${root}/.git/COMMIT_EDITMSG`).catch(() => "");
         const finalMessage = commitMessageBuffer(message, commitEditorMessage(editorText));
-        if (!this.canCommit(mode, finalMessage, groups)) {
+        // busy is already true here (set before the spawn), and canCommit rejects while busy.
+        this.busy = false;
+        const allowed = this.canCommit(mode, finalMessage, groups);
+        this.busy = true;
+        if (!allowed) {
           throw new Error("Enter a commit message first");
         }
         await this.runCommit({ mode, message: finalMessage, root, expectedHead, unstaged: groups.unstaged });
