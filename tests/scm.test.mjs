@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName, commitSearchArgs, hasConflictMarkers } from "../shared/scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName, commitSearchArgs, hasConflictMarkers, commitKeyAction, ratioFromPointer } from "../shared/scm-core.js";
 import { parseNameStatus } from "../shared/git-core.js";
 
 const base = { amend: false, staged: 0, unstaged: 0, conflicts: 0, ahead: 0, behind: 0, upstream: "origin/main", branch: "main", head: "abc", message: "" };
@@ -133,4 +133,20 @@ test("repoRows: one row per workspace root with git status (SC-16)", () => {
   assert.equal(rows[1].active, true);
   assert.equal(rows[1].on, "box");
   assert.deepEqual(repoRows(null, null, null), []);
+});
+
+test("commitKeyAction: Enter commits, Alt/Ctrl/Shift+Enter newline", () => {
+  assert.equal(commitKeyAction({ key: "enter" }), "commit");
+  assert.equal(commitKeyAction({ key: "enter", modifiers: { alt: true } }), "newline");
+  assert.equal(commitKeyAction({ key: "enter", modifiers: { control: true } }), "newline");
+  assert.equal(commitKeyAction({ key: "enter", modifiers: { shift: true } }), "newline");
+  assert.equal(commitKeyAction({ key: "enter", modifiers: { platform: true } }), null);
+  assert.equal(commitKeyAction({ key: "a" }), null);
+});
+
+test("ratioFromPointer clamps and rejects bad width", () => {
+  assert.equal(ratioFromPointer(50, 100), 0.5);
+  assert.equal(ratioFromPointer(1, 100), 0.15);
+  assert.equal(ratioFromPointer(99, 100), 0.85);
+  assert.equal(ratioFromPointer(5, 0), null);
 });

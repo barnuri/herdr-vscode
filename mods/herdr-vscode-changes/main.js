@@ -94,7 +94,7 @@ class HerdrVscodeChanges extends View {
   /** @param {string|null} branch @returns {any} */
   static messageState(branch) {
     const where = branch ? ` on "${branch}"` : "";
-    const state = TextareaState.new({ placeholder: `Message (Enter to commit${where})`, rows: HerdrVscodeChanges.MESSAGE_ROWS });
+    const state = TextareaState.new({ placeholder: `Message (Enter to commit, Alt+Enter for a new line${where})`, rows: HerdrVscodeChanges.MESSAGE_ROWS });
     state.set_auto_grow(HerdrVscodeChanges.MESSAGE_MIN_ROWS, HerdrVscodeChanges.MESSAGE_MAX_ROWS);
     return state;
   }

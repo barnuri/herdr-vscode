@@ -4,7 +4,7 @@ import { theme, shared, setShared, exec, readTextFile, hc, panes, focused, run }
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
-import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers } from "./scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { aiHandoffPrompt, commitEditorMessage, commitMessageBuffer } from "./gitops-c3-core.js";
@@ -1140,17 +1140,22 @@ export const panelMethods = /** @type {any} */ ({
           cx.notify();
           return;
         }
-        // Enter and Alt+Enter run the primary action, like the button below.
-        const modifiers = /** @type {any} */ (event.modifiers ?? {});
-        if (event.key !== "enter" || modifiers.platform || modifiers.control || modifiers.shift) {
+        // Enter commits. Alt, Ctrl or Shift + Enter adds a newline.
+        const action = commitKeyAction(event);
+        if (!action) {
           return;
         }
         cx.stop_propagation();
+        if (action === "newline") {
+          this.message.set_value(`${this.message.value()}\n`);
+          cx.notify();
+          return;
+        }
         this.commit(cx);
       })
       .child(h_flex().items_start()
-        .child(Textarea.new(this.message).id("c-msg").flex_1().min_h(26).px(6).pt(4).text_size(TEXT.body))
-        .child(IconButton({ id: "c-editor", icon: "external", label: "Open Commit Message in Editor", size: 20, disabled: !this.root, onClick: () => this.openCommitEditor() })))
+        .child(Textarea.new(this.message).id("c-msg").flex_1().px(6).text_size(TEXT.body))
+        .child(IconButton({ id: "c-editor", icon: "external", label: "Open Commit Message in Editor", size: 16, disabled: !this.root, onClick: () => this.openCommitEditor() })))
       .when(this.amend || info.len > 0, (el) => el.child(h_flex().h(20).flex_none().px(6).gap(6).items_center()
         .when(this.amend, (el) => el.child(h_flex().h(16).px(6).gap(4).items_center().rounded(8).bg(tint(colors.ansi3, "26")).text_size(TEXT.tiny).text_color(colors.ansi3)
           .child(Icon("pencil", 9)).child("AMEND")))

@@ -1,7 +1,7 @@
 import * as herdr from "herdr";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { theme, layout, run, hc, exec, terminals, spaces, panes, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound } from "herdr";
+import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound } from "herdr";
 import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
@@ -14,6 +14,7 @@ import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } fr
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
+import { killTarget } from "./split-focus-core.js";
 import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, terminalMouseCommands, agentArgs } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
@@ -437,7 +438,7 @@ export default class HerdrVscodePanel extends View {
     const splitShown = state.view === HerdrVscodePanel.TERMINAL && Boolean(state.split) && state.split !== state.shown;
     // A layout saved before the split existed (or rebuilt by a layout.set) may lack its block.
     if (splitShown && !findNode(next, HerdrVscodePanel.SPLIT_BLOCK)) {
-      next = withChildAfter(next, "term", { id: HerdrVscodePanel.SPLIT_BLOCK, type: "block", min: HerdrVscodePanel.SPLIT_MIN, content: { terminal: state.split } }) ?? next;
+      next = withChildAfter(next, "term", { id: HerdrVscodePanel.SPLIT_BLOCK, type: "block", border: { width: 1, color: "border" }, focus: { border: { width: 1, color: "accent" } }, min: HerdrVscodePanel.SPLIT_MIN, content: { terminal: state.split } }) ?? next;
     }
     const splitNode = findNode(next, HerdrVscodePanel.SPLIT_BLOCK);
     if (splitNode && splitShown && JSON.stringify(splitNode.content) !== JSON.stringify({ terminal: state.split })) {
@@ -1549,7 +1550,7 @@ export default class HerdrVscodePanel extends View {
         await this.split(cx);
         cx.notify();
       })))
-      .child(this.headerButton(t, "kill", "trash", "Kill Terminal", () => this.kill()));
+      .child(this.headerButton(t, "kill", "trash", "Kill Terminal", () => this.kill(killTarget(HerdrVscodePanel.state(), focused()?.terminal ?? null))));
   }
 
   /** @returns {any} */

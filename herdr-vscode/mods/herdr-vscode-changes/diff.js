@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
-import { linesPatch, lineKey, pickLines, hunkPatch } from "./scm-core.js";
+import { linesPatch, lineKey, pickLines, hunkPatch, ratioFromPointer } from "./scm-core.js";
 import { lineStartOffset } from "./git-core.js";
 import { MAX_ROWS, HUNK_ROW, ADDED, REMOVED, CONTEXT, FULL_CONTEXT, LOCAL_SCOPE, SAVE_PATCH, diffOk, applyPatchArgs, diffArgs, scopeLabel, changeRuns, lineNumber, editableTarget, targetKey, untrackedDiff, fullContextLines, trackedDiff, buildDiffView, stepHunk, hunkFirstLine } from "./vm-diff.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
@@ -597,11 +597,18 @@ export const diffMethods = /** @type {any} */ ({
 
   /** @param {any} event @param {any} cx */
   moveSplitDrag(event, cx) {
-    const width = event.bounds?.width;
-    if (!this.splitDragging || !width || !event.local_position) {
+    if (!this.splitDragging) {
       return;
     }
-    this.dragRatio = event.local_position.x / width;
+    if (event.pressed_button && event.pressed_button !== "left") {
+      this.endSplitDrag(cx);
+      return;
+    }
+    const ratio = ratioFromPointer(event.local_position?.x, event.bounds?.width);
+    if (ratio === null) {
+      return;
+    }
+    this.dragRatio = ratio;
     cx.notify();
   },
 
@@ -780,7 +787,8 @@ export const diffMethods = /** @type {any} */ ({
     const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map(leftRow);
     return h_flex().id("d-body").flex_1().min_h(0).font_family(codeFont()).text_size(size)
       .on_mouse_down("left", (event) => this.notePickModifiers(event))
-      .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
+      .on_window_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
+      .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx))
       .child(div().w(this.splitWidth()).min_w(0).h_full().relative()
         .child(v_virtual_list(listId, items.length, height, itemKey, drawRange)
           .track_scroll(this.scroller)
@@ -838,9 +846,10 @@ export const diffMethods = /** @type {any} */ ({
     const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
     return div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
       .on_mouse_down("left", (event) => this.notePickModifiers(event))
-      .on_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
-      .child(div().id("d-x").size_full().overflow_x_scrollbar()
-        .child(div().h_full().min_w(minWidth)
+      .on_window_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
+      .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx))
+      .child(div().id("d-x").size_full().when(!this.split, (el) => el.overflow_x_scrollbar())
+        .child(div().h_full().when(this.split, (el) => el.w_full()).when(!this.split, (el) => el.min_w(minWidth))
           .child(v_virtual_list(listId, items.length, height, itemKey, drawRange)
             .track_scroll(this.scroller)
             .on_item_click((key, cx) => this.selectHunkByKey(key, cx))
@@ -858,7 +867,6 @@ export const diffMethods = /** @type {any} */ ({
     if (!target) {
       return root.child(Message("Pick a file in Changes to see its diff here."));
     }
-    root.on_mouse_up("left", (_event, cx) => this.endSplitDrag(cx));
     root.child(this.diffHeader(colors, target));
     const conflicts = this.diffConflictBar(colors);
     if (conflicts) {

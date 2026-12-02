@@ -18,3 +18,6 @@ export function recoverableBuffer(record, disk, now = Date.now()) {
   }
   return { ...record, diskChanged: false };
 }
+
+/** Untitled buffers have no real path, so path-based crash recovery must skip them. @param {{untitled?: boolean}|null|undefined} file */
+export const usesRecovery = (file) => Boolean(file) && !file?.untitled;

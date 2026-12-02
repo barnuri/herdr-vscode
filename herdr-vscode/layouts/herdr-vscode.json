@@ -318,10 +318,13 @@
                   "id": "term-row",
                   "type": "row",
                   "gap": 4,
+                  "divider": { "width": 1, "color": "border", "hover": "accent" },
                   "children": [
                     {
                       "id": "term",
                       "type": "block",
+                      "border": { "width": 1, "color": "border" },
+                      "focus": { "border": { "width": 1, "color": "accent" } },
                       "content": {
                         "mod": "herdr-vscode-panel",
                         "props": {
@@ -332,6 +335,8 @@
                     {
                       "id": "term-split",
                       "type": "block",
+                      "border": { "width": 1, "color": "border" },
+                      "focus": { "border": { "width": 1, "color": "accent" } },
                       "hidden": true,
                       "content": {
                         "mod": "herdr-vscode-panel",
