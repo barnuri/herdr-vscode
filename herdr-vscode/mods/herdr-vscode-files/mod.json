@@ -3,6 +3,9 @@
   "title": "Files",
   "focusable": true,
   "palette": [
+    { "title": "File: Save All", "command": "herdr-vscode-titlebar.saveAll", "args": {}, "words": "save all files editors" },
+    { "title": "File: Revert File", "command": "herdr-vscode-files.revertFile", "args": {}, "words": "revert file reload from disk discard edits" },
+    { "title": "File: Save Without Formatting", "command": "herdr-vscode-files.saveWithoutFormatting", "args": {}, "words": "save without formatter" },
     { "title": "Go to Definition", "command": "herdr-vscode-files.goToDefinition", "args": {}, "words": "lsp definition symbol" },
     { "title": "Go to Implementation", "command": "herdr-vscode-files.goToImplementation", "args": {}, "words": "lsp implementation symbol" },
     { "title": "Find All References", "command": "herdr-vscode-files.findReferences", "args": {}, "words": "lsp references symbol" },

@@ -7,7 +7,7 @@ import { lineStartOffset } from "./git-core.js";
 import { MAX_ROWS, HUNK_ROW, ADDED, REMOVED, CONTEXT, FULL_CONTEXT, LOCAL_SCOPE, SAVE_PATCH, diffOk, applyPatchArgs, diffArgs, scopeLabel, changeRuns, lineNumber, editableTarget, targetKey, untrackedDiff, fullContextLines, trackedDiff, buildDiffView, stepHunk, hunkFirstLine } from "./vm-diff.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Badge, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint, SPIN_MS } from "./ui.js";
-import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
+import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, autoSaveDue } from "./fileops-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
 import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
 import { toast } from "./log.js";
@@ -367,7 +367,8 @@ export const diffMethods = /** @type {any} */ ({
       return;
     }
     const mode = getSetting("files", "autoSave", AUTOSAVE_DEFAULT);
-    if (autoSaveDue({ mode, dirty: this.workingDirty(), writable: true, editedAt: this.editedAt ?? 0, now: Date.now(), blurred: leaving })) {
+    const delay = getSetting("files", "autoSaveDelay", AUTOSAVE_DELAY_MS);
+    if (autoSaveDue({ mode, delay, dirty: this.workingDirty(), writable: true, editedAt: this.editedAt ?? 0, now: Date.now(), trigger: leaving ? "blur" : "delay" })) {
       this.saveWorking(cx, { quiet: true });
     }
   },

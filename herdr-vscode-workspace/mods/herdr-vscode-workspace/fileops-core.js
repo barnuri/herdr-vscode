@@ -3,8 +3,11 @@ export const CLIPBOARD_KEY = "herdr-vscode.files.clipboard";
 export const UNDO_DROP_KEY = "herdr-vscode.fileops.undo";
 export const AUTOSAVE_OFF = "off";
 export const AUTOSAVE_AFTER_DELAY = "afterDelay";
+export const AUTOSAVE_ON_FOCUS_CHANGE = "onFocusChange";
+export const AUTOSAVE_ON_WINDOW_CHANGE = "onWindowChange";
 export const AUTOSAVE_DEFAULT = AUTOSAVE_AFTER_DELAY;
 export const AUTOSAVE_DELAY_MS = 1000;
+export const SAVE_ALL_KEY = "herdr-vscode-files.saveAll";
 
 const COPY_SUFFIX = " copy";
 
@@ -289,17 +292,38 @@ export function remoteLinkItems(links) {
 }
 
 /** @param {unknown} value */
-export const autoSaveMode = (value) => (value === AUTOSAVE_OFF ? AUTOSAVE_OFF : AUTOSAVE_DEFAULT);
+export function autoSaveMode(value) {
+  switch (value) {
+    case undefined:
+    case AUTOSAVE_AFTER_DELAY:
+      return AUTOSAVE_AFTER_DELAY;
+    case AUTOSAVE_ON_FOCUS_CHANGE:
+    case AUTOSAVE_ON_WINDOW_CHANGE:
+      return value;
+    default:
+      return AUTOSAVE_OFF;
+  }
+}
 
-// Save now? Only a dirty, writable buffer in afterDelay mode, once the typing paused for `delay`
-// (or at once when focus left / the tab changed).
-/** @param {{ mode: string, dirty: boolean, writable: boolean, editedAt: number, now: number, blurred?: boolean, delay?: number }} args */
-export function autoSaveDue({ mode, dirty, writable, editedAt, now, blurred = false, delay = AUTOSAVE_DELAY_MS }) {
-  if (autoSaveMode(mode) === AUTOSAVE_OFF || !dirty || !writable) {
+/** @param {{ mode?: unknown, dirty: boolean, writable: boolean, blocked?: boolean, text?: string, failedText?: string, editedAt: number, now: number, trigger?: string, delay?: unknown }} args */
+export function autoSaveDue({ mode, dirty, writable, blocked = false, text, failedText, editedAt, now, trigger = "delay", delay = AUTOSAVE_DELAY_MS }) {
+  if (!dirty || !writable || blocked || (failedText !== undefined && text === failedText)) {
     return false;
   }
-  return blurred || now - editedAt >= delay;
+  switch (autoSaveMode(mode)) {
+    case AUTOSAVE_AFTER_DELAY:
+      return trigger === "delay" && now - editedAt >= (typeof delay === "number" && Number.isFinite(delay) && delay >= 0 ? delay : AUTOSAVE_DELAY_MS);
+    case AUTOSAVE_ON_FOCUS_CHANGE:
+      return trigger === "blur";
+    case AUTOSAVE_ON_WINDOW_CHANGE:
+      return trigger === "window";
+    default:
+      return false;
+  }
 }
+
+/** @param {boolean|undefined} previous @param {boolean|undefined} active */
+export const windowDeactivated = (previous, active) => previous === true && active === false;
 
 // N-G4 Files tree ops: the Files tree's right-click menu uses the Explorer's file operations. Each
 // item either posts a command to the workspace mod (`cmd`) or opens one of its dialogs (`dialog`).

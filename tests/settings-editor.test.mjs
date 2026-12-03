@@ -7,7 +7,7 @@ const ids = (query, values = {}) => filterSettings(query, values).map((entry) =>
 const spec = (id) => /** @type {any} */ (findSetting(id));
 
 test("filterSettings: every word must match id, title words, section or description", () => {
-  assert.deepEqual(ids("auto save"), ["files.autoSave"]);
+  assert.deepEqual(ids("auto save"), ["files.autoSave", "files.autoSaveDelay"]);
   assert.ok(ids("indent").includes("explorer.indentGuides"));
   assert.ok(ids("source control").includes("scm.view"));
   assert.deepEqual(ids("onhover"), ["explorer.indentGuides"]);

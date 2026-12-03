@@ -20,15 +20,21 @@ export function mergeProblemChecks(problems, lsp) {
   return merged;
 }
 
-/** @param {any} current @param {string} text @param {string|null} saved */
-export function conflictChoice(current, text, saved) {
-  if (current === saved) {
-    return { kind: "clear" };
+/** @param {string|null|undefined} disk @param {string} saved @param {{ explicit?: boolean, overwrite?: boolean, confirmed?: string }} [options] */
+export function conflictChoice(disk, saved, { explicit = false, overwrite = false, confirmed } = {}) {
+  if (disk === undefined || disk?.includes("\0")) {
+    return { kind: "unreadable" };
   }
-  if (typeof current !== "string" || typeof saved !== "string") {
-    return { kind: "stale" };
+  if (disk === null) {
+    return explicit && !overwrite ? { kind: "write", expected: null } : { kind: "missing" };
   }
-  return { kind: current === text ? "retry" : "choose" };
+  if (overwrite) {
+    if (disk === confirmed) {
+      return { kind: "write", expected: disk };
+    }
+    return disk === saved ? { kind: "unchanged" } : { kind: "confirm", expected: disk };
+  }
+  return disk === saved ? { kind: "write", expected: disk } : { kind: "changed" };
 }
 
 /** @param {Array<{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any}>} items */

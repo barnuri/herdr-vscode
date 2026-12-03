@@ -64,34 +64,68 @@ export function expandCaseTemplate(template, found) {
   });
 }
 
-// Whitespace on save, like files.trimTrailingWhitespace, files.insertFinalNewline and
-// files.trimFinalNewlines. Keeps the text's line ending.
-/** @param {string} text @param {{ trimTrailingWhitespace?: boolean, insertFinalNewline?: boolean, trimFinalNewlines?: boolean }} options */
-export function saveTransform(text, { trimTrailingWhitespace = false, insertFinalNewline = false, trimFinalNewlines = false } = {}) {
-  const eol = detectEol(text);
+/** @param {string} text @param {{ trimTrailingWhitespace?: boolean, insertFinalNewline?: boolean, trimFinalNewlines?: boolean, activeLine?: number, defaultEol?: unknown }} options */
+export function saveTransform(text, { trimTrailingWhitespace = false, insertFinalNewline = false, trimFinalNewlines = false, activeLine, defaultEol } = {}) {
+  const eol = detectEol(text, defaultEol);
   let out = text;
   if (trimTrailingWhitespace) {
-    out = out.replace(/[ \t]+(?=\r?\n|$)/g, "");
+    out = out.split("\n").map((line, index) => index + 1 === activeLine ? line : line.replace(/[ \t]+(?=\r?$)/, "")).join("\n");
   }
+  const lastLine = out.split("\n").length;
   if (trimFinalNewlines) {
-    out = out.replace(/(\r?\n)+$/, "") + (/\r?\n$/.test(out) ? eol : "");
+    const trimmed = out.replace(/(\r?\n)(?:\r?\n)+$/, "$1");
+    if (activeLine === undefined || activeLine <= trimmed.split("\n").length) {
+      out = trimmed;
+    }
   }
-  if (insertFinalNewline && out && !out.endsWith("\n")) {
+  if (insertFinalNewline && activeLine !== lastLine && out && !out.endsWith("\n")) {
     out += eol;
   }
   return out;
 }
 
 // "CRLF" when CRLF lines outnumber LF-only lines, else "LF" (VS Code's status bar item).
-/** @param {string} text @returns {"\n" | "\r\n"} */
-export function detectEol(text) {
+/** @param {string} text @param {unknown} [fallback] @returns {"\n" | "\r\n"} */
+export function detectEol(text, fallback) {
   const crlf = (text.match(/\r\n/g) ?? []).length;
   const lf = (text.match(/\n/g) ?? []).length - crlf;
+  if (lf + crlf === 0 && (fallback === "\r\n" || fallback === "CRLF")) {
+    return "\r\n";
+  }
   return crlf > lf ? "\r\n" : "\n";
 }
 
-/** @param {string} text @returns {"LF" | "CRLF"} */
-export const eolLabel = (text) => (detectEol(text) === "\r\n" ? "CRLF" : "LF");
+/** @param {string} text @param {unknown} [fallback] @returns {"LF" | "CRLF"} */
+export const eolLabel = (text, fallback) => (detectEol(text, fallback) === "\r\n" ? "CRLF" : "LF");
+
+/** @param {string} text @param {string} saved @param {unknown} defaultEol */
+export function applyDefaultEol(text, saved, defaultEol) {
+  if (saved.includes("\n") || detectEol("", defaultEol) === "\n") {
+    return text;
+  }
+  return convertEol(text, "CRLF");
+}
+
+/** @param {string} before @param {string} after @param {{start: number, end: number}} selection */
+export function saveSelection(before, after, selection) {
+  const lines = before.split("\n");
+  const next = after.split("\n");
+  const map = (/** @type {number} */ offset) => {
+    let start = 0;
+    for (let index = 0; index < lines.length; index++) {
+      if (index >= next.length) {
+        return after.length;
+      }
+      if (offset <= lines[index].length) {
+        return start + Math.min(offset, next[index].length);
+      }
+      offset -= lines[index].length + 1;
+      start += next[index].length + 1;
+    }
+    return after.length;
+  };
+  return { text: after, start: map(selection.start), end: map(selection.end) };
+}
 
 // Change End of Line Sequence: every line ending to `eol` ("LF" or "CRLF").
 /** @param {string} text @param {"LF" | "CRLF"} eol */

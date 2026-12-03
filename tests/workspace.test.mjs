@@ -43,10 +43,22 @@ test("Explorer merges check and LSP problem items without changing sources", () 
   assert.equal(checks["/r"].items.length, 1);
 });
 
-test("save conflicts classify clear, retry and choose states", () => {
-  assert.deepEqual(conflictChoice("disk", "mine", "disk"), { kind: "clear" });
-  assert.deepEqual(conflictChoice("mine", "mine", "old"), { kind: "retry" });
-  assert.deepEqual(conflictChoice("other", "mine", "old"), { kind: "choose" });
+test("save uses the original disk snapshot or creates only after confirmed absence", () => {
+  assert.deepEqual(conflictChoice("old", "old"), { kind: "write", expected: "old" });
+  assert.deepEqual(conflictChoice("changed", "old", { explicit: true }), { kind: "changed" });
+  assert.deepEqual(conflictChoice(null, "old"), { kind: "missing" });
+  assert.deepEqual(conflictChoice(null, "old", { explicit: true }), { kind: "write", expected: null });
+  assert.deepEqual(conflictChoice(undefined, "old", { explicit: true }), { kind: "unreadable" });
+  assert.deepEqual(conflictChoice("bad\0", "old", { explicit: true }), { kind: "unreadable" });
+});
+
+test("overwrite requests a new confirmation for every different disk snapshot", () => {
+  const overwrite = { explicit: true, overwrite: true };
+  assert.deepEqual(conflictChoice("", "old", overwrite), { kind: "confirm", expected: "" });
+  assert.deepEqual(conflictChoice("", "old", { ...overwrite, confirmed: "" }), { kind: "write", expected: "" });
+  assert.deepEqual(conflictChoice("changed again", "old", { ...overwrite, confirmed: "" }), { kind: "confirm", expected: "changed again" });
+  assert.deepEqual(conflictChoice("old", "old", { ...overwrite, confirmed: "" }), { kind: "unchanged" });
+  assert.deepEqual(conflictChoice(null, "old", { ...overwrite, confirmed: "" }), { kind: "missing" });
 });
 
 test("markdown diffs reconstruct before and after content", () => {

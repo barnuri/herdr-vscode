@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
-import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window } from "herdr";
+import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window, focused, panes } from "herdr";
 import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
 import { blameStatusText } from "./gitops-c3-core.js";
@@ -9,8 +9,8 @@ import { LexCache, syntaxColors, editorSyntax } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, codeWrap, tint } from "./ui.js";
 import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
-import { AUTOSAVE_DEFAULT, autoSaveDue } from "./fileops-core.js";
-import { saveTransform, eolLabel, convertEol } from "./text-core.js";
+import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, windowDeactivated } from "./fileops-core.js";
+import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol } from "./text-core.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
@@ -71,11 +71,14 @@ const HTML = /\.(html?|xhtml)$/i;
 const MARKDOWN = /\.(md|markdown|mdx)$/i;
 const EXTERNAL_PREVIEW = (/** @type {any} */ rel) => VIDEO.test(rel) || HTML.test(rel);
 const NO_BLAME = /no such path|not in the working tree|fatal: no such ref/i;
-const STALE_WRITE = /stale|changed|expected/i;
+const STALE_WRITE = /the file changed (?:outside Herdr|while saving)/i;
 // $1 source, $2 copy: copy only when different, so an unchanged image never reloads.
 const COPY = 'mkdir -p -- "$(dirname -- "$2")" && { cmp -s -- "$1" "$2" || cp -- "$1" "$2"; }';
 
 const fileName = (/** @type {any} */ rel) => rel.split("/").pop();
+
+/** @param {{root: string, rel: string, on?: string}} file */
+const readDisk = (file) => readTextFile(`${file.root}/${file.rel}`, { on: file.on }).catch(/** @returns {undefined} */ () => undefined);
 
 const parentFolder = (/** @type {any} */ rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
 
@@ -118,6 +121,9 @@ export const previewMethods = /** @type {any} */ ({
     this.viewSpace = initProps.space;
     this.scroller = VirtualListScrollHandle.new();
     this.initFind(cx);
+    this.windowActive = window()?.active;
+    this.seenSaveAll = shared(SAVE_ALL_KEY);
+    cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => this.tickSaveCommands(cx));
     if (initProps.untitled?.name) {
       this.initUntitled(initProps.untitled, cx);
       return;
@@ -184,7 +190,6 @@ export const previewMethods = /** @type {any} */ ({
       }
     });
     cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => {
-      this.autoSaveTick(cx);
       this.takeFileMenuCommand(cx);
       this.takeEditorCommand(cx);
       this.publishEditorStatus();
@@ -257,9 +262,17 @@ export const previewMethods = /** @type {any} */ ({
     setShared(VIEW_KEY, { .../** @type {any} */ (shared(VIEW_KEY)), [this.viewSpace]: { ...this.propsFile, at: Date.now() } });
   },
 
-  resetFile(/** @type {any} */ value, /** @type {any} */ key, /** @type {any} */ cx) {
-    this.autoSaveTick(cx, true);
+  resetFile(/** @type {any} */ value, /** @type {any} */ key) {
     this.editor?.release();
+    this.editorFocused = false;
+    this.editorPane = undefined;
+    this.defaultEol = undefined;
+    this.applyingSaveEdit = undefined;
+    this.conflict = null;
+    this.confirmedDisk = undefined;
+    this.failedSaveText = undefined;
+    this.deferredSaveTransforms = false;
+    this.saving = null;
     this.writable = false;
     this.editChecked = false;
     this.fileKey = key;
@@ -299,7 +312,10 @@ export const previewMethods = /** @type {any} */ ({
     }
     const key = `${value.on ?? ""}|${value.root}/${value.rel}`;
     if (key !== this.fileKey) {
-      this.resetFile(value, key, cx);
+      if (this.saving || (this.editor && this.editor.value() !== this.saved)) {
+        return;
+      }
+      this.resetFile(value, key);
     } else if (!poll) {
       return;
     }
@@ -376,15 +392,33 @@ export const previewMethods = /** @type {any} */ ({
     return this.writable;
   },
 
-  // Auto save (shared "herdr-vscode.files.autoSave": afterDelay by default, or off) writes after a pause
-  // in typing, or at once when the shown file changes (leaving = true).
-  autoSaveTick(/** @type {any} */ cx, leaving = false) {
+  tickSaveCommands(/** @type {any} */ cx) {
+    const active = window()?.active;
+    const deactivated = windowDeactivated(this.windowActive, active);
+    this.windowActive = active;
+    const saveAll = shared(SAVE_ALL_KEY);
+    if (saveAll !== this.seenSaveAll && !this.saving) {
+      this.seenSaveAll = saveAll;
+      this.save(cx, { all: true });
+    }
+    if (deactivated) {
+      this.autoSaveTick(cx, "window");
+    }
+    this.autoSaveTick(cx, "delay");
+  },
+
+  autoSaveTick(/** @type {any} */ cx, /** @type {"delay"|"blur"|"window"} */ trigger) {
     if (!this.editor || this.untitled) {
       return;
     }
-    const dirty = this.editor.value() !== this.saved;
-    if (autoSaveDue({ mode: getSetting("files", "autoSave", AUTOSAVE_DEFAULT), dirty, writable: this.writable, editedAt: this.editedAt ?? 0, now: Date.now(), blurred: leaving })) {
-      this.save(cx, { quiet: true });
+    const text = this.editor.value();
+    if (autoSaveDue({
+      mode: getSetting("files", "autoSave", AUTOSAVE_DEFAULT),
+      delay: getSetting("files", "autoSaveDelay", AUTOSAVE_DELAY_MS),
+      dirty: text !== this.saved, writable: this.writable, blocked: Boolean(this.saving || this.conflict?.recovery),
+      text, failedText: this.failedSaveText, editedAt: this.editedAt ?? 0, now: Date.now(), trigger,
+    })) {
+      this.save(cx, { trigger });
     }
   },
 
@@ -436,32 +470,46 @@ export const previewMethods = /** @type {any} */ ({
 
   // Returns false when the file could not be read at all.
   async readText(/** @type {any} */ file, /** @type {any} */ cx) {
-    let text = null;
-    try {
-      text = await readTextFile(`${file.root}/${file.rel}`, { on: file.on });
-    } catch {
-      this.problem = "Too large or unreadable to preview.";
+    const saved = this.saved;
+    const text = await readDisk(file);
+    if (this.file !== file || this.saving || saved !== this.saved) {
       return false;
     }
-    if (text === this.text && this.lines) {
-      this.applyJump();
+    const problem = text === null ? "This file is no longer there."
+      : text === undefined ? "Too large or unreadable to preview."
+      : text.includes("\0") ? "Binary file." : null;
+    this.problem = problem;
+    if (problem) {
+      if (this.editor && this.editor.value() !== this.saved && !this.conflict?.recovery) {
+        this.confirmedDisk = undefined;
+        this.conflict = { key: this.fileKey, kind: text === null ? "missing" : "unreadable" };
+      }
+      return false;
     }
-    if (text === null) {
-      this.problem = "This file is no longer there.";
-    } else if (text.includes("\0")) {
-      this.problem = "Binary file.";
-    } else if (text !== this.text) {
+    if (this.conflict?.kind === "missing" || this.conflict?.kind === "unreadable") {
+      this.conflict = text === this.saved ? null : { key: this.fileKey, kind: "changed" };
+    }
+    if (this.confirmedDisk !== undefined && this.confirmedDisk !== text) {
+      this.confirmedDisk = undefined;
+    }
+    if (this.conflict?.kind === "changed" && text === this.saved) {
+      this.conflict = null;
+    }
+    if (text !== this.text) {
       this.applyText(file, text, cx);
+    } else if (this.lines) {
+      this.applyJump();
     }
     return true;
   },
 
   applyText(/** @type {any} */ file, /** @type {any} */ text, /** @type {any} */ cx) {
     this.problem = null;
-    if (this.editor && this.editor.value() === this.saved && text !== this.saved) {
+    if (this.editor && this.editor.value() === this.saved && text !== this.saved && !this.conflict?.recovery) {
       const range = this.editor.selected_range();
-      this.applyEdit(this.editor.value(), { text, start: Math.min(range.start, text.length), end: Math.min(range.end, text.length) }, cx);
+      const before = this.saved;
       this.saved = text;
+      this.applySaveEdit(before, saveSelection(before, text, range), cx);
     }
     this.text = text;
     const blocked = blockedFeatureCapabilities();
@@ -490,7 +538,7 @@ export const previewMethods = /** @type {any} */ ({
   publishEol(file, text) {
     const abs = `${file.root}/${file.rel}`;
     const all = /** @type {Record<string, string>} */ (shared(EOL_KEY) ?? {});
-    const eol = eolLabel(text);
+    const eol = eolLabel(text, this.defaultEol ?? getSetting("files", "eol", "auto"));
     if (all[abs] !== eol) {
       setShared(EOL_KEY, { ...all, [abs]: eol });
     }
@@ -508,7 +556,7 @@ export const previewMethods = /** @type {any} */ ({
       return;
     }
     const before = this.text;
-    const next = convertEol(before, eolLabel(before) === "LF" ? "CRLF" : "LF");
+    const next = convertEol(before, eolLabel(before, this.defaultEol) === "LF" ? "CRLF" : "LF");
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await writeTextFile(`${file.root}/${file.rel}`, next, before);
@@ -781,6 +829,44 @@ export const previewMethods = /** @type {any} */ ({
     setShared(DIRTY_KEY, next);
   },
 
+  isActiveSaveEditor() {
+    const pane = focused()?.pane;
+    return Boolean(this.editor && pane && this.editorPane === pane);
+  },
+
+  receivesActiveFileCommand() {
+    if (!this.editor) {
+      return false;
+    }
+    const target = focused();
+    const editors = panes().filter((pane) => pane.tab === target?.tab && pane.mod === MOD);
+    return this.isActiveSaveEditor() || (editors.length === 1 && editors[0].pane === target?.pane);
+  },
+
+  rememberSavePane() {
+    const pane = focused()?.pane;
+    if (pane && panes().some((candidate) => candidate.pane === pane && candidate.mod === MOD)) {
+      this.editorPane = pane;
+    }
+  },
+
+  applySaveEdit(/** @type {string} */ before, /** @type {{text: string, start: number, end: number}} */ edit, /** @type {any} */ cx) {
+    if (edit.text !== before) {
+      this.applyingSaveEdit = edit.text;
+    }
+    this.applyEdit(before, edit, cx);
+  },
+
+  queueSaveRecovery(/** @type {string} */ text) {
+    const file = this.file;
+    if (!usesRecovery(file) || this.conflict?.recovery) {
+      return;
+    }
+    const path = `${file.root}/${file.rel}`;
+    const saved = this.saved;
+    this.recoveryWrite = (this.recoveryWrite ?? Promise.resolve()).then(() => text === saved ? clearRecovery(path) : saveRecovery(path, saved, text));
+  },
+
   activateEditorCapabilities(/** @type {any} */ cx) {
     if (!this.editor) {
       return;
@@ -811,6 +897,8 @@ export const previewMethods = /** @type {any} */ ({
       syntax: editorSyntax(colors),
     });
     this.saved = this.text;
+    this.defaultEol = eolLabel(this.text, getSetting("files", "eol", "auto"));
+    this.publishEol(this.file, this.text);
     const recoveryEditor = this.editor;
     (usesRecovery(this.file) ? loadRecovery(`${this.file.root}/${this.file.rel}`) : Promise.resolve(null)).then((recovery) => {
       if (!recovery || this.editor !== recoveryEditor || this.editor.value() !== this.saved) {
@@ -828,29 +916,40 @@ export const previewMethods = /** @type {any} */ ({
     let previousEditorValue = this.editor.value();
     let applyingTypingAssist = false;
     this.editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
-      if (featureEnabled("autoClosingPairs") && !applyingTypingAssist) {
+      if (this.editor !== recoveryEditor) {
+        return;
+      }
+      const saveEdit = this.applyingSaveEdit === this.editor.value();
+      this.applyingSaveEdit = undefined;
+      if (featureEnabled("autoClosingPairs") && !applyingTypingAssist && !saveEdit) {
         applyingTypingAssist = true;
         this.applyTypingAssist(previousEditorValue, cx);
         applyingTypingAssist = false;
       }
       previousEditorValue = this.editor.value();
+      if (saveEdit) {
+        this.findRefresh(cx);
+        return;
+      }
       const dirty = this.editor.value() !== this.saved;
       this.editedAt = Date.now();
-      if (!usesRecovery(this.file)) {
-        if (dirty) {
-          this.keepTab();
-        }
-      } else if (dirty) {
+      this.deferredSaveTransforms = false;
+      if (dirty) {
         this.keepTab();
-        this.recoveryWrite = (this.recoveryWrite ?? Promise.resolve()).then(() => saveRecovery(`${this.file.root}/${this.file.rel}`, this.saved, this.editor.value()));
-      } else {
-        clearRecovery(`${this.file.root}/${this.file.rel}`);
       }
+      this.queueSaveRecovery(previousEditorValue);
       this.setDirty(dirty);
       this.findRefresh(cx);
       cx.notify();
     });
-    this.editor.on("blur", (/** @type {any} */ _event, /** @type {any} */ cx) => this.autoSaveTick(cx, true));
+    this.editor.on("focus", () => {
+      this.editorFocused = true;
+      this.rememberSavePane();
+    });
+    this.editor.on("blur", (/** @type {any} */ _event, /** @type {any} */ cx) => {
+      this.editorFocused = false;
+      this.autoSaveTick(cx, "blur");
+    });
     this.activateEditorCapabilities(cx);
     this.cursorToLine();
     if (!auto) {
@@ -860,6 +959,9 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   stopEdit(/** @type {any} */ cx) {
+    if (this.saving) {
+      return;
+    }
     if (this.editor && this.editor.value() !== this.saved) {
       toast("herdr-vscode-files", /** @type {any} */ ({ title: "Unsaved changes", body: "Save (⌘S) or Revert first.", timeout: UNSAVED_TOAST_MS }));
       return;
@@ -870,6 +972,7 @@ export const previewMethods = /** @type {any} */ ({
     this.editorCapabilities?.decorations?.clearEditorDecorations(this.editor);
     this.editor?.release();
     this.editor = null;
+    this.editorFocused = false;
     this.setDirty(false);
     cx.notify();
   },
@@ -883,77 +986,124 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   revert(/** @type {any} */ cx) {
-    if (!this.editor) {
+    const { editor, file } = this;
+    if (!editor || !file || this.saving || this.conflict?.recovery) {
       return;
     }
-    this.overwriteConfirmed = false;
-    this.applyEdit(this.editor.value(), { text: this.saved, start: 0, end: 0 }, cx);
-    this.setDirty(false);
-    cx.notify();
+    const text = editor.value();
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const disk = this.untitled ? this.saved : await readDisk(file);
+      if (this.editor !== editor || this.file !== file || this.saving || editor.value() !== text) {
+        return;
+      }
+      if (disk == null || disk.includes("\0")) {
+        this.saveFailure(text, disk === null ? "missing" : "unreadable");
+      } else {
+        this.saved = disk;
+        this.applySaveEdit(text, saveSelection(text, disk, editor.selected_range()), cx);
+        this.applyText(file, disk, cx);
+        this.confirmedDisk = undefined;
+        this.conflict = null;
+        this.failedSaveText = undefined;
+        this.deferredSaveTransforms = false;
+        this.queueSaveRecovery(disk);
+        this.setDirty(false);
+      }
+      cx.notify();
+    });
   },
 
-  save(/** @type {any} */ cx, { quiet = false } = {}) {
-    const file = this.file;
-    if (!this.editor || !file) {
+  saveFailure(/** @type {string} */ text, /** @type {string} */ kind, /** @type {any} */ error = null) {
+    this.failedSaveText = text;
+    this.confirmedDisk = undefined;
+    if (kind !== "error") {
+      this.conflict = { key: this.fileKey, kind };
+    }
+    const body = kind === "missing" ? "The file was deleted. Save explicitly to recreate it."
+      : kind === "unreadable" ? "The disk copy could not be read. Your edits are still open."
+      : kind === "changed" ? "The file changed on disk. Compare or Overwrite in the bar above the editor."
+      : String(error?.message ?? error);
+    logError(MOD, "save failed", `${this.file.rel}: ${body}`);
+    toast(MOD, { title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS });
+  },
+
+  save(/** @type {any} */ cx, /** @type {{trigger?: string, withoutFormatting?: boolean, overwrite?: boolean, all?: boolean}} */ { trigger, withoutFormatting = false, overwrite = false, all = false } = {}) {
+    const { editor, file, saved } = this;
+    if (!editor || !file || this.saving || this.conflict?.recovery) {
       return;
     }
+    const typed = editor.value();
     if (this.untitled) {
-      this.openSaveAs();
+      if (!all || (typed !== saved && this.isActiveSaveEditor())) {
+        this.openSaveAs();
+      }
       return;
     }
-    const typed = this.editor.value();
-    if (typed === this.saved) {
+    if (typed === saved && (trigger || all || (!this.deferredSaveTransforms && !this.problem))) {
       return;
     }
-    // files.trimTrailingWhitespace / insertFinalNewline / trimFinalNewlines (ED-24), off by default.
-    const text = saveTransform(typed, {
-      trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false),
-      insertFinalNewline: getSetting("files", "insertFinalNewline", false),
-      trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
-    });
-    if (text !== typed) {
-      this.applyEdit(typed, { text, start: Math.min(this.editor.selected_range().start, text.length), end: Math.min(this.editor.selected_range().end, text.length) }, cx);
-    }
-    if (this.saving) {
-      return;
-    }
+    const path = `${file.root}/${file.rel}`;
+    const quiet = Boolean(trigger);
+    const confirmed = this.confirmedDisk;
+    const selection = editor.selected_range();
     this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const next = await this.formatForSave(file, text, quiet);
-        await writeTextFile(`${file.root}/${file.rel}`, next, this.saved);
-        logInfo(MOD, quiet ? "auto saved" : "saved", `${file.root}/${file.rel}`);
-        this.saved = next;
-        this.text = next;
-        this.conflict = null;
-        clearRecovery(`${file.root}/${file.rel}`);
-        // Format on save: show the formatted text, unless the user typed while the formatter ran.
-        if (next !== text && this.editor?.value() === text) {
-          const range = this.editor.selected_range();
-          this.applyEdit(text, { text: next, start: Math.min(range.start, next.length), end: Math.min(range.end, next.length) }, cx);
+        const disk = await readDisk(file);
+        const choice = conflictChoice(disk, saved, { explicit: !quiet && !all, overwrite, confirmed });
+        if (choice.kind === "confirm") {
+          this.confirmedDisk = choice.expected;
+          return;
         }
-        this.setDirty(Boolean(this.editor) && this.editor.value() !== next);
+        if (choice.kind === "unchanged") {
+          this.confirmedDisk = undefined;
+          this.conflict = null;
+          toast(MOD, { title: "Overwrite cancelled", body: "The disk copy matches the original again. Save normally.", level: "warning", timeout: UNSAVED_TOAST_MS });
+          return;
+        }
+        if (choice.kind !== "write") {
+          this.saveFailure(typed, choice.kind);
+          return;
+        }
+        const formatted = await this.formatForSave(file, typed, quiet || withoutFormatting);
+        const activeLine = trigger === "delay" && this.editorFocused
+          ? lineAtOffset(typed, this.editor === editor && editor.value() === typed ? editor.selected_range().end : selection.end) : undefined;
+        const options = {
+          trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false),
+          insertFinalNewline: getSetting("files", "insertFinalNewline", false),
+          trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
+          defaultEol: this.defaultEol,
+        };
+        // The native editor inserts LF. Apply the default only before the file has line endings.
+        const prepared = applyDefaultEol(formatted, saved, this.defaultEol);
+        const next = saveTransform(prepared, { ...options, activeLine });
+        await writeTextFile(path, next, choice.expected);
+        logInfo(MOD, quiet ? "auto saved" : "saved", path);
+        this.saved = next;
+        this.conflict = null;
+        this.confirmedDisk = undefined;
+        this.failedSaveText = undefined;
+        if (this.editor?.value() === typed && next !== typed) {
+          this.applySaveEdit(typed, saveSelection(typed, next, this.editor.selected_range()), cx);
+        }
+        const current = this.editor?.value() ?? next;
+        this.deferredSaveTransforms = current === next && activeLine !== undefined && saveTransform(prepared, options) !== next;
+        this.applyText(file, next, cx);
+        this.queueSaveRecovery(current);
+        this.setDirty(current !== next);
         bump(file.root);
-        // GH-04: keep a local history copy; the Timeline lists it and can restore it.
         if (!file.on) {
-          recordSave(`${file.root}/${file.rel}`, text, quiet ? "autosave" : "save").then((entry) => entry && bump(file.root));
+          recordSave(path, next, quiet ? "autosave" : "save").then((entry) => entry && bump(file.root));
         }
         if (!quiet) {
           toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
         }
       } catch (error) {
-        logError(MOD, "save failed", `${file.root}/${file.rel}: ${error}`);
-        const stale = STALE_WRITE.test(String(error));
-        // EX-12: keep the choice in a bar above the editor: compare with the disk copy, or overwrite it.
-        this.conflict = stale ? { key: this.fileKey } : null;
-        const body = stale
-          ? "The file changed on disk since you opened it. Compare or Overwrite in the bar above the editor."
-          : String(/** @type {any} */ (error)?.message ?? error);
-        toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS }));
+        this.saveFailure(typed, STALE_WRITE.test(String(error)) ? "changed" : "error", error);
       } finally {
         this.saving = false;
+        cx.notify();
       }
-      cx.notify();
     });
   },
 
@@ -980,66 +1130,28 @@ export const previewMethods = /** @type {any} */ ({
     });
   },
 
-  // Writes the editor text over the disk copy without the stale check.
-  async overwriteConflict(/** @type {any} */ cx) {
-    const file = this.file;
-    if (!this.editor || !file || this.saving) {
-      return;
-    }
-    const text = this.editor.value();
-    const disk = await readTextFile(`${file.root}/${file.rel}`).catch(/** @returns {null} */ () => null);
-    const choice = conflictChoice(disk, text, this.saved);
-    if (choice.kind !== "choose") {
-      toast("herdr-vscode-files", { title: "Overwrite cancelled", body: choice.kind === "clear" ? "The file already matches the saved copy. Save normally." : "The file now matches your editor. Save normally.", level: "warning", timeout: UNSAVED_TOAST_MS });
-      return;
-    }
-    if (!this.overwriteConfirmed) {
-      this.overwriteConfirmed = true;
-      cx.notify();
-      return;
-    }
-    this.overwriteConfirmed = false;
-    this.saving = true;
-    cx.spawn(async (/** @type {any} */ cx) => {
-      try {
-        const next = await this.formatForSave(file, text, false);
-        if (this.editor?.value() !== text) {
-          return;
-        }
-        await writeTextFile(`${file.root}/${file.rel}`, next, null);
-        logInfo(MOD, "overwrote", `${file.root}/${file.rel}`);
-        this.saved = next;
-        this.text = next;
-        this.conflict = null;
-        clearRecovery(`${file.root}/${file.rel}`);
-        if (next !== text) {
-          this.applyEdit(text, { text: next, start: 0, end: 0 }, cx);
-        }
-        this.setDirty(false);
-        bump(file.root);
-        recordSave(`${file.root}/${file.rel}`, text, "save").then((entry) => entry && bump(file.root));
-        toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
-      } catch (error) {
-        logError(MOD, "overwrite failed", `${file.root}/${file.rel}: ${error}`);
-        toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: SAVE_ERROR_TOAST_MS }));
-      } finally {
-        this.saving = false;
-      }
-      cx.notify();
-    });
+  overwriteConflict(/** @type {any} */ cx) {
+    this.save(cx, { overwrite: true });
   },
 
-  conflictBar(/** @type {any} */ t, /** @type {any} */ file) {
+  saveConflictBar(/** @type {any} */ t, /** @type {any} */ file) {
+    const kind = this.conflict.kind;
+    const confirm = this.confirmedDisk !== undefined;
+    const message = kind === "missing" ? "The file was deleted. Save to recreate it."
+      : kind === "unreadable" ? "The disk copy is unreadable. Your edits are still open."
+      : confirm ? "Click Confirm overwrite to replace this disk copy."
+      : "The file changed on disk. Your changes are not saved.";
     return h_flex().h(30).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).bg(/** @type {any} */ (tint(t.ansi3, "22"))).text_size(TEXT.caption)
       .child(Icon("alert", 12).text_color(t.ansi3))
-      .child(div().flex_1().min_w(0).truncate().child(this.overwriteConfirmed ? "Click Confirm overwrite to replace the disk copy." : "The file changed on disk. Your changes are not saved."))
-      .when(!file.on, (el) => el.child(toolbarLink(t, "pv-conflict-compare", "Compare", (/** @type {any} */ cx) => this.compareConflict(cx), false)))
-      .child(toolbarLink(t, "pv-conflict-overwrite", this.overwriteConfirmed ? "Confirm overwrite" : "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true));
+      .child(div().flex_1().min_w(0).truncate().child(message))
+      .when(!file.on && kind !== "missing" && kind !== "unreadable", (el) => el
+        .child(toolbarLink(t, "pv-conflict-compare", "Compare", (/** @type {any} */ cx) => this.compareConflict(cx), false))
+        .when(!this.conflict.recovery, (el) => el.child(toolbarLink(t, "pv-conflict-overwrite", confirm ? "Confirm overwrite" : "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true))));
   },
 
   setMdCode(/** @type {any} */ on, /** @type {any} */ cx) {
     this.mdCode = on;
-    if (!on && this.editor && this.editor.value() === this.saved) {
+    if (!on && this.editor && !this.saving && this.editor.value() === this.saved) {
       this.editor.release();
       this.editor = null;
     }
@@ -1066,8 +1178,8 @@ export const previewMethods = /** @type {any} */ ({
   editTools(/** @type {any} */ t, /** @type {any} */ el) {
     const unsaved = Boolean(this.editor) && this.editor?.value() !== this.saved;
     return el
-      .when(unsaved, (/** @type {any} */ row) => row
-        .child(toolbarLink(t, "pv-revert", "Revert", (/** @type {any} */ cx) => this.revert(cx), false))
+      .when(unsaved || (this.editor && (this.deferredSaveTransforms || this.conflict?.kind === "missing")), (/** @type {any} */ row) => row
+        .when(unsaved, (/** @type {any} */ row) => row.child(toolbarLink(t, "pv-revert", "Revert", (/** @type {any} */ cx) => this.revert(cx), false)))
         .child(toolbarLink(t, "pv-save", this.untitled ? "Save As ⌘S" : "Save ⌘S", (/** @type {any} */ cx) => this.save(cx), true)));
   },
 
@@ -1103,7 +1215,8 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   previewBody(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ isMarkdown) {
-    if (this.problem) {
+    const retainedEditor = this.editor && (this.editor.value() !== this.saved || this.conflict?.recovery);
+    if (this.problem && !retainedEditor) {
       return Message(this.problem);
     }
     if (IMAGE.test(file.rel)) {
@@ -1121,7 +1234,7 @@ export const previewMethods = /** @type {any} */ ({
     if (this.text === undefined) {
       return Message("Loading…");
     }
-    if (isMarkdown && !this.mdCode) {
+    if (isMarkdown && !this.mdCode && !retainedEditor) {
       const body = div().id("pv-md-body").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18)
         .child(TextView.markdown(`md-${this.fileKey}`, this.text).w_full().text_size(TEXT.title).selectable(true).scrollable(false)
           .on_link_click((url) => openMarkdownLink(url, this.linkBase() ?? {})));
@@ -1132,7 +1245,7 @@ export const previewMethods = /** @type {any} */ ({
       }
       return body;
     }
-    if (this.editor && !this.blameOn) {
+    if (this.editor && (!this.blameOn || retainedEditor)) {
       const editor = div().id("pv-editor").flex_1().min_h(0).font_family(codeFont())
         .on_mouse_down("right", (event) => this.openFileMenu(event.position))
         .on_key_down((event, cx) => {
@@ -1167,7 +1280,11 @@ export const previewMethods = /** @type {any} */ ({
     const isMarkdown = MARKDOWN.test(file.rel);
     root.child(this.previewToolbar(t, file, isMarkdown));
     if (this.conflict?.key === this.fileKey && this.editor) {
-      root.child(this.conflictBar(t, file));
+      root.child(this.saveConflictBar(t, file));
+    }
+    const mergeBar = this.conflictBar(t);
+    if (mergeBar) {
+      root.child(mergeBar);
     }
     if (this.blameOn && this.blameError && !isMarkdown) {
       root.child(div().px(10).py(4).text_size(TEXT.caption).text_color(t.dim).child(this.blameError));

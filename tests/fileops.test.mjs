@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, trashTargets, selectClick, dropPlan, undoDropSteps, renameSteps } from "../shared/fileops-core.js";
+import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, windowDeactivated, trashTargets, selectClick, dropPlan, undoDropSteps, renameSteps } from "../shared/fileops-core.js";
 
 test("renameSteps handles case-only renames through a temporary path", () => {
   assert.deepEqual(renameSteps("/r/Foo.ts", "foo.ts"), [
@@ -90,15 +90,31 @@ test("remote link rows: one plain pair, or the default branch and the side branc
   assert.deepEqual(remoteLinkItems(null), []);
 });
 
-test("auto save waits for the pause, saves on blur, and respects off", () => {
+test("auto save separates delay, editor blur and window deactivation", () => {
   const base = { mode: "afterDelay", dirty: true, writable: true, editedAt: 1000 };
   assert.equal(autoSaveDue({ ...base, now: 1500 }), false);
   assert.equal(autoSaveDue({ ...base, now: 2000 }), true);
-  assert.equal(autoSaveDue({ ...base, now: 1100, blurred: true }), true);
-  assert.equal(autoSaveDue({ ...base, mode: "off", now: 9000, blurred: true }), false);
+  assert.equal(autoSaveDue({ ...base, now: 1100, delay: 100 }), true);
+  assert.equal(autoSaveDue({ ...base, now: 9000, trigger: "blur" }), false);
+  assert.equal(autoSaveDue({ ...base, mode: "onFocusChange", now: 1100, trigger: "blur" }), true);
+  assert.equal(autoSaveDue({ ...base, mode: "onFocusChange", now: 9000, trigger: "window" }), false);
+  assert.equal(autoSaveDue({ ...base, mode: "onWindowChange", now: 1100, trigger: "window" }), true);
+  assert.equal(autoSaveDue({ ...base, mode: "onWindowChange", now: 9000, trigger: "blur" }), false);
+  assert.equal(autoSaveDue({ ...base, mode: "off", now: 9000 }), false);
+  assert.equal(autoSaveDue({ ...base, mode: "unknown", now: 9000 }), false);
   assert.equal(autoSaveDue({ ...base, writable: false, now: 9000 }), false);
   assert.equal(autoSaveDue({ ...base, dirty: false, now: 9000 }), false);
   assert.equal(autoSaveMode(undefined), "afterDelay");
+  assert.equal(windowDeactivated(true, false), true);
+  assert.equal(windowDeactivated(false, false), false);
+  assert.equal(windowDeactivated(undefined, false), false);
+});
+
+test("auto save skips the same failed buffer but can save a new edit", () => {
+  const base = { mode: "afterDelay", dirty: true, writable: true, editedAt: 0, now: 2000, failedText: "draft" };
+  assert.equal(autoSaveDue({ ...base, text: "draft" }), false);
+  assert.equal(autoSaveDue({ ...base, text: "revised draft" }), true);
+  assert.equal(autoSaveDue({ ...base, text: "revised draft", blocked: true }), false);
 });
 
 test("dropPlan moves the outermost sources and flags conflicts", () => {

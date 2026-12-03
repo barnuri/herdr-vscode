@@ -101,6 +101,23 @@ class HerdrVscodeFiles extends View {
 
   /** @param {string} command @param {any} cx */
   handleCommand(command, cx) {
+    if (command === "focus") {
+      if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
+        /** @type {any} */ (this).rememberSavePane();
+      }
+      return;
+    }
+    if (command === "save" || command === "saveWithoutFormatting" || command === "revertFile") {
+      const view = /** @type {any} */ (this);
+      if (view.receivesActiveFileCommand()) {
+        if (command === "revertFile") {
+          view.revert(cx);
+        } else {
+          view.save(cx, { withoutFormatting: command === "saveWithoutFormatting" });
+        }
+      }
+      return;
+    }
     const editor = blockedOwnerRegistration("editorIntegrations", herdr, featureEnabled);
     if (editor?.commands.some((item) => item.id === command)) {
       /** @type {any} */ (this).preparedEditorCommand = { command, at: Date.now() };
@@ -112,9 +129,6 @@ class HerdrVscodeFiles extends View {
       /** @type {any} */ (this).preparedNotebookCommand = { command, at: Date.now() };
       cx.notify();
       return;
-    }
-    if (command === "save") {
-      /** @type {any} */ (this).save(cx);
     }
     if (command === "edit") {
       /** @type {any} */ (this).toggleEdit(cx);

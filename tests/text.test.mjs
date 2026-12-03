@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareArgs, compareFilesTarget, convertEol, detectEol, diffOptionArgs, eolLabel, expandCaseTemplate, lineNumbersOn, preserveCase, saveTransform } from "../shared/text-core.js";
+import { applyDefaultEol, compareArgs, compareFilesTarget, convertEol, detectEol, diffOptionArgs, eolLabel, expandCaseTemplate, lineNumbersOn, preserveCase, saveSelection, saveTransform } from "../shared/text-core.js";
 
 test("preserve case follows VS Code's rules", () => {
   assert.equal(preserveCase("FOO", "bar"), "BAR");
@@ -25,6 +25,25 @@ test("whitespace on save", () => {
   assert.equal(saveTransform("a\n\n\n", { trimFinalNewlines: true }), "a\n");
   assert.equal(saveTransform("", { insertFinalNewline: true }), "");
   assert.equal(saveTransform("a  ", {}), "a  ");
+});
+
+test("delayed save keeps the active line and maps selection across removed whitespace", () => {
+  const text = "first  \r\nsecond\t\r\n\r\n";
+  const options = { trimTrailingWhitespace: true, trimFinalNewlines: true };
+  const next = saveTransform(text, { ...options, activeLine: 2 });
+  assert.equal(next, "first\r\nsecond\t\r\n");
+  assert.deepEqual(saveSelection(text, next, { start: 10, end: 16 }), { text: next, start: 8, end: 14 });
+  assert.equal(saveTransform(text, options), "first\r\nsecond\r\n");
+  assert.equal(saveTransform(text, { ...options, activeLine: 4 }), "first\r\nsecond\r\n\r\n");
+});
+
+test("the EOL default applies only when the buffer has no newline", () => {
+  const options = { defaultEol: "\r\n", insertFinalNewline: true };
+  assert.equal(saveTransform("new", options), "new\r\n");
+  assert.equal(saveTransform("one\ntwo", options), "one\ntwo\n");
+  assert.equal(saveTransform("one\ntwo\r\n\n", { ...options, trimFinalNewlines: true }), "one\ntwo\r\n");
+  assert.equal(applyDefaultEol("one\ntwo", "one", "CRLF"), "one\r\ntwo");
+  assert.equal(applyDefaultEol("one\ntwo\r\n", "one\n", "CRLF"), "one\ntwo\r\n");
 });
 
 test("line endings", () => {

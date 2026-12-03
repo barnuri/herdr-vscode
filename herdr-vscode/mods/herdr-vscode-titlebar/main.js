@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared } from "herdr";
+import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared, setShared } from "herdr";
 import { workspace, ctx } from "./ws.js";
 import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD } from "./quickopen.js";
 import { TEXT, Icon } from "./ui.js";
@@ -9,6 +9,7 @@ import { findNode } from "./layout-core.js";
 import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import UpdatesWorker from "./updates-worker.js";
+import { SAVE_ALL_KEY } from "./fileops-core.js";
 
 class HerdrVscodeTitlebar extends View {
   static MOD = "herdr-vscode-titlebar";
@@ -54,6 +55,10 @@ class HerdrVscodeTitlebar extends View {
   }
 
   handleCommand(/** @type {any} */ command) {
+    if (command === "saveAll") {
+      setShared(SAVE_ALL_KEY, Number(shared(SAVE_ALL_KEY) ?? 0) + 1);
+      return;
+    }
     if (Object.hasOwn(HerdrVscodeTitlebar.GOTO_PREFIXES, command)) {
       this.openGoto(/** @type {Record<string, string>} */ (HerdrVscodeTitlebar.GOTO_PREFIXES)[command]);
     }
