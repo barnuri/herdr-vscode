@@ -78,10 +78,10 @@ test("accessible diff text labels removed and added text", () => {
   assert.equal(accessibleDiffText(rows), "  same\n- old\n+ new\n- left\n+ right");
 });
 
-test("buffer recovery accepts recent dirty buffers and detects disk changes", () => {
+test("buffer recovery retains dirty buffers until they are saved or discarded", () => {
   const record = { path: "/r/a.js", saved: "old", text: "mine", at: 1000 };
-  assert.deepEqual(recoverableBuffer(record, "old", 2000), { ...record, diskChanged: false });
-  assert.deepEqual(recoverableBuffer(record, "other", 2000), { ...record, diskChanged: true });
-  assert.equal(recoverableBuffer(record, "old", 1000 + 8 * 24 * 60 * 60 * 1000), null);
+  assert.deepEqual(recoverableBuffer(record, "old"), { ...record, diskChanged: false });
+  assert.deepEqual(recoverableBuffer(record, "other"), { ...record, diskChanged: true });
+  assert.equal(recoverableBuffer(record, "mine"), null);
   assert.match(recoveryFile("/r/a.js"), /a\.js/);
 });

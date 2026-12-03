@@ -1,6 +1,7 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window, focused, panes } from "herdr";
+import { randomUUID } from "crypto";
 import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
 import { blameStatusText } from "./gitops-c3-core.js";
@@ -18,8 +19,9 @@ import { editorModeMethods } from "./editor-mode.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
-import { usesRecovery } from "./buffer-recovery-core.js";
-import { clearRecovery, loadRecovery, saveRecovery } from "./local-buffer-recovery.js";
+import { recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
+import { latestRecovery, loadRecovery, writeRecovery } from "./local-buffer-recovery.js";
+import { trackEditorChanges } from "./edit-core.js";
 import { conflictChoice } from "./explorer-core.js";
 import { activeEditorCapability } from "./editor-capability-runtime.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
@@ -149,16 +151,19 @@ export const previewMethods = /** @type {any} */ ({
     whenSettings(cx, (cx) => {
       const folding = featureEnabled("editorFolding");
       if (this.editorFolding !== folding && this.editor) {
+        if (this.saving || this.recoveryLoading || this.conflict?.recovery) {
+          return;
+        }
         const range = this.editor.selected_range();
         const value = this.editor.value();
         const saved = this.saved;
         this.editor.release();
         this.editor = null;
         this.editorFolding = folding;
-        this.startEdit(cx, { auto: true });
+        this.startEdit(cx, { auto: true, checkRecovery: false });
         if (this.editor) {
           this.saved = saved;
-          this.applyEdit(this.editor.value(), { text: value, start: range.start, end: range.end }, cx);
+          this.applyBaselineEdit(this.editor.value(), { text: value, start: range.start, end: range.end }, cx);
         }
       } else {
         this.editorFolding = folding;
@@ -267,7 +272,9 @@ export const previewMethods = /** @type {any} */ ({
     this.editorFocused = false;
     this.editorPane = undefined;
     this.defaultEol = undefined;
-    this.applyingSaveEdit = undefined;
+    this.editorChanges = null;
+    this.recoveryLoading = false;
+    this.recoveredRevision = null;
     this.conflict = null;
     this.confirmedDisk = undefined;
     this.failedSaveText = undefined;
@@ -312,7 +319,7 @@ export const previewMethods = /** @type {any} */ ({
     }
     const key = `${value.on ?? ""}|${value.root}/${value.rel}`;
     if (key !== this.fileKey) {
-      if (this.saving || (this.editor && this.editor.value() !== this.saved)) {
+      if (this.saving || this.recoveryLoading || this.conflict?.recovery || (this.editor && this.editor.value() !== this.saved)) {
         return;
       }
       this.resetFile(value, key);
@@ -344,6 +351,9 @@ export const previewMethods = /** @type {any} */ ({
             this.hunksSeen = { key: `${file.on ?? ""}|${file.root}/${file.rel}`, text: this.text, change: changedAt(), at: Date.now() };
           }
           await this.applyEditWanted(cx);
+        } else if (!this.editor && this.problem && !this.editChecked && usesRecovery(file) && !file.on) {
+          this.editChecked = true;
+          this.startEdit(cx, { auto: true });
         }
       } finally {
         this.readingPreview = false;
@@ -415,7 +425,7 @@ export const previewMethods = /** @type {any} */ ({
     if (autoSaveDue({
       mode: getSetting("files", "autoSave", AUTOSAVE_DEFAULT),
       delay: getSetting("files", "autoSaveDelay", AUTOSAVE_DELAY_MS),
-      dirty: text !== this.saved, writable: this.writable, blocked: Boolean(this.saving || this.conflict?.recovery),
+      dirty: text !== this.saved, writable: this.writable, blocked: Boolean(this.saving || this.recoveryLoading || this.conflict?.recovery),
       text, failedText: this.failedSaveText, editedAt: this.editedAt ?? 0, now: Date.now(), trigger,
     })) {
       this.save(cx, { trigger });
@@ -509,7 +519,7 @@ export const previewMethods = /** @type {any} */ ({
       const range = this.editor.selected_range();
       const before = this.saved;
       this.saved = text;
-      this.applySaveEdit(before, saveSelection(before, text, range), cx);
+      this.applyBaselineEdit(before, saveSelection(before, text, range), cx);
     }
     this.text = text;
     const blocked = blockedFeatureCapabilities();
@@ -547,8 +557,8 @@ export const previewMethods = /** @type {any} */ ({
   // Change End of Line Sequence (ED-26): rewrites the file with the other line ending. Unsaved
   // edits must be saved first, because the editor keeps its own copy of the text.
   toggleEol(/** @type {any} */ cx) {
-    const file = this.file;
-    if (!file || file.on || file.untitled || typeof this.text !== "string") {
+    const { editor, file } = this;
+    if (!file || file.on || file.untitled || this.saving || this.recoveryLoading || this.conflict?.recovery || typeof this.text !== "string") {
       return;
     }
     if (this.editor && this.editor.value() !== this.saved) {
@@ -556,19 +566,28 @@ export const previewMethods = /** @type {any} */ ({
       return;
     }
     const before = this.text;
+    const typed = editor?.value();
     const next = convertEol(before, eolLabel(before, this.defaultEol) === "LF" ? "CRLF" : "LF");
+    this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await writeTextFile(`${file.root}/${file.rel}`, next, before);
         this.saved = next;
-        this.editor?.set_value(next);
+        const current = editor?.value();
+        if (editor && current === typed) {
+          this.applyBaselineEdit(current, saveSelection(current, next, editor.selected_range()), cx);
+        } else if (editor) {
+          this.finishRecoveryWrite(file, editor, next);
+        }
         this.applyText(file, next, cx);
         bump(file.root);
         toast("herdr-vscode-files", /** @type {any} */ ({ title: `Line endings: ${eolLabel(next)}`, level: "success", timeout: SAVED_TOAST_MS }));
       } catch (error) {
         toast("herdr-vscode-files", /** @type {any} */ ({ title: "Line endings not changed", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: SAVE_ERROR_TOAST_MS }));
+      } finally {
+        this.saving = false;
+        cx.notify();
       }
-      cx.notify();
     });
   },
 
@@ -850,21 +869,54 @@ export const previewMethods = /** @type {any} */ ({
     }
   },
 
-  applySaveEdit(/** @type {string} */ before, /** @type {{text: string, start: number, end: number}} */ edit, /** @type {any} */ cx) {
-    if (edit.text !== before) {
-      this.applyingSaveEdit = edit.text;
-    }
-    this.applyEdit(before, edit, cx);
+  applyBaselineEdit(/** @type {string} */ before, /** @type {{text: string, start: number, end: number}} */ edit, /** @type {any} */ cx) {
+    this.applyEdit(before, edit, cx, { baselineOnly: true });
+    this.findRefresh(cx);
   },
 
-  queueSaveRecovery(/** @type {string} */ text) {
-    const file = this.file;
-    if (!usesRecovery(file) || this.conflict?.recovery) {
+  queueSaveRecovery(/** @type {any} */ file, /** @type {any} */ editor, /** @type {string} */ saved, /** @type {string} */ text) {
+    if (!usesRecovery(file) || file.on || this.conflict?.recovery) {
       return;
     }
     const path = `${file.root}/${file.rel}`;
-    const saved = this.saved;
-    this.recoveryWrite = (this.recoveryWrite ?? Promise.resolve()).then(() => text === saved ? clearRecovery(path) : saveRecovery(path, saved, text));
+    const owner = this.recoveryOwner;
+    const latest = latestRecovery(path);
+    if (text === saved) {
+      const expected = latest?.owner === owner ? latest : this.recoveredRevision;
+      if (expected) {
+        void writeRecovery(path, owner, null, expected);
+      }
+    } else if (this.editor === editor && this.file === file) {
+      void writeRecovery(path, owner, { saved, text, at: Date.now() });
+    }
+  },
+
+  finishRecoveryWrite(/** @type {any} */ file, /** @type {any} */ editor, /** @type {string} */ saved) {
+    const current = editor.value();
+    const path = `${file.root}/${file.rel}`;
+    const owner = this.recoveryOwner;
+    const latest = latestRecovery(path);
+    if (current === saved || !latest || latest.owner === owner || latest.revision === this.recoveredRevision?.revision) {
+      this.queueSaveRecovery(file, editor, saved, current);
+    }
+    this.setDirty(current !== saved);
+  },
+
+  recordEditorChange(/** @type {string} */ text, /** @type {any} */ cx) {
+    const { file, editor, saved } = this;
+    if (this.recoveryLoading || this.conflict?.recovery) {
+      return;
+    }
+    const dirty = text !== saved;
+    this.editedAt = Date.now();
+    this.deferredSaveTransforms = false;
+    if (dirty) {
+      this.keepTab();
+    }
+    this.queueSaveRecovery(file, editor, saved, text);
+    this.setDirty(dirty);
+    this.findRefresh(cx);
+    cx.notify();
   },
 
   activateEditorCapabilities(/** @type {any} */ cx) {
@@ -884,63 +936,37 @@ export const previewMethods = /** @type {any} */ ({
     }
   },
 
-  startEdit(/** @type {any} */ cx, { auto = false } = {}) {
-    if (!this.file || this.file.on || this.text === undefined || this.text === null) {
+  startEdit(/** @type {any} */ cx, { auto = false, checkRecovery = true } = {}) {
+    const file = this.file;
+    if (!file || file.on || (this.text == null && !this.problem)) {
       return;
     }
+    const disk = this.problem ? undefined : this.text;
+    const initial = disk ?? "";
     if (!auto) {
       this.keepTab();
     }
     const colors = syntaxColors(/** @type {any} */ (theme()));
     this.editor = EditorState.new({
-      language: this.editorLanguage(), ...this.editorIndentOptions(), value: this.text, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(), folding: featureEnabled("editorFolding"),
+      language: this.editorLanguage(), ...this.editorIndentOptions(), value: initial, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(), folding: featureEnabled("editorFolding"),
       syntax: editorSyntax(colors),
     });
-    this.saved = this.text;
-    this.defaultEol = eolLabel(this.text, getSetting("files", "eol", "auto"));
-    this.publishEol(this.file, this.text);
-    const recoveryEditor = this.editor;
-    (usesRecovery(this.file) ? loadRecovery(`${this.file.root}/${this.file.rel}`) : Promise.resolve(null)).then((recovery) => {
-      if (!recovery || this.editor !== recoveryEditor || this.editor.value() !== this.saved) {
+    this.saved = initial;
+    this.defaultEol = eolLabel(initial, getSetting("files", "eol", "auto"));
+    this.publishEol(file, initial);
+    this.recoveryOwner ??= randomUUID();
+    const editor = this.editor;
+    const changes = this.editorChanges = trackEditorChanges(editor.value());
+    editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
+      if (this.editor !== editor || this.file !== file) {
         return;
       }
-      if (recovery.diskChanged) {
-        this.conflict = { key: this.fileKey, recovery: true };
-      } else {
-        this.applyEdit(this.editor.value(), { text: recovery.text, start: 0, end: 0 }, cx);
-        this.setDirty(true);
-        toast(MOD, { title: "Recovered unsaved edits", body: fileName(this.file.rel), level: "warning", timeout: UNSAVED_TOAST_MS });
-      }
-      cx.notify();
-    });
-    let previousEditorValue = this.editor.value();
-    let applyingTypingAssist = false;
-    this.editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
-      if (this.editor !== recoveryEditor) {
+      const before = changes.consume(editor.value());
+      if (before === null || this.recoveryLoading || this.conflict?.recovery) {
         return;
       }
-      const saveEdit = this.applyingSaveEdit === this.editor.value();
-      this.applyingSaveEdit = undefined;
-      if (featureEnabled("autoClosingPairs") && !applyingTypingAssist && !saveEdit) {
-        applyingTypingAssist = true;
-        this.applyTypingAssist(previousEditorValue, cx);
-        applyingTypingAssist = false;
-      }
-      previousEditorValue = this.editor.value();
-      if (saveEdit) {
-        this.findRefresh(cx);
-        return;
-      }
-      const dirty = this.editor.value() !== this.saved;
-      this.editedAt = Date.now();
-      this.deferredSaveTransforms = false;
-      if (dirty) {
-        this.keepTab();
-      }
-      this.queueSaveRecovery(previousEditorValue);
-      this.setDirty(dirty);
-      this.findRefresh(cx);
-      cx.notify();
+      this.applyTypingAssist(before, cx);
+      this.recordEditorChange(editor.value(), cx);
     });
     this.editor.on("focus", () => {
       this.editorFocused = true;
@@ -952,14 +978,35 @@ export const previewMethods = /** @type {any} */ ({
     });
     this.activateEditorCapabilities(cx);
     this.cursorToLine();
-    if (!auto) {
-      this.editor.focus();
+    if (checkRecovery && usesRecovery(file)) {
+      this.recoveryLoading = true;
+      cx.spawn(async (/** @type {any} */ cx) => {
+        const recovery = await loadRecovery(`${file.root}/${file.rel}`, disk);
+        if (this.editor !== editor || this.file !== file) {
+          return;
+        }
+        this.recoveryLoading = false;
+        if (recovery && (recovery.diskChanged || this.saved !== initial || this.problem)) {
+          this.keepTab();
+          this.conflict = { key: this.fileKey, recovery };
+        } else if (recovery) {
+          this.restoreRecovery(recovery, initial, cx);
+        } else if (this.problem) {
+          this.stopEdit(cx);
+        }
+        if (!auto && this.editor === editor && !this.conflict?.recovery) {
+          editor.focus();
+        }
+        cx.notify();
+      });
+    } else if (!auto) {
+      editor.focus();
     }
     cx.notify();
   },
 
   stopEdit(/** @type {any} */ cx) {
-    if (this.saving) {
+    if (this.saving || this.recoveryLoading || this.conflict?.recovery) {
       return;
     }
     if (this.editor && this.editor.value() !== this.saved) {
@@ -987,7 +1034,7 @@ export const previewMethods = /** @type {any} */ ({
 
   revert(/** @type {any} */ cx) {
     const { editor, file } = this;
-    if (!editor || !file || this.saving || this.conflict?.recovery) {
+    if (!editor || !file || this.saving || this.recoveryLoading || this.conflict?.recovery) {
       return;
     }
     const text = editor.value();
@@ -1000,14 +1047,13 @@ export const previewMethods = /** @type {any} */ ({
         this.saveFailure(text, disk === null ? "missing" : "unreadable");
       } else {
         this.saved = disk;
-        this.applySaveEdit(text, saveSelection(text, disk, editor.selected_range()), cx);
+        this.applyBaselineEdit(text, saveSelection(text, disk, editor.selected_range()), cx);
         this.applyText(file, disk, cx);
         this.confirmedDisk = undefined;
         this.conflict = null;
         this.failedSaveText = undefined;
         this.deferredSaveTransforms = false;
-        this.queueSaveRecovery(disk);
-        this.setDirty(false);
+        this.finishRecoveryWrite(file, editor, disk);
       }
       cx.notify();
     });
@@ -1029,7 +1075,7 @@ export const previewMethods = /** @type {any} */ ({
 
   save(/** @type {any} */ cx, /** @type {{trigger?: string, withoutFormatting?: boolean, overwrite?: boolean, all?: boolean}} */ { trigger, withoutFormatting = false, overwrite = false, all = false } = {}) {
     const { editor, file, saved } = this;
-    if (!editor || !file || this.saving || this.conflict?.recovery) {
+    if (!editor || !file || this.saving || this.recoveryLoading || this.conflict?.recovery) {
       return;
     }
     const typed = editor.value();
@@ -1083,14 +1129,13 @@ export const previewMethods = /** @type {any} */ ({
         this.conflict = null;
         this.confirmedDisk = undefined;
         this.failedSaveText = undefined;
-        if (this.editor?.value() === typed && next !== typed) {
-          this.applySaveEdit(typed, saveSelection(typed, next, this.editor.selected_range()), cx);
+        if (editor.value() === typed && next !== typed) {
+          this.applyBaselineEdit(typed, saveSelection(typed, next, editor.selected_range()), cx);
         }
-        const current = this.editor?.value() ?? next;
+        const current = editor.value();
         this.deferredSaveTransforms = current === next && activeLine !== undefined && saveTransform(prepared, options) !== next;
         this.applyText(file, next, cx);
-        this.queueSaveRecovery(current);
-        this.setDirty(current !== next);
+        this.finishRecoveryWrite(file, editor, next);
         bump(file.root);
         if (!file.on) {
           recordSave(path, next, quiet ? "autosave" : "save").then((entry) => entry && bump(file.root));
@@ -1113,20 +1158,95 @@ export const previewMethods = /** @type {any} */ ({
     if (!this.editor || !file || file.on) {
       return;
     }
-    const text = this.editor.value();
+    const recovery = this.conflict?.recovery;
+    const text = recovery?.text ?? this.editor.value();
+    const problem = this.problem;
     cx.spawn(async () => {
       try {
+        if (recovery && problem) {
+          throw new Error("The disk copy is missing or cannot be read.");
+        }
         const made = await exec("mktemp", ["-d", "-t", "herdr-vscode-conflict"]);
         if (made.code !== 0) {
           throw new Error(made.stderr.trim() || "mktemp failed");
         }
-        const mine = `${made.stdout.trim()}/${fileName(file.rel)}`;
-        await writeTextFile(mine, text, null);
+        const mine = `${made.stdout.trim()}/draft-${fileName(file.rel)}`;
+        const chunks = recoveryChunks(text);
+        if (chunks.length <= 1) {
+          await writeTextFile(mine, text, null);
+        } else {
+          const parts = [];
+          for (const [index, chunk] of chunks.entries()) {
+            const part = `${made.stdout.trim()}/part-${index}`;
+            await writeTextFile(part, chunk, null);
+            parts.push(part);
+          }
+          const joined = await exec("sh", ["-c", 'target=$1; shift; cat "$@" > "$target"', "herdr-vscode-compare", mine, ...parts]);
+          if (joined.code !== 0) {
+            throw new Error(joined.stderr.trim() || "Could not assemble the draft.");
+          }
+        }
         showInViewer("herdr-vscode-changes", { root: file.root, on: null, path: file.rel, scope: CONFLICT_SCOPE, base: mine }, `${fileName(file.rel)} (disk ↔ unsaved)`);
       } catch (error) {
         logError(MOD, "compare failed", String(error));
         toast("herdr-vscode-files", /** @type {any} */ ({ title: "Can't compare", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: SAVE_ERROR_TOAST_MS }));
       }
+    });
+  },
+
+  restoreRecovery(/** @type {any} */ recovery, /** @type {string|null} */ disk, /** @type {any} */ cx) {
+    const { editor, file } = this;
+    const current = editor.value();
+    this.saved = disk === recovery.text ? disk : recovery.saved;
+    this.recoveredRevision = { revision: recovery.revision };
+    this.conflict = disk === this.saved ? null : { key: this.fileKey, kind: "changed" };
+    this.applyBaselineEdit(current, { text: recovery.text, start: 0, end: 0 }, cx);
+    this.failedSaveText = recovery.text;
+    this.keepTab();
+    this.setDirty(editor.value() !== this.saved);
+    toast(MOD, { title: "Recovered unsaved edits", body: fileName(file.rel), level: "warning", timeout: UNSAVED_TOAST_MS });
+  },
+
+  chooseRecovery(/** @type {any} */ cx, /** @type {boolean} */ restore) {
+    const { editor, file } = this;
+    const recovery = this.conflict?.recovery;
+    if (!recovery || this.recoveryLoading) {
+      return;
+    }
+    const path = `${file.root}/${file.rel}`;
+    this.recoveryLoading = true;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const disk = await readDisk(file);
+      const readable = typeof disk === "string" && !disk.includes("\0");
+      if (latestRecovery(path)?.revision !== recovery.revision) {
+        const latest = await loadRecovery(path, readable ? disk : undefined);
+        if (latest) {
+          this.conflict = { key: this.fileKey, recovery: latest };
+        } else {
+          this.conflict = null;
+        }
+      } else if (restore) {
+        this.restoreRecovery(recovery, readable ? disk : null, cx);
+        if (readable) {
+          this.applyText(file, disk, cx);
+        } else {
+          this.conflict = { key: this.fileKey, kind: disk === null ? "missing" : "unreadable" };
+        }
+        editor.focus();
+      } else if (await writeRecovery(path, this.recoveryOwner, null, recovery)) {
+        this.conflict = null;
+        if (readable) {
+          this.saved = disk;
+          const before = editor.value();
+          this.applyBaselineEdit(before, saveSelection(before, disk, editor.selected_range()), cx);
+          this.applyText(file, disk, cx);
+        }
+      }
+      this.recoveryLoading = false;
+      if (!this.conflict && !readable && this.problem) {
+        this.stopEdit(cx);
+      }
+      cx.notify();
     });
   },
 
@@ -1137,21 +1257,25 @@ export const previewMethods = /** @type {any} */ ({
   saveConflictBar(/** @type {any} */ t, /** @type {any} */ file) {
     const kind = this.conflict.kind;
     const confirm = this.confirmedDisk !== undefined;
-    const message = kind === "missing" ? "The file was deleted. Save to recreate it."
+    const message = this.conflict.recovery ? "The disk copy changed. Review the recovered draft or discard it."
+      : kind === "missing" ? "The file was deleted. Save to recreate it."
       : kind === "unreadable" ? "The disk copy is unreadable. Your edits are still open."
       : confirm ? "Click Confirm overwrite to replace this disk copy."
       : "The file changed on disk. Your changes are not saved.";
     return h_flex().h(30).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).bg(/** @type {any} */ (tint(t.ansi3, "22"))).text_size(TEXT.caption)
       .child(Icon("alert", 12).text_color(t.ansi3))
       .child(div().flex_1().min_w(0).truncate().child(message))
-      .when(!file.on && kind !== "missing" && kind !== "unreadable", (el) => el
+      .when(!file.on && !this.problem && kind !== "missing" && kind !== "unreadable", (el) => el
         .child(toolbarLink(t, "pv-conflict-compare", "Compare", (/** @type {any} */ cx) => this.compareConflict(cx), false))
-        .when(!this.conflict.recovery, (el) => el.child(toolbarLink(t, "pv-conflict-overwrite", confirm ? "Confirm overwrite" : "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true))));
+        .when(!this.conflict.recovery, (el) => el.child(toolbarLink(t, "pv-conflict-overwrite", confirm ? "Confirm overwrite" : "Overwrite", (/** @type {any} */ cx) => this.overwriteConflict(cx), true))))
+      .when(Boolean(this.conflict.recovery && !this.recoveryLoading), (el) => el
+        .child(toolbarLink(t, "pv-recovery-discard", "Discard Draft", (/** @type {any} */ cx) => this.chooseRecovery(cx, false), false))
+        .child(toolbarLink(t, "pv-recovery-restore", "Restore Draft", (/** @type {any} */ cx) => this.chooseRecovery(cx, true), true)));
   },
 
   setMdCode(/** @type {any} */ on, /** @type {any} */ cx) {
     this.mdCode = on;
-    if (!on && this.editor && !this.saving && this.editor.value() === this.saved) {
+    if (!on && this.editor && !this.saving && !this.recoveryLoading && !this.conflict?.recovery && this.editor.value() === this.saved) {
       this.editor.release();
       this.editor = null;
     }
@@ -1215,7 +1339,13 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   previewBody(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ isMarkdown) {
-    const retainedEditor = this.editor && (this.editor.value() !== this.saved || this.conflict?.recovery);
+    if (this.recoveryLoading) {
+      return Message("Checking draft recovery…");
+    }
+    if (this.conflict?.recovery) {
+      return Message(this.problem ?? "Choose Restore Draft to edit the recovered text, or Discard Draft to keep the disk copy.");
+    }
+    const retainedEditor = this.editor && this.editor.value() !== this.saved;
     if (this.problem && !retainedEditor) {
       return Message(this.problem);
     }
@@ -1231,7 +1361,7 @@ export const previewMethods = /** @type {any} */ ({
           .child(`This Herdr version has no embedded ${kind.toLowerCase()} renderer. Open the file in its default app to preview it.`))
         .child(toolbarLink(t, "pv-external", "Open Preview", () => exec("open", ["--", `${file.root}/${file.rel}`]).catch(() => {}), true));
     }
-    if (this.text === undefined) {
+    if (this.text === undefined && !retainedEditor) {
       return Message("Loading…");
     }
     if (isMarkdown && !this.mdCode && !retainedEditor) {

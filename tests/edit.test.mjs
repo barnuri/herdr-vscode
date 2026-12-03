@@ -3,7 +3,21 @@ import assert from "node:assert/strict";
 import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
   expandRange, expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MISSING,
+  trackEditorChanges,
 } from "../shared/edit-core.js";
+
+test("programmatic edits suppress synchronous and deferred changes and rebase subsequent typing", () => {
+  const changes = trackEditorChanges("disk");
+  assert.equal(changes.apply(() => {
+    assert.equal(changes.consume("disk("), null);
+    return "disk(";
+  }), "disk(");
+  assert.equal(changes.consume("disk("), null);
+  assert.equal(changes.consume("disk(x"), "disk(");
+  assert.equal(changes.apply(() => "draft{"), "draft{");
+  assert.equal(changes.consume("draft{"), null);
+  assert.equal(changes.consume("draft{y"), "draft{");
+});
 
 const at = (start, end = start) => ({ start, end });
 // Applies an edit the way the editor does: replace the diff span, so the result must equal the full text.

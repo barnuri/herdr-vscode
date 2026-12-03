@@ -439,6 +439,33 @@ export function diffSpan(/** @type {string} */ before, /** @type {string} */ aft
   return { start: head, end: before.length - tail, insert: after.slice(head, after.length - tail) };
 }
 
+/** @param {string} initial */
+export function trackEditorChanges(initial) {
+  let previous = initial;
+  let applying = false;
+  return {
+    /** @param {() => string} edit */
+    apply(edit) {
+      applying = true;
+      try {
+        previous = edit();
+        return previous;
+      } finally {
+        applying = false;
+      }
+    },
+    /** @param {string} text */
+    consume(text) {
+      if (applying || text === previous) {
+        return null;
+      }
+      const before = previous;
+      previous = text;
+      return before;
+    },
+  };
+}
+
 /** Returns an edit that inserts the matching closer after a newly typed opener. */
 export function autoCloseEdit(/** @type {string} */ before, /** @type {string} */ after) {
   const span = diffSpan(before, after);

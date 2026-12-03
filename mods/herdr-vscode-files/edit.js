@@ -84,15 +84,15 @@ export const editMethods = {
 
   /** @param {string} command @param {any} cx @param {any} [args] */
   runEditCommand(command, cx, args = {}) {
-    const editor = this.editor;
-    if (!editor || !this.file) {
+    const { editor, file } = this;
+    if (!editor || !file || this.recoveryLoading || this.conflict?.recovery) {
       return;
     }
     const wired = applyEditorWiringCommand(this.editorCapabilities ?? {}, editor, command, args);
     if (wired instanceof Promise) {
       cx.spawn(async (/** @type {any} */ spawnCx) => {
         const resolved = await wired;
-        if (resolved?.markdown && resolved.image) {
+        if (resolved?.markdown && resolved.image && this.editor === editor && this.file === file) {
           this.applyEdit(editor.value(), { text: resolved.markdown.markdown, start: editor.selected_range().start, end: editor.selected_range().end }, spawnCx);
         }
       });
@@ -158,21 +158,28 @@ export const editMethods = {
     }
     const result = autoCloseEdit(before, this.editor?.value() ?? before);
     if (result) {
-      this.applyEdit(this.editor.value(), result, cx);
+      return this.applyEdit(this.editor.value(), result, cx, { baselineOnly: true });
     }
   },
 
   // Replaces only the changed span (one undo step), then sets the command's selection.
   /** @param {string} before @param {{ text: string, start: number, end: number }} result @param {any} cx */
-  applyEdit(before, result, cx) {
+  applyEdit(before, result, cx, { baselineOnly = false } = {}) {
     const editor = this.editor;
-    if (!editor || editor.value() !== before) {
+    if (!editor || (!baselineOnly && (this.recoveryLoading || this.conflict?.recovery)) || editor.value() !== before) {
       return;
     }
     if (result.text !== before) {
       const span = diffSpan(before, result.text);
-      editor.set_selected_range({ start: span.start, end: span.end });
-      editor.replace(span.insert);
+      const replace = () => {
+        editor.set_selected_range({ start: span.start, end: span.end });
+        editor.replace(span.insert);
+        return editor.value();
+      };
+      const current = this.editorChanges ? this.editorChanges.apply(replace) : replace();
+      if (!baselineOnly && this.editorChanges && current !== before) {
+        this.recordEditorChange(current, cx);
+      }
     }
     editor.set_selected_range({ start: result.start, end: result.end });
     cx.notify();
@@ -181,13 +188,16 @@ export const editMethods = {
   // Format Document (⇧⌥F): runs the file's formatter and applies its output as one edit.
   /** @param {any} cx */
   formatDocument(cx) {
-    const file = this.file;
-    const text = this.editor?.value();
+    const { editor, file } = this;
+    const text = editor?.value();
     if (!file || text === undefined) {
       return;
     }
     cx.spawn(async (/** @type {any} */ cx) => {
       const out = await formatText(file, text);
+      if (this.editor !== editor || this.file !== file || this.conflict?.recovery) {
+        return;
+      }
       if (out.status !== "ok") {
         formatToast(out, file.rel);
         return;
