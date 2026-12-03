@@ -1,13 +1,38 @@
 const ISSUE_FIELDS = "number,title,state,author,labels,assignees,url,updatedAt";
 
-/** @param {string} text */
-export function commitEditorMessage(text) {
-  return text.trim();
+export const COMMIT_MESSAGE_FILE = "COMMIT_EDITMSG";
+
+/** @typedef {{root: string, on: string|null}} CommitRepo */
+/** @typedef {{repo: CommitRepo, id: string}} CommitSession */
+
+/** @param {CommitRepo} left @param {CommitRepo} right */
+export function sameCommitRepo(left, right) {
+  return left.root === right.root && left.on === right.on;
 }
 
-/** @param {string} value @param {string} fallback */
-export function commitMessageBuffer(value, fallback = "") {
-  return String(value ?? "").trim() || String(fallback ?? "").trim();
+/** @param {string} value @param {CommitSession|null} active @param {(CommitSession & {text: string|null})|null} draft */
+export function commitMessageBuffer(value, active, draft) {
+  const editorText = active && draft && active.id === draft.id && sameCommitRepo(active.repo, draft.repo) ? draft.text : "";
+  return value.trim() || (editorText ?? "").trim();
+}
+
+/** @param {string} stdout @param {string} id */
+export function commitDraftFile(stdout, id) {
+  const path = stdout.replace(/\n$/, "");
+  const separator = path.lastIndexOf("/");
+  if (!path.startsWith("/") || path.slice(separator + 1) !== COMMIT_MESSAGE_FILE) {
+    throw new Error("Git did not return an absolute commit message path.");
+  }
+  return { root: path.slice(0, separator) || "/", rel: `${COMMIT_MESSAGE_FILE}.herdr-${id}` };
+}
+
+/** @param {string} input @param {string|null} previous */
+export function undoCommitMessage(input, previous) {
+  const message = input.trim() ? "" : (previous ?? "").trimEnd();
+  const status = message ? "The message was restored in the commit box."
+    : input.trim() ? "The existing text in the commit box was kept."
+    : "No commit message was restored.";
+  return { message, detail: `The commit is removed with a soft reset. Its changes stay staged. ${status}` };
 }
 
 /** @param {{author?: string, time?: number, summary?: string, sha?: string}|null|undefined} blame */

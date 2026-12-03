@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aiHandoffPrompt, blameStatusText, commitEditorMessage, commitMessageBuffer, filterGraphCommits, issueListArgs, parseIssueList } from "../shared/gitops-c3-core.js";
+import { aiHandoffPrompt, blameStatusText, commitDraftFile, commitMessageBuffer, filterGraphCommits, issueListArgs, parseIssueList, undoCommitMessage } from "../shared/gitops-c3-core.js";
 
 test("issueListArgs and parseIssueList map gh issue rows", () => {
   assert.deepEqual(issueListArgs().slice(0, 4), ["issue", "list", "--state", "open"]);
@@ -13,10 +13,40 @@ test("issueListArgs and parseIssueList map gh issue rows", () => {
   assert.deepEqual(rows, [{ number: 4, title: "Fix x", state: "OPEN", author: "ann", labels: ["bug"], assignees: ["bob"], url: "u", updatedAt: "t" }]);
 });
 
-test("commitEditorMessage trims the Git editor file", () => {
-  assert.equal(commitEditorMessage("  subject\n\nbody  \n"), "subject\n\nbody");
-  assert.equal(commitMessageBuffer("  input  ", "fallback"), "input");
-  assert.equal(commitMessageBuffer(" ", " fallback "), "fallback");
+const session = { id: "current", repo: { root: "/src/repo", on: null } };
+const draft = { ...session, text: "  subject\n\nbody  \n" };
+
+test("commit message uses a saved draft only from the active editor session", () => {
+  assert.equal(commitMessageBuffer(" ", null, { ...draft, text: "previous commit" }), "");
+  assert.equal(commitMessageBuffer(" ", session, draft), "subject\n\nbody");
+  assert.equal(commitMessageBuffer("  typed message  ", session, draft), "typed message");
+  assert.equal(commitMessageBuffer("", session, { ...draft, text: null }), "");
+  assert.equal(commitMessageBuffer("", session, { ...draft, id: "older" }), "");
+});
+
+test("commit message rejects drafts from a different worktree or machine", () => {
+  assert.equal(commitMessageBuffer("", session, { ...draft, repo: { ...draft.repo, root: "/src/worktree" } }), "");
+  assert.equal(commitMessageBuffer("", session, { ...draft, repo: { ...draft.repo, on: "remote" } }), "");
+});
+
+test("a fresh commit draft lives beside the Git message path, never at the same path", () => {
+  assert.deepEqual(commitDraftFile("/src/repo/.git/COMMIT_EDITMSG\n", "one"), { root: "/src/repo/.git", rel: "COMMIT_EDITMSG.herdr-one" });
+  assert.deepEqual(commitDraftFile("/src/repo with spaces/.git/worktrees/feature/COMMIT_EDITMSG\n", "two"), { root: "/src/repo with spaces/.git/worktrees/feature", rel: "COMMIT_EDITMSG.herdr-two" });
+  assert.throws(() => commitDraftFile(".git/COMMIT_EDITMSG\n", "three"), /absolute commit message path/);
+  assert.throws(() => commitDraftFile("/src/repo/.git\n", "three"), /absolute commit message path/);
+});
+
+test("undo detail describes whether the commit message was restored", () => {
+  const restored = undoCommitMessage(" ", "Subject\n\nBody\n");
+  assert.equal(restored.message, "Subject\n\nBody");
+  assert.match(restored.detail, /message was restored in the commit box/);
+  const kept = undoCommitMessage("my draft", "Subject\n");
+  assert.equal(kept.message, "");
+  assert.match(kept.detail, /existing text in the commit box was kept/);
+  for (const previous of [null, "\n"]) {
+    assert.equal(undoCommitMessage("", previous).message, "");
+    assert.match(undoCommitMessage("", previous).detail, /No commit message was restored/);
+  }
 });
 
 test("blameStatusText formats committed and uncommitted lines", () => {

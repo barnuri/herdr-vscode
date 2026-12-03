@@ -1,16 +1,18 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
-import { theme, shared, setShared, exec, readTextFile, hc, panes, focused, run } from "herdr";
+import { randomUUID } from "crypto";
+import { theme, shared, setShared, exec, readTextFile, writeTextFile, hc, panes, spaces, focused, run } from "herdr";
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction, enterNewlineUndone } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
-import { aiHandoffPrompt, commitEditorMessage, commitMessageBuffer } from "./gitops-c3-core.js";
+import { aiHandoffPrompt, COMMIT_MESSAGE_FILE, commitDraftFile, commitMessageBuffer, sameCommitRepo, undoCommitMessage } from "./gitops-c3-core.js";
 import { isLight } from "./icons-core.js";
 import { workspace, setActive } from "./ws.js";
-import { showInViewer } from "./tabs.js";
+import { keptTabs, showInViewer } from "./tabs.js";
+import { DIRTY_EDITORS_KEY } from "./untitled-core.js";
 import { RepoButton } from "./repo-picker.js";
 import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
@@ -27,6 +29,7 @@ const MOD = "herdr-vscode-changes";
 const MESSAGE_HISTORY_KEY = "commitMessageHistory";
 const HISTORY_PART = "history";
 const FILES_MOD = "herdr-vscode-files";
+const KEPT_TABS_KEY = "herdr-vscode.tabs.kept";
 const COMMAND_KEY = "herdr-vscode.changes.cmd";
 const CLOSED_KEY = "closed";
 // Before settings.json "View as Tree/List" lived in localStorage: still the default.
@@ -171,6 +174,7 @@ export const panelMethods = /** @type {any} */ ({
       this.seenChange = changedAt();
       this.refresh(cx);
     }
+    this.trackCommitEditor(cx);
     this.takeScmCommand(cx);
   },
 
@@ -191,6 +195,7 @@ export const panelMethods = /** @type {any} */ ({
       this.amend = false;
     }
     this.root = top;
+    this.repoContextKey = contextKey(context);
     this.noRepo = null;
     this.on = context.on;
     this.source = context.source;
@@ -293,15 +298,98 @@ export const panelMethods = /** @type {any} */ ({
     cx.notify();
   },
 
-  openCommitEditor() {
-    if (!this.root || !featureEnabled("commitMessageEditor")) {
+  commitRepo() {
+    return { root: this.root, on: this.on ?? null };
+  },
+
+  /** @param {import('./gitops-c3-core.js').CommitRepo} repo @param {string} key */
+  currentCommitRepo(repo, key) {
+    return sameCommitRepo(repo, this.commitRepo()) && this.repoContextKey === key && contextKey(this.scmContext()) === key;
+  },
+
+  trackCommitEditor(/** @type {any} */ cx) {
+    const draft = this.commitDraft;
+    if (!draft) {
       return;
     }
-    const value = commitMessageBuffer(this.message.value());
-    const target = `${this.root}/.git/COMMIT_EDITMSG`;
-    const open = () => showInViewer(FILES_MOD, { root: this.root, on: this.on ?? null, rel: ".git/COMMIT_EDITMSG", edit: true }, "Commit Message");
-    const prepare = value ? writeText(target, value, true) : Promise.resolve();
-    prepare.then(open).catch((error) => logError(MOD, "open commit message editor failed", String(/** @type {any} */ (error)?.message ?? error)));
+    if (draft.pane) {
+      if (!this.commitEditorPaneExists(draft.pane)) {
+        this.commitDraft = null;
+        cx.notify();
+      }
+      return;
+    }
+    const tab = spaces().find((space) => space.id === draft.space)?.tabs.find((candidate) => candidate.name === draft.name);
+    const pane = tab && panes().find((candidate) => candidate.tab === tab.id && candidate.mod === FILES_MOD);
+    if (pane) {
+      draft.pane = pane.pane;
+      setShared(KEPT_TABS_KEY, { ...keptTabs(), [pane.tab]: { mod: FILES_MOD, value: draft.file } });
+      run("tab.rename", { id: pane.tab, name: "Commit Message" });
+      if (draft.seed && this.currentCommitRepo(draft.repo, draft.key) && this.message.value() === draft.seed) {
+        this.message.set_value("");
+      }
+      cx.notify();
+    }
+  },
+
+  /** @param {string} pane */
+  commitEditorPaneExists(pane) {
+    return panes().some((candidate) => candidate.pane === pane && candidate.mod === FILES_MOD);
+  },
+
+  activeCommitDraft() {
+    const draft = this.commitDraft;
+    return draft?.pane && featureEnabled("commitMessageEditor") && sameCommitRepo(draft.repo, this.commitRepo())
+      && this.commitEditorPaneExists(draft.pane) ? draft : null;
+  },
+
+  /** @param {string} pane */
+  requireSavedCommitDraft(pane) {
+    const dirty = /** @type {Record<string, string>|null} */ (shared(DIRTY_EDITORS_KEY));
+    if (dirty?.[pane]) {
+      throw new Error("Save the commit message editor before committing.");
+    }
+  },
+
+  openCommitEditor(/** @type {any} */ cx) {
+    const repo = this.commitRepo();
+    const key = this.repoContextKey;
+    const space = spaces().find((candidate) => candidate.active)?.id;
+    if (!repo.root || !space || this.busy || this.openingCommitEditor || !featureEnabled("commitMessageEditor") || !this.currentCommitRepo(repo, key)) {
+      return;
+    }
+    const value = this.message.value();
+    const id = randomUUID();
+    this.openingCommitEditor = true;
+    this.commitDraft = null;
+    cx.spawn(async (/** @type {any} */ asyncCx) => {
+      try {
+        const result = await git(["rev-parse", "--path-format=absolute", "--git-path", COMMIT_MESSAGE_FILE], { cwd: repo.root, on: repo.on });
+        if (result.code !== 0) {
+          throw commandFailure(result);
+        }
+        const file = commitDraftFile(result.stdout, id);
+        if (repo.on) {
+          throw new Error("The file editor cannot edit files on another machine.");
+        }
+        if (!this.currentCommitRepo(repo, key) || !spaces().some((candidate) => candidate.id === space && candidate.active)) {
+          throw new Error("The selected repository or space changed. Open the editor again.");
+        }
+        const path = `${file.root === "/" ? "" : file.root}/${file.rel}`;
+        await writeTextFile(path, value, null);
+        if (!this.currentCommitRepo(repo, key) || !spaces().some((candidate) => candidate.id === space && candidate.active)) {
+          throw new Error("The selected repository or space changed. Open the editor again.");
+        }
+        const name = `Commit Message ${id}`;
+        run("tab.new", { space, name, mod: FILES_MOD, props: { mode: "view", space, fixed: true, file } });
+        this.commitDraft = { id, repo, key, space, name, path, file, seed: value };
+      } catch (error) {
+        toast(MOD, { title: "Could not open commit message editor", body: String(/** @type {Error} */ (error).message), level: "error" });
+      } finally {
+        this.openingCommitEditor = false;
+        asyncCx.notify();
+      }
+    });
   },
 
   async handoffAi(/** @type {"commit"|"conflict"} */ kind, /** @type {string} */ subject = "") {
@@ -362,7 +450,7 @@ export const panelMethods = /** @type {any} */ ({
       case "stashPush": return this.stashPush(command, cx);
       case "aiCommit": return this.handoffAi("commit");
       case "aiConflict": return this.handoffAi("conflict", command.path);
-      case "commitEditor": return this.openCommitEditor();
+      case "commitEditor": return this.openCommitEditor(cx);
       case "branchAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "branch", from: this.branch ?? this.head?.slice(0, SHORT_SHA) }));
       case "createBranch": return this.createBranch(command, cx);
       case "cloneRepo": return this.cloneRepo(command);
@@ -485,10 +573,12 @@ export const panelMethods = /** @type {any} */ ({
     return indexArgs(action, paths, this.head);
   },
 
-  async runIndex(/** @type {any} */ action, /** @type {any} */ files, { conflicts = false } = {}) {
+  /** @param {string} action @param {FileEntry[]} files @param {{conflicts?: boolean, repo?: import('./gitops-c3-core.js').CommitRepo}} options */
+  async runIndex(action, files, { conflicts = false, repo } = {}) {
+    const { root, on } = repo ?? this.commitRepo();
     const paths = files.filter((/** @type {any} */ file) => conflicts || !file.conflict).map((/** @type {any} */ file) => file.path);
     for (let i = 0; i < paths.length; i += INDEX_BATCH) {
-      const result = await git(this.indexArgs(action, paths.slice(i, i + INDEX_BATCH)), { cwd: this.root, on: this.on });
+      const result = await git(this.indexArgs(action, paths.slice(i, i + INDEX_BATCH)), { cwd: root, on });
       if (result.code !== 0) {
         throw commandFailure(result);
       }
@@ -628,22 +718,27 @@ export const panelMethods = /** @type {any} */ ({
     });
   },
 
-  // VS Code's Undo Last Commit: soft reset leaves every change staged and puts the old subject in the box.
   /** @param {any} cx */
   undoCommit(cx) {
-    if (!this.root || !this.head || this.busy) {
+    const repo = this.commitRepo();
+    const key = this.repoContextKey;
+    const head = this.head;
+    if (!repo.root || !head || this.busy || !this.currentCommitRepo(repo, key)) {
       return;
     }
-    const root = this.root;
     cx.spawn(async (/** @type {any} */ cx) => {
-      const result = await git(["log", "-1", "--format=%B"], { cwd: root, on: this.on });
-      if (result.code === 0 && !this.message.value().trim()) {
-        this.message.set_value(result.stdout.trimEnd());
+      const result = await git(["log", "-1", "--format=%B", head], { cwd: repo.root, on: repo.on }).catch(/** @returns {null} */ () => null);
+      if (!this.currentCommitRepo(repo, key) || this.head !== head || this.busy) {
+        return;
+      }
+      const { message, detail } = undoCommitMessage(this.message.value(), result?.code === 0 ? result.stdout : null);
+      if (message) {
+        this.message.set_value(message);
         cx.notify();
       }
       askConfirm(MOD, /** @type {any} */ ({
         title: "Undo Last Commit?",
-        detail: "The commit is removed with a soft reset. Its changes stay staged, and its message has been restored in the commit box.",
+        detail,
         label: "Undo Last Commit",
         danger: true,
         action: this.gitAction(["reset", "--soft", "HEAD~1"], "Undoing last commit", "Undid last commit"),
@@ -669,9 +764,12 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   loadAmendMessage(/** @type {any} */ cx) {
+    const repo = this.commitRepo();
+    const key = this.repoContextKey;
+    const head = this.amendHead;
     cx.spawn(async (/** @type {any} */ cx) => {
-      const result = await git(["log", "-1", "--format=%B"], { cwd: this.root, on: this.on });
-      if (result.code === 0 && !this.message.value().trim()) {
+      const result = await git(["log", "-1", "--format=%B", head], { cwd: repo.root, on: repo.on });
+      if (result.code === 0 && this.currentCommitRepo(repo, key) && this.amend && this.amendHead === head && !this.message.value().trim()) {
         this.message.set_value(result.stdout.trimEnd());
         this.amendLoaded = result.stdout.trimEnd();
       }
@@ -681,14 +779,14 @@ export const panelMethods = /** @type {any} */ ({
 
   setAmend(/** @type {any} */ on, /** @type {any} */ cx) {
     this.amend = on;
+    if (on) {
+      this.amendHead = this.head;
+    }
     if (on && !this.message.value().trim() && this.head) {
       this.loadAmendMessage(cx);
     } else if (!on && this.amendLoaded && this.message.value() === this.amendLoaded) {
       this.message.set_value("");
       this.amendLoaded = null;
-    }
-    if (on) {
-      this.amendHead = this.head;
     }
     cx.notify();
   },
@@ -702,7 +800,7 @@ export const panelMethods = /** @type {any} */ ({
     return primaryAction({
       amend: this.amend, staged: groups.staged.length, unstaged: groups.unstaged.length, conflicts: groups.conflicts.length, merging: this.operation === MERGE,
       ahead: this.ahead, behind: this.behind, upstream: this.upstream, branch: this.branch, head: this.head,
-      message: this.message.value(), busy: this.busy || !this.root,
+      message: this.message.value().trim() || (this.activeCommitDraft() ? "draft" : ""), busy: this.busy || !this.root || this.openingCommitEditor,
     });
   },
 
@@ -728,31 +826,43 @@ export const panelMethods = /** @type {any} */ ({
     return mode !== AMEND || Boolean(this.head);
   },
 
-  async runCommit(/** @type {{mode: any, message: any, root: any, expectedHead: any, unstaged: any}} */ { mode, message, root, expectedHead, unstaged }) {
+  async runCommit(/** @type {{mode: string, message: string, repo: import('./gitops-c3-core.js').CommitRepo, key: string, expectedHead: string|null, unstaged: FileEntry[]}} */ { mode, message, repo, key, expectedHead, unstaged }) {
+    const options = { cwd: repo.root, on: repo.on };
     if (mode === AMEND) {
-      const head = await git(["rev-parse", "--verify", "HEAD"], { cwd: root, on: this.on });
-      if (head.stdout.trim() !== expectedHead) {
+      const head = await git(["rev-parse", "--verify", "HEAD"], options);
+      if (head.code !== 0 || head.stdout.trim() !== expectedHead) {
         throw new Error("the latest commit changed since you chose Amend; choose it again");
       }
     }
     if (mode === COMMIT_ALL) {
-      await this.runIndex(STAGE, unstaged);
+      await this.runIndex(STAGE, unstaged, { repo });
     }
-    const result = await git([COMMIT, ...(mode === AMEND ? ["--amend"] : []), "-m", message], { cwd: root, on: this.on, timeout: WRITE_TIMEOUT_MS });
+    if (!this.currentCommitRepo(repo, key)) {
+      throw new Error("The selected repository changed. Try again.");
+    }
+    const result = await git([COMMIT, ...(mode === AMEND ? ["--amend"] : []), "-m", message], { ...options, timeout: WRITE_TIMEOUT_MS });
     if (result.code !== 0) {
       throw commandFailure(result);
     }
     toast("herdr-vscode-changes", { title: mode === AMEND ? "Amended" : "Committed", body: result.stdout.split("\n")[0], level: "success", timeout: SUCCESS_TIMEOUT_MS });
-    if (this.message.value().trim() === message) {
-      this.message.set_value("");
+    this.commitDraft = null;
+    if (this.currentCommitRepo(repo, key)) {
+      if (this.message.value().trim() === message) {
+        this.message.set_value("");
+      }
+      this.amend = false;
+      this.amendLoaded = null;
     }
-    this.amend = false;
-    this.amendLoaded = null;
-    bump(root);
+    bump(repo.root);
   },
 
   // then: null | "push" | "sync"; kind forces "commit" / "commitAll" from the ⌄ menu.
   commit(/** @type {any} */ cx, /** @type {any} */ then = null, /** @type {any} */ kind = null, /** @type {string|undefined} */ text = undefined) {
+    const repo = this.commitRepo();
+    const key = this.repoContextKey;
+    if (!repo.root || this.busy || this.openingCommitEditor || !this.currentCommitRepo(repo, key)) {
+      return undefined;
+    }
     const primary = this.primary();
     if (!kind && (primary.kind === "sync" || primary.kind === "publish")) {
       return primary.enabled && this.askGit(primary.kind, {}, cx);
@@ -760,7 +870,7 @@ export const panelMethods = /** @type {any} */ ({
     const groups = this.groups();
     const mode = this.commitMode(primary, kind);
     const message = (text ?? this.message.value()).trim();
-    const root = this.root;
+    const draft = message ? null : this.activeCommitDraft();
     if (!this.canCommit(mode, message, groups) && message) {
       return undefined;
     }
@@ -771,8 +881,18 @@ export const panelMethods = /** @type {any} */ ({
     cx.spawn(async (/** @type {any} */ cx) => {
       let committed = false;
       try {
-        const editorText = message ? "" : await readTextFile(`${root}/.git/COMMIT_EDITMSG`).catch(() => "");
-        const finalMessage = commitMessageBuffer(message, commitEditorMessage(editorText));
+        if (draft) {
+          this.requireSavedCommitDraft(draft.pane);
+        }
+        const editorText = draft ? await readTextFile(draft.path, { on: repo.on }) : null;
+        if (!this.currentCommitRepo(repo, key)) {
+          throw new Error("The selected repository changed. Try again.");
+        }
+        const activeDraft = draft ? this.activeCommitDraft() : null;
+        if (activeDraft) {
+          this.requireSavedCommitDraft(activeDraft.pane);
+        }
+        const finalMessage = commitMessageBuffer(message, activeDraft, draft && { ...draft, text: editorText });
         // busy is already true here (set before the spawn), and canCommit rejects while busy.
         this.busy = false;
         const allowed = this.canCommit(mode, finalMessage, groups);
@@ -780,17 +900,19 @@ export const panelMethods = /** @type {any} */ ({
         if (!allowed) {
           throw new Error("Enter a commit message first");
         }
-        await this.runCommit({ mode, message: finalMessage, root, expectedHead, unstaged: groups.unstaged });
+        await this.runCommit({ mode, message: finalMessage, repo, key, expectedHead, unstaged: groups.unstaged });
         committed = true;
         this.rememberMessage(finalMessage);
       } catch (error) {
         logError("herdr-vscode-changes", "commit failed", String(/** @type {any} */ (error)?.message ?? error));
-        this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${/** @type {any} */ (error).message}`;
+        if (this.currentCommitRepo(repo, key)) {
+          this.note = `${mode === AMEND ? "Amend" : "Commit"} failed: ${/** @type {any} */ (error).message}`;
+        }
       } finally {
         this.busy = false;
         this.refresh(cx);
       }
-      if (committed && then && this.root === root) {
+      if (committed && then && this.currentCommitRepo(repo, key)) {
         this.askGit(then, { afterCommit: true }, cx);
       }
     });
@@ -913,7 +1035,7 @@ export const panelMethods = /** @type {any} */ ({
   commitMenu() {
     const colors = theme();
     const groups = this.groups();
-    const noMessage = !this.message.value().trim();
+    const noMessage = !this.message.value().trim() && !this.activeCommitDraft();
     const all = !groups.staged.length;
     const kind = all ? COMMIT_ALL : COMMIT;
     openScmMenu(this.uid, [
@@ -1191,7 +1313,7 @@ export const panelMethods = /** @type {any} */ ({
       .child(h_flex().items_start()
         .child(Textarea.new(this.message).id("c-msg").flex_1().px(6).text_size(TEXT.body))
         .when(!this.amend && info.len > 0, (el) => el.child(div().id("c-len").h(20).flex_none().px(4).flex().items_center().text_size(TEXT.tiny).text_color(infoColor).tooltip("Subject line length: 50 is tidy, 72 is the limit").child(`${info.len}`)))
-        .child(IconButton({ id: "c-editor", icon: "external", label: "Open Commit Message in Editor", size: 16, disabled: !this.root, onClick: () => this.openCommitEditor() })))
+        .child(IconButton({ id: "c-editor", icon: "external", label: "Open Commit Message in Editor", size: 16, disabled: !this.root || this.busy || this.openingCommitEditor, onClick: (cx) => this.openCommitEditor(cx) })))
       .when(this.amend, (el) => el.child(h_flex().h(20).flex_none().px(6).gap(6).items_center()
         .when(this.amend, (el) => el.child(h_flex().h(16).px(6).gap(4).items_center().rounded(8).bg(tint(colors.ansi3, "26")).text_size(TEXT.tiny).text_color(colors.ansi3)
           .child(Icon("pencil", 9)).child("AMEND")))
