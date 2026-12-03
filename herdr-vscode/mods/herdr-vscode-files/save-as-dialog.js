@@ -2,7 +2,7 @@
 // chosen path back through shared("herdr-vscode.untitled.saveas"); the buffer's own copy writes the file.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, props, closeOverlay, setShared, home } from "herdr";
+import { theme, props, closeOverlay, shared, setShared, home } from "herdr";
 import { TEXT, Button } from "./ui.js";
 import { resolveSaveAs, SAVE_AS_KEY } from "./untitled-core.js";
 
@@ -31,8 +31,21 @@ class SaveAsDialog {
       cx.notify();
       return;
     }
-    setShared(SAVE_AS_KEY, { token: this.spec.token, path: target.path, at: Date.now() });
+    this.answer(target.path ?? null);
     closeOverlay(props()?.overlay);
+  }
+
+  /** @param {string|null} path */
+  answer(path) {
+    if (this.answered) {
+      return;
+    }
+    this.answered = true;
+    setShared(SAVE_AS_KEY, { .../** @type {Record<string, string|null>|null} */ (shared(SAVE_AS_KEY)), [this.spec.token]: path });
+  }
+
+  close() {
+    this.answer(null);
   }
 
   /** @returns {any} */
@@ -46,7 +59,7 @@ class SaveAsDialog {
           closeOverlay(props()?.overlay);
         }
       })
-      .child(div().text_size(TEXT.title).font_semibold().child(`Save ${this.spec.token} as`))
+      .child(div().text_size(TEXT.title).font_semibold().child(`Save ${this.spec.suggested} as`))
       .child(Input.new(this.input).h(32).px(8).rounded(6).border_1().border_color(t.border).bg(t.background).text_size(TEXT.body))
       .child(div().text_size(TEXT.caption).text_color(this.error ? t.ansi1 : t.dim).truncate()
         .child(this.error ?? (target.path ? `→ ${target.path}` : `A name in ${this.spec.folder}, ~/…, or an absolute path`)))

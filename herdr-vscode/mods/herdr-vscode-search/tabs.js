@@ -8,6 +8,7 @@ const KEPT_TABS_KEY = "herdr-vscode.tabs.kept";
 const RECENT_FILES_KEY = "herdr-vscode.goto.recent";
 const FILES_MOD = "herdr-vscode-files";
 const PREVIEW_MODS = [FILES_MOD, "herdr-vscode-changes"];
+export const UNTITLED_PENDING_KEY = "herdr-vscode.untitled.pending";
 
 /** @param {string} mod */
 const viewKey = (mod) => `${mod}.view`;
@@ -23,16 +24,29 @@ export const keptTabs = () => /** @type {Record<string, {mod: string, value: any
  */
 export function viewerTab(mod, spaceId) {
   const space = spaces().find((/** @type {any} */ candidate) => candidate.id === spaceId);
-  const tabIds = new Set((space?.tabs ?? []).map((/** @type {any} */ tab) => tab.id));
   const kept = keptTabs();
-  return panes().find((/** @type {any} */ pane) => pane.mod === mod && tabIds.has(pane.tab) && !kept[pane.tab])?.tab ?? null;
+  const pending = mod === FILES_MOD ? shared(UNTITLED_PENDING_KEY) : null;
+  const tabIds = new Set((space?.tabs ?? []).filter((tab) => !kept[tab.id] && !pendingUntitled(pending, spaceId, tab.name)).map((tab) => tab.id));
+  return panes().find((/** @type {any} */ pane) => pane.mod === mod && tabIds.has(pane.tab))?.tab ?? null;
 }
 
 /**
  * @param {string} tabId
  * @param {string} mod
  */
-export const isPreviewTab = (tabId, mod) => PREVIEW_MODS.includes(mod) && !keptTabs()[tabId];
+export function isPreviewTab(tabId, mod) {
+  if (!PREVIEW_MODS.includes(mod) || keptTabs()[tabId]) {
+    return false;
+  }
+  if (mod !== FILES_MOD) {
+    return true;
+  }
+  const pending = shared(UNTITLED_PENDING_KEY);
+  return !spaces().some((space) => space.tabs.some((tab) => tab.id === tabId && pendingUntitled(pending, space.id, tab.name)));
+}
+
+/** @param {any} pending @param {string} space @param {string} name */
+const pendingUntitled = (pending, space, name) => pending?.space === space && pending.name === name && Date.now() - pending.at < PENDING_MS;
 
 // Quick Open's "recently opened": every local file previewed, from anywhere.
 /** @param {{ root: string, rel: string }} value */

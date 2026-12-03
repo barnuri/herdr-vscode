@@ -19,7 +19,7 @@ import { editorModeMethods } from "./editor-mode.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
-import { recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
+import { bufferRecoveryKey, recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
 import { latestRecovery, loadRecovery, writeRecovery } from "./local-buffer-recovery.js";
 import { trackEditorChanges } from "./edit-core.js";
 import { conflictChoice } from "./explorer-core.js";
@@ -27,6 +27,7 @@ import { activeEditorCapability } from "./editor-capability-runtime.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
 import { partialEditor } from "./blocked-features.js";
 import { editorLinkDecorations, inlineBlameDecoration } from "./partial-feature-core.js";
+import { CLOSE_EDITOR_KEY, CLOSE_READY_KEY, DIRTY_EDITORS_KEY, canFinishClose } from "./untitled-core.js";
 
 const MOD = "herdr-vscode-files";
 const CURSOR_KEY = "herdr-vscode-files.cursor";
@@ -126,10 +127,6 @@ export const previewMethods = /** @type {any} */ ({
     this.windowActive = window()?.active;
     this.seenSaveAll = shared(SAVE_ALL_KEY);
     cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => this.tickSaveCommands(cx));
-    if (initProps.untitled?.name) {
-      this.initUntitled(initProps.untitled, cx);
-      return;
-    }
     // A tab opened directly (herdr-app do tab.new --mod herdr-vscode-files --props {...}) names its file.
     this.propsFile = initProps.file?.root && initProps.file?.rel ? initProps.file : null;
     // A kept tab (props.fixed) shows its own file and never follows the space's preview.
@@ -151,7 +148,7 @@ export const previewMethods = /** @type {any} */ ({
     whenSettings(cx, (cx) => {
       const folding = featureEnabled("editorFolding");
       if (this.editorFolding !== folding && this.editor) {
-        if (this.saving || this.recoveryLoading || this.conflict?.recovery) {
+        if (this.saving || this.recoveryLoading || this.conflict?.recovery || this.discarding) {
           return;
         }
         const range = this.editor.selected_range();
@@ -170,11 +167,15 @@ export const previewMethods = /** @type {any} */ ({
       }
       if (!this.blameOn && getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true) {
         this.blameOn = true;
-        if (this.file) {
+        if (this.file && !this.untitled) {
           this.loadBlame(cx);
         }
       }
     });
+    if (initProps.untitled?.name) {
+      this.untitledSpec = initProps.untitled;
+      this.initUntitled(cx);
+    }
     if (Number.isInteger(initProps.line)) {
       this.selLine = initProps.line;
       this.jumpLine = initProps.line;
@@ -197,6 +198,8 @@ export const previewMethods = /** @type {any} */ ({
     cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => {
       this.takeFileMenuCommand(cx);
       this.takeEditorCommand(cx);
+      this.takeSaveAsAnswer(cx);
+      this.takeCloseRequest(cx);
       this.publishEditorStatus();
       this.lspTick(cx);
       this.takeLspRename(cx);
@@ -270,7 +273,6 @@ export const previewMethods = /** @type {any} */ ({
   resetFile(/** @type {any} */ value, /** @type {any} */ key) {
     this.editor?.release();
     this.editorFocused = false;
-    this.editorPane = undefined;
     this.defaultEol = undefined;
     this.editorChanges = null;
     this.recoveryLoading = false;
@@ -302,6 +304,12 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   syncPreview(/** @type {any} */ cx, poll = false) {
+    if (this.untitledSpec && !this.myTab) {
+      this.initUntitled(cx);
+    }
+    if (this.untitled || (this.untitledSpec && !this.myTab)) {
+      return;
+    }
     this.followKept();
     this.sharePropsFile();
     this.publishLine();
@@ -531,7 +539,7 @@ export const previewMethods = /** @type {any} */ ({
     this.lines = laid.lines;
     this.truncated = laid.truncated;
     this.lexed = new LexCache(this.lines, this.lexLanguage());
-    if (this.blameOn) {
+    if (this.blameOn && !file.untitled) {
       this.loadBlame(cx);
     }
     if (this.history?.kind === HISTORY_FILE && !this.history.items) {
@@ -835,6 +843,19 @@ export const previewMethods = /** @type {any} */ ({
     if (!key) {
       return;
     }
+    const pane = this.editorPane ?? this.ownEditorPane();
+    if (pane) {
+      const entries = /** @type {Record<string, string>} */ (shared(DIRTY_EDITORS_KEY) ?? {});
+      if (on ? entries[pane] !== key : entries[pane] === key) {
+        const next = { ...entries };
+        if (on) {
+          next[pane] = key;
+        } else {
+          delete next[pane];
+        }
+        setShared(DIRTY_EDITORS_KEY, next);
+      }
+    }
     const all = /** @type {any} */ (shared(DIRTY_KEY)) ?? {};
     if (Boolean(all[key]) === on) {
       return;
@@ -850,23 +871,77 @@ export const previewMethods = /** @type {any} */ ({
 
   isActiveSaveEditor() {
     const pane = focused()?.pane;
-    return Boolean(this.editor && pane && this.editorPane === pane);
+    return Boolean(this.editor && pane && (this.editorPane ?? this.ownEditorPane()) === pane);
   },
 
   receivesActiveFileCommand() {
     if (!this.editor) {
       return false;
     }
-    const target = focused();
-    const editors = panes().filter((pane) => pane.tab === target?.tab && pane.mod === MOD);
-    return this.isActiveSaveEditor() || (editors.length === 1 && editors[0].pane === target?.pane);
+    return this.isActiveSaveEditor();
   },
 
   rememberSavePane() {
     const pane = focused()?.pane;
-    if (pane && panes().some((candidate) => candidate.pane === pane && candidate.mod === MOD)) {
+    if (pane && (!this.editorPane || this.editorPane === pane) && panes().some((candidate) => candidate.pane === pane && candidate.mod === MOD && (!this.myTab || candidate.tab === this.myTab))) {
       this.editorPane = pane;
+      if (this.editor) {
+        this.setDirty(this.editor.value() !== this.saved || Boolean(this.conflict?.recovery));
+      }
     }
+  },
+
+  ownEditorPane() {
+    const own = panes().filter((pane) => pane.mod === MOD && pane.tab === this.myTab);
+    return own.length === 1 ? own[0].pane : null;
+  },
+
+  takeCloseRequest(/** @type {any} */ cx) {
+    const request = /** @type {any} */ (shared(CLOSE_EDITOR_KEY));
+    const pane = this.editorPane ?? this.ownEditorPane();
+    if (!request || !pane || request.pane !== pane || !this.editor || request.key !== this.dirtyKey() || !panes().some((candidate) => candidate.pane === pane && candidate.tab === request.tab)) {
+      return;
+    }
+    setShared(CLOSE_EDITOR_KEY, null);
+    if (this.saving || this.recoveryLoading || this.discarding || this.saveAsToken) {
+      return;
+    }
+    const finish = (/** @type {boolean} */ succeeded) => {
+      if (canFinishClose(request.action, succeeded, this.editor.value() !== this.saved)) {
+        setShared(CLOSE_READY_KEY, request);
+      }
+    };
+    if (request.action === "save") {
+      if (this.editor.value() === this.saved && !this.conflict?.recovery) {
+        finish(true);
+      } else {
+        this.save(cx, { onComplete: finish });
+      }
+    } else if (request.action === "discard") {
+      this.discarding = true;
+      cx.notify();
+      cx.spawn(async (/** @type {any} */ cx) => {
+        const cleared = await this.clearBufferRecovery(this.file);
+        if (cleared) {
+          this.setDirty(false);
+        } else {
+          this.discarding = false;
+          toast(MOD, { title: "Draft not discarded", body: "The tab is still open. Try again after reviewing the draft.", level: "error", timeout: SAVE_ERROR_TOAST_MS });
+        }
+        finish(cleared);
+        cx.notify();
+      });
+    }
+  },
+
+  clearBufferRecovery(/** @type {any} */ file) {
+    const path = bufferRecoveryKey(file);
+    if (!path) {
+      return Promise.resolve(true);
+    }
+    const latest = latestRecovery(path);
+    const expected = latest?.owner === this.recoveryOwner ? latest : this.recoveredRevision ?? this.conflict?.recovery;
+    return expected ? writeRecovery(path, this.recoveryOwner, null, expected) : Promise.resolve(!latest);
   },
 
   applyBaselineEdit(/** @type {string} */ before, /** @type {{text: string, start: number, end: number}} */ edit, /** @type {any} */ cx) {
@@ -875,10 +950,10 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   queueSaveRecovery(/** @type {any} */ file, /** @type {any} */ editor, /** @type {string} */ saved, /** @type {string} */ text) {
-    if (!usesRecovery(file) || file.on || this.conflict?.recovery) {
+    const path = bufferRecoveryKey(file);
+    if (!path || this.conflict?.recovery) {
       return;
     }
-    const path = `${file.root}/${file.rel}`;
     const owner = this.recoveryOwner;
     const latest = latestRecovery(path);
     if (text === saved) {
@@ -893,9 +968,9 @@ export const previewMethods = /** @type {any} */ ({
 
   finishRecoveryWrite(/** @type {any} */ file, /** @type {any} */ editor, /** @type {string} */ saved) {
     const current = editor.value();
-    const path = `${file.root}/${file.rel}`;
+    const path = bufferRecoveryKey(file);
     const owner = this.recoveryOwner;
-    const latest = latestRecovery(path);
+    const latest = path ? latestRecovery(path) : null;
     if (current === saved || !latest || latest.owner === owner || latest.revision === this.recoveredRevision?.revision) {
       this.queueSaveRecovery(file, editor, saved, current);
     }
@@ -958,7 +1033,7 @@ export const previewMethods = /** @type {any} */ ({
     const editor = this.editor;
     const changes = this.editorChanges = trackEditorChanges(editor.value());
     editor.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
-      if (this.editor !== editor || this.file !== file) {
+      if (this.editor !== editor || this.discarding) {
         return;
       }
       const before = changes.consume(editor.value());
@@ -978,10 +1053,11 @@ export const previewMethods = /** @type {any} */ ({
     });
     this.activateEditorCapabilities(cx);
     this.cursorToLine();
-    if (checkRecovery && usesRecovery(file)) {
+    const recoveryKey = bufferRecoveryKey(file);
+    if (checkRecovery && recoveryKey) {
       this.recoveryLoading = true;
       cx.spawn(async (/** @type {any} */ cx) => {
-        const recovery = await loadRecovery(`${file.root}/${file.rel}`, disk);
+        const recovery = await loadRecovery(recoveryKey, disk);
         if (this.editor !== editor || this.file !== file) {
           return;
         }
@@ -989,10 +1065,14 @@ export const previewMethods = /** @type {any} */ ({
         if (recovery && (recovery.diskChanged || this.saved !== initial || this.problem)) {
           this.keepTab();
           this.conflict = { key: this.fileKey, recovery };
+          this.setDirty(true);
         } else if (recovery) {
           this.restoreRecovery(recovery, initial, cx);
         } else if (this.problem) {
+          this.setDirty(false);
           this.stopEdit(cx);
+        } else {
+          this.setDirty(false);
         }
         if (!auto && this.editor === editor && !this.conflict?.recovery) {
           editor.focus();
@@ -1073,15 +1153,15 @@ export const previewMethods = /** @type {any} */ ({
     toast(MOD, { title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS });
   },
 
-  save(/** @type {any} */ cx, /** @type {{trigger?: string, withoutFormatting?: boolean, overwrite?: boolean, all?: boolean}} */ { trigger, withoutFormatting = false, overwrite = false, all = false } = {}) {
+  save(/** @type {any} */ cx, /** @type {{trigger?: string, withoutFormatting?: boolean, overwrite?: boolean, all?: boolean, onComplete?: (saved: boolean) => void}} */ { trigger, withoutFormatting = false, overwrite = false, all = false, onComplete } = {}) {
     const { editor, file, saved } = this;
-    if (!editor || !file || this.saving || this.recoveryLoading || this.conflict?.recovery) {
+    if (!editor || !file || this.saving || this.discarding || this.recoveryLoading || this.conflict?.recovery) {
       return;
     }
     const typed = editor.value();
     if (this.untitled) {
       if (!all || (typed !== saved && this.isActiveSaveEditor())) {
-        this.openSaveAs();
+        this.openSaveAs({ withoutFormatting, onComplete });
       }
       return;
     }
@@ -1094,6 +1174,7 @@ export const previewMethods = /** @type {any} */ ({
     const selection = editor.selected_range();
     this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
+      let succeeded = false;
       try {
         const disk = await readDisk(file);
         const choice = conflictChoice(disk, saved, { explicit: !quiet && !all, overwrite, confirmed });
@@ -1114,16 +1195,12 @@ export const previewMethods = /** @type {any} */ ({
         const formatted = await this.formatForSave(file, typed, quiet || withoutFormatting);
         const activeLine = trigger === "delay" && this.editorFocused
           ? lineAtOffset(typed, this.editor === editor && editor.value() === typed ? editor.selected_range().end : selection.end) : undefined;
-        const options = {
-          trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false),
-          insertFinalNewline: getSetting("files", "insertFinalNewline", false),
-          trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
-          defaultEol: this.defaultEol,
-        };
+        const options = this.saveTransformOptions();
         // The native editor inserts LF. Apply the default only before the file has line endings.
         const prepared = applyDefaultEol(formatted, saved, this.defaultEol);
         const next = saveTransform(prepared, { ...options, activeLine });
         await writeTextFile(path, next, choice.expected);
+        succeeded = true;
         logInfo(MOD, quiet ? "auto saved" : "saved", path);
         this.saved = next;
         this.conflict = null;
@@ -1147,9 +1224,19 @@ export const previewMethods = /** @type {any} */ ({
         this.saveFailure(typed, STALE_WRITE.test(String(error)) ? "changed" : "error", error);
       } finally {
         this.saving = false;
+        onComplete?.(succeeded);
         cx.notify();
       }
     });
+  },
+
+  saveTransformOptions() {
+    return {
+      trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false),
+      insertFinalNewline: getSetting("files", "insertFinalNewline", false),
+      trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
+      defaultEol: this.defaultEol,
+    };
   },
 
   // The unsaved text goes to a temp file; the Changes viewer shows disk (left) against it (right).
@@ -1213,10 +1300,13 @@ export const previewMethods = /** @type {any} */ ({
     if (!recovery || this.recoveryLoading) {
       return;
     }
-    const path = `${file.root}/${file.rel}`;
+    const path = bufferRecoveryKey(file);
+    if (!path) {
+      return;
+    }
     this.recoveryLoading = true;
     cx.spawn(async (/** @type {any} */ cx) => {
-      const disk = await readDisk(file);
+      const disk = file.untitled ? "" : await readDisk(file);
       const readable = typeof disk === "string" && !disk.includes("\0");
       if (latestRecovery(path)?.revision !== recovery.revision) {
         const latest = await loadRecovery(path, readable ? disk : undefined);
@@ -1235,6 +1325,7 @@ export const previewMethods = /** @type {any} */ ({
         editor.focus();
       } else if (await writeRecovery(path, this.recoveryOwner, null, recovery)) {
         this.conflict = null;
+        this.setDirty(false);
         if (readable) {
           this.saved = disk;
           const before = editor.value();
@@ -1339,6 +1430,9 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   previewBody(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ isMarkdown) {
+    if (this.discarding) {
+      return Message("Discarding unsaved changes…");
+    }
     if (this.recoveryLoading) {
       return Message("Checking draft recovery…");
     }
@@ -1349,10 +1443,10 @@ export const previewMethods = /** @type {any} */ ({
     if (this.problem && !retainedEditor) {
       return Message(this.problem);
     }
-    if (IMAGE.test(file.rel)) {
+    if (!this.editor && IMAGE.test(file.rel)) {
       return this.imageCopy ? h_flex().flex_1().min_h(0).p(16).justify_center().items_center().child(image(this.imageCopy).max_w_full().max_h_full()) : Message("Loading…");
     }
-    if (EXTERNAL_PREVIEW(file.rel)) {
+    if (!this.editor && EXTERNAL_PREVIEW(file.rel)) {
       const kind = HTML.test(file.rel) ? "HTML" : "Video";
       return v_flex().flex_1().min_h(0).items_center().justify_center().gap(12)
         .child(Icon(kind === "HTML" ? "code" : "play", 32).text_color(t.accent))
@@ -1375,7 +1469,7 @@ export const previewMethods = /** @type {any} */ ({
       }
       return body;
     }
-    if (this.editor && (!this.blameOn || retainedEditor)) {
+    if (this.editor && (this.untitled || !this.blameOn || retainedEditor)) {
       const editor = div().id("pv-editor").flex_1().min_h(0).font_family(codeFont())
         .on_mouse_down("right", (event) => this.openFileMenu(event.position))
         .on_key_down((event, cx) => {

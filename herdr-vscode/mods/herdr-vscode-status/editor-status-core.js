@@ -1,6 +1,7 @@
 // Pure logic behind the status bar's language mode and indentation items (VS Code's
 // "Select Language Mode" and "Select Indentation"): language modes, indentation detection
 // (a port of VS Code's guessIndentation) and indentation conversion. No herdr or DOM imports.
+import { untitledDirtyKey } from "./untitled-core.js";
 
 export const EDITOR_STATUS_KEY = "herdr-vscode.editor.status";
 export const EDITOR_COMMAND_KEY = "herdr-vscode.editor.command";
@@ -326,13 +327,13 @@ export function applyIndentAction(action, current, size) {
 export const tabSizeRows = (current) => TAB_SIZE_CHOICES.map((size) => ({ id: String(size), label: String(size), detail: "", current: size === current }));
 
 // The status entry a files view publishes for its file (shared EDITOR_STATUS_KEY[key]).
-/** @param {{ on?: string | null, root: string, rel: string }} file */
-export const editorFileKey = (file) => `${file.on ?? ""}|${file.root}/${file.rel}`;
+/** @param {{ on?: string | null, root: string, rel: string, untitled?: boolean, bufferId?: string }} file */
+export const editorFileKey = (file) => file.untitled && file.bufferId ? untitledDirtyKey(file.bufferId) : `${file.on ?? ""}|${file.root}/${file.rel}`;
 
 // The file key of the focused tab when it is a file tab: a kept tab holds its own file, the
 // space's preview tab shows the space's preview value. Null for any other tab.
 /**
- * @param {{ focus: { space?: string, tab?: string } | null, kept: Record<string, { mod: string, value: any }>, panes: Array<{ tab: string, mod?: string }>, views: Record<string, any>, mod: string }} input
+ * @param {{ focus: { space?: string, tab?: string, pane?: string|null } | null, kept: Record<string, { mod: string, value: any }>, panes: Array<{ tab: string, pane?: string, mod?: string }>, views: Record<string, any>, mod: string }} input
  */
 export function activeEditorKey({ focus, kept, panes, views, mod }) {
   if (!focus?.tab) {
@@ -340,6 +341,9 @@ export function activeEditorKey({ focus, kept, panes, views, mod }) {
   }
   const own = kept[focus.tab];
   if (own) {
+    if (own.value?.untitled && !panes.some((pane) => pane.tab === focus.tab && pane.pane === focus.pane && pane.mod === mod)) {
+      return null;
+    }
     return own.mod === mod && own.value?.rel ? editorFileKey(own.value) : null;
   }
   if (!panes.some((pane) => pane.tab === focus.tab && pane.mod === mod)) {

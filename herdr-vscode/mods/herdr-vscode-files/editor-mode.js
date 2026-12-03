@@ -68,7 +68,7 @@ export const editorModeMethods = /** @type {any} */ ({
   },
 
   publishEditorStatus() {
-    if (!this.file || this.file.untitled || this.text === undefined || this.text === null) {
+    if (!this.file || this.text === undefined || this.text === null) {
       return;
     }
     const mode = this.languageMode();
@@ -88,7 +88,7 @@ export const editorModeMethods = /** @type {any} */ ({
 
   takeEditorCommand(/** @type {any} */ cx) {
     const posted = /** @type {any} */ (shared(EDITOR_COMMAND_KEY));
-    if (!posted || posted.key !== this.fileKey || posted.id === this.editorCommandDone) {
+    if (!posted || posted.key !== this.fileKey || posted.id === this.editorCommandDone || this.recoveryLoading || this.discarding || this.conflict?.recovery || this.saving) {
       return;
     }
     this.editorCommandDone = posted.id;
@@ -145,7 +145,7 @@ export const editorModeMethods = /** @type {any} */ ({
     const range = this.editor.selected_range();
     this.editor.release();
     this.editor = null;
-    this.startEdit(cx, { auto: true });
+    this.startEdit(cx, { auto: true, checkRecovery: false });
     if (!this.editor) {
       return;
     }

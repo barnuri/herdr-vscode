@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { untitledDirtyKey } from "./untitled-core.js";
 
 const CHUNK_SIZE = 256 * 1024;
 // Two 1 MiB texts may each expand sixfold when encoded as JSON.
@@ -89,5 +90,13 @@ export function createRecoveryQueue() {
   };
 }
 
-/** Untitled buffers have no real path, so path-based crash recovery must skip them. @param {{untitled?: boolean}|null|undefined} file */
-export const usesRecovery = (file) => Boolean(file) && !file?.untitled;
+/** @param {{untitled?: boolean, bufferId?: string, root?: string, rel?: string, on?: string|null}|null|undefined} file */
+export function bufferRecoveryKey(file) {
+  if (!file || file.on) {
+    return null;
+  }
+  return file.untitled ? (file.bufferId ? untitledDirtyKey(file.bufferId) : null) : `${file.root}/${file.rel}`;
+}
+
+/** @param {Parameters<typeof bufferRecoveryKey>[0]} file */
+export const usesRecovery = (file) => bufferRecoveryKey(file) !== null;

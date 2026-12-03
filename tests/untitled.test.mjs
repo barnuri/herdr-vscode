@@ -1,6 +1,58 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextUntitledNumber, isUntitledName, untitledDirtyKey, resolveSaveAs } from "../mods/herdr-vscode-files/untitled-core.js";
+import { registerHooks } from "node:module";
+import { nextUntitledNumber, isUntitledName, untitledDirtyKey, resolveSaveAs, matchesUntitledBuffer, untitledFile, finishSaveAs, canFinishClose } from "../shared/untitled-core.js";
+
+const filesMod = "herdr-vscode-files";
+const tabsHost = globalThis.untitledTabsHost = { tabs: [], panes: [], shared: new Map() };
+const tabsHooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier !== "herdr") {
+      return next(specifier, context);
+    }
+    const stub = `export const spaces = () => [{ id: 's1', tabs: untitledTabsHost.tabs }];
+      export const panes = () => untitledTabsHost.panes;
+      export const shared = (key) => untitledTabsHost.shared.get(key);
+      export const run = () => {};
+      export const setShared = () => {};`;
+    return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
+  },
+});
+const { isPreviewTab, viewerTab, UNTITLED_PENDING_KEY } = await import("../shared/tabs.js");
+tabsHooks.deregister();
+
+test("a pending or kept Untitled is not reused, but a real file named Untitled-N is", () => {
+  tabsHost.tabs = [{ id: "t1", name: "Untitled-1" }, { id: "t2", name: "Untitled-2" }];
+  tabsHost.panes = ["t1", "t2"].map((tab) => ({ mod: filesMod, tab }));
+  assert.equal(viewerTab(filesMod, "s1"), "t1");
+  tabsHost.shared.set(UNTITLED_PENDING_KEY, { name: "Untitled-1", space: "s1", at: Date.now() });
+  assert.equal(isPreviewTab("t1", filesMod), false);
+  assert.equal(viewerTab(filesMod, "s1"), "t2");
+  tabsHost.shared.delete(UNTITLED_PENDING_KEY);
+  tabsHost.shared.set("herdr-vscode.tabs.kept", { t1: { mod: filesMod, value: { untitled: true } } });
+  assert.equal(viewerTab(filesMod, "s1"), "t2");
+});
+
+test("Untitled identity survives a rename and a Save As transition", () => {
+  const file = untitledFile({ id: "buffer-a", name: "Untitled-1", folder: "/repo" });
+  assert.equal(matchesUntitledBuffer({ ...file, rel: "saved.js", untitled: false }, "buffer-a"), true);
+  assert.equal(matchesUntitledBuffer(file, "buffer-b"), false);
+});
+
+test("Save As applies transforms only to the captured editor text", () => {
+  assert.deepEqual(finishSaveAs("one ", "one ", "one\r\n"), { replace: true, dirty: false });
+  assert.deepEqual(finishSaveAs("one ", "one two", "one\r\n"), { replace: false, dirty: true });
+  assert.deepEqual(finishSaveAs("one", "one", "one"), { replace: false, dirty: false });
+});
+
+test("dirty close requires a successful clean save or a successful discard", () => {
+  assert.equal(canFinishClose("cancel", true, true), false);
+  assert.equal(canFinishClose("save", false, false), false);
+  assert.equal(canFinishClose("save", true, true), false);
+  assert.equal(canFinishClose("save", true, false), true);
+  assert.equal(canFinishClose("discard", false, true), false);
+  assert.equal(canFinishClose("discard", true, true), true);
+});
 
 test("nextUntitledNumber passes the counter and every open Untitled-N", () => {
   assert.equal(nextUntitledNumber([], 0), 1);

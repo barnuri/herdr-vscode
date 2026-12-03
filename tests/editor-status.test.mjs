@@ -7,6 +7,15 @@ import {
 
 const lines = (...rows) => rows.join("\n");
 
+test("Untitled status uses the focused pane and its buffer ID, not its display name", () => {
+  const mod = "herdr-vscode-files";
+  const value = { root: "/r", rel: "Untitled-1", untitled: true, bufferId: "draft-a" };
+  const input = { focus: { tab: "t1", pane: "editor" }, kept: { t1: { mod, value } }, views: {}, panes: [{ tab: "t1", pane: "editor", mod }], mod };
+  assert.equal(activeEditorKey(input), "untitled:draft-a");
+  assert.equal(activeEditorKey({ ...input, focus: { tab: "t1", pane: "terminal" } }), null);
+  assert.equal(editorFileKey({ ...value, untitled: false }), "|/r/Untitled-1");
+});
+
 test("editorPosition reports UTF-16 line, column and selection length", () => {
   assert.deepEqual(editorPosition("one\ntwo", { start: 6, end: 7 }), { line: 2, column: 3, selected: 1 });
   assert.deepEqual(editorPosition("😀\n", { start: 99, end: -2 }), { line: 2, column: 1, selected: 3 });

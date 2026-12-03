@@ -1,17 +1,18 @@
 import { View, div, image } from "gpui-kit";
-import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, run, openOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { spaces, panes, focused, run, openOverlay, closeOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
+import { randomUUID } from "crypto";
 import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } from "./ws.js";
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
-import { Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
-import { showInViewer, keptTabs, viewerValue } from "./tabs.js";
+import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
+import { showInViewer, keptTabs, viewerValue, UNTITLED_PENDING_KEY } from "./tabs.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { popupMethods, postTabs, visibleTabs } from "./popups.js";
 import { loadIcons } from "./icons.js";
 import { findNode, tabSizing, tabDropTarget } from "./layout-core.js";
 import { logInfo, toast } from "./log.js";
-import { askConfirm, confirmMethods } from "./actions.js";
-import { isUntitledName, untitledDirtyKey, nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
+import { confirmMethods } from "./actions.js";
+import { nextUntitledNumber, UNTITLED_PREFIX, UNTITLED_COUNTER_KEY, CLOSE_EDITOR_KEY, CLOSE_READY_KEY, DIRTY_EDITORS_KEY, isEmptyEditorTab, closeDetail } from "./untitled-core.js";
 import { featureEnabled, whenSettings, terminalsInPanel, getSetting } from "./settings.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { runBlockedCommand } from "./blocked-wiring-core.js";
@@ -71,13 +72,6 @@ class HerdrVscodeTabs extends View {
   }
 
   static FILES_MOD = "herdr-vscode-files";
-  static HERDR_APP = "herdr-app";
-
-  /** @param {Tab} tab */
-  static untitledDirty(tab) {
-    const dirty = /** @type {{ [key: string]: unknown } | null} */ (shared(HerdrVscodeTabs.KEY_DIRTY));
-    return isUntitledName(tab.name) && Boolean(dirty?.[untitledDirtyKey(tab.name ?? "")]);
-  }
 
   // Double-click on the empty tab bar: a new empty buffer in Edit mode, like VS Code.
   /** @param {Space | null | undefined} space */
@@ -89,7 +83,9 @@ class HerdrVscodeTabs extends View {
     const name = `${UNTITLED_PREFIX}${number}`;
     const context = ctx();
     const folder = context.root?.path ?? context.cwd ?? space?.folder ?? home();
-    run("tab.new", { space: space?.id, name, mod: HerdrVscodeTabs.FILES_MOD, props: { mode: "view", space: space?.id, untitled: { name, folder } } });
+    const id = randomUUID();
+    setShared(UNTITLED_PENDING_KEY, { id, space: space?.id, name, at: Date.now() });
+    run("tab.new", { space: space?.id, name, mod: HerdrVscodeTabs.FILES_MOD, props: { mode: "view", space: space?.id, untitled: { id, name, folder } } });
   }
 
   static EMPTY_MOD = "herdr-vscode-empty";
@@ -140,23 +136,24 @@ class HerdrVscodeTabs extends View {
     }
   }
 
-  // An Untitled tab with text asks before its buffer is thrown away.
+  /** @param {Tab} tab */
+  static dirtyPane(tab) {
+    const dirty = /** @type {Record<string, string>} */ (shared(DIRTY_EDITORS_KEY) ?? {});
+    return panes().find((pane) => pane.tab === tab.id && pane.mod === HerdrVscodeTabs.FILES_MOD && dirty[pane.pane]);
+  }
+
   /** @param {Tab} tab @param {string} [reason] */
   static closeTab(tab, reason = "close") {
-    HerdrVscodeTabs.keepSpace(tab);
-    if (!HerdrVscodeTabs.untitledDirty(tab)) {
+    const pane = HerdrVscodeTabs.dirtyPane(tab);
+    if (!pane) {
+      HerdrVscodeTabs.keepSpace(tab);
       logInfo(HerdrVscodeTabs.MOD, "tab.close", closeDetail(tab, /** @type {any} */ (panes()), reason));
       run("tab.close", { id: tab.id });
       return;
     }
-    logInfo(HerdrVscodeTabs.MOD, "tab.close asks to discard", closeDetail(tab, /** @type {any} */ (panes()), reason));
-    askConfirm(HerdrVscodeTabs.MOD, /** @type {any} */ ({
-      title: `Discard ${tab.name}?`,
-      detail: "It was never saved. Its text is lost when the tab closes.",
-      label: "Discard",
-      danger: true,
-      action: { doing: "Closing", done: "Closed", steps: [{ cmd: HerdrVscodeTabs.HERDR_APP, args: ["do", "tab.close", "--id", tab.id] }] },
-    }));
+    const dirty = /** @type {Record<string, string>} */ (shared(DIRTY_EDITORS_KEY) ?? {});
+    const request = { tab: tab.id, pane: pane.pane, key: dirty[pane.pane], name: tab.name, reason };
+    openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "dialog", width: 470, height: 150, props: { dirtyClose: request } });
   }
 
   // View: Split Editor Right / Down (WB-06): a file opens again in the new group, beside the
@@ -200,6 +197,12 @@ class HerdrVscodeTabs extends View {
   init(given, cx) {
     const options = props() ?? given ?? {};
     whenSettings(cx);
+    if (options.dirtyClose) {
+      this.dirtyClose = options.dirtyClose;
+      this.confirmFocus = cx.focus_handle();
+      this.confirmFocus.focus();
+      return;
+    }
     if (options.confirm) {
       this.confirmSpec = options.confirm;
       this.confirmFocus = cx.focus_handle();
@@ -304,6 +307,14 @@ class HerdrVscodeTabs extends View {
 
   /** @param {HostContext} cx */
   follow(cx) {
+    const ready = /** @type {{tab: string, reason: string}|null} */ (shared(CLOSE_READY_KEY));
+    if (ready) {
+      setShared(CLOSE_READY_KEY, null);
+      const tab = spaces().flatMap((space) => space.tabs).find((tab) => tab.id === ready.tab);
+      if (tab) {
+        HerdrVscodeTabs.closeTab(/** @type {Tab} */ ({ ...tab }), ready.reason);
+      }
+    }
     this.detectScripts(cx);
     this.recordRecentTab();
     this.recordNav();
@@ -472,6 +483,12 @@ class HerdrVscodeTabs extends View {
       if (Object.keys(kept).length !== Object.keys(map).length) {
         setShared(key, kept);
       }
+    }
+    const livePanes = new Set(panes().map((pane) => pane.pane));
+    const dirty = /** @type {Record<string, string>} */ (shared(DIRTY_EDITORS_KEY) ?? {});
+    const liveDirty = Object.fromEntries(Object.entries(dirty).filter(([pane]) => livePanes.has(pane)));
+    if (Object.keys(liveDirty).length !== Object.keys(dirty).length) {
+      setShared(DIRTY_EDITORS_KEY, liveDirty);
     }
   }
 
@@ -791,7 +808,7 @@ class HerdrVscodeTabs extends View {
     const italic = HerdrVscodeTabs.isFileKind(described.kind) && described.preview;
     const color = repoColor(described.repo, t);
     const file = HerdrVscodeTabs.tabFile(described);
-    const dirty = Boolean(file && /** @type {{ [key: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_DIRTY) ?? {})[file]) || HerdrVscodeTabs.untitledDirty(tab);
+    const dirty = Boolean(HerdrVscodeTabs.dirtyPane(tab) || (file && /** @type {{ [key: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_DIRTY) ?? {})[file]));
     const showClose = !pinned && (this.hovered === tab.id || (tab.active && !dirty));
     const status = HerdrVscodeTabs.statusMark(t, tab);
     const sizing = tabSizing(getSetting("tabs", "sizing", "fit"));
@@ -977,7 +994,38 @@ class HerdrVscodeTabs extends View {
     return HerdrVscodeTabs.PANELS.filter(([id]) => present.has(id)).map(panelButton);
   }
 
+  /** @param {"save"|"discard"|"cancel"} action */
+  resolveDirtyClose(action) {
+    closeOverlay(props()?.overlay);
+    if (action !== "cancel") {
+      run("tab.select", { id: this.dirtyClose.tab });
+      run("pane.focus", { pane: this.dirtyClose.pane });
+      setShared(CLOSE_EDITOR_KEY, { ...this.dirtyClose, action });
+    }
+  }
+
+  renderDirtyClose() {
+    const t = /** @type {any} */ (theme());
+    return v_flex().id("dirty-close").track_focus(this.confirmFocus).size_full().p(18).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
+      .on_key_down((event, cx) => {
+        if (event.key === "escape" || event.key === "enter") {
+          cx.stop_propagation();
+          this.resolveDirtyClose(event.key === "enter" ? "save" : "cancel");
+        }
+      })
+      .child(div().text_size(TEXT.title).font_semibold().child(`Save changes to ${this.dirtyClose.name}?`))
+      .child(div().text_size(TEXT.body).text_color(t.dim).child("Don't Save discards your unsaved changes."))
+      .child(div().flex_1())
+      .child(h_flex().gap(8).justify_end()
+        .child(Button({ id: "dirty-cancel", label: "Cancel", onClick: () => this.resolveDirtyClose("cancel") }))
+        .child(Button({ id: "dirty-discard", label: "Don't Save", danger: true, onClick: () => this.resolveDirtyClose("discard") }))
+        .child(Button({ id: "dirty-save", label: "Save", primary: true, onClick: () => this.resolveDirtyClose("save") })));
+  }
+
   render() {
+    if (this.dirtyClose) {
+      return this.renderDirtyClose();
+    }
     if (this.confirmSpec) {
       return ConfirmView(this);
     }

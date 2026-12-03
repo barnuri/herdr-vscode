@@ -44,7 +44,6 @@ export const copyText = (text) => exec("sh", ["-c", COPY_SCRIPT, "herdr-vscode-c
 
 /** @param {FileMenu} menu */
 function menuItems(menu) {
-/** @type {MenuItem[]} */
   /** @type {MenuItem[]} */
   const items = [];
   if (menu.editing) {
@@ -84,15 +83,16 @@ export const fileMenuMethods = {
   /** @param {{ x: number, y: number } | undefined} position */
   openFileMenu(position) {
     const file = this.file;
-    if (!file || file.untitled) {
+    if (!file) {
       return;
     }
     const range = this.editor?.selected_range();
     const lines = range && this.editor ? linesOfRange(this.editor.value(), range) : (this.selLine ? { start: this.selLine } : null);
     const selected = Boolean(range && range.end > range.start);
     this.menuTarget = newId();
-    fileWebLinks(`${file.root}/${file.rel}`, { lines, on: file.on ?? null }).catch(/** @returns {any[]} */ () => []).then((/** @type {any[]} */ links) => {
-      const menu = { target: this.menuTarget, editing: Boolean(this.editor), selected, lines, links, git: true, markdown: MARKDOWN.test(file.rel), capabilities: this.editorCapabilities };
+    const linksForFile = file.untitled ? Promise.resolve([]) : fileWebLinks(`${file.root}/${file.rel}`, { lines, on: file.on ?? null });
+    linksForFile.catch(/** @returns {any[]} */ () => []).then((/** @type {any[]} */ links) => {
+      const menu = { target: this.menuTarget, editing: Boolean(this.editor), selected, lines, links, git: !file.untitled, markdown: MARKDOWN.test(file.rel), capabilities: this.editorCapabilities };
       const items = /** @type {MenuItem[]} */ (menuItems(menu));
       const separators = items.filter((item) => item.sep).length;
       const height = (items.length - separators) * ITEM + separators * SEPARATOR_HEIGHT + PADDING;

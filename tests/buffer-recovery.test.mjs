@@ -2,7 +2,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { randomUUID } from "node:crypto";
-import { recoveryFile, recoveryIdentity, usesRecovery } from "../shared/buffer-recovery-core.js";
+import { bufferRecoveryKey, recoveryFile, recoveryIdentity, usesRecovery } from "../shared/buffer-recovery-core.js";
 
 const directory = "/app/data/herdr-vscode-recovery";
 const { files, host, notices } = globalThis.recoveryTest = {
@@ -41,10 +41,20 @@ beforeEach(() => {
   host.beforeWrite = async () => {};
 });
 
-test("usesRecovery skips untitled buffers", () => {
+test("Untitled recovery uses a stable ID instead of its displayed path", async () => {
   assert.equal(usesRecovery({ untitled: true }), false);
+  assert.equal(usesRecovery({ on: "remote", root: "/repo", rel: "file" }), false);
   assert.equal(usesRecovery({}), true);
   assert.equal(usesRecovery(null), false);
+  const file = { untitled: true, bufferId: "draft-a", root: "/repo", rel: "Untitled-1" };
+  const key = bufferRecoveryKey(file);
+  assert.equal(usesRecovery(file), true);
+  assert.equal(await writeRecovery(key, "pane", record("", "draft")), true);
+  const restored = await loadRecovery(bufferRecoveryKey({ ...file, rel: "Renamed" }), "");
+  assert.equal(restored.text, "draft");
+  assert.equal(await loadRecovery(bufferRecoveryKey({ ...file, bufferId: "draft-b" }), ""), null);
+  assert.equal(await writeRecovery(key, "pane", null, restored), true);
+  assert.equal(await loadRecovery(key, ""), null);
 });
 
 test("legacy collisions cannot load or discard someone else's draft", async () => {

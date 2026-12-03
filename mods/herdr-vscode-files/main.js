@@ -187,6 +187,10 @@ class HerdrVscodeFiles extends View {
     });
   }
 
+  async close() {
+    this.saveAs?.close();
+  }
+
   render() {
     if (/** @type {any} */ (this).lspList || /** @type {any} */ (this).lspRename) {
       return /** @type {any} */ (this).renderLspPopup();

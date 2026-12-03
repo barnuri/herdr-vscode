@@ -1,116 +1,158 @@
-// An Untitled-N buffer in a herdr-vscode-files tab (props.untitled = { name, folder }): an empty editor
-// whose ⌘S asks where to save (SaveAsDialog), writes the file, and turns the tab into that file.
-import { openOverlay, shared, setShared, spaces, panes, run, exec, readTextFile, writeTextFile } from "herdr";
-import { SAVE_AS_KEY, untitledDirtyKey } from "./untitled-core.js";
-import { toast } from "./log.js";
+import { openOverlay, shared, setShared, spaces, panes, run, exec, writeTextFile } from "herdr";
+import { randomUUID } from "crypto";
+import { SAVE_AS_KEY, untitledDirtyKey, untitledFile, matchesUntitledBuffer, finishSaveAs } from "./untitled-core.js";
+import { editorFileKey } from "./editor-status-core.js";
+import { applyDefaultEol, saveSelection, saveTransform } from "./text-core.js";
+import { keptTabs, UNTITLED_PENDING_KEY } from "./tabs.js";
+import { logError, toast } from "./log.js";
+import { bump } from "./ws.js";
+import { recordSave } from "./local-history.js";
 
 const MOD = "herdr-vscode-files";
 const KEPT_KEY = "herdr-vscode.tabs.kept";
-const ANSWER_POLL_MS = 400;
-const POLL_MS = 2000;
 const DIALOG_WIDTH = 540;
 const DIALOG_HEIGHT = 190;
 const SAVED_TOAST_MS = 1500;
-const ERROR_TOAST_MS = 8000;
-
-// The tab of this buffer: Untitled names are unique in a window.
-/** @param {string} name */
-function tabNamed(name) {
-  const modTabs = new Set(panes().filter((pane) => pane.mod === MOD).map((pane) => pane.tab));
-  return spaces().flatMap((space) => space.tabs).find((tab) => tab.name === name && modTabs.has(tab.id))?.id ?? null;
-}
-
-/**
- * @typedef {Object} UntitledSpec
- * @property {string} name
- * @property {string} folder
- */
-
-/**
- * @typedef {Object} SaveAsAnswer
- * @property {string} token
- * @property {number} at
- * @property {string} path
- */
 
 /** @type {Object<string, any>} */
 export const untitledMethods = {
-  /** @param {UntitledSpec} spec @param {any} cx */
-  initUntitled(spec, cx) {
-    this.untitled = spec;
-    this.file = { root: spec.folder, rel: spec.name, untitled: true };
-    this.fileKey = `untitled|${spec.name}`;
+  /** @param {any} cx */
+  initUntitled(cx) {
+    const spec = this.untitledSpec;
+    const kept = keptTabs();
+    const allSpaces = spaces();
+    const filePanes = panes().filter((pane) => pane.mod === MOD);
+    const pane = filePanes.find((candidate) => matchesUntitledBuffer(kept[candidate.tab]?.value, spec.id ?? candidate.tab))
+      ?? filePanes.find((candidate) => !kept[candidate.tab] && allSpaces.some((space) => (!this.viewSpace || space.id === this.viewSpace) && space.tabs.some((tab) => tab.id === candidate.tab && tab.name === spec.name)));
+    if (!pane) {
+      return;
+    }
+    this.myTab = pane.tab;
+    this.editorPane = pane.pane;
+    this.fixed = true;
+    this.previewLocked = true;
+    const previous = kept[pane.tab]?.value;
+    if (previous && !previous.untitled) {
+      this.propsFile = previous;
+      this.mdCode = true;
+      return;
+    }
+    this.untitled = { ...spec, id: spec.id ?? pane.tab };
+    this.file = previous ?? untitledFile(this.untitled);
+    this.fileKey = editorFileKey(this.file);
+    setShared(KEPT_KEY, { ...kept, [pane.tab]: { mod: MOD, value: this.file } });
+    const pending = /** @type {{id: string}|null} */ (shared(UNTITLED_PENDING_KEY));
+    if (spec.id && pending?.id === spec.id) {
+      setShared(UNTITLED_PENDING_KEY, null);
+    }
     this.text = "";
     this.lines = [""];
     this.hunks = [];
-    this.fixed = true;
     this.startEdit(cx);
-    cx.timer.every(ANSWER_POLL_MS, (/** @type {any} */ cx) => this.takeSaveAsAnswer(cx));
   },
 
-  /** @returns {string | null} */
   untitledDirtyKey() {
-    return this.untitled ? untitledDirtyKey(this.untitled.name) : null;
+    return this.untitled ? untitledDirtyKey(this.untitled.id) : null;
   },
 
-  openSaveAs() {
-    const spec = { token: this.untitled.name, folder: this.untitled.folder, suggested: this.untitled.name };
+  /** @param {{withoutFormatting: boolean, onComplete?: (saved: boolean) => void}} options */
+  openSaveAs(options) {
+    if (this.saveAsToken) {
+      return;
+    }
+    this.saveAsToken = `${this.untitled.id}:${randomUUID()}`;
+    this.saveAsOptions = options;
+    const spec = { token: this.saveAsToken, folder: this.untitled.folder, suggested: this.untitled.name };
     openOverlay({ mod: MOD, kind: "dialog", width: DIALOG_WIDTH, height: DIALOG_HEIGHT, props: { saveAs: spec } });
   },
 
   /** @param {any} cx */
   takeSaveAsAnswer(cx) {
-    const answer = /** @type {SaveAsAnswer} */ (shared(SAVE_AS_KEY));
-    if (!this.untitled || answer?.token !== this.untitled.name || answer.at === this.saveAsAt) {
+    if (!this.saveAsToken || !this.untitled) {
       return;
     }
-    this.saveAsAt = answer.at;
+    const answers = /** @type {Record<string, string|null>} */ (shared(SAVE_AS_KEY) ?? {});
+    const token = this.saveAsToken;
+    if (!Object.hasOwn(answers, token)) {
+      return;
+    }
+    const path = answers[token];
+    delete answers[token];
+    const { withoutFormatting, onComplete } = this.saveAsOptions;
+    this.saveAsToken = null;
+    this.saveAsOptions = null;
+    setShared(SAVE_AS_KEY, answers);
+    if (!path) {
+      onComplete?.(false);
+      return;
+    }
+    this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
-      await this.writeUntitled(answer.path, cx);
-      cx.notify();
+      try {
+        const saved = await this.writeUntitled(path, withoutFormatting, cx);
+        onComplete?.(saved);
+      } finally {
+        this.saving = false;
+        cx.notify();
+      }
     });
   },
 
-  // Never overwrites: an existing file is refused, so nothing on disk is lost.
-  /** @param {string} path @param {any} cx @returns {Promise<void>} */
-  async writeUntitled(path, cx) {
-    const text = this.editor?.value() ?? "";
+  /** @param {string} path @param {boolean} withoutFormatting @param {any} cx */
+  async writeUntitled(path, withoutFormatting, cx) {
+    const { editor, file, saved } = this;
+    const typed = editor.value();
     const cut = path.lastIndexOf("/");
-    const dir = path.slice(0, cut) || "/";
-    const rel = path.slice(cut + 1);
+    const value = { root: path.slice(0, cut) || "/", rel: path.slice(cut + 1), on: /** @type {null} */ (null), bufferId: file.bufferId };
+    let written;
     try {
-      if ((await readTextFile(path).catch(/** @returns {null} */ () => null)) !== null) {
-        throw new Error(`${path} already exists. Save under another name.`);
+      const mkdir = await exec("mkdir", ["-p", value.root]);
+      if (mkdir.code !== 0) {
+        throw new Error(mkdir.stderr.trim() || "Could not create the destination folder.");
       }
-      await exec("mkdir", ["-p", dir]);
-      await writeTextFile(path, text, null);
+      const formatted = await this.formatForSave(value, typed, withoutFormatting);
+      written = saveTransform(applyDefaultEol(formatted, saved, this.defaultEol), this.saveTransformOptions());
+      // A null expected value requires the destination not to exist.
+      await writeTextFile(path, written, null);
     } catch (error) {
-      toast("herdr-vscode-files", /** @type {any} */ ({ title: "Not saved", body: String(/** @type {any} */ (error)?.message ?? error), level: "error", timeout: ERROR_TOAST_MS }));
-      return;
+      this.saveFailure(typed, "error", error);
+      return false;
     }
-    this.becomeFile(dir, rel, text, cx);
-    toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${rel}`, body: path, level: "success", timeout: SAVED_TOAST_MS }));
-  },
-
-  /** @param {string} dir @param {string} rel @param {string} text @param {any} cx */
-  becomeFile(dir, rel, text, cx) {
+    const current = editor.value();
+    const transition = finishSaveAs(typed, current, written);
+    const draft = this.clearBufferRecovery(file);
     this.setDirty(false);
-    const tab = tabNamed(this.untitled.name);
-    /** @type {any} */
-    const value = { root: dir, on: null, rel };
-    if (tab) {
-      setShared(KEPT_KEY, { .../** @type {Object<string, any>} */ (shared(KEPT_KEY)), [tab]: { mod: MOD, value } });
-      run("tab.rename", { id: tab, name: rel });
-    }
+    const mode = this.modePick();
+    setShared(KEPT_KEY, { ...keptTabs(), [this.myTab]: { mod: MOD, value } });
+    run("tab.rename", { id: this.myTab, name: value.rel });
     this.untitled = null;
-    this.myTab = tab;
     this.propsFile = value;
     this.file = value;
-    this.fileKey = `|${dir}/${rel}`;
-    this.applyText(value, text, cx);
-    this.editor?.release();
-    this.editor = null;
-    this.startEdit(cx);
-    cx.timer.every(POLL_MS, (/** @type {any} */ cx) => this.syncPreview(cx, true));
+    this.fileKey = editorFileKey(value);
+    this.setModePick(mode);
+    this.saved = written;
+    this.mdCode = true;
+    this.failedSaveText = undefined;
+    this.recoveredRevision = null;
+    this.writable = true;
+    if (transition.replace) {
+      this.applyBaselineEdit(current, saveSelection(current, written, editor.selected_range()), cx);
+    }
+    this.applyText(value, written, cx);
+    this.finishRecoveryWrite(value, editor, written);
+    this.publishEditorStatus();
+    bump(value.root);
+    void recordSave(path, written, "save").then((entry) => entry && bump(value.root));
+    const cleared = await draft;
+    logErrorIfDraftRemains(cleared, file.rel);
+    toast(MOD, { title: `Saved ${value.rel}`, body: path, level: "success", timeout: SAVED_TOAST_MS });
+    return true;
   },
 };
+
+/** @param {boolean} cleared @param {string} name */
+function logErrorIfDraftRemains(cleared, name) {
+  if (!cleared) {
+    logError(MOD, "Could not clear the Untitled draft after Save As", name);
+  }
+}
