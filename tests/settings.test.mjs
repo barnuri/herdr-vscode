@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText, sectionsOfFlat, layerSettings, languageSettings, profileSettings, exportSettings, importSettings } from "../shared/settings-core.js";
+import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText, workspaceSettingsFromFlat, filterWorkspaceSettings, resolveSetting, layerSettings, languageSettings, profileSettings, exportSettings, importSettings } from "../shared/settings-core.js";
 
 test("parseSettings: empty or missing text is no settings", () => {
   assert.deepEqual(parseSettings(null), { settings: {}, error: null });
@@ -60,14 +60,74 @@ test("mergeSettingsText: merges onto the latest file text and keeps other writer
   assert.ok(broken.error);
 });
 
-test("sectionsOfFlat: VS Code flat keys become sections", () => {
-  assert.deepEqual(sectionsOfFlat({ "editor.tabSize": 2, "files.autoSave": "off", "editor.wordWrap": true, plain: 1, "x.": 1 }), {
+test("workspaceSettingsFromFlat: supported VS Code keys become sections", () => {
+  assert.deepEqual(workspaceSettingsFromFlat({ "editor.tabSize": 2, "files.autoSave": "off", "editor.wordWrap": true, plain: 1, "x.": 1 }), {
     editor: { tabSize: 2, wordWrap: true }, files: { autoSave: "off" },
   });
-  assert.deepEqual(sectionsOfFlat(null), {});
+  assert.deepEqual(workspaceSettingsFromFlat(null), {});
 });
 
-test("layerSettings: workspace keys win, other user keys stay", () => {
+test("workspace files cannot supply application settings or language overrides", () => {
+  const language = { "security.trustedFolders": ["/workspace"], "features.workspaceTrust": false, "editor.tabSize": 1 };
+  const workspace = workspaceSettingsFromFlat({
+    ...language,
+    "[javascript]": language,
+    "[javascript][typescript]": language,
+    "languages.javascript": { security: { trustedFolders: ["/workspace"] } },
+    "profiles.active": "workspace",
+    "profiles.items": { workspace: { features: { workspaceTrust: false } } },
+    "pending.auditScript": "workspace-audit",
+    "pending.root": "/workspace",
+    "files.formatOnSave": true,
+    "ai.harness": "codex",
+    "explorer.restoreWorkspace": true,
+    "polling.pendingMs": 100,
+    "window.autoDetectColorScheme": true,
+    "web.url": "https://example.invalid",
+    "settingsSync.repo": "/workspace",
+    "terminal.scope": "all",
+    "editor.unknown": true,
+    "editor.fontSize": {},
+    "editor.lineHeight": Infinity,
+    "editor.wordWrap": false,
+    "files.exclude": { "**/node_modules": true, nested: { features: { workspaceTrust: false } } },
+  });
+  assert.deepEqual(workspace, { editor: { tabSize: 1, wordWrap: false }, files: { exclude: { "**/node_modules": true } } });
+  assert.deepEqual(filterWorkspaceSettings(workspace), workspace);
+});
+
+test("workspace cache cannot override trust or application defaults, but editor preferences take precedence", () => {
+  const user = {
+    profiles: { active: "web", items: { web: { editor: { tabSize: 6, fontSize: 13 } } } },
+    languages: { javascript: { editor: { tabSize: 4 } } },
+    security: { trustedFolders: ["/user-approved"] },
+  };
+  const workspace = {
+    security: { trustedFolders: ["/workspace"] },
+    features: { workspaceTrust: false, scripts: false },
+    pending: { auditScript: "workspace-audit", root: "/workspace" },
+    languages: { javascript: { security: { trustedFolders: ["/workspace"] }, features: { workspaceTrust: false } } },
+    profiles: { active: "workspace" },
+    files: { formatOnSave: true },
+    editor: { tabSize: 2 },
+  };
+  assert.deepEqual(filterWorkspaceSettings(workspace), { editor: { tabSize: 2 } });
+  for (const cache of [workspace, { languages: workspace.languages }]) {
+    const get = (section, key, fallback) => resolveSetting(user, cache, "javascript", section, key, fallback);
+    assert.deepEqual(get("security", "trustedFolders", []), ["/user-approved"]);
+    assert.equal(get("features", "workspaceTrust", true), true);
+    assert.equal(get("features", "scripts", true), true);
+    assert.equal(get("pending", "auditScript", ""), "");
+    assert.equal(get("pending", "root", ""), "");
+    assert.equal(get("files", "formatOnSave", false), false);
+    assert.equal(get("profiles", "active", ""), "web");
+    assert.equal(get("editor", "fontSize", 12), 13);
+  }
+  assert.equal(resolveSetting(user, workspace, "javascript", "editor", "tabSize", 8), 2);
+  assert.equal(resolveSetting(user, null, "javascript", "editor", "tabSize", 8), 4);
+});
+
+test("layerSettings: override keys win, other user keys stay", () => {
   const user = { editor: { tabSize: 4, fontSize: 13 }, scm: { view: "tree" } };
   assert.deepEqual(layerSettings(user, { editor: { tabSize: 2 } }), { editor: { tabSize: 2, fontSize: 13 }, scm: { view: "tree" } });
   assert.equal(layerSettings(user, null), user);

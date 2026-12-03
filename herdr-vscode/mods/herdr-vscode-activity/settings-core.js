@@ -81,36 +81,106 @@ export function mergeSettingsText(text, section, values) {
   return error ? { next: null, error } : { next: formatSettings(withSettings(settings, section, values)), error: null };
 }
 
-// Workspace settings (ST-02): VS Code's flat `.vscode/settings.json` ({ "editor.tabSize": 2 }) or a
-// workspace file's "settings" -> { editor: { tabSize: 2 } }. Keys without a section are dropped.
+// Workspace files can set document and presentation preferences, not user or process settings.
+// Workspace language blocks are not supported. Only user settings supply language overrides.
+/** @type {Readonly<Record<string, "boolean" | "number" | "string" | "globMap" | "colorMap">>} */
+const WORKSPACE_SETTINGS = Object.freeze({
+  "editor.fontFamily": "string",
+  "editor.fontSize": "number",
+  "editor.lineHeight": "number",
+  "editor.tabSize": "number",
+  "editor.insertSpaces": "boolean",
+  "editor.detectIndentation": "boolean",
+  "editor.wordWrap": "boolean",
+  "editor.formatOnPaste": "boolean",
+  "editor.formatOnType": "boolean",
+  "editor.fontLigatures": "boolean",
+  "editor.renderWhitespace": "string",
+  "editor.cursorStyle": "string",
+  "editor.cursorBlink": "boolean",
+  "editor.minimap": "boolean",
+  "files.autoSave": "string",
+  "files.trimTrailingWhitespace": "boolean",
+  "files.insertFinalNewline": "boolean",
+  "files.trimFinalNewlines": "boolean",
+  "files.blame": "boolean",
+  "files.exclude": "globMap",
+  "explorer.showHidden": "boolean",
+  "explorer.indent": "number",
+  "explorer.indentGuides": "string",
+  "tabs.sizing": "string",
+  "tabs.wrap": "boolean",
+  "tabs.preview": "boolean",
+  "search.caseSensitive": "boolean",
+  "search.word": "boolean",
+  "search.regex": "boolean",
+  "search.ignoreFiles": "boolean",
+  "find.caseSensitive": "boolean",
+  "find.word": "boolean",
+  "find.regex": "boolean",
+  "scm.view": "string",
+  "scm.diffLayout": "string",
+  "scm.splitRatio": "number",
+  "scm.editButton": "boolean",
+  "diffEditor.ignoreTrimWhitespace": "boolean",
+  "graph.allBranches": "boolean",
+  "workbench.colorCustomizations": "colorMap",
+});
+
+/** @param {string} id @param {unknown} value */
+function workspaceValue(id, value) {
+  if (!Object.hasOwn(WORKSPACE_SETTINGS, id)) {
+    return undefined;
+  }
+  const type = WORKSPACE_SETTINGS[id];
+  if (type === "globMap" || type === "colorMap") {
+    const entryType = type === "globMap" ? "boolean" : "string";
+    return isObject(value) ? Object.fromEntries(Object.entries(value).filter(([, entry]) => typeof entry === entryType)) : undefined;
+  }
+  if (type === "number" && !Number.isFinite(value)) {
+    return undefined;
+  }
+  return typeof value === type ? value : undefined;
+}
+
 /** @param {unknown} flat @returns {Record<string, Record<string, unknown>>} */
-export function sectionsOfFlat(flat) {
+export function workspaceSettingsFromFlat(flat) {
+  if (!isObject(flat)) {
+    return {};
+  }
   /** @type {Record<string, Record<string, unknown>>} */
   const out = {};
-  if (!isObject(flat)) {
-    return out;
-  }
   for (const [name, value] of Object.entries(flat)) {
-    const dot = name.indexOf(".");
-    if (dot <= 0 || dot === name.length - 1) {
+    const accepted = workspaceValue(name, value);
+    if (accepted === undefined) {
       continue;
     }
+    const dot = name.indexOf(".");
     const section = name.slice(0, dot);
-    out[section] = { ...out[section], [name.slice(dot + 1)]: value };
+    (out[section] ??= {})[name.slice(dot + 1)] = accepted;
   }
   return out;
 }
 
-// The workspace layer wins over the user file, key by key (VS Code's scope order).
-/** @param {unknown} user @param {unknown} workspace */
-export function layerSettings(user, workspace) {
-  const base = isObject(user) ? user : {};
+/** @param {unknown} workspace @returns {Record<string, Record<string, unknown>>} */
+export function filterWorkspaceSettings(workspace) {
   if (!isObject(workspace)) {
+    return {};
+  }
+  const flat = Object.fromEntries(Object.entries(workspace).flatMap(([section, values]) =>
+    isObject(values) ? Object.entries(values).map(([key, value]) => [`${section}.${key}`, value]) : []));
+  return workspaceSettingsFromFlat(flat);
+}
+
+/** @param {unknown} user @param {unknown} overrides */
+export function layerSettings(user, overrides) {
+  const base = isObject(user) ? user : {};
+  if (!isObject(overrides)) {
     return base;
   }
   /** @type {Record<string, any>} */
   const out = { ...base };
-  for (const [section, values] of Object.entries(workspace)) {
+  for (const [section, values] of Object.entries(overrides)) {
     if (isObject(values)) {
       out[section] = { ...(isObject(base[section]) ? base[section] : {}), ...values };
     }
@@ -134,6 +204,19 @@ export function profileSettings(settings, active) {
   const profiles = isObject(base.profiles) ? base.profiles.items : undefined;
   const selected = isObject(profiles) && isObject(profiles[active]) ? profiles[active] : {};
   return layerSettings(base, selected);
+}
+
+/**
+ * @param {unknown} user @param {unknown} workspace @param {string | null | undefined} language
+ * @param {string} section @param {string} key @param {unknown} [fallback]
+ */
+export function resolveSetting(user, workspace, language, section, key, fallback) {
+  const preference = workspaceValue(`${section}.${key}`, readSetting(workspace, section, key));
+  if (preference !== undefined) {
+    return preference;
+  }
+  const profile = profileSettings(user, String(readSetting(user, "profiles", "active", "")));
+  return readSetting(languageSettings(profile, language), section, key, fallback);
 }
 
 /** @param {unknown} settings @returns {{ version: 1, settings: Record<string, any> } | { error: string }} */

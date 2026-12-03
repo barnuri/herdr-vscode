@@ -15,7 +15,7 @@ import {
 } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
 import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings, setSetting } from "./settings.js";
-import { sectionsOfFlat, layerSettings } from "./settings-core.js";
+import { workspaceSettingsFromFlat, layerSettings } from "./settings-core.js";
 import { parseJsonc } from "./jsonc.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
@@ -193,6 +193,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   start(/** @type {any} */ cx) {
     this.recent = this.loadRecent();
     setShared(HerdrVscodeWorkspace.SHARED_RECENT, this.recent);
+    setWorkspaceSettings(null);
     this.cmdSeen = /** @type {any} */ (shared(HerdrVscodeWorkspace.SHARED_COMMAND))?.id ?? null;
     cx.spawn(async (/** @type {any} */ cx) => this.restoreWorkspace(cx));
     cx.timer.every(HerdrVscodeWorkspace.FOLLOW_MS, (/** @type {any} */ cx) => {
@@ -263,10 +264,17 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
     localStorage.removeItem(HerdrVscodeWorkspace.KEY_CLOSED);
     if (switched) {
+      setWorkspaceSettings(null);
       this.resetForWorkspace(ws, cx);
     }
     if (changed && !checking()) {
-      cx.spawn(async () => setWorkspaceSettings(await HerdrVscodeWorkspace.workspaceSettings(ws)));
+      this.settingsRequest = ws;
+      cx.spawn(async () => {
+        const settings = await HerdrVscodeWorkspace.workspaceSettings(ws);
+        if (this.settingsRequest === ws) {
+          setWorkspaceSettings(settings);
+        }
+      });
     }
     if (changed) {
       this.refreshAll(cx);
@@ -274,12 +282,11 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     cx.notify();
   }
 
-  // Workspace settings (ST-02), as VS Code layers them: the .code-workspace file's "settings", then
-  // each root's .vscode/settings.json over it. Only keys herdr-vscode knows (section.key) take effect.
+  // Each root's .vscode/settings.json takes precedence over the .code-workspace file's settings.
   static async workspaceSettings(/** @type {any} */ ws) {
     const parse = (/** @type {string|null} */ text) => {
       try {
-        return text ? sectionsOfFlat(parseJsonc(text)) : {};
+        return text ? workspaceSettingsFromFlat(parseJsonc(text)) : {};
       } catch {
         return {};
       }
@@ -288,7 +295,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (ws.file) {
       const text = await readTextFile(ws.file).catch(/** @returns {null} */ () => null);
       try {
-        layered = sectionsOfFlat(/** @type {any} */ (text ? parseJsonc(text) : {})?.settings);
+        layered = workspaceSettingsFromFlat(/** @type {any} */ (text ? parseJsonc(text) : {})?.settings);
       } catch {
         layered = {};
       }
@@ -530,6 +537,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   commandClose(/** @type {any} */ _command, /** @type {any} */ cx) {
     this.ws = null;
+    this.settingsRequest = null;
+    setWorkspaceSettings(null);
     setShared(HerdrVscodeWorkspace.SHARED_WORKSPACE, null);
     setShared(HerdrVscodeWorkspace.SHARED_ACTIVE, null);
     localStorage.setItem(HerdrVscodeWorkspace.KEY_CLOSED, "1");

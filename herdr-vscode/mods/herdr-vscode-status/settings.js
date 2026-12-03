@@ -3,7 +3,7 @@
 // setSetting() updates the cache and writes the file (read-modify-write, so other keys stay).
 import { shared, setShared, home, exec, readTextFile, writeTextFile, checking, watchFolder } from "herdr";
 import { logError } from "./log.js";
-import { parseSettings, readSetting, withSettings, mergeSettingsText, layerSettings, languageSettings, profileSettings, exportSettings, importSettings } from "./settings-core.js";
+import { parseSettings, withSettings, mergeSettingsText, resolveSetting, filterWorkspaceSettings, exportSettings, importSettings } from "./settings-core.js";
 
 const MOD = "herdr-vscode-settings";
 const CACHE_KEY = "herdr-vscode.settings";
@@ -77,19 +77,18 @@ export const allSettings = () => /** @type {Record<string, any>} */ (shared(CACH
  * @param {string} key
  * @param {unknown} [fallback]
  */
-export const getSetting = (section, key, fallback) => {
-  const user = shared(CACHE_KEY);
-  const profile = profileSettings(user, String(readSetting(user, "profiles", "active", "")));
-  const language = languageSettings(profile, /** @type {string | null} */ (shared(LANGUAGE_CACHE_KEY)));
-  return readSetting(layerSettings(language, shared(WORKSPACE_CACHE_KEY)), section, key, fallback);
-};
+export const getSetting = (section, key, fallback) => resolveSetting(
+  shared(CACHE_KEY), shared(WORKSPACE_CACHE_KEY), /** @type {string | null} */ (shared(LANGUAGE_CACHE_KEY)), section, key, fallback,
+);
 
 /** @param {string | null | undefined} language */
 export const setLanguage = (language) => setShared(LANGUAGE_CACHE_KEY, language || null);
 
-// Sets the workspace layer ({ section: { key: value } } or null); getSetting() reads it over the user file.
-/** @param {Record<string, any>|null} values */
-export const setWorkspaceSettings = (values) => setShared(WORKSPACE_CACHE_KEY, values && Object.keys(values).length ? values : null);
+/** @param {unknown} values */
+export function setWorkspaceSettings(values) {
+  const settings = filterWorkspaceSettings(values);
+  setShared(WORKSPACE_CACHE_KEY, Object.keys(settings).length ? settings : null);
+}
 
 // terminal.inPanel: terminals show in the bottom panel, not in the editor tab bar.
 export const terminalsInPanel = () => getSetting("terminal", "inPanel", true) !== false;
