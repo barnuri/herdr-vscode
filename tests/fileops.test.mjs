@@ -1,6 +1,66 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, windowDeactivated, trashTargets, selectClick, dropPlan, undoDropSteps, renameSteps } from "../shared/fileops-core.js";
+import { filePreviewKind, isCurrentPreview, previewEditability, previewTextResult } from "../shared/fileops-core.js";
+
+test("latest preview rejects a late completion, even after reopening the same resource", async () => {
+  const first = { rel: "index.html" };
+  const second = { rel: "video.mp4" };
+  let file = first;
+  let generation = 1;
+  let displayed;
+  let finishFirst;
+  const pending = new Promise((resolve) => { finishFirst = resolve; });
+  const load = async (requestedFile, requestGeneration, result) => {
+    const value = await result;
+    if (isCurrentPreview(requestGeneration, generation, requestedFile, file)) {
+      displayed = value;
+    }
+  };
+  const slow = load(first, generation, pending);
+  file = second;
+  await load(second, ++generation, "video");
+  assert.equal(displayed, "video");
+  file = first;
+  await load(first, ++generation, "new source");
+  finishFirst("old source");
+  await slow;
+  assert.equal(displayed, "new source");
+  assert.equal(isCurrentPreview(generation, generation, second, file), false);
+});
+
+test("restoring identical text clears missing, binary, and read errors without relayout", () => {
+  const text = "same contents";
+  for (const failed of [null, "binary\0data", undefined]) {
+    assert.ok(previewTextResult(failed, text).problem);
+    assert.deepEqual(previewTextResult(text, text), { problem: null, changed: false });
+  }
+  assert.deepEqual(previewTextResult("", text), { problem: null, changed: true });
+  assert.match(previewTextResult(undefined, text, "Text file exceeds 1 MiB").problem, /1 MiB/);
+});
+
+test("HTML variants open as source while images, video and Markdown keep their previews", () => {
+  for (const path of ["index.html", "view.HTM", "view.xhtml", "app.js"]) {
+    assert.equal(filePreviewKind(path), "source");
+  }
+  assert.equal(filePreviewKind("logo.SVG"), "image");
+  assert.equal(filePreviewKind("clip.webm"), "video");
+  assert.equal(filePreviewKind("readme.mdx"), "markdown");
+});
+
+test("editability distinguishes preview, pending permission, read-only and truncated source", () => {
+  const source = { kind: "source", hasText: true, remote: false, markdownSource: false, truncated: false, writable: true };
+  assert.equal(previewEditability(source), "editable");
+  assert.equal(previewEditability({ ...source, writable: null }), "unchecked");
+  assert.equal(previewEditability({ ...source, writable: false }), "read-only");
+  assert.equal(previewEditability({ ...source, remote: true }), "read-only");
+  assert.equal(previewEditability({ ...source, truncated: true }), "truncated");
+  assert.equal(previewEditability({ ...source, hasText: false }), "preview");
+  assert.equal(previewEditability({ ...source, kind: "image" }), "preview");
+  assert.equal(previewEditability({ ...source, kind: "video" }), "preview");
+  assert.equal(previewEditability({ ...source, kind: "markdown" }), "preview");
+  assert.equal(previewEditability({ ...source, kind: "markdown", markdownSource: true }), "editable");
+});
 
 test("renameSteps handles case-only renames through a temporary path", () => {
   assert.deepEqual(renameSteps("/r/Foo.ts", "foo.ts"), [

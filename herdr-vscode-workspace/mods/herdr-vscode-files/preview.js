@@ -10,7 +10,7 @@ import { LexCache, syntaxColors, editorSyntax } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, codeWrap, tint } from "./ui.js";
 import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
-import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, windowDeactivated } from "./fileops-core.js";
+import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, filePreviewKind, isCurrentPreview, previewEditability, previewTextResult, windowDeactivated } from "./fileops-core.js";
 import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol } from "./text-core.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
@@ -68,11 +68,6 @@ const OLD_BLAME_KEY = "blame";
 const HISTORY_FILE = "file";
 const HISTORY_LINE = "line";
 const UNTRACKED_HUNK = { newStart: 1, fresh: Infinity, kind: "added" };
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|tiff?|svg|ico)$/i;
-const VIDEO = /\.(mp4|m4v|mov|webm|ogv)$/i;
-const HTML = /\.(html?|xhtml)$/i;
-const MARKDOWN = /\.(md|markdown|mdx)$/i;
-const EXTERNAL_PREVIEW = (/** @type {any} */ rel) => VIDEO.test(rel) || HTML.test(rel);
 const NO_BLAME = /no such path|not in the working tree|fatal: no such ref/i;
 const STALE_WRITE = /the file changed (?:outside Herdr|while saving)/i;
 // $1 source, $2 copy: copy only when different, so an unchanged image never reloads.
@@ -122,6 +117,7 @@ export const previewMethods = /** @type {any} */ ({
 
   initPreview(/** @type {any} */ initProps, /** @type {any} */ cx) {
     this.viewSpace = initProps.space;
+    this.previewGeneration = 0;
     this.scroller = VirtualListScrollHandle.new();
     this.initFind(cx);
     this.windowActive = window()?.active;
@@ -271,6 +267,7 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   resetFile(/** @type {any} */ value, /** @type {any} */ key) {
+    this.previewGeneration += 1;
     this.editor?.release();
     this.editorFocused = false;
     this.defaultEol = undefined;
@@ -282,17 +279,24 @@ export const previewMethods = /** @type {any} */ ({
     this.failedSaveText = undefined;
     this.deferredSaveTransforms = false;
     this.saving = null;
-    this.writable = false;
+    this.writable = null;
     this.editChecked = false;
+    this.editWanted = false;
+    this.previewRecoveryChecked = false;
     this.fileKey = key;
     this.file = value;
     this.imageCopy = null;
     this.text = undefined;
     this.problem = null;
     this.lines = null;
+    this.truncated = false;
     this.hunks = [];
+    this.hunksSeen = null;
     this.mdCode = false;
     this.selLine = this.firstFileSeen ? null : this.selLine ?? null;
+    if (this.firstFileSeen) {
+      this.jumpLine = null;
+    }
     this.editor = null;
     this.firstFileSeen = true;
     this.blame = null;
@@ -317,95 +321,127 @@ export const previewMethods = /** @type {any} */ ({
     if (!value?.rel) {
       return;
     }
-    if (Number.isInteger(value.line) && value.at && value.at !== this.jumpAt && !this.fixed) {
-      this.jumpAt = value.at;
-      this.jumpLine = value.line;
-    }
-    if (value.edit && value.at && value.at !== this.editAt && !this.fixed) {
-      this.editAt = value.at;
-      this.editWanted = true;
-    }
     const key = `${value.on ?? ""}|${value.root}/${value.rel}`;
-    if (key !== this.fileKey) {
+    const switched = key !== this.fileKey;
+    if (switched) {
       if (this.saving || this.recoveryLoading || this.conflict?.recovery || (this.editor && this.editor.value() !== this.saved)) {
         return;
       }
       this.resetFile(value, key);
-    } else if (!poll) {
+      cx.notify();
+    }
+    if (Number.isInteger(value.line) && value.at && value.at !== this.jumpAt && !this.fixed) {
+      this.jumpAt = value.at;
+      this.jumpLine = value.line;
+    }
+    const requestedEdit = value.edit && value.at && value.at !== this.editAt && !this.fixed;
+    if (requestedEdit) {
+      this.editAt = value.at;
+      this.editWanted = true;
+    }
+    if (!switched && !poll && !requestedEdit) {
       return;
     }
     this.readPreview(cx);
   },
 
+  /** @param {any} file @param {number} generation */
+  currentPreview(file, generation) {
+    return isCurrentPreview(generation, this.previewGeneration, file, this.file);
+  },
+
   readPreview(/** @type {any} */ cx) {
-    const file = this.file;
-    if (!file || this.readingPreview) {
+    const { file, previewGeneration: generation } = this;
+    // Deduplicate polls for this open without making a new open wait for an older read.
+    if (!file || this.readingPreview === generation || (this.recoveryLoading && this.problem)) {
       return;
     }
-    this.readingPreview = true;
+    this.readingPreview = generation;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        if (IMAGE.test(file.rel)) {
-          await this.readImage(file);
+        if (!this.currentPreview(file, generation)) {
           return;
         }
-        if (EXTERNAL_PREVIEW(file.rel)) {
-          this.problem = null;
+        const kind = filePreviewKind(file.rel);
+        if (kind === "image") {
+          await this.readImage(file, generation);
           return;
         }
-        if (await this.readText(file, cx)) {
-          if (this.hunksStale(file)) {
-            await this.loadHunks(file);
-            this.hunksSeen = { key: `${file.on ?? ""}|${file.root}/${file.rel}`, text: this.text, change: changedAt(), at: Date.now() };
+        if (kind === "video") {
+          return;
+        }
+        const readable = await this.readText(file, generation, cx);
+        if (!this.currentPreview(file, generation)) {
+          return;
+        }
+        if (readable) {
+          cx.notify();
+          await this.applyEditWanted(cx, file, generation);
+          if (this.currentPreview(file, generation) && this.hunksStale(file)) {
+            cx.notify();
+            await this.loadHunks(file, generation);
           }
-          await this.applyEditWanted(cx);
-        } else if (!this.editor && this.problem && !this.editChecked && usesRecovery(file) && !file.on) {
-          this.editChecked = true;
-          this.startEdit(cx, { auto: true });
+        } else if (!this.editor && this.problem && !this.previewRecoveryChecked && usesRecovery(file)) {
+          this.previewRecoveryChecked = true;
+          this.startEdit(cx, { auto: true, recoveryOnly: true });
         }
       } finally {
-        this.readingPreview = false;
-        cx.notify();
+        if (this.currentPreview(file, generation)) {
+          this.readingPreview = null;
+          cx.notify();
+        }
       }
     });
   },
 
-  async readImage(/** @type {any} */ file) {
+  async readImage(/** @type {any} */ file, /** @type {number} */ generation) {
     if (file.on) {
       this.problem = "Images on another machine can't be shown here.";
       return;
     }
     const abs = `${file.root}/${file.rel}`;
     const copy = cachePathFor(abs);
-    const result = await exec("sh", ["-c", COPY, "herdr-vscode-copy", abs, `${appHome()}/${copy}`]);
-    this.problem = result.code === 0 ? null : "This file is no longer there.";
-    this.imageCopy = result.code === 0 ? copy : null;
+    const result = await exec("sh", ["-c", COPY, "herdr-vscode-copy", abs, `${appHome()}/${copy}`]).catch(/** @returns {null} */ () => null);
+    if (this.currentPreview(file, generation)) {
+      this.problem = result?.code === 0 ? null : "Could not load this image.";
+      this.imageCopy = result?.code === 0 ? copy : null;
+    }
   },
 
   // showInViewer(..., { edit: true }) opens the file straight in Edit mode.
   // Files open editable like VS Code's: writable, local, not an image, not truncated, not rendered Markdown.
-  async applyEditWanted(/** @type {any} */ cx) {
+  async applyEditWanted(/** @type {any} */ cx, /** @type {any} */ file, /** @type {number} */ generation) {
+    const editable = this.currentPreview(file, generation) && await this.canEdit();
+    if (!this.currentPreview(file, generation)) {
+      return;
+    }
     const wanted = this.editWanted;
     this.editWanted = false;
-    if (this.editor || (this.editChecked && !wanted)) {
+    if (!editable || this.editor || (this.editChecked && !wanted)) {
       return;
     }
     this.editChecked = true;
-    if (!(await this.canEdit())) {
-      return;
-    }
     this.startEdit(cx, { auto: !wanted });
   },
 
+  /** @param {any} file @param {boolean|null} [writable] */
+  editability(file, writable) {
+    return previewEditability({
+      kind: filePreviewKind(file.rel), remote: Boolean(file.on), markdownSource: Boolean(this.mdCode),
+      hasText: typeof this.text === "string" && !this.problem, truncated: Boolean(this.truncated),
+      writable: writable === undefined ? this.writable : writable,
+    });
+  },
+
   async canEdit() {
-    const file = this.file;
-    if (!file || file.on || file.untitled || IMAGE.test(file.rel) || this.truncated || this.text === undefined || this.text === null) {
-      return false;
-    }
-    if (MARKDOWN.test(file.rel) && !this.mdCode) {
+    const { file, previewGeneration: generation } = this;
+    if (!file || file.untitled || !this.currentPreview(file, generation) || this.editability(file, null) !== "unchecked") {
       return false;
     }
     const check = await exec("test", ["-w", `${file.root}/${file.rel}`]).catch(/** @returns {any} */ () => null);
+    if (!this.currentPreview(file, generation) || this.editability(file, null) !== "unchecked") {
+      return false;
+    }
     this.writable = check?.code === 0;
     return this.writable;
   },
@@ -487,15 +523,17 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   // Returns false when the file could not be read at all.
-  async readText(/** @type {any} */ file, /** @type {any} */ cx) {
+  async readText(/** @type {any} */ file, /** @type {number} */ generation, /** @type {any} */ cx) {
     const saved = this.saved;
-    const text = await readDisk(file);
-    if (this.file !== file || this.saving || saved !== this.saved) {
+    let errorMessage;
+    const text = await readTextFile(`${file.root}/${file.rel}`, { on: file.on }).catch(/** @returns {undefined} */ (error) => {
+      errorMessage = String(error);
+      return undefined;
+    });
+    if (!this.currentPreview(file, generation) || this.saving || saved !== this.saved) {
       return false;
     }
-    const problem = text === null ? "This file is no longer there."
-      : text === undefined ? "Too large or unreadable to preview."
-      : text.includes("\0") ? "Binary file." : null;
+    const { problem, changed } = previewTextResult(text, this.text, errorMessage);
     this.problem = problem;
     if (problem) {
       if (this.editor && this.editor.value() !== this.saved && !this.conflict?.recovery) {
@@ -504,6 +542,7 @@ export const previewMethods = /** @type {any} */ ({
       }
       return false;
     }
+    this.previewRecoveryChecked = false;
     if (this.conflict?.kind === "missing" || this.conflict?.kind === "unreadable") {
       this.conflict = text === this.saved ? null : { key: this.fileKey, kind: "changed" };
     }
@@ -513,7 +552,7 @@ export const previewMethods = /** @type {any} */ ({
     if (this.conflict?.kind === "changed" && text === this.saved) {
       this.conflict = null;
     }
-    if (text !== this.text) {
+    if (changed) {
       this.applyText(file, text, cx);
     } else if (this.lines) {
       this.applyJump();
@@ -610,19 +649,27 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   // Changed lines since HEAD; an untracked file is all new.
-  async loadHunks(/** @type {any} */ file) {
+  async loadHunks(/** @type {any} */ file, /** @type {number} */ generation) {
+    const text = this.text;
+    const change = changedAt();
     const options = { cwd: file.root, on: file.on };
     const status = await git(["status", "--porcelain", "--", file.rel], options).catch(/** @returns {any} */ () => null);
-    if (status?.code !== 0 || !status.stdout.trim()) {
-      this.hunks = [];
+    if (!this.currentPreview(file, generation)) {
       return;
     }
-    if (status.stdout.startsWith("??")) {
-      this.hunks = [UNTRACKED_HUNK];
+    /** @type {Array<ReturnType<typeof parseHunks>[number] | typeof UNTRACKED_HUNK>} */
+    let hunks = [];
+    if (status?.code === 0 && status.stdout.startsWith("??")) {
+      hunks = [UNTRACKED_HUNK];
+    } else if (status?.code === 0 && status.stdout.trim()) {
+      const diff = await git(["diff", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", file.rel], options).catch(/** @returns {any} */ () => null);
+      hunks = diff?.code === 0 ? parseHunks(diff.stdout) : [];
+    }
+    if (!this.currentPreview(file, generation) || this.text !== text) {
       return;
     }
-    const diff = await git(["diff", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", file.rel], options).catch(/** @returns {any} */ () => null);
-    this.hunks = diff?.code === 0 ? parseHunks(diff.stdout) : [];
+    this.hunks = hunks;
+    this.hunksSeen = { key: this.fileKey, text, change, at: Date.now() };
   },
 
   toggleBlame(/** @type {any} */ cx) {
@@ -1011,9 +1058,9 @@ export const previewMethods = /** @type {any} */ ({
     }
   },
 
-  startEdit(/** @type {any} */ cx, { auto = false, checkRecovery = true } = {}) {
+  startEdit(/** @type {any} */ cx, { auto = false, checkRecovery = true, recoveryOnly = false } = {}) {
     const file = this.file;
-    if (!file || file.on || (this.text == null && !this.problem)) {
+    if (!file || file.on || (!file.untitled && checkRecovery && !recoveryOnly && this.editability(file) !== "editable")) {
       return;
     }
     const disk = this.problem ? undefined : this.text;
@@ -1068,7 +1115,8 @@ export const previewMethods = /** @type {any} */ ({
           this.setDirty(true);
         } else if (recovery) {
           this.restoreRecovery(recovery, initial, cx);
-        } else if (this.problem) {
+        } else if (recoveryOnly || this.problem) {
+          this.editChecked = false;
           this.setDirty(false);
           this.stopEdit(cx);
         } else {
@@ -1372,9 +1420,14 @@ export const previewMethods = /** @type {any} */ ({
     }
     if (on) {
       this.editChecked = false;
+      const { file, previewGeneration: generation } = this;
       cx.spawn(async (/** @type {any} */ cx) => {
-        await this.applyEditWanted(cx);
-        cx.notify();
+        if (this.currentPreview(file, generation)) {
+          await this.applyEditWanted(cx, file, generation);
+          if (this.currentPreview(file, generation)) {
+            cx.notify();
+          }
+        }
       });
     }
     cx.notify();
@@ -1400,18 +1453,21 @@ export const previewMethods = /** @type {any} */ ({
 
   previewToolbar(/** @type {any} */ t, /** @type {any} */ file, /** @type {any} */ isMarkdown) {
     const abs = `${file.root}/${file.rel}`;
-    const showsCode = !isMarkdown || this.mdCode;
-    const editable = !file.on && !IMAGE.test(file.rel) && !EXTERNAL_PREVIEW(file.rel) && showsCode && this.text !== undefined;
+    const kind = filePreviewKind(file.rel);
+    const showsCode = kind === "source" || (isMarkdown && this.mdCode);
+    const editability = this.editability(file);
+    const readOnly = editability === "read-only";
     const real = !file.untitled;
     return h_flex().h(30).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border).text_size(TEXT.small)
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(parentFolder(file.rel)))
+      .when(real && readOnly, (el) => el.child(div().text_color(t.dim).child(file.on ? "Read-only (remote)" : "Read-only")))
       .when(isMarkdown, (el) => el
         .child(IconButton({ id: "pv-md", icon: "eye", label: "Rendered", active: !this.mdCode, onClick: (cx) => this.setMdCode(false, cx), size: 22 }))
         .child(IconButton({ id: "pv-code", icon: "file", label: "Code", active: this.mdCode, onClick: (cx) => this.setMdCode(true, cx), size: 22 }))
         .when(!this.propsFile || Boolean(this.myTab), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "eye", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
       .when(showsCode && real, (el) => this.codeTools(t, el))
-      .when(editable, (el) => this.editTools(t, el))
-      .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: EXTERNAL_PREVIEW(file.rel) ? "Open Preview" : "Open in default app", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })));
+      .when(Boolean(this.editor), (el) => this.editTools(t, el))
+      .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: "Open Externally", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })));
   },
 
   // The selected line's full blame, like GitLens' current-line annotation.
@@ -1443,16 +1499,16 @@ export const previewMethods = /** @type {any} */ ({
     if (this.problem && !retainedEditor) {
       return Message(this.problem);
     }
-    if (!this.editor && IMAGE.test(file.rel)) {
+    const kind = filePreviewKind(file.rel);
+    if (!this.editor && kind === "image") {
       return this.imageCopy ? h_flex().flex_1().min_h(0).p(16).justify_center().items_center().child(image(this.imageCopy).max_w_full().max_h_full()) : Message("Loading…");
     }
-    if (!this.editor && EXTERNAL_PREVIEW(file.rel)) {
-      const kind = HTML.test(file.rel) ? "HTML" : "Video";
+    if (!this.editor && kind === "video") {
       return v_flex().flex_1().min_h(0).items_center().justify_center().gap(12)
-        .child(Icon(kind === "HTML" ? "code" : "play", 32).text_color(t.accent))
-        .child(div().text_size(TEXT.title).font_medium().child(`${kind} preview`))
+        .child(Icon("play", 32).text_color(t.accent))
+        .child(div().text_size(TEXT.title).font_medium().child("Video preview"))
         .child(div().max_w(460).px(24).text_center().text_size(TEXT.small).text_color(t.muted)
-          .child(`This Herdr version has no embedded ${kind.toLowerCase()} renderer. Open the file in its default app to preview it.`))
+          .child("This Herdr version has no embedded video renderer. Open the file in its default app to preview it."))
         .child(toolbarLink(t, "pv-external", "Open Preview", () => exec("open", ["--", `${file.root}/${file.rel}`]).catch(() => {}), true));
     }
     if (this.text === undefined && !retainedEditor) {
@@ -1501,7 +1557,7 @@ export const previewMethods = /** @type {any} */ ({
     if (!file) {
       return root.child(Message("Pick a file in Files to preview it here."));
     }
-    const isMarkdown = MARKDOWN.test(file.rel);
+    const isMarkdown = filePreviewKind(file.rel) === "markdown";
     root.child(this.previewToolbar(t, file, isMarkdown));
     if (this.conflict?.key === this.fileKey && this.editor) {
       root.child(this.saveConflictBar(t, file));
@@ -1524,8 +1580,8 @@ export const previewMethods = /** @type {any} */ ({
       return root.child(body);
     }
     root.child(h_flex().id("pv-code-area").flex_1().min_h(0).on_mouse_down("right", (event) => this.openFileMenu(event.position)).child(this.codeRows(t)).when(Boolean(this.history), (el) => el.child(this.historyDrawer(t))));
-    if (this.truncated) {
-      root.child(Message(`Showing the first ${MAX_LINES.toLocaleString()} lines.`));
+    if (this.editability(file) === "truncated") {
+      root.child(Message(`Read-only preview. Showing the first ${MAX_LINES.toLocaleString()} lines.`));
     }
     return root;
   },

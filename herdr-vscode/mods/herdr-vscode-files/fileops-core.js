@@ -9,6 +9,44 @@ export const AUTOSAVE_DEFAULT = AUTOSAVE_AFTER_DELAY;
 export const AUTOSAVE_DELAY_MS = 1000;
 export const SAVE_ALL_KEY = "herdr-vscode-files.saveAll";
 
+/** @param {string} path */
+export function filePreviewKind(path) {
+  if (/\.(png|jpe?g|gif|webp|avif|bmp|tiff?|svg|ico)$/i.test(path)) {
+    return "image";
+  }
+  if (/\.(mp4|m4v|mov|webm|ogv)$/i.test(path)) {
+    return "video";
+  }
+  return /\.(md|markdown|mdx)$/i.test(path) ? "markdown" : "source";
+}
+
+/** @param {number} generation @param {number} current @param {unknown} file @param {unknown} currentFile */
+export function isCurrentPreview(generation, current, file, currentFile) {
+  return generation === current && file === currentFile;
+}
+
+/** @param {string | null | undefined} text @param {string | undefined} previous @param {string} [error] */
+export function previewTextResult(text, previous, error) {
+  const problem = text === null ? "This file is no longer there."
+    : text === undefined ? (/exceeds 1 MiB/i.test(error ?? "") ? "File exceeds Herdr’s 1 MiB preview limit." : "Could not read this file as UTF-8 text.")
+    : text.includes("\0") ? "Binary file." : null;
+  return { problem, changed: problem === null && text !== previous };
+}
+
+/** @param {{ kind: ReturnType<typeof filePreviewKind>, remote: boolean, markdownSource: boolean, hasText: boolean, truncated: boolean, writable: boolean | null | undefined }} options */
+export function previewEditability({ kind, remote, markdownSource, hasText, truncated, writable }) {
+  if (!hasText || kind === "image" || kind === "video" || (kind === "markdown" && !markdownSource)) {
+    return "preview";
+  }
+  if (truncated) {
+    return "truncated";
+  }
+  if (remote || writable === false) {
+    return "read-only";
+  }
+  return writable === true ? "editable" : "unchecked";
+}
+
 const COPY_SUFFIX = " copy";
 
 /** @param {unknown} path */
