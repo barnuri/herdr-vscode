@@ -12,6 +12,38 @@ export const GUIDES_ON_HOVER = "onHover";
 export const GUIDES_NONE = "none";
 const GUIDE_MODES = [GUIDES_ALWAYS, GUIDES_ON_HOVER, GUIDES_NONE];
 
+/** @param {string} root @param {string} rel */
+export function treeTransferPath(root, rel) {
+  if (!root.startsWith("/") || !rel || rel.startsWith("/")) {
+    return null;
+  }
+  const path = `${root.replace(/\/+$/, "")}/${rel}`;
+  return safeTransferPath(path) ? path : null;
+}
+
+/** @param {string} path */
+const safeTransferPath = (path) => path.startsWith("/") && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(path);
+
+/** @param {string[]} paths @param {string|null} [on] */
+export function treePathDrag(paths, on = null) {
+  return paths.length && paths.every(safeTransferPath) ? { paths, options: { on } } : null;
+}
+
+/** @param {string} root @param {string} rel @param {(path: string) => string} quote */
+export function treeFileReferenceItem(root, rel, quote) {
+  const path = treeTransferPath(root, rel);
+  if (!path) {
+    return null;
+  }
+  const reference = `@${quote(path)} `;
+  return {
+    id: "copy-reference",
+    icon: "copy",
+    label: "Copy @file reference",
+    run: (/** @type {{write_to_clipboard: (text: string) => void}} */ cx) => cx.write_to_clipboard(reference),
+  };
+}
+
 /** @param {unknown} value */
 export function clampIndent(value) {
   const number = Number(value);

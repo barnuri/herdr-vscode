@@ -1,6 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampIndent, guideMode, rowPadding, guideX, guideLevels, activeGuideLevel, excludeMatcher, visibleTreeEntries } from "../shared/tree-core.js";
+import { clampIndent, guideMode, rowPadding, guideX, guideLevels, activeGuideLevel, excludeMatcher, visibleTreeEntries, treeTransferPath, treePathDrag, treeFileReferenceItem } from "../shared/tree-core.js";
+import { shellQuote } from "../shared/terminal-core.js";
+
+test("native tree drags preserve the source machine and raw absolute paths", () => {
+  const paths = [treeTransferPath("/work tree/", "file name.txt"), treeTransferPath("/", "second.txt")];
+  assert.deepEqual(treePathDrag(paths, "devbox"), { paths: ["/work tree/file name.txt", "/second.txt"], options: { on: "devbox" } });
+  assert.deepEqual(treePathDrag(paths), { paths, options: { on: null } });
+  assert.equal(treePathDrag(["relative.txt"]), null);
+  assert.equal(treePathDrag([]), null);
+});
+
+test("tree transfers reject control characters and line separators", () => {
+  for (const character of ["\0", "\n", "\r", "\t", "\u001b", "\u007f", "\u0085", "\u2028", "\u2029"]) {
+    const rel = `name${character}.txt`;
+    assert.equal(treeTransferPath("/work", rel), null);
+    assert.equal(treePathDrag(["/work/ok.txt", `/work/${rel}`], "devbox"), null);
+    assert.equal(treeFileReferenceItem("/work", rel, shellQuote), null);
+  }
+  assert.equal(treeTransferPath("work", "file.txt"), null);
+  assert.equal(treeTransferPath("/work", "/file.txt"), null);
+});
+
+test("Copy @file reference has no side effect before selection and only writes the clipboard", () => {
+  const calls = [];
+  const item = treeFileReferenceItem("/work tree", "file.txt", shellQuote);
+  assert.equal(item.label, "Copy @file reference");
+  assert.deepEqual(calls, []);
+  item.run({ write_to_clipboard: (text) => calls.push(text) });
+  assert.deepEqual(calls, ["@'/work tree/file.txt' "]);
+});
 
 test("tree exclusions prune directories and check siblings before filtering entries", () => {
   const entries = [

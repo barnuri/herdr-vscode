@@ -6,7 +6,7 @@ import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
-import { activeGuideLevel, cachedExcludeMatcher, excludedPath, indexedSiblings, visibleTreeEntries, treeKeyAction, compactChain, problemMarks } from "./tree-core.js";
+import { activeGuideLevel, cachedExcludeMatcher, excludedPath, indexedSiblings, visibleTreeEntries, treeKeyAction, compactChain, problemMarks, treePathDrag, treeTransferPath } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { mergeProblemChecks } from "./explorer-core.js";
@@ -280,7 +280,7 @@ export const explorerMethods = {
     const slash = hit.rel.lastIndexOf("/");
     const name = hit.rel.slice(slash + 1);
     const dir = slash >= 0 ? hit.rel.slice(0, slash) : "";
-    return h_flex().id(`fr-${hit.root.path}-${hit.rel}`).h(ROW).flex_none().pl(14).pr(8).gap(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover)).text_size(TEXT.body)
+    const row = h_flex().id(`fr-${hit.root.path}-${hit.rel}`).h(ROW).flex_none().pl(14).pr(8).gap(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover)).text_size(TEXT.body)
       .on_click(() => {
         setActive(hit.root, "pick");
         showInViewer(VIEWER_MOD, { root: hit.root.path, on: hit.root.on ?? null, rel: hit.rel }, name);
@@ -288,6 +288,9 @@ export const explorerMethods = {
       .child(FileIcon(this.icons, `${hit.root.path}/${hit.rel}`, { size: 14 }))
       .child(div().flex_none().max_w(200).truncate().child(name))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(dir));
+    const path = treeTransferPath(hit.root.path, hit.rel);
+    const drag = path && treePathDrag([path], hit.root.on ?? null);
+    return drag ? row.drag_paths(drag.paths, drag.options) : row;
   },
 
   /** @param {Record<string, any>} t @param {string} query @returns {any[]} @this {any} */
@@ -577,6 +580,10 @@ export const explorerMethods = {
       .when(Boolean(problem), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (problemColor)).child(String(problem?.count))))
       .when(Boolean(mark), (el) => el.child(div().w(10).flex_none().text_size(TEXT.caption).text_color(/** @type {`#${string}`} */ (color)).child(mark)))
       .when(Boolean(below), (el) => el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)));
+    const drag = treePathDrag(this.dragKeys(root, key).map(keyPath), root.on ?? null);
+    if (drag) {
+      row.drag_paths(drag.paths, drag.options);
+    }
     return withTreeIndent(row, t, { depth, height: ROW, hovered: this.treeHovered, activeLevel: this.activeGuide(root, path) });
   },
 
@@ -655,17 +662,22 @@ export const explorerMethods = {
     }
     return rows;
   },
-  // A press on a row arms a drag of that row, or of the whole selection when the row is in it.
+  /** @param {ExplorerRoot} root @param {string} key @returns {string[]} @this {any} */
+  dragKeys(root, key) {
+    if (!this.selection.has(key)) {
+      return [key];
+    }
+    const on = root.on ?? null;
+    return [...this.selection].filter((/** @type {string} */ selectedKey) => !selectedKey.endsWith("\0") && this.onOf(selectedKey.split("\0")[0]) === on);
+  },
+
   /** @param {any} event @param {ExplorerRoot} root @param {string} key @this {any} */
   pressEntry(event, root, key) {
     if (event.click_count > 1 || event.modifiers?.platform || event.modifiers?.shift) {
       return;
     }
-    const on = root.on ?? null;
-    // Only the selected entries on the pressed row's machine go along: one drag runs on one machine.
-    const sameMachine = (/** @type {string} */ selectedKey) => !selectedKey.endsWith("\0") && this.onOf(selectedKey.split("\0")[0]) === on;
-    const keys = this.selection.has(key) ? [...this.selection].filter(sameMachine) : [key];
-    this.dnd = { keys: new Set(keys), sources: keys.map(keyPath), on, start: event.position, active: false, over: null };
+    const keys = this.dragKeys(root, key);
+    this.dnd = { keys: new Set(keys), sources: keys.map(keyPath), on: root.on ?? null, start: event.position, active: false, over: null };
   },
 
   /** @returns {boolean} @this {any} */
@@ -774,7 +786,7 @@ export const explorerMethods = {
     this.dragEndedAt = Date.now();
     cx.notify();
     const over = dnd.over;
-    if (over?.valid) {
+    if (over?.valid && !isOutside(event)) {
       this.command({ cmd: "drop", paths: dnd.sources, folder: over.dir, on: over.on, copy: Boolean(event.modifiers?.alt) });
     }
   },

@@ -246,7 +246,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TM-14 | Terminal sticky scroll | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 |
 | TM-15 | Terminal IntelliSense | Nice | Blocked | Herdr renderer; evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 |
 | TM-16 | Terminal quick fixes | Nice | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 (#1597) |
-| TM-17 | Drop paths into terminal | Should | Done | Herdr `drag_paths` to terminals; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-17 | Drop paths into terminal | Should | Done | Explorer and Files use Herdr `drag_paths` with the source machine. Terminal drops paste paths without Enter. | - |
 | TM-18 | Keybinding passthrough | Should | Done | terminal select/copy/clear, mouse-menu and scroll commands target the shown terminal; evidence: `shared/terminal-core.js:45` | - |
 | TM-19 | Clear, kill, restart | Must | Partial | Kill targets the selected terminal. Restart and Duplicate preserve the executable and arguments of supported idle local panel shells. Clear sends Ctrl+L to the terminal and does not clear scrollback. | Native clear-scrollback and safe restart of other processes are unavailable. |
 | TM-20 | Rendering and Unicode | Nice | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
@@ -455,7 +455,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | AI-01 | Chat view | Should | Done | web Chat lists terminal-backed agent sessions and displays live transcript history; no native hosted-chat transcript API is required | - |
 | AI-02 | Inline chat | Should | Blocked | no inline widget at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-files/main.js | P4 (#1411) |
 | AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583); evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-files/main.js | P4 (#1583) |
-| AI-04 | Context attachment | Should | Done | Explorer Insert @path sends selected file paths to an agent terminal; evidence: `mods/herdr-vscode-files/tree.js:124` | - |
+| AI-04 | Context attachment | Should | Partial | Files offers **Copy @file reference** for manual paste. Herdr's paste command targets the focused terminal, so no direct insert is offered. | Addressed paste without Enter |
 | AI-05 | Review AI edits | Should | Done | Running agent actions send a scoped review prompt to the active terminal; evidence: `mods/herdr-vscode-running/running-menu.js:114` | - |
 | AI-06 | Terminal inline chat | Nice | Done | terminal-backed Quick Chat opens configured agents and sends model, session, tool and review commands; evidence: `mods/herdr-vscode-panel/main.js:747` | - |
 | AI-07 | Quick Chat | Nice | Done | Chat: Open Quick Chat focuses an existing agent terminal or opens one; evidence: `mods/herdr-vscode-panel/main.js:741` | - |

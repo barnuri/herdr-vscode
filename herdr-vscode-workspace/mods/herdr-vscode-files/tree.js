@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
-import { theme, exec, watchFolder, openOverlay, closeOverlay, props, hc, panes, focused, run, shared, setShared } from "herdr";
+import { theme, exec, watchFolder, openOverlay, closeOverlay, props, shared, setShared } from "herdr";
 import { CLIPBOARD_KEY, treeOpItems } from "./fileops-core.js";
 import { REVEAL_KEY } from "./links.js";
 import { parentDirs } from "./links-core.js";
@@ -8,10 +8,11 @@ import { ctx, contextKey, git, repoTop, changedAt, baseName } from "./ws.js";
 import { parseStatus } from "./git-core.js";
 import { TEXT, Icon, IconButton, Badge, FileIcon, Message, markColor } from "./ui.js";
 import { showInViewer } from "./tabs.js";
-import { toast, logError } from "./log.js";
+import { logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
-import { activeGuideLevel, cachedExcludeMatcher, excludedPath, ignoredPath, indexedSiblings, problemMarks, treeKeyAction, visibleTreeEntries } from "./tree-core.js";
+import { activeGuideLevel, cachedExcludeMatcher, excludedPath, ignoredPath, indexedSiblings, problemMarks, treeKeyAction, visibleTreeEntries, treeTransferPath, treePathDrag, treeFileReferenceItem } from "./tree-core.js";
+import { shellQuote } from "./terminal-core.js";
 import { mergeProblemChecks } from "./explorer-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { compareFilesTarget } from "./text-core.js";
@@ -42,7 +43,6 @@ const TRANSPARENT = "#00000000";
 // Before settings.json "show hidden files" lived in localStorage: still the default.
 const OLD_DOTS_KEY = "dots";
 const NOISY_PATH = /\/(\.git|node_modules|\.next|dist)(\/|$)/;
-const ERROR_LEVEL = "error";
 
 // Null-separated "d|f", name pairs; the folder is $1, never part of the script text.
 const LIST = `cd -- "$1" || exit 2; n=0; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; [ "$p" = .git ] && continue; if [ -d "$p" ]; then printf 'd\\0%s\\0' "$p"; else printf 'f\\0%s\\0' "$p"; fi; n=$((n+1)); [ $n -ge ${PER_FOLDER} ] && break; done; exit 0`;
@@ -88,9 +88,6 @@ function score(path, query) {
   return total;
 }
 
-/** @param {string} text */
-const shellQuote = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
-
 /** @param {any} error */
 const errorText = (error) => String(/** @type {any} */ (error)?.message ?? error);
 
@@ -121,11 +118,6 @@ function parentFolder(path) {
   return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
 }
 
-/** @param {string} body */
-function reportAgentError(body) {
-  toast("herdr-vscode-files", { title: "Couldn't reach the agent", body, level: ERROR_LEVEL });
-}
-
 /**
  * @typedef {Object} TreeEntry
  * @property {string} name
@@ -149,7 +141,6 @@ function reportAgentError(body) {
  * @property {string | null} on
  * @property {string} rel
  * @property {boolean} dir
- * @property {{ terminal: string, name: string }[]} agents
  */
 
 // The workspace mod reads its command channel and runs the file operation (as menus.js posts it).
@@ -561,6 +552,11 @@ export const treeMethods = {
       .when(below && !mark, (el) => el.child(div().size(5).flex_none().rounded(3).bg(t.ansi3)));
     const selectedDir = this.selectedDir;
     const activeLevel = selectedDir ? activeGuideLevel(row.rel, selectedDir, selectedDir.split("/").length - 1) : null;
+    const path = treeTransferPath(this.root ?? "", row.rel);
+    const drag = path && treePathDrag([path], this.on ?? null);
+    if (drag) {
+      el.drag_paths(drag.paths, drag.options);
+    }
     return withTreeIndent(el, t, { depth: row.depth, height: ROW, hovered: this.treeHovered, activeLevel });
   },
 
@@ -616,12 +612,6 @@ export const treeMethods = {
     showInViewer(MOD, { root: this.root, on: this.on ?? null, rel }, baseName(rel));
   },
 
-  // The agents in the focused tab, for "Insert @path".
-  tabAgents() {
-    const tab = focused()?.tab;
-    return panes().filter((pane) => pane.tab === tab && pane.terminal && (pane.app || pane.status));
-  },
-
   /** @param {string} key */
   openMenu(key) {
   /** @param {any} key */
@@ -630,8 +620,7 @@ export const treeMethods = {
       return;
     }
     this.selected = row.rel;
-    const agents = this.tabAgents().map((/** @type {any} */ pane) => ({ terminal: pane.terminal, name: pane.title || pane.app || pane.terminal }));
-    const menu = { root: this.root, on: this.on ?? null, rel: row.rel, dir: row.dir, agents };
+    const menu = { root: this.root, on: this.on ?? null, rel: row.rel, dir: row.dir };
     const itemCount = this.menuItems(menu).length;
     openOverlay({
       mod: MOD, kind: "popup", width: MENU_WIDTH, height: itemCount * MENU_ITEM_HEIGHT + MENU_PADDING,
@@ -661,30 +650,15 @@ export const treeMethods = {
     }
     items.push({ id: "rel", icon: "copy", label: "Copy relative path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(menu.rel) });
     items.push({ id: "abs", icon: "copy", label: "Copy full path", run: (/** @type {any} */ cx) => cx.write_to_clipboard(abs) });
+    const referenceItem = treeFileReferenceItem(menu.root, menu.rel, shellQuote);
+    if (referenceItem) {
+      items.push(referenceItem);
+    }
     // N-G4: the Explorer's file operations; the workspace mod runs them and opens their dialogs.
     for (const op of treeOpItems(menu, /** @type {any} */ (shared(CLIPBOARD_KEY)))) {
       items.push({ id: op.id, icon: op.icon, label: op.label, run: () => (op.dialog ? openWorkspaceDialog(op.dialog) : postWorkspaceCommand(op.cmd)) });
     }
-    for (const agent of menu.agents ?? []) {
-      items.push({ id: `agent-${agent.terminal}`, icon: "terminal", label: `Insert @${baseName(menu.rel)} into ${agent.name}`, run: () => this.sendToAgent(agent.terminal, abs) });
-    }
     return items;
-  },
-
-  // Types "@path " into the agent's prompt (no Enter): the agent decides what to do with it.
-  /** @param {string} terminal @param {string} abs */
-  sendToAgent(terminal, abs) {
-  /** @param {any} terminal */
-  /** @param {any} abs */
-    hc(["send", terminal, `@${shellQuote(abs)} `])
-      .then((result) => {
-        if (result.code !== 0) {
-          reportAgentError(result.stderr.trim());
-        } else {
-          run("pane.focus", { terminal });
-        }
-      })
-      .catch((/** @type {any} */ error) => reportAgentError(errorText(error)));
   },
 
   renderMenu() {
