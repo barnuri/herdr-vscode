@@ -1,0 +1,207 @@
+{
+  "area": "Settings editor",
+  "cases": [
+    {
+      "id": "app-set-01",
+      "title": "Open Settings (UI) from its command",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settings",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-set-01"
+      ],
+      "expect": "A Settings tab opens with a search box and setting groups.",
+      "judge": "pass if the screenshot shows the Settings editor, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-02",
+      "title": "Cmd+, opens Settings",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-,",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-set-02"
+      ],
+      "expect": "The Settings editor opens.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-03",
+      "title": "Searching filters the settings",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settings",
+        "sleep 1.2",
+        "scripts/app-key.sh type 'tab size'",
+        "sleep 1",
+        "scripts/app-shot.sh app-set-03"
+      ],
+      "expect": "'Editor: Tab Size' shows.",
+      "judge": "pass if Tab Size shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-04",
+      "title": "Settings groups follow the schema",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settings",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-set-04"
+      ],
+      "expect": "Groups such as Editor, Files, Explorer, Search show.",
+      "judge": "pass if at least 3 of these show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-05",
+      "title": "Open User Settings (JSON)",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settingsJson",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-set-05"
+      ],
+      "expect": "settings.json opens in an editor tab.",
+      "judge": "pass if a settings.json tab shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-06",
+      "title": "Toggling a checkbox writes settings.json",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settings",
+        "sleep 1.2",
+        "scripts/app-key.sh type 'word wrap'",
+        "sleep 1",
+        "scripts/app-shot.sh app-set-06-a",
+        "Read the checkbox X Y off app-set-06-a.png, then: scripts/app-click.sh X Y",
+        "sleep 1",
+        "node -e 'console.log(JSON.stringify(require(process.env.HOME+\"/.config/herdr-vscode/settings.json\").editor||{}))' > \"$QA_OUT/evidence/app-set-06.txt\"; cat \"$QA_OUT/evidence/app-set-06.txt\""
+      ],
+      "expect": "editor.wordWrap in settings.json flips.",
+      "judge": "pass if app-set-06.txt shows wordWrap changed, else fail",
+      "cleanup": [
+        "Click the same checkbox again to restore it (fixture-reset.sh at the end also restores settings.json)"
+      ]
+    },
+    {
+      "id": "app-set-07",
+      "title": "Settings search with no match",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settings",
+        "sleep 1.2",
+        "scripts/app-key.sh type zzqq_none",
+        "sleep 1",
+        "scripts/app-shot.sh app-set-07"
+      ],
+      "expect": "No settings found message.",
+      "judge": "pass if no setting rows show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-08",
+      "title": "Herdr app settings opens",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh app.settings",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-set-08"
+      ],
+      "expect": "Herdr's own settings show.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-09",
+      "title": "Closing the Settings tab",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settings",
+        "sleep 1.2",
+        "scripts/app-key.sh cmd-w",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-set-09"
+      ],
+      "expect": "The Settings tab closes.",
+      "judge": "pass if no Settings tab is left, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-set-10",
+      "title": "Export Settings command runs",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.settingsExport",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-set-10"
+      ],
+      "expect": "A save panel or a toast shows. Cancel any panel with: osascript -l JavaScript scripts/app-panel.js cancel",
+      "judge": "pass if a panel or confirmation shows and no error toast, else fail",
+      "cleanup": [
+        "osascript -l JavaScript scripts/app-panel.js cancel",
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "area": "Selftest",
+  "cases": [
+    {
+      "id": "st-pass",
+      "title": "A check that passes",
+      "tag": "smoke",
+      "setup": [],
+      "steps": ["Run: sh -c 'true'"],
+      "expect": "The command exits 0.",
+      "judge": "pass if exit 0, else fail",
+      "cleanup": [],
+      "check": "true"
+    },
+    {
+      "id": "st-fail",
+      "title": "A check that fails on purpose (1 + 1 is not 3)",
+      "tag": "smoke",
+      "severity": "high",
+      "setup": [],
+      "steps": ["Run: echo sum=$((1+1)); test $((1+1)) -eq 3"],
+      "expect": "The command exits 0 (it never does: this case must become BUG-001).",
+      "judge": "pass if exit 0, else fail",
+      "cleanup": [],
+      "check": "echo sum=$((1+1)); test $((1+1)) -eq 3"
+    },
+    {
+      "id": "st-same",
+      "title": "The same defect seen from a second case",
+      "tag": "full",
+      "setup": [],
+      "steps": ["Run: echo sum=$((1+1)); test $((1+1)) -eq 3"],
+      "expect": "The command exits 0.",
+      "judge": "pass if exit 0, else fail; it is the same defect as st-fail, so it must not make a second bug",
+      "cleanup": [],
+      "check": "echo sum=$((1+1)); test $((1+1)) -eq 3"
+    },
+    {
+      "id": "st-blocked",
+      "title": "A case with no way to check it",
+      "tag": "full",
+      "setup": [],
+      "steps": ["There is no check command."],
+      "expect": "Nothing can be observed.",
+      "judge": "always blocked",
+      "cleanup": []
+    }
+  ]
+}

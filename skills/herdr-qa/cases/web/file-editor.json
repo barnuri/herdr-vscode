@@ -1,0 +1,183 @@
+{
+  "area": "File editor",
+  "cases": [
+    {
+      "id": "web-ed-01",
+      "title": "Editor shows line numbers",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#editor-body .line-numbers' web-ed-01"
+      ],
+      "expect": "The gutter shows numbers 1 to 5 (notes.txt has 4 lines and a final newline).",
+      "judge": "pass if web-ed-01.txt contains '1' and '4', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ed-02",
+      "title": "Typing marks the file unsaved",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-body textarea.file-editor'",
+        "scripts/web-do.sh press End",
+        "scripts/web-do.sh type ' qa-edit'",
+        "sleep 0.5",
+        "scripts/web-do.sh text '#editor-body .file-save-status' web-ed-02"
+      ],
+      "expect": "The save status changes from 'Saved' to an unsaved state (for example 'Unsaved' or 'Saving').",
+      "judge": "pass if web-ed-02.txt is not 'Saved' right after typing, or auto save saved it (then 'Saved' and step 2 of web-ed-03 shows the text); fail if the text did not change in the editor",
+      "cleanup": [
+        "git -C \"$QA_FIXTURE/one\" show HEAD:notes.txt > \"$QA_FIXTURE/one/notes.txt\""
+      ]
+    },
+    {
+      "id": "web-ed-03",
+      "title": "Cmd+S saves the edit to disk",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-body textarea.file-editor'",
+        "scripts/web-do.sh press End",
+        "scripts/web-do.sh type ' qa-save'",
+        "scripts/web-do.sh press Meta+s",
+        "sleep 1.5",
+        "grep -c qa-save \"$QA_FIXTURE/one/notes.txt\" > \"$QA_OUT/evidence/web-ed-03.txt\"; cat \"$QA_OUT/evidence/web-ed-03.txt\""
+      ],
+      "expect": "notes.txt on disk contains 'qa-save' (grep prints 1).",
+      "judge": "pass if web-ed-03.txt is 1 or more, else fail",
+      "cleanup": [
+        "git -C \"$QA_FIXTURE/one\" show HEAD:notes.txt > \"$QA_FIXTURE/one/notes.txt\""
+      ]
+    },
+    {
+      "id": "web-ed-04",
+      "title": "Save button is disabled when nothing changed",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#editor-body .file-save[disabled]'",
+        "scripts/web-do.sh text '#editor-body .file-preview-header' web-ed-04"
+      ],
+      "expect": "count prints 1 and the header says 'Saved'.",
+      "judge": "pass if count is 1 and web-ed-04.txt contains 'Saved', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ed-05",
+      "title": "Edit then revert by typing back",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-body textarea.file-editor'",
+        "scripts/web-do.sh press End",
+        "scripts/web-do.sh type 'X'",
+        "scripts/web-do.sh press Backspace",
+        "sleep 1.5",
+        "scripts/web-do.sh text '#editor-body .file-preview-header' web-ed-05"
+      ],
+      "expect": "The content is the same as on disk again. The status is 'Saved' (or it saves with no change).",
+      "judge": "pass if web-ed-05.txt contains 'Saved', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ed-06",
+      "title": "Editor text matches the file on disk",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#editor-body textarea.file-editor' web-ed-06",
+        "head -1 \"$QA_FIXTURE/one/notes.txt\""
+      ],
+      "expect": "The editor text starts with 'QA_NEEDLE alpha line', the same as the file.",
+      "judge": "pass if web-ed-06.txt starts with the printed first line; fail if empty or different (textarea innerText may be empty: then web-shot and judge from the image)",
+      "cleanup": []
+    },
+    {
+      "id": "web-ed-07",
+      "title": "JSON file is editable",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"package.json\")'",
+        "sleep 1",
+        "scripts/web-do.sh count '#editor-body textarea.file-editor'",
+        "scripts/web-shot.sh web-ed-07"
+      ],
+      "expect": "package.json opens in an editable text box (count 1).",
+      "judge": "pass if count is 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ed-08",
+      "title": "Long line does not break the layout",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"src\")'",
+        "sleep 0.5",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"app.js\")'",
+        "sleep 1",
+        "scripts/web-shot.sh web-ed-08"
+      ],
+      "expect": "src/app.js shows with its 6 lines and the gutter aligned with the text.",
+      "judge": "pass if the screenshot shows aligned line numbers and code; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ed-09",
+      "title": "Undo with Cmd+Z restores the text",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-body textarea.file-editor'",
+        "scripts/web-do.sh press End",
+        "scripts/web-do.sh type 'ZZQ'",
+        "scripts/web-do.sh press Meta+z",
+        "sleep 1",
+        "scripts/web-shot.sh web-ed-09"
+      ],
+      "expect": "After Cmd+Z the 'ZZQ' text is gone.",
+      "judge": "pass if web-ed-09.png shows no 'ZZQ' in the editor; else fail",
+      "cleanup": [
+        "git -C \"$QA_FIXTURE/one\" show HEAD:notes.txt > \"$QA_FIXTURE/one/notes.txt\""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "area": "Keybindings",
+  "cases": [
+    {
+      "id": "app-key-01",
+      "title": "Open Keyboard Shortcuts",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.keybindings",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-key-01"
+      ],
+      "expect": "A Keyboard Shortcuts tab lists commands. Each key shows under the Keybinding header and each source under the Source header.",
+      "judge": "pass if the list shows and every key and source sits under its own header, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-key-02",
+      "title": "Open Keyboard Shortcuts (JSON)",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.keybindingsJson",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-key-02"
+      ],
+      "expect": "keys.json (or keybindings.json) opens in an editor tab.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-key-03",
+      "title": "Search in shortcuts",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-activity.keybindings",
+        "sleep 1.2",
+        "scripts/app-key.sh type 'quick open'",
+        "sleep 1",
+        "scripts/app-shot.sh app-key-03"
+      ],
+      "expect": "A Quick Open row with ⌘P shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-key-04",
+      "title": "Cmd+B toggles the sidebar",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-b",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-04-a",
+        "scripts/app-key.sh cmd-b",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-04"
+      ],
+      "expect": "Sidebar hides, then shows.",
+      "judge": "pass if app-key-04-a.png has no sidebar and app-key-04.png has it, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-key-05",
+      "title": "Cmd+J toggles the panel",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-j",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-05-a",
+        "scripts/app-key.sh cmd-j",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-05"
+      ],
+      "expect": "Panel hides, then shows.",
+      "judge": "pass if the panel toggles, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-key-06",
+      "title": "Cmd+Shift+F opens search",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-shift-f",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-06"
+      ],
+      "expect": "The Search view shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-key-07",
+      "title": "Cmd+Shift+E shows the Explorer",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child search",
+        "scripts/app-key.sh cmd-shift-e",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-07"
+      ],
+      "expect": "The Explorer shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-key-08",
+      "title": "Ctrl+Shift+G shows Source Control",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh ctrl-shift-g",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-key-08"
+      ],
+      "expect": "Source Control shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

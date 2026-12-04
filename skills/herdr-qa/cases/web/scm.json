@@ -1,0 +1,133 @@
+{
+  "area": "Source Control and diffs",
+  "cases": [
+    {
+      "id": "web-scm-01",
+      "title": "Source Control shows the fixture changes",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-scm-01",
+        "scripts/web-shot.sh web-scm-01"
+      ],
+      "expect": "The view lists src/util.js (modified), data.json (staged), deleted.txt (deleted) and untracked.txt.",
+      "judge": "pass if web-scm-01.txt contains util.js and data.json; fail if it shows an error such as 'spawn git ENOENT'",
+      "cleanup": [],
+      "severity": "high"
+    },
+    {
+      "id": "web-scm-02",
+      "title": "Branch name shows main",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-scm-02"
+      ],
+      "expect": "The header shows the branch 'main' for repo one.",
+      "judge": "pass if web-scm-02.txt contains 'main'; fail if it shows '(no branch)'",
+      "cleanup": []
+    },
+    {
+      "id": "web-scm-03",
+      "title": "No git error text",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-scm-03"
+      ],
+      "expect": "The view shows no error text.",
+      "judge": "fail if web-scm-03.txt contains 'ENOENT' or 'error' (case-insensitive); else pass",
+      "cleanup": []
+    },
+    {
+      "id": "web-scm-04",
+      "title": "Clicking a change opens its diff",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body :text(\"util.js\")'",
+        "sleep 1.5",
+        "scripts/web-do.sh text '#editor-body' web-scm-04",
+        "scripts/web-shot.sh web-scm-04"
+      ],
+      "expect": "The editor shows a diff of src/util.js with the added 'mul' function.",
+      "judge": "pass if web-scm-04.txt contains 'mul'; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-scm-05",
+      "title": "Staged and unstaged groups are separate",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-scm-05"
+      ],
+      "expect": "Two groups show: Staged Changes (data.json, deleted.txt) and Changes (src/util.js, untracked.txt).",
+      "judge": "pass if web-scm-05.txt has a 'Staged' group, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-scm-06",
+      "title": "Refresh button keeps the list",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body :text(\"⟳\")'",
+        "sleep 1.5",
+        "scripts/web-do.sh text '#sidebar-body' web-scm-06"
+      ],
+      "expect": "After refresh the same changes show.",
+      "judge": "pass if the list after refresh has the same files as web-scm-01; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-scm-07",
+      "title": "Root two shows as clean",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-scm-07"
+      ],
+      "expect": "Repo two shows no changes (or is listed with 0 changes).",
+      "judge": "pass if b.txt is not listed as changed; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-scm-08",
+      "title": "Activity bar badge counts the changes",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#activitybar' web-scm-08",
+        "scripts/web-shot.sh web-scm-08"
+      ],
+      "expect": "The Source Control icon has a badge with 4 (the 4 fixture changes).",
+      "judge": "pass if the screenshot shows a badge 4 on Source Control; fail if no badge or another number",
+      "cleanup": []
+    }
+  ]
+}

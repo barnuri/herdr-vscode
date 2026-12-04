@@ -1,0 +1,130 @@
+{
+  "area": "CI",
+  "cases": [
+    {
+      "id": "web-ci-01",
+      "title": "CI view loads with no error",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-ci-01",
+        "scripts/web-shot.sh web-ci-01"
+      ],
+      "expect": "The CI / CD view shows filters (All, Running, Failed, Passed) and 'No runs.' for the local fixture, with no error.",
+      "judge": "fail if web-ci-01.txt contains 'ENOENT' or 'error'; else pass",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-02",
+      "title": "Filter buttons show counts",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-ci-02"
+      ],
+      "expect": "All, Running, Failed and Passed show with numbers.",
+      "judge": "pass if all 4 words show, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-03",
+      "title": "Clicking Failed filter",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body :text(\"Failed\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#sidebar-body' web-ci-03"
+      ],
+      "expect": "The Failed filter is active, list shows only failed runs (or none).",
+      "judge": "pass if no error shows and the view is still there, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-04",
+      "title": "Refresh keeps the view",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body :text(\"⟳\")'",
+        "sleep 2",
+        "scripts/web-do.sh text '#sidebar-body' web-ci-04"
+      ],
+      "expect": "The view reloads with no error.",
+      "judge": "fail on error text, else pass",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-05",
+      "title": "Repo name shows",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-ci-05"
+      ],
+      "expect": "The header names the fixture repo 'one'.",
+      "judge": "pass if web-ci-05.txt contains 'one'; fail if it names another repo (for example 'vb')",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-06",
+      "title": "Title reads CI / CD",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-title' web-ci-06"
+      ],
+      "expect": "The title says CI / CD.",
+      "judge": "pass if it contains 'CI', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-07",
+      "title": "Branch filter shows",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-ci-07"
+      ],
+      "expect": "A 'Branch' filter shows.",
+      "judge": "pass if web-ci-07.txt contains 'Branch', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ci-08",
+      "title": "Empty state text",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view ci",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-ci-08"
+      ],
+      "expect": "With no remote, the view says 'No runs.'",
+      "judge": "pass if web-ci-08.txt contains 'No runs', else fail",
+      "cleanup": []
+    }
+  ]
+}

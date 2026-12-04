@@ -1,0 +1,219 @@
+{
+  "area": "F1 palette",
+  "cases": [
+    {
+      "id": "app-pal-01",
+      "title": "F1 opens the command palette",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-01"
+      ],
+      "expect": "A palette opens at the top with a '>' prompt and a list of commands.",
+      "judge": "pass if the screenshot shows the palette with '>' and commands, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-02",
+      "title": "Typing filters the commands",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'toggle zen'",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-02"
+      ],
+      "expect": "'View: Toggle Zen Mode' is in the list.",
+      "judge": "pass if the screenshot shows 'Toggle Zen Mode', else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-03",
+      "title": "Cmd+Shift+P opens the palette",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-shift-p",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-03"
+      ],
+      "expect": "The palette opens with '>'.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-04",
+      "title": "Escape closes the palette",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh escape",
+        "sleep 0.6",
+        "scripts/app-shot.sh app-pal-04"
+      ],
+      "expect": "No palette shows.",
+      "judge": "pass if no palette shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-05",
+      "title": "Enter runs the selected command",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Git History'",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-pal-05"
+      ],
+      "expect": "The sidebar shows Git History.",
+      "judge": "pass if the sidebar title is Git History, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-pal-06",
+      "title": "No match shows an empty list",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type zzqq_none",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-06"
+      ],
+      "expect": "The list is empty or says no matching commands.",
+      "judge": "pass if no command row shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-07",
+      "title": "Backspace removing '>' switches to file search",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh backspace",
+        "scripts/app-key.sh type notes",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-07"
+      ],
+      "expect": "The palette lists notes.txt (Quick Open mode).",
+      "judge": "pass if notes.txt shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-08",
+      "title": "Arrow keys move the selection",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh down",
+        "scripts/app-key.sh down",
+        "sleep 0.4",
+        "scripts/app-shot.sh app-pal-08"
+      ],
+      "expect": "The 3rd row is highlighted.",
+      "judge": "pass if a row other than the 1st is highlighted, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-09",
+      "title": "Settings command is listed",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Open Settings'",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-09"
+      ],
+      "expect": "'Preferences: Open Settings (UI)' shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-pal-10",
+      "title": "Recently used command is at the top",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Git History'",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-key.sh f1",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-pal-10"
+      ],
+      "expect": "Git History is the 1st row (recently used).",
+      "judge": "pass if it is the 1st row, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

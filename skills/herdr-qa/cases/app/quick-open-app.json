@@ -1,0 +1,177 @@
+{
+  "area": "Quick Open (app)",
+  "cases": [
+    {
+      "id": "app-qo-01",
+      "title": "Cmd+P finds a fixture file",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.8",
+        "scripts/app-key.sh type notes",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-qo-01"
+      ],
+      "expect": "Quick Open lists notes.txt from the fixture (path under herdr-qa-fixture/one).",
+      "judge": "pass if a notes.txt row from the fixture shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-02",
+      "title": "Typing filters files",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh type util",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-qo-02"
+      ],
+      "expect": "src/util.js shows.",
+      "judge": "pass if util.js shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-03",
+      "title": "Enter opens the file in a tab",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh type guide",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-qo-03"
+      ],
+      "expect": "docs/guide.md opens in the editor with 'QA_NEEDLE in docs'.",
+      "judge": "pass if the editor shows guide.md, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-04",
+      "title": "Files from root two show",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh type b.txt",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-qo-04"
+      ],
+      "expect": "b.txt shows.",
+      "judge": "pass if b.txt shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-05",
+      "title": "Escape closes Quick Open",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh escape",
+        "sleep 0.5",
+        "scripts/app-shot.sh app-qo-05"
+      ],
+      "expect": "Quick Open closes.",
+      "judge": "pass if closed, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-06",
+      "title": "No match",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh type zzqq_none",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-qo-06"
+      ],
+      "expect": "No file rows.",
+      "judge": "pass if no rows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-07",
+      "title": "Fuzzy match",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh type pkgjs",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-qo-07"
+      ],
+      "expect": "package.json shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-qo-08",
+      "title": "Line jump with ':'",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'notes.txt:3'",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-qo-08"
+      ],
+      "expect": "notes.txt opens with the cursor on line 3.",
+      "judge": "pass if notes.txt opens (line 3 highlighted or cursor there), else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

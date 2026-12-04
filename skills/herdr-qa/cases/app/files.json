@@ -1,0 +1,183 @@
+{
+  "area": "Files (app file viewer)",
+  "cases": [
+    {
+      "id": "app-fil-01",
+      "title": "Quick Open a file shows its text",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type notes.txt",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-fil-01"
+      ],
+      "expect": "notes.txt opens with 'QA_NEEDLE alpha line' and line numbers.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-fil-02",
+      "title": "Image preview",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type image.svg",
+        "scripts/app-key.sh enter",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-fil-02"
+      ],
+      "expect": "A red square shows.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-fil-03",
+      "title": "Markdown file opens",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type README.md",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-fil-03"
+      ],
+      "expect": "README.md opens.",
+      "judge": "pass if it shows the README text, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-fil-04",
+      "title": "Edit and save writes to disk",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type notes.txt",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-key.sh cmd-end",
+        "scripts/app-key.sh type qa-app-save",
+        "scripts/app-key.sh cmd-s",
+        "sleep 1.5",
+        "grep -c qa-app-save \"$QA_FIXTURE/one/notes.txt\" > \"$QA_OUT/evidence/app-fil-04.txt\"; cat \"$QA_OUT/evidence/app-fil-04.txt\""
+      ],
+      "expect": "grep prints 1.",
+      "judge": "pass if 1 or more, else fail",
+      "cleanup": [
+        "git -C \"$QA_FIXTURE/one\" show HEAD:notes.txt > \"$QA_FIXTURE/one/notes.txt\""
+      ]
+    },
+    {
+      "id": "app-fil-05",
+      "title": "Close tab with Cmd+W",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type data.json",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-key.sh cmd-w",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-fil-05"
+      ],
+      "expect": "The data.json tab is gone.",
+      "judge": "pass if gone, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-fil-06",
+      "title": "Find bar Cmd+F",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type notes.txt",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-key.sh cmd-f",
+        "scripts/app-key.sh type second",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-fil-06"
+      ],
+      "expect": "A find bar shows with 1 match.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-fil-07",
+      "title": "Diff of a modified file",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-fil-07-a",
+        "Read the util.js row X Y off app-fil-07-a.png and click it",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-fil-07"
+      ],
+      "expect": "A diff of src/util.js shows the added mul function in green.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-fil-08",
+      "title": "Breadcrumbs show the path",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type app.js",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-shot.sh app-fil-08"
+      ],
+      "expect": "Breadcrumbs above the editor read one › src › app.js.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

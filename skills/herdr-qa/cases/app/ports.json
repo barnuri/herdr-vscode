@@ -1,0 +1,176 @@
+{
+  "area": "Ports",
+  "cases": [
+    {
+      "id": "app-prt-01",
+      "title": "Ports tab lists listening ports",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 448 318",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-prt-01"
+      ],
+      "expect": "The Ports tab shows a table of ports with their process. The panel tab X Y here are for the default layout (Problems 358,318; Terminal 407,318; Ports 448,318; Output 504,318). If the shot shows them elsewhere, read X Y off it.",
+      "judge": "pass if rows show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-prt-02",
+      "title": "Port count badge matches the rows",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 448 318",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-prt-02"
+      ],
+      "expect": "The number next to 'Ports' equals the row count (scroll if needed).",
+      "judge": "pass if they match, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-prt-03",
+      "title": "A new server port shows up",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 407 318",
+        "scripts/app-click.sh 860 500",
+        "scripts/app-key.sh type 'python3 -m http.server 38517'",
+        "scripts/app-key.sh enter",
+        "sleep 4",
+        "scripts/app-click.sh 448 318",
+        "sleep 3",
+        "scripts/app-shot.sh app-prt-03"
+      ],
+      "expect": "Port 38517 shows (python3). Only type in the qa-fixture terminal.",
+      "judge": "pass if 38517 shows, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 407 318",
+        "scripts/app-click.sh 860 500",
+        "scripts/app-key.sh ctrl-c"
+      ]
+    },
+    {
+      "id": "app-prt-04",
+      "title": "Stopped server port goes away",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 407 318",
+        "scripts/app-click.sh 860 500",
+        "scripts/app-key.sh ctrl-c",
+        "sleep 4",
+        "scripts/app-click.sh 448 318",
+        "sleep 3",
+        "scripts/app-shot.sh app-prt-04"
+      ],
+      "expect": "After app-prt-03, port 38517 is gone.",
+      "judge": "pass if 38517 is not listed, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-prt-05",
+      "title": "Ports row shows process name",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 448 318",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-prt-05"
+      ],
+      "expect": "Each row names its process.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-prt-06",
+      "title": "Ports tab after cmd-j toggle",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 448 318",
+        "scripts/app-key.sh cmd-j",
+        "scripts/app-key.sh cmd-j",
+        "sleep 1",
+        "scripts/app-shot.sh app-prt-06"
+      ],
+      "expect": "The Ports tab is still selected.",
+      "judge": "pass if Ports is still the active tab, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-prt-07",
+      "title": "Status bar port count",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-prt-07"
+      ],
+      "expect": "The status bar port icon count equals the Ports tab count.",
+      "judge": "pass if equal, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-prt-08",
+      "title": "Ports filter setting ports.visible",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 448 318",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-prt-08"
+      ],
+      "expect": "With ports.visible empty, all ports show.",
+      "judge": "pass if many rows show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

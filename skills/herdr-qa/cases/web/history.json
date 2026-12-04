@@ -1,0 +1,132 @@
+{
+  "area": "Git History",
+  "cases": [
+    {
+      "id": "web-his-01",
+      "title": "Git History lists the fixture commits",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-his-01",
+        "scripts/web-shot.sh web-his-01"
+      ],
+      "expect": "The view lists 'qa: extend notes', 'qa: add sub' and 'qa: initial fixture'.",
+      "judge": "pass if web-his-01.txt contains 'qa: extend notes'; fail if the view is empty",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-02",
+      "title": "Commit search box shows",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#sidebar-body input[placeholder=\"Search commits\"]'",
+        "scripts/web-shot.sh web-his-02"
+      ],
+      "expect": "A 'Search commits' box shows (count 1).",
+      "judge": "pass if count is 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-03",
+      "title": "Searching commits filters the list",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '#sidebar-body input[placeholder=\"Search commits\"]' 'add sub'",
+        "sleep 1.5",
+        "scripts/web-do.sh text '#sidebar-body' web-his-03"
+      ],
+      "expect": "Only 'qa: add sub' shows.",
+      "judge": "pass if web-his-03.txt contains 'add sub' and not 'extend notes', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-04",
+      "title": "Clicking a commit shows its files",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body :text(\"qa: add sub\")'",
+        "sleep 1.5",
+        "scripts/web-do.sh text '#editor-body' web-his-04",
+        "scripts/web-shot.sh web-his-04"
+      ],
+      "expect": "The commit details show src/util.js.",
+      "judge": "pass if web-his-04.txt contains 'util.js', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-05",
+      "title": "Author shows herdr-qa",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-his-05"
+      ],
+      "expect": "Commit rows show the author herdr-qa.",
+      "judge": "pass if web-his-05.txt contains 'herdr-qa', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-06",
+      "title": "Branch label main shows on the top commit",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-his-06"
+      ],
+      "expect": "The top commit has a 'main' label.",
+      "judge": "pass if web-his-06.txt contains 'main', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-07",
+      "title": "Title reads Git History",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-title' web-his-07"
+      ],
+      "expect": "The sidebar title is 'Git History'.",
+      "judge": "pass if web-his-07.txt contains 'Git History', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-his-08",
+      "title": "History of root two",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view history",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-his-08"
+      ],
+      "expect": "'qa: two initial' shows (or a repo picker lets you choose two).",
+      "judge": "pass if web-his-08.txt contains 'two initial' or a repo picker for two shows; else fail",
+      "cleanup": []
+    }
+  ]
+}

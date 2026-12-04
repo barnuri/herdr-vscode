@@ -1,0 +1,147 @@
+{
+  "area": "Search",
+  "cases": [
+    {
+      "id": "web-sea-01",
+      "title": "Text search finds QA_NEEDLE in 4 files",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' QA_NEEDLE",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh text '.search-view .view-results' web-sea-01"
+      ],
+      "expect": "Results list docs/guide.md, notes.txt, src/app.js and b.txt.",
+      "judge": "pass if evidence/web-sea-01.txt contains all 4 names, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-02",
+      "title": "No match shows an empty result",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' zz_no_such_text_qa",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh text '.search-view' web-sea-02",
+        "scripts/web-shot.sh web-sea-02"
+      ],
+      "expect": "The results area says no results (or is empty), and shows no error.",
+      "judge": "pass if no file name shows in web-sea-02.txt and no error text; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-03",
+      "title": "Clicking a result opens the file",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' QA_NEEDLE",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh click '.search-view .search-row:has-text(\"alpha line\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-sea-03"
+      ],
+      "expect": "notes.txt opens in the editor.",
+      "judge": "pass if evidence/web-sea-03.txt contains 'notes.txt' or 'QA_NEEDLE alpha line', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-04",
+      "title": "Result rows show the line number",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' qaGreeting",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh text '.search-view .view-results' web-sea-04"
+      ],
+      "expect": "src/app.js shows with line 2.",
+      "judge": "pass if web-sea-04.txt contains 'src/app.js' and '2', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-05",
+      "title": "Search is case-insensitive by default",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' qa_needle",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh text '.search-view .view-results' web-sea-05"
+      ],
+      "expect": "The same 4 files as for QA_NEEDLE show (search.caseSensitive defaults to false).",
+      "judge": "pass if notes.txt and b.txt show, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-06",
+      "title": "Search covers both roots",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' 'file in folder two'",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh text '.search-view .view-results' web-sea-06"
+      ],
+      "expect": "b.txt (root two) shows.",
+      "judge": "pass if web-sea-06.txt contains 'b.txt', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-07",
+      "title": "Search with special characters does not error",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' '(a, b)'",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh text '.search-view' web-sea-07"
+      ],
+      "expect": "src/util.js shows (it has 'add(a, b)'). No regex error shows.",
+      "judge": "pass if web-sea-07.txt contains 'util.js' and no 'error'; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-sea-08",
+      "title": "Clearing the box clears the results",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '.search-view .view-input' QA_NEEDLE",
+        "scripts/web-do.sh press Enter",
+        "sleep 2",
+        "scripts/web-do.sh fill '.search-view .view-input' ''",
+        "scripts/web-do.sh press Enter",
+        "sleep 1.5",
+        "scripts/web-do.sh text '.search-view' web-sea-08"
+      ],
+      "expect": "With an empty box no result rows show.",
+      "judge": "pass if web-sea-08.txt does not contain 'notes.txt'; else fail",
+      "cleanup": []
+    }
+  ]
+}

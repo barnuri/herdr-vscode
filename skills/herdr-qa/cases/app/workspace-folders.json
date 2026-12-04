@@ -1,0 +1,182 @@
+{
+  "area": "Workspace folders",
+  "cases": [
+    {
+      "id": "app-wsf-01",
+      "title": "Open the fixture workspace",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-shot.sh app-wsf-01"
+      ],
+      "expect": "The Explorer title reads 'qa (Workspace)' with roots one and two, each with branch main.",
+      "judge": "pass if the shot shows qa (Workspace), one, two, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-wsf-02",
+      "title": "Close the workspace",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh close",
+        "scripts/app-shot.sh app-wsf-02"
+      ],
+      "expect": "The Explorer shows 'No workspace open' and an Open Workspace… button.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-workspace.sh open"
+      ]
+    },
+    {
+      "id": "app-wsf-03",
+      "title": "Expand root one",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-click.sh 50 121",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-wsf-03"
+      ],
+      "expect": "Root one expands and shows docs, src, README.md, notes.txt.",
+      "judge": "pass if these show, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 50 121"
+      ]
+    },
+    {
+      "id": "app-wsf-04",
+      "title": "Filter box filters files",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-click.sh 178 100",
+        "scripts/app-key.sh type notes",
+        "sleep 1",
+        "scripts/app-shot.sh app-wsf-04"
+      ],
+      "expect": "Only notes.txt shows under one.",
+      "judge": "pass if notes.txt shows and other files do not, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 178 100",
+        "scripts/app-key.sh cmd-a",
+        "scripts/app-key.sh backspace"
+      ]
+    },
+    {
+      "id": "app-wsf-05",
+      "title": "Dirty root shows a change dot",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-shot.sh app-wsf-05"
+      ],
+      "expect": "Root one has a yellow dot (it has changes). Root two has none.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-wsf-06",
+      "title": "Refresh button keeps the roots",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-click.sh 289 74",
+        "sleep 1",
+        "scripts/app-shot.sh app-wsf-06"
+      ],
+      "expect": "Roots one and two still show.",
+      "judge": "pass if they show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-wsf-07",
+      "title": "Collapse All",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-click.sh 50 121",
+        "sleep 0.5",
+        "scripts/app-click.sh 271 74",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-wsf-07"
+      ],
+      "expect": "All roots are collapsed.",
+      "judge": "pass if no file rows show under one, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-wsf-08",
+      "title": "Explorer menu lists workspace actions",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-click.sh 307 74",
+        "sleep 0.7",
+        "scripts/app-shot.sh app-wsf-08"
+      ],
+      "expect": "The menu shows Add Folder, New Workspace, Open Workspace, Reveal, Close Workspace.",
+      "judge": "pass if all show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-wsf-09",
+      "title": "Workspace title in the title bar",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-workspace.sh open",
+        "scripts/app-shot.sh app-wsf-09"
+      ],
+      "expect": "The title bar search box reads 'qa (Workspace)'.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

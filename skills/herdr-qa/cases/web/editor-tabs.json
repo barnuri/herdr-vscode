@@ -1,0 +1,142 @@
+{
+  "area": "Editor tabs and previews",
+  "cases": [
+    {
+      "id": "web-tab-01",
+      "title": "Opening a file adds a tab",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#tabs' web-tab-01"
+      ],
+      "expect": "A tab named README.md shows.",
+      "judge": "pass if web-tab-01.txt contains 'README.md', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-02",
+      "title": "Two files make two tabs",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "sleep 1",
+        "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1",
+        "scripts/web-do.sh count '#tabs .tab'",
+        "scripts/web-do.sh text '#tabs' web-tab-02"
+      ],
+      "expect": "Both README.md and notes.txt have tabs (the double-click pins notes.txt).",
+      "judge": "pass if web-tab-02.txt contains both names, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-03",
+      "title": "Clicking a tab switches the editor",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1",
+        "scripts/web-do.sh click '#tabs .tab-select[title=\"README.md\"]'",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-tab-03"
+      ],
+      "expect": "The editor shows README.md.",
+      "judge": "pass if web-tab-03.txt contains 'QA Fixture One' or 'README.md', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-04",
+      "title": "Close button closes the tab",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1",
+        "scripts/web-do.sh click '#tabs .tab-close[aria-label=\"Close notes.txt\"]'",
+        "sleep 1",
+        "scripts/web-do.sh text '#tabs' web-tab-04"
+      ],
+      "expect": "No notes.txt tab is left.",
+      "judge": "pass if web-tab-04.txt does not contain 'notes.txt', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-05",
+      "title": "Active tab is marked",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#tabs .tab.active' web-tab-05"
+      ],
+      "expect": "The active tab is README.md.",
+      "judge": "pass if web-tab-05.txt contains 'README.md', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-06",
+      "title": "Tab shows the file icon",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"package.json\")'",
+        "sleep 1",
+        "scripts/web-do.sh count '#tabs .tab .file-icon'",
+        "scripts/web-shot.sh web-tab-06"
+      ],
+      "expect": "Each tab has a file icon (count is at least 1).",
+      "judge": "pass if count >= 1 and the screenshot shows icons in the tabs; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-07",
+      "title": "Markdown preview renders",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "sleep 1.5",
+        "scripts/web-shot.sh web-tab-07"
+      ],
+      "expect": "README.md shows rendered (heading 'QA Fixture One', bullet list) or as text with no error.",
+      "judge": "pass if the screenshot shows the README content; fail on an error or blank editor",
+      "cleanup": []
+    },
+    {
+      "id": "web-tab-08",
+      "title": "HTML file opens",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"page.html\")'",
+        "sleep 1.5",
+        "scripts/web-shot.sh web-tab-08"
+      ],
+      "expect": "page.html shows its source or a preview with 'QA Fixture Page'.",
+      "judge": "pass if the screenshot shows 'QA Fixture Page'; else fail",
+      "cleanup": []
+    }
+  ]
+}

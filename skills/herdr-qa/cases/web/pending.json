@@ -1,0 +1,135 @@
+{
+  "area": "Pending repos",
+  "cases": [
+    {
+      "id": "web-pen-01",
+      "title": "Pending Repos view loads",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-pen-01",
+        "scripts/web-shot.sh web-pen-01"
+      ],
+      "expect": "The view lists repos with uncommitted or unpushed work, or says none. No error.",
+      "judge": "fail on error text, else pass",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-02",
+      "title": "Rows show a repo and its state",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#sidebar-body .repo-row'",
+        "scripts/web-do.sh text '#sidebar-body' web-pen-02"
+      ],
+      "expect": "Each row shows a repo name and counts such as ↑ ? ±.",
+      "judge": "pass if rows show counts, or count is 0 with an empty message; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-03",
+      "title": "Toolbar shows refresh",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body .view-toolbar' web-pen-03"
+      ],
+      "expect": "A toolbar shows.",
+      "judge": "pass if not empty, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-04",
+      "title": "Refresh keeps the list",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .view-toolbar button'",
+        "sleep 4",
+        "scripts/web-do.sh text '#sidebar-body' web-pen-04"
+      ],
+      "expect": "The list shows again after the audit.",
+      "judge": "pass if no error, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-05",
+      "title": "Title reads Pending Repos",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-title' web-pen-05"
+      ],
+      "expect": "Title 'Pending Repos'.",
+      "judge": "pass if it contains 'Pending', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-06",
+      "title": "Activity badge matches the row count",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#sidebar-body .repo-row'",
+        "scripts/web-shot.sh web-pen-06"
+      ],
+      "expect": "The Pending Repos activity icon badge equals the row count.",
+      "judge": "pass if they are equal (or no badge and 0 rows), else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-07",
+      "title": "View survives reload",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh reload",
+        "scripts/web-do.sh view pending",
+        "sleep 3",
+        "scripts/web-do.sh text '#sidebar-body' web-pen-07"
+      ],
+      "expect": "The list shows again.",
+      "judge": "pass if not empty, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-pen-08",
+      "title": "Hover on a row",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh hover '#sidebar-body .repo-row'",
+        "sleep 0.5",
+        "scripts/web-shot.sh web-pen-08"
+      ],
+      "expect": "The row highlights. Do not click actions (they act on real repos).",
+      "judge": "pass if highlighted or no rows exist; else fail",
+      "cleanup": []
+    }
+  ]
+}

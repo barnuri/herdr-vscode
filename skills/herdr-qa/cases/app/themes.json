@@ -1,0 +1,164 @@
+{
+  "area": "Themes",
+  "cases": [
+    {
+      "id": "app-thm-01",
+      "title": "Switch to the moss theme",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh app.theme --name moss",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-thm-01"
+      ],
+      "expect": "The window turns dark green (moss). app-shot prints lit below 0.5 (dark-modern prints about 0.86).",
+      "judge": "pass if lit < 0.5 in the app-shot line, else fail",
+      "cleanup": [
+        "scripts/app-do.sh app.theme --name herdr-vscode-dark-modern"
+      ]
+    },
+    {
+      "id": "app-thm-02",
+      "title": "Switch back to dark-modern",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh app.theme --name moss",
+        "sleep 1",
+        "scripts/app-do.sh app.theme --name herdr-vscode-dark-modern",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-thm-02"
+      ],
+      "expect": "The window is dark-modern again (lit above 0.5).",
+      "judge": "pass if lit > 0.5 in the app-shot line, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-thm-03",
+      "title": "Text stays readable in the moss theme",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh app.theme --name moss",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-thm-03"
+      ],
+      "expect": "Explorer, tab and terminal text is light on dark, readable.",
+      "judge": "pass if all text in the shot is readable, else fail",
+      "cleanup": [
+        "scripts/app-do.sh app.theme --name herdr-vscode-dark-modern"
+      ]
+    },
+    {
+      "id": "app-thm-04",
+      "title": "Theme picker in palette",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'color theme'",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-thm-04"
+      ],
+      "expect": "A 'Color Theme' command shows.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-thm-05",
+      "title": "Unknown theme name is refused",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh app.theme --name no-such-theme-qa > \"$QA_OUT/evidence/app-thm-05.txt\"; cat \"$QA_OUT/evidence/app-thm-05.txt\""
+      ],
+      "expect": "app-do.sh prints FAIL with a clear error, and the theme does not change.",
+      "judge": "pass if app-thm-05.txt starts with FAIL, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-thm-06",
+      "title": "Status bar color follows the theme",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-thm-06-before",
+        "scripts/app-do.sh app.theme --name moss",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-thm-06"
+      ],
+      "expect": "The status bar (bottom row) color differs from the one in {ID}-before.png.",
+      "judge": "pass if the status bar color changed, else fail",
+      "cleanup": [
+        "scripts/app-do.sh app.theme --name herdr-vscode-dark-modern"
+      ]
+    },
+    {
+      "id": "app-thm-07",
+      "title": "Toggle Follow OS command exists",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Follow OS'",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-thm-07"
+      ],
+      "expect": "'Preferences: Toggle Auto Detect Color Scheme (Follow OS)' shows. Do not run it.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-thm-08",
+      "title": "Theme survives a view switch",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh app.theme --name moss",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child search",
+        "sleep 1",
+        "scripts/app-shot.sh app-thm-08"
+      ],
+      "expect": "The search view shows in the moss theme (lit below 0.5).",
+      "judge": "pass if lit < 0.5 in the app-shot line, else fail",
+      "cleanup": [
+        "scripts/app-do.sh app.theme --name herdr-vscode-dark-modern",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

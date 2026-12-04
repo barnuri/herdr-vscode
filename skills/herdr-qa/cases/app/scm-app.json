@@ -1,0 +1,165 @@
+{
+  "area": "Source Control (app)",
+  "cases": [
+    {
+      "id": "app-scm-01",
+      "title": "Source Control lists the fixture changes",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-scm-01"
+      ],
+      "expect": "util.js, data.json, deleted.txt, untracked.txt show.",
+      "judge": "pass if they show, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-scm-02",
+      "title": "Branch main shows",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-scm-02"
+      ],
+      "expect": "Branch main shows.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-scm-03",
+      "title": "Badge shows 4",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-scm-03"
+      ],
+      "expect": "Source Control activity badge shows 4.",
+      "judge": "pass if 4, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-scm-04",
+      "title": "Staged group",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-scm-04"
+      ],
+      "expect": "A Staged Changes group has data.json and deleted.txt.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-scm-05",
+      "title": "View as tree toggle",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-changes.viewAsTree",
+        "sleep 1",
+        "scripts/app-shot.sh app-scm-05"
+      ],
+      "expect": "Changes show as a folder tree (src › util.js).",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-do.sh herdr-vscode-changes.viewAsList"
+      ]
+    },
+    {
+      "id": "app-scm-06",
+      "title": "View as list toggle",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-do.sh herdr-vscode-changes.viewAsList",
+        "sleep 1",
+        "scripts/app-shot.sh app-scm-06"
+      ],
+      "expect": "Changes show as a flat list.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-scm-07",
+      "title": "Git History view lists commits",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child history",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-scm-07"
+      ],
+      "expect": "'qa: extend notes' etc show.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-scm-08",
+      "title": "CI view loads",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child ci",
+        "sleep 2",
+        "scripts/app-shot.sh app-scm-08"
+      ],
+      "expect": "CI view shows with no error.",
+      "judge": "pass if no error, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

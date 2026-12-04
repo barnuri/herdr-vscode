@@ -1,0 +1,158 @@
+{
+  "area": "Terminal panel",
+  "cases": [
+    {
+      "id": "web-ter-01",
+      "title": "Panel shows with a terminal list",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#panel'",
+        "scripts/web-do.sh text '#terminal-list' web-ter-01",
+        "scripts/web-shot.sh web-ter-01"
+      ],
+      "expect": "The bottom panel shows and lists terminals.",
+      "judge": "pass if web-ter-01.txt lists at least 1 terminal, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ter-02",
+      "title": "New terminal button adds a terminal",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#terminal-list > *'",
+        "scripts/web-do.sh click '#term-new'",
+        "sleep 2",
+        "scripts/web-do.sh count '#terminal-list > *'",
+        "scripts/web-do.sh text '#terminal-list' web-ter-02"
+      ],
+      "expect": "The 2nd count is 1 higher than the 1st. Only type into the terminal this case made with #term-new. Never type into, or kill, any other terminal: they are the user's.",
+      "judge": "pass if the count went up by 1, else fail",
+      "cleanup": [
+        "Kill only the terminal you made: click it in #terminal-list, then web-do.sh click '#term-kill'"
+      ]
+    },
+    {
+      "id": "web-ter-03",
+      "title": "Typing in the new terminal runs a command",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#term-new'",
+        "sleep 2",
+        "scripts/web-do.sh click '#terminal-host'",
+        "scripts/web-do.sh type 'echo QA_TERM_OK'",
+        "scripts/web-do.sh press Enter",
+        "sleep 1.5",
+        "scripts/web-do.sh text '#terminal-host' web-ter-03"
+      ],
+      "expect": "The terminal shows QA_TERM_OK. Only type into the terminal this case made with #term-new. Never type into, or kill, any other terminal: they are the user's.",
+      "judge": "pass if web-ter-03.txt contains QA_TERM_OK twice (the command and its output), else fail",
+      "cleanup": [
+        "scripts/web-do.sh click '#term-kill' (the new terminal is still the active one)"
+      ]
+    },
+    {
+      "id": "web-ter-04",
+      "title": "Kill button removes the new terminal",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#term-new'",
+        "sleep 2",
+        "scripts/web-do.sh count '#terminal-list > *'",
+        "scripts/web-do.sh click '#term-kill'",
+        "sleep 2",
+        "scripts/web-do.sh count '#terminal-list > *'",
+        "scripts/web-do.sh text '#terminal-list' web-ter-04"
+      ],
+      "expect": "The 2nd count is 1 lower. Only type into the terminal this case made with #term-new. Never type into, or kill, any other terminal: they are the user's.",
+      "judge": "pass if the count went down by 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ter-05",
+      "title": "Ctrl+` toggles the terminal panel",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh press Control+Backquote",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-05-a",
+        "scripts/web-do.sh press Control+Backquote",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-05"
+      ],
+      "expect": "The panel hides after the 1st key and shows after the 2nd.",
+      "judge": "pass if web-ter-05-a.png has no panel and web-ter-05.png has it, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ter-06",
+      "title": "Panel close button hides the panel",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#panel-close'",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-06"
+      ],
+      "expect": "The panel hides.",
+      "judge": "pass if the screenshot has no bottom panel, else fail",
+      "cleanup": [
+        "scripts/web-do.sh press Control+Backquote"
+      ]
+    },
+    {
+      "id": "web-ter-07",
+      "title": "Cmd+J toggles the panel",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh press Meta+j",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-07-a",
+        "scripts/web-do.sh press Meta+j",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-07"
+      ],
+      "expect": "The panel toggles off, then on.",
+      "judge": "pass if the 2 screenshots differ in the bottom panel, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-ter-08",
+      "title": "Cmd+B toggles the sidebar",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh press Meta+b",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-08-a",
+        "scripts/web-do.sh press Meta+b",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-ter-08"
+      ],
+      "expect": "The sidebar hides, then shows.",
+      "judge": "pass if web-ter-08-a.png has no sidebar and web-ter-08.png has it, else fail",
+      "cleanup": []
+    }
+  ]
+}

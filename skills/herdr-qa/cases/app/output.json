@@ -1,0 +1,168 @@
+{
+  "area": "Output",
+  "cases": [
+    {
+      "id": "app-out-01",
+      "title": "Output tab shows a channel",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 504 318",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-out-01"
+      ],
+      "expect": "The Output tab shows log lines and a channel picker (git, all, web). The panel tab X Y here are for the default layout (Problems 358,318; Terminal 407,318; Ports 448,318; Output 504,318). If the shot shows them elsewhere, read X Y off it.",
+      "judge": "pass if it shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-out-02",
+      "title": "Only one Output tab",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-out-02"
+      ],
+      "expect": "The panel head has 1 'Output' tab.",
+      "judge": "fail if 2 tabs are named Output, else pass",
+      "cleanup": [],
+      "severity": "low"
+    },
+    {
+      "id": "app-out-03",
+      "title": "Switch channel to all",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 504 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-out-03-a",
+        "Read the channel picker X Y off app-out-03-a.png, click it, choose 'all'",
+        "sleep 1",
+        "scripts/app-shot.sh app-out-03"
+      ],
+      "expect": "The channel shows 'all' with lines from many sources.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-out-04",
+      "title": "Output updates after a git action",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 504 318",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 3",
+        "scripts/app-shot.sh app-out-04"
+      ],
+      "expect": "New git lines show in the git channel.",
+      "judge": "pass if git lines show, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-out-05",
+      "title": "Second Output tab content",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 546 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-out-05"
+      ],
+      "expect": "If a 2nd Output tab exists, it shows something different from the first.",
+      "judge": "pass if it differs or there is only 1 tab, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-out-06",
+      "title": "Output scrolls",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 504 318",
+        "scripts/app-click.sh scroll 860 500 -5",
+        "sleep 0.5",
+        "scripts/app-shot.sh app-out-06"
+      ],
+      "expect": "The log scrolls up.",
+      "judge": "pass if the text moved, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-out-07",
+      "title": "Output tab persists panel.view",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 504 318",
+        "sleep 1",
+        "node -e 'console.log(JSON.stringify(require(process.env.HOME+\"/.config/herdr-vscode/settings.json\").panel||{}))' > \"$QA_OUT/evidence/app-out-07.txt\"; cat \"$QA_OUT/evidence/app-out-07.txt\""
+      ],
+      "expect": "settings.json panel.view is 'output'.",
+      "judge": "pass if app-out-07.txt contains output, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-out-08",
+      "title": "Back to Terminal tab",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 504 318",
+        "scripts/app-click.sh 407 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-out-08"
+      ],
+      "expect": "The terminal shows again.",
+      "judge": "pass if the terminal shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

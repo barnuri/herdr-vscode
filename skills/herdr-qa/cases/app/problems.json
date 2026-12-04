@@ -1,0 +1,179 @@
+{
+  "area": "Problems",
+  "cases": [
+    {
+      "id": "app-prb-01",
+      "title": "Problems tab opens",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 358 318",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-prb-01"
+      ],
+      "expect": "The Problems tab shows a list or 'No problems'. The panel tab X Y here are for the default layout (Problems 358,318; Terminal 407,318; Ports 448,318; Output 504,318). If the shot shows them elsewhere, read X Y off it.",
+      "judge": "pass if it shows with no error, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-prb-02",
+      "title": "Status bar counts match the list",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 358 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-prb-02"
+      ],
+      "expect": "The ✕ and ⚠ counts in the status bar equal the Problems list.",
+      "judge": "pass if equal, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-prb-03",
+      "title": "Clicking the status bar counts opens Problems",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 135 712",
+        "sleep 1",
+        "scripts/app-shot.sh app-prb-03"
+      ],
+      "expect": "The Problems tab shows.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-prb-04",
+      "title": "A broken JSON file reports a problem",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "printf '{ \"a\": ,\\n' > \"$QA_FIXTURE/one/bad.json\"",
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type bad.json",
+        "scripts/app-key.sh enter",
+        "sleep 2",
+        "scripts/app-click.sh 358 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-prb-04"
+      ],
+      "expect": "Problems lists an error in bad.json.",
+      "judge": "pass if bad.json shows in Problems, else fail",
+      "cleanup": [
+        "trash \"$QA_FIXTURE/one/bad.json\"",
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-prb-05",
+      "title": "Clicking a problem opens the file",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "printf '{ \"a\": ,\\n' > \"$QA_FIXTURE/one/bad.json\"",
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type bad.json",
+        "scripts/app-key.sh enter",
+        "sleep 2",
+        "scripts/app-click.sh 358 318",
+        "scripts/app-shot.sh app-prb-05-a",
+        "Read the bad.json problem row X Y off app-prb-05-a.png and click it",
+        "sleep 1",
+        "scripts/app-shot.sh app-prb-05"
+      ],
+      "expect": "bad.json opens at the error.",
+      "judge": "pass if so, else fail",
+      "cleanup": [
+        "trash \"$QA_FIXTURE/one/bad.json\"",
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-prb-06",
+      "title": "Fixed file clears its problem",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "printf '{ \"a\": 1 }\\n' > \"$QA_FIXTURE/one/bad.json\"",
+        "sleep 3",
+        "scripts/app-click.sh 358 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-prb-06"
+      ],
+      "expect": "No bad.json problem is left.",
+      "judge": "pass if no bad.json row, else fail",
+      "cleanup": [
+        "trash \"$QA_FIXTURE/one/bad.json\"",
+        "scripts/app-click.sh 407 318"
+      ]
+    },
+    {
+      "id": "app-prb-07",
+      "title": "Language server error toast",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-prb-07"
+      ],
+      "expect": "No 'Language server Error: socket read failed' toast shows.",
+      "judge": "fail if that toast shows, else pass",
+      "cleanup": [],
+      "severity": "low"
+    },
+    {
+      "id": "app-prb-08",
+      "title": "Problems tab with no problems",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 358 318",
+        "sleep 1",
+        "scripts/app-shot.sh app-prb-08"
+      ],
+      "expect": "With no problems, a 'No problems' message shows (not a blank area).",
+      "judge": "pass if a message shows, else fail",
+      "cleanup": [
+        "scripts/app-click.sh 407 318"
+      ]
+    }
+  ]
+}

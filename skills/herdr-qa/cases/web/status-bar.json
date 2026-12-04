@@ -1,0 +1,145 @@
+{
+  "area": "Status bar",
+  "cases": [
+    {
+      "id": "web-st-01",
+      "title": "Status bar shows the repo and branch",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#statusbar' web-st-01",
+        "scripts/web-shot.sh web-st-01"
+      ],
+      "expect": "The status bar shows repo one and branch main.",
+      "judge": "pass if web-st-01.txt contains 'main'; fail if it only shows 'one clean' with no branch",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-02",
+      "title": "Status bar shows changes for a dirty repo",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#statusbar' web-st-02"
+      ],
+      "expect": "Repo one has 4 changes, so the bar does not say 'clean'.",
+      "judge": "fail if web-st-02.txt contains 'clean'; else pass",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-03",
+      "title": "Problems counts show",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#statusbar' web-st-03"
+      ],
+      "expect": "Error and warning counts show (0 0).",
+      "judge": "pass if numbers show, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-04",
+      "title": "Status bar is present on every view",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh view search",
+        "scripts/web-do.sh count '#statusbar'",
+        "scripts/web-do.sh view scm",
+        "scripts/web-do.sh count '#statusbar'",
+        "scripts/web-do.sh text '#statusbar' web-st-04"
+      ],
+      "expect": "count prints 1 both times.",
+      "judge": "pass if both counts are 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-05",
+      "title": "Clicking the branch item does not error",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#statusbar :text(\"one\")'",
+        "sleep 1",
+        "scripts/web-shot.sh web-st-05",
+        "scripts/web-do.sh press Escape"
+      ],
+      "expect": "A picker or the Source Control view opens, or nothing happens. No error.",
+      "judge": "pass unless an error shows in the screenshot",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-06",
+      "title": "Status bar text fits on one line",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-shot.sh web-st-06"
+      ],
+      "expect": "No item overlaps another item.",
+      "judge": "pass if the items in the screenshot do not overlap, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-07",
+      "title": "Status bar after a file open",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"package.json\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#statusbar' web-st-07"
+      ],
+      "expect": "The status bar still shows the repo after the file change.",
+      "judge": "pass if web-st-07.txt is not empty, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-st-08",
+      "title": "Status bar updates after reload",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh reload",
+        "sleep 2",
+        "scripts/web-do.sh text '#statusbar' web-st-08"
+      ],
+      "expect": "Same items as before the reload.",
+      "judge": "pass if web-st-08.txt is not empty, else fail",
+      "cleanup": []
+    }
+  ]
+}

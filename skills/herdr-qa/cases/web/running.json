@@ -1,0 +1,139 @@
+{
+  "area": "Running view",
+  "cases": [
+    {
+      "id": "web-run-01",
+      "title": "Running view lists spaces and terminals",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-run-01",
+        "scripts/web-shot.sh web-run-01"
+      ],
+      "expect": "The view shows cards with running terminals.",
+      "judge": "pass if web-run-01.txt is not empty and has no error, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-02",
+      "title": "Each row has a status",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#sidebar-body .running-row'",
+        "scripts/web-shot.sh web-run-02"
+      ],
+      "expect": "At least 1 .running-row shows.",
+      "judge": "pass if count >= 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-03",
+      "title": "Title reads Running",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-title' web-run-03"
+      ],
+      "expect": "Title 'Running'.",
+      "judge": "pass if it contains 'Running', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-04",
+      "title": "Toolbar shows",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#sidebar-body .view-toolbar'",
+        "scripts/web-do.sh text '#sidebar-body .view-toolbar' web-run-04"
+      ],
+      "expect": "A toolbar shows (count 1).",
+      "judge": "pass if count is 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-05",
+      "title": "The qa-fixture space shows when the app space is open",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/app-space.sh show",
+        "sleep 2",
+        "scripts/web-do.sh reload",
+        "scripts/web-do.sh view running",
+        "sleep 2",
+        "scripts/web-do.sh text '#sidebar-body' web-run-05"
+      ],
+      "expect": "A row for herdr-qa-fixture (or qa-fixture) shows.",
+      "judge": "pass if web-run-05.txt contains 'qa-fixture', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-06",
+      "title": "Hover shows row actions",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh hover '#sidebar-body .running-row'",
+        "sleep 0.5",
+        "scripts/web-shot.sh web-run-06"
+      ],
+      "expect": "Action buttons show on the hovered row. Do not click them (they act on real terminals).",
+      "judge": "pass if the screenshot shows action buttons, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-07",
+      "title": "View survives reload",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh reload",
+        "sleep 2",
+        "scripts/web-do.sh view running",
+        "sleep 2",
+        "scripts/web-do.sh text '#sidebar-body' web-run-07"
+      ],
+      "expect": "The list shows again.",
+      "judge": "pass if not empty, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-run-08",
+      "title": "Agent rows show an agent status",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view running",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-run-08"
+      ],
+      "expect": "If an agent runs, its row shows a status such as working, idle or done.",
+      "judge": "pass if each agent row has a status word or there are no agent rows; else fail",
+      "cleanup": []
+    }
+  ]
+}

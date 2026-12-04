@@ -1,0 +1,142 @@
+{
+  "area": "Projects",
+  "cases": [
+    {
+      "id": "web-prj-01",
+      "title": "Projects view lists projects",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh text '#sidebar-body' web-prj-01",
+        "scripts/web-shot.sh web-prj-01"
+      ],
+      "expect": "At least 1 project row shows.",
+      "judge": "pass if count >= 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-02",
+      "title": "Filter narrows the list",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' herdr",
+        "sleep 1",
+        "scripts/web-do.sh text '#sidebar-body' web-prj-02"
+      ],
+      "expect": "Only rows with 'herdr' show.",
+      "judge": "pass if every row in web-prj-02.txt contains 'herdr' (case-insensitive), else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-03",
+      "title": "Filter with no match shows empty",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' zzqq_none",
+        "sleep 1",
+        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh text '#sidebar-body' web-prj-03"
+      ],
+      "expect": "count is 0.",
+      "judge": "pass if count is 0, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-04",
+      "title": "Clearing the filter restores the list",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' zzqq_none",
+        "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' ''",
+        "sleep 1",
+        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh text '#sidebar-body' web-prj-04"
+      ],
+      "expect": "count is back to the full number.",
+      "judge": "pass if count >= 1, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-05",
+      "title": "Title reads Projects",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-title' web-prj-05"
+      ],
+      "expect": "Title 'Projects'.",
+      "judge": "pass if it contains 'Projects', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-06",
+      "title": "Rows show a path",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body .project-row' web-prj-06"
+      ],
+      "expect": "The first row shows a name and a folder path.",
+      "judge": "pass if web-prj-06.txt contains '/', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-07",
+      "title": "Hover on a row shows its actions",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh hover '#sidebar-body .project-row'",
+        "sleep 0.5",
+        "scripts/web-shot.sh web-prj-07"
+      ],
+      "expect": "Hover highlights the row. Do not click (it opens a real project).",
+      "judge": "pass if the row is highlighted or shows buttons, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-prj-08",
+      "title": "View survives reload",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view projects",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh reload",
+        "scripts/web-do.sh view projects",
+        "sleep 2",
+        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh text '#sidebar-body' web-prj-08"
+      ],
+      "expect": "Rows show again.",
+      "judge": "pass if count >= 1, else fail",
+      "cleanup": []
+    }
+  ]
+}

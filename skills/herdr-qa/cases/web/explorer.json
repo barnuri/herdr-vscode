@@ -1,0 +1,177 @@
+{
+  "area": "Explorer",
+  "cases": [
+    {
+      "id": "web-exp-01",
+      "title": "Explorer lists both fixture roots",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-exp-01",
+        "scripts/web-shot.sh web-exp-01"
+      ],
+      "expect": "The text shows root one and root two, and the files README.md, notes.txt, package.json under one.",
+      "judge": "pass if evidence/web-exp-01.txt contains 'one', 'two', 'README.md' and 'notes.txt', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-02",
+      "title": "Clicking a file opens it in the editor",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-exp-02"
+      ],
+      "expect": "The editor shows notes.txt with the line 'QA_NEEDLE alpha line'.",
+      "judge": "pass if evidence/web-exp-02.txt contains 'notes.txt'; fail if it shows another file or is empty",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-03",
+      "title": "Folder expands and collapses",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"src\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#sidebar-body' web-exp-03-open",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"src\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#sidebar-body' web-exp-03"
+      ],
+      "expect": "After the 1st click app.js and util.js show under src. After the 2nd click they are hidden.",
+      "judge": "pass if web-exp-03-open.txt contains 'app.js' and web-exp-03.txt does not, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-04",
+      "title": "Nested folder file opens",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"docs\")'",
+        "sleep 1",
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"guide.md\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-exp-04"
+      ],
+      "expect": "The editor shows docs/guide.md with the text 'QA_NEEDLE in docs'.",
+      "judge": "pass if evidence/web-exp-04.txt contains 'guide.md' or 'QA_NEEDLE in docs', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-05",
+      "title": "The .git folder is hidden",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-exp-05"
+      ],
+      "expect": "No '.git' row shows in the tree (VS Code hides .git by default).",
+      "judge": "fail if evidence/web-exp-05.txt contains '.git' as its own entry (not .gitignore); else pass",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-06",
+      "title": "Folder two lists b.txt",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"two\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#sidebar-body' web-exp-06"
+      ],
+      "expect": "b.txt shows under two (expand two first if it was collapsed).",
+      "judge": "pass if evidence/web-exp-06.txt contains 'b.txt', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-07",
+      "title": "Image file opens a preview",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"image.svg\")'",
+        "sleep 1.5",
+        "scripts/web-shot.sh web-exp-07",
+        "scripts/web-do.sh count '#editor-body img, #editor-body svg'"
+      ],
+      "expect": "The editor shows a red square image, not raw SVG text and not an error.",
+      "judge": "pass if the screenshot shows the red square; fail if it shows an error or source text",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-08",
+      "title": "JSON file opens with its content",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"data.json\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-exp-08"
+      ],
+      "expect": "The editor shows data.json with '\"count\": 4' (the staged version on disk).",
+      "judge": "pass if evidence/web-exp-08.txt contains 'data.json'; fail if empty or an error",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-09",
+      "title": "Right-click on a file opens a context menu",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh rclick '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 0.8",
+        "scripts/web-shot.sh web-exp-09",
+        "scripts/web-do.sh press Escape"
+      ],
+      "expect": "A context menu with file actions shows next to the row.",
+      "judge": "pass if the screenshot shows a menu; fail if nothing shows (record what shows)",
+      "cleanup": []
+    },
+    {
+      "id": "web-exp-10",
+      "title": "Untracked file is shown",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh reload"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-exp-10"
+      ],
+      "expect": "untracked.txt shows under one, and deleted.txt does not.",
+      "judge": "pass if web-exp-10.txt contains 'untracked.txt' and not 'deleted.txt', else fail",
+      "cleanup": []
+    }
+  ]
+}

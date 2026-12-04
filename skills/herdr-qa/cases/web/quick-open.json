@@ -1,0 +1,146 @@
+{
+  "area": "Quick Open",
+  "cases": [
+    {
+      "id": "web-qo-01",
+      "title": "Cmd+P opens Quick Open",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh press Meta+p",
+        "sleep 1",
+        "scripts/web-do.sh count '.quick-open-view .view-input'",
+        "scripts/web-shot.sh web-qo-01"
+      ],
+      "expect": "A 'Search files by name' input shows and count prints 1.",
+      "judge": "pass if count is 1 and the screenshot shows the input, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-02",
+      "title": "Typing a name filters the files",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' util",
+        "sleep 1.5",
+        "scripts/web-do.sh text '.quick-open-results' web-qo-02"
+      ],
+      "expect": "src/util.js is in the list.",
+      "judge": "pass if web-qo-02.txt contains 'util.js', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-03",
+      "title": "Enter opens the selected file",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' guide",
+        "sleep 1.5",
+        "scripts/web-do.sh press Enter",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-qo-03"
+      ],
+      "expect": "docs/guide.md opens in the editor.",
+      "judge": "pass if web-qo-03.txt contains 'guide.md' or 'QA_NEEDLE in docs', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-04",
+      "title": "Clicking a row opens the file",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' data",
+        "sleep 1.5",
+        "scripts/web-do.sh click '.quick-open-row:has-text(\"data.json\")'",
+        "sleep 1",
+        "scripts/web-do.sh text '#editor-body' web-qo-04"
+      ],
+      "expect": "data.json opens.",
+      "judge": "pass if web-qo-04.txt contains 'data.json', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-05",
+      "title": "Down arrow moves the selection",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' .js",
+        "sleep 1.5",
+        "scripts/web-do.sh press ArrowDown",
+        "scripts/web-do.sh text '.quick-open-row.selected' web-qo-05"
+      ],
+      "expect": "The 2nd row is selected after one ArrowDown.",
+      "judge": "pass if web-qo-05.txt shows a file name and it is not the 1st row of the list (compare with a web-shot); else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-06",
+      "title": "Fuzzy match on letters",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' pkgjs",
+        "sleep 1.5",
+        "scripts/web-do.sh text '.quick-open-results' web-qo-06"
+      ],
+      "expect": "package.json is in the list (fuzzy match).",
+      "judge": "pass if web-qo-06.txt contains 'package.json', else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-07",
+      "title": "No match shows an empty message",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' zzqq_none",
+        "sleep 1.5",
+        "scripts/web-do.sh text '.quick-open-view' web-qo-07"
+      ],
+      "expect": "An empty-state message shows, no rows, no error.",
+      "judge": "pass if web-qo-07.txt has no file name and no 'error'; else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-qo-08",
+      "title": "Files from root two are listed",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh view quick-open",
+        "scripts/web-do.sh fill '.quick-open-view .view-input' b.txt",
+        "sleep 1.5",
+        "scripts/web-do.sh text '.quick-open-results' web-qo-08"
+      ],
+      "expect": "b.txt from root two is listed.",
+      "judge": "pass if web-qo-08.txt contains 'b.txt', else fail",
+      "cleanup": []
+    }
+  ]
+}
