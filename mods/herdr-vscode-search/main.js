@@ -1,8 +1,9 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec, spaces, panes, appHome, props } from "herdr";
-import { workspace, rootGit, rootOn, ctx, baseName } from "./ws.js";
-import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson, openEditorPaths, filePathspecs, dismissSearchResult, searchEditorText } from "./search-core.js";
+import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, spaces, panes, appHome, props } from "herdr";
+import { workspace, rootExec, rootGit, rootOn, ctx, baseName } from "./ws.js";
+import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson, openEditorPaths, filePathspecs, dismissSearchResult, searchEditorText, searchExcludeMap, searchPathFilter } from "./search-core.js";
+import { CHECK_SIBLINGS_SCRIPT } from "./tree-core.js";
 import { describeTab } from "./kinds.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
@@ -33,6 +34,7 @@ export default class HerdrVscodeSearch extends View {
   // Caps each repo so one big repo can't fill the list.
   static MAX_MATCHES_PER_REPO = 1000;
   static DEBOUNCE_MS = 300;
+  static SETTINGS_REFRESH_MS = 300;
   static GREP_TIMEOUT_MS = 20000;
   static GIT_USAGE_ERROR = 128;
   static INDENT_PX = 14;
@@ -128,6 +130,11 @@ export default class HerdrVscodeSearch extends View {
     if (checking()) {
       return;
     }
+    cx.timer.every(HerdrVscodeSearch.SETTINGS_REFRESH_MS, (/** @type {any} */ timerCx) => {
+      if (this.query.value().trim() && this.exclusionSignature !== this.searchSignature(this.roots())) {
+        this.runSearch(timerCx);
+      }
+    });
     watchLinks(cx);
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
@@ -183,6 +190,17 @@ export default class HerdrVscodeSearch extends View {
     return context.cwd ? [{ name: baseName(context.cwd), path: context.cwd, on: context.on ?? null }] : [];
   }
 
+  /** @param {SearchRoot} root */
+  exclusionMap(root) {
+    const context = { path: root.path, on: rootOn(root) };
+    return searchExcludeMap(getSetting("files", "exclude", {}, context), getSetting("search", "exclude", {}, context), this.opts.ignoreFiles);
+  }
+
+  /** @param {SearchRoot[]} roots */
+  searchSignature(roots) {
+    return JSON.stringify(roots.map((root) => [root.path, rootOn(root), this.exclusionMap(root)]));
+  }
+
   /** @returns {void} */
   clearResult() {
     /** @type {SearchResult | null} */
@@ -211,6 +229,8 @@ export default class HerdrVscodeSearch extends View {
   /** @param {any} cx @returns {void} */
   runSearch(cx) {
     const query = this.query.value();
+    const roots = this.roots();
+    this.exclusionSignature = this.searchSignature(roots);
     if (query.trim()) {
       this.history = rememberSearch(this.history, query, HerdrVscodeSearch.MAX_HISTORY);
       this.historyIndex = -1;
@@ -230,7 +250,6 @@ export default class HerdrVscodeSearch extends View {
     }
     this.searching = true;
     cx.notify();
-    const roots = this.roots();
     const include = this.include.value();
     const exclude = this.exclude.value();
     const editorPaths = this.openEditorsOnly ? this.openEditorScopes(roots) : null;
@@ -264,25 +283,33 @@ export default class HerdrVscodeSearch extends View {
 
   /** @param {SearchRoot} root @param {string} query @param {string} include @param {string} exclude @param {string[] | null} paths @returns {Promise<SearchGroup>} */
   async searchRoot(root, query, include, exclude, paths = null) {
-    /** @param {string[]} args @returns {Promise<any>} */
-    const grep = (/** @type {string[]} */ args) => rootGit(root, args, { timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
     if (paths && paths.length === 0) {
       return { root, files: [], total: 0, truncated: false };
     }
+    const timeout = HerdrVscodeSearch.GREP_TIMEOUT_MS;
+    const excludeMap = this.exclusionMap(root);
+    const options = { ...this.opts, include, exclude, excludeMap };
+    const maxMatches = HerdrVscodeSearch.MAX_MATCHES_PER_REPO;
+    const grep = (/** @type {string[]} */ args) => rootGit(root, args, { timeout }).catch(/** @returns {null} */ () => null);
+    const check = (/** @type {string[]} */ batch) => rootExec(root, "sh", ["-c", CHECK_SIBLINGS_SCRIPT, "herdr-vscode-siblings", ...batch], { timeout }).then((result) => result.code === 0 ? result.stdout : "", () => "");
     const pathspecs = paths ? filePathspecs(paths) : [];
-    // SR-08: a match across lines needs ripgrep (-U); rg exits 1 when nothing matched.
     if (isMultiline(query, this.opts.regex)) {
-      const rg = await exec("rg", rgArgs(query, { ...this.opts, include, exclude, paths }), { cwd: root.path, timeout: HerdrVscodeSearch.GREP_TIMEOUT_MS }).catch(() => /** @type {null} */ (null));
+      const rg = await rootExec(root, "rg", rgArgs(query, { ...options, paths: paths ?? [], filterInclude: true }), { timeout }).catch(/** @returns {null} */ () => null);
       if (rg && (rg.code === 0 || rg.code === 1)) {
-        return { root, ...parseRgJson(rg.code === 0 ? rg.stdout : "", { maxMatches: HerdrVscodeSearch.MAX_MATCHES_PER_REPO }) };
+        const stdout = rg.code === 0 ? rg.stdout : "";
+        const accept = await searchPathFilter(stdout, true, excludeMap, check, include, exclude);
+        return { root, ...parseRgJson(stdout, { maxMatches, accept }) };
       }
     }
-    let result = await grep([...grepArgs(query, { ...this.opts, include, exclude }), ...pathspecs]);
+    const gitOptions = { ...options, include: paths ? "" : include, relative: true };
+    let result = await grep([...grepArgs(query, gitOptions), ...pathspecs]);
     // A git without PCRE gets the same search with POSIX extended regexes.
     if (result?.code === HerdrVscodeSearch.GIT_USAGE_ERROR && /perl|pcre/i.test(result.stderr ?? "")) {
-      result = await grep([...grepArgs(query, { ...this.opts, include, exclude, perl: false }), ...pathspecs]);
+      result = await grep([...grepArgs(query, { ...gitOptions, perl: false }), ...pathspecs]);
     }
-    return { root, ...parseGrep(result?.code === 0 ? result.stdout : "", { maxMatches: HerdrVscodeSearch.MAX_MATCHES_PER_REPO }) };
+    const stdout = result?.code === 0 ? result.stdout : "";
+    const accept = await searchPathFilter(stdout, false, excludeMap, check, paths ? include : "");
+    return { root, ...parseGrep(stdout, { maxMatches, accept }) };
   }
 
   /** @param {SearchGroup[]} groups @param {string} query @returns {void} */

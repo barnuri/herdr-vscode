@@ -11,7 +11,7 @@ import { showInViewer } from "./tabs.js";
 import { toast, logError } from "./log.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot } from "./tree-ui.js";
-import { activeGuideLevel, ignoredPath, problemMarks, treeKeyAction } from "./tree-core.js";
+import { activeGuideLevel, cachedExcludeMatcher, excludedPath, ignoredPath, indexedSiblings, problemMarks, treeKeyAction, visibleTreeEntries } from "./tree-core.js";
 import { mergeProblemChecks } from "./explorer-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { compareFilesTarget } from "./text-core.js";
@@ -177,10 +177,8 @@ export const treeMethods = {
     this.ignored = new Set();
     this.filter = "";
     this.index = null;
-    this.showDots = getSetting("explorer", "showHidden", localStorage.getItem(OLD_DOTS_KEY) !== "0") !== false;
-    whenSettings(cx, () => {
-      this.showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
-    });
+    this.dotDefault = localStorage.getItem(OLD_DOTS_KEY) !== "0";
+    whenSettings(cx);
     this.filterState.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       this.filter = this.filterState.value().trim().toLowerCase();
       if (this.filter && !this.index && !this.indexing) {
@@ -221,11 +219,19 @@ export const treeMethods = {
   /** @param {any} cx */
     this.followReveal(cx);
     const context = ctx();
-    const key = contextKey(context);
+    const key = `${contextKey(context)}:${context.root?.path ?? ""}`;
     if (key !== this.key) {
       this.key = key;
       this.switchTo(context, cx);
       return;
+    }
+    if (this.root) {
+      const { matches, showHidden } = this.exclusionRules();
+      if (this.lastExclusionMatcher !== matches || this.lastShowHidden !== showHidden) {
+        this.lastExclusionMatcher = matches;
+        this.lastShowHidden = showHidden;
+        cx.notify();
+      }
     }
     if (changedAt() !== this.seenChange) {
       this.seenChange = changedAt();
@@ -246,7 +252,8 @@ export const treeMethods = {
       if (this.root) {
         this.saveOpenDirs();
       }
-      this.root = top ?? context.cwd;
+      this.root = context.root?.path ?? top ?? context.cwd;
+      this.gitTop = top;
       this.isRepo = Boolean(top);
       this.on = context.on;
       this.source = context.source;
@@ -341,8 +348,11 @@ export const treeMethods = {
     /** @type {Object<string, string>} */
     const marks = {};
     if (status.code === 0) {
+      const prefix = this.gitTop && this.gitTop !== root ? `${root.slice(this.gitTop.length + 1)}/` : "";
       for (const file of parseStatus(status.stdout).files) {
-        marks[file.path] = file.mark;
+        if (file.path.startsWith(prefix)) {
+          marks[file.path.slice(prefix.length)] = file.mark;
+        }
       }
     }
     this.marks = marks;
@@ -457,16 +467,14 @@ export const treeMethods = {
   },
 
   treeRows() {
+    const { matches, showHidden } = this.exclusionRules();
     /** @type {TreeRow[]} */
     const out = [];
     /** @param {string} rel @param {number} depth */
     const walk = (rel, depth) => {
-      for (const entry of this.entries.get(rel) ?? []) {
+      for (const entry of visibleTreeEntries(matches, rel, this.entries.get(rel) ?? [], showHidden)) {
         if (out.length >= MAX_ROWS) {
           return;
-        }
-        if (!this.showDots && entry.name.startsWith(".")) {
-          continue;
         }
         const path = rel ? `${rel}/${entry.name}` : entry.name;
         const open = entry.dir && this.openDirs.has(path);
@@ -480,12 +488,27 @@ export const treeMethods = {
     return out;
   },
 
+  exclusionRules() {
+    const context = this.root ? { path: this.root, on: this.on ?? null } : null;
+    return {
+      matches: cachedExcludeMatcher(getSetting("files", "exclude", {}, context)),
+      showHidden: this.showHidden(),
+    };
+  },
+
+  showHidden() {
+    return getSetting("explorer", "showHidden", this.dotDefault, this.root ? { path: this.root, on: this.on ?? null } : null) !== false;
+  },
+
   filterRows() {
     if (!this.index) {
       return [];
     }
     const query = this.filter;
+    const { matches, showHidden } = this.exclusionRules();
+    const hasSibling = indexedSiblings(this.index);
     return this.index
+      .filter((/** @type {string} */ path) => !excludedPath(matches, path, showHidden, hasSibling))
       .map((/** @type {string} */ path) => ({ path, score: score(path, query) }))
       .filter((/** @type {{score: number, path: string}} */ hit) => hit.score >= 0)
       .sort((/** @type {{score: number, path: string}} */ a, /** @type {{score: number, path: string}} */ b) => b.score - a.score || a.path.length - b.path.length)
@@ -679,8 +702,7 @@ export const treeMethods = {
   /** @param {any} cx */
   toggleDots(cx) {
   /** @param {any} cx */
-    this.showDots = !this.showDots;
-    setSetting("explorer", "showHidden", this.showDots);
+    setSetting("explorer", "showHidden", getSetting("explorer", "showHidden", this.dotDefault) === false);
     cx.notify();
   },
 
@@ -689,12 +711,13 @@ export const treeMethods = {
   /** @param {any} t */
     const name = this.root ? baseName(this.root) : "Files";
     const changed = Object.keys(this.marks).length;
+    const showHidden = this.showHidden();
     return h_flex().h(36).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
       .child(FileIcon(this.icons, this.root ?? "folder", { dir: true, open: true, size: 15 }))
       .child(div().flex_1().min_w(0).truncate().font_medium().child(name))
       .when(this.source === "active", (el) => el.child(Badge("workspace", t.accent)))
       .when(changed > 0, (el) => el.child(Badge(`${changed}`, t.ansi3)))
-      .child(IconButton({ id: "f-dots", icon: "dot-files", label: this.showDots ? "Hide dotfiles" : "Show dotfiles", active: !this.showDots, onClick: (cx) => this.toggleDots(cx), size: 22 }))
+      .child(IconButton({ id: "f-dots", icon: "dot-files", label: showHidden ? "Hide dotfiles" : "Show dotfiles", active: !showHidden, onClick: (cx) => this.toggleDots(cx), size: 22 }))
       .child(IconButton({ id: "f-collapse", icon: "collapse", label: "Collapse all", onClick: (cx) => this.collapseAll(cx), size: 22 }))
       .child(IconButton({
         id: "f-refresh", icon: "refresh", label: "Refresh", spinning: Boolean(this.reloading), size: 22,

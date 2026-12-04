@@ -1,9 +1,16 @@
 import { topK } from "./perf-core.js";
-export const FIND_FILES_SCRIPT = `cd -- "$1" && if command -v rg >/dev/null 2>&1; then rg --files --hidden -g '!.git' --max-depth 8 2>/dev/null | sed 's|^|./|' | head -n 40000; exit 0; fi; find . -maxdepth 8 \\( -name .git -o -name node_modules -o -name .next -o -name dist -o -name build -o -name target -o -name .venv \\) -prune -o -type f -print 2>/dev/null | head -n 40000`;
+import { excludeMatcher, excludedPath } from "./tree-core.js";
+export const FIND_FILES_SCRIPT = `cd -- "$1" && if command -v rg >/dev/null 2>&1; then rg --files --hidden -g '!.git' --max-depth 8 2>/dev/null | head -n 40000; else find . -maxdepth 8 -name .git -prune -o -type f -print 2>/dev/null | head -n 40000; fi`;
 
 /** @param {string} stdout */
 export function parseFindFiles(stdout) {
   return stdout.split("\n").map((path) => path.replace(/^\.\//, "")).filter(Boolean);
+}
+
+/** @param {string[]} paths @param {unknown} map @param {(path: string) => boolean} hasSibling */
+export function discoverableFiles(paths, map, hasSibling) {
+  const matches = excludeMatcher(map);
+  return paths.filter((rel) => !excludedPath(matches, rel, true, hasSibling));
 }
 
 // Quick Open (⌘P): a word matches a path when its letters appear in order; a contiguous hit in the

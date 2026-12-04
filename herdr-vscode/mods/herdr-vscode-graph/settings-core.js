@@ -118,6 +118,7 @@ const WORKSPACE_SETTINGS = Object.freeze({
   "search.word": "boolean",
   "search.regex": "boolean",
   "search.ignoreFiles": "boolean",
+  "search.exclude": "globMap",
   "find.caseSensitive": "boolean",
   "find.word": "boolean",
   "find.regex": "boolean",
@@ -130,9 +131,9 @@ const WORKSPACE_SETTINGS = Object.freeze({
   "workbench.colorCustomizations": "colorMap",
 });
 
-const RESOURCE_KEYS = new Set(["files.exclude", "files.autoSave", "files.autoSaveDelay", "files.trimTrailingWhitespace", "files.insertFinalNewline", "files.trimFinalNewlines", "files.blame"]);
+const RESOURCE_KEYS = new Set(["files.exclude", "files.autoSave", "files.autoSaveDelay", "files.trimTrailingWhitespace", "files.insertFinalNewline", "files.trimFinalNewlines", "files.blame", "search.exclude", "explorer.showHidden"]);
 /** @param {string} id */
-const languageSetting = (id) => id.startsWith("editor.") || (RESOURCE_KEYS.has(id) && id !== "files.exclude" && id !== "files.blame");
+const languageSetting = (id) => id.startsWith("editor.") || (RESOURCE_KEYS.has(id) && id.startsWith("files.") && id !== "files.exclude" && id !== "files.blame");
 
 const ALIASES = Object.freeze({
   "workbench.editor.tabSizing": "tabs.sizing",
@@ -158,8 +159,10 @@ function workspaceValue(id, value) {
     return normalizeWordWrap(value);
   }
   if (type === "globMap" || type === "colorMap") {
-    const entryType = type === "globMap" ? "boolean" : "string";
-    return isObject(value) ? Object.fromEntries(Object.entries(value).filter(([, entry]) => typeof entry === entryType)) : undefined;
+    if (!isObject(value)) return undefined;
+    return Object.fromEntries(Object.entries(value).filter(([, entry]) => type === "colorMap"
+      ? typeof entry === "string"
+      : typeof entry === "boolean" || (isObject(entry) && typeof entry.when === "string" && entry.when.length > 0)));
   }
   if (type === "number" && !Number.isFinite(value)) {
     return undefined;

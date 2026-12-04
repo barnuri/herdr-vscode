@@ -1126,7 +1126,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
         .child(div().flex_1().min_w(0).pl(6).truncate().font_medium().text_size(TEXT.body).child(HerdrVscodeWorkspace.workspaceTitle(ws)))
         .when(Boolean(ws), (row) => row
           .child(IconButton({ id: "ws-add", icon: "plus", label: "New File", size: 22, onClick: () => post({ cmd: "newUntitled", dir: ws.roots[0]?.path }) }))
-          .child(IconButton({ id: "ws-dots", icon: "dot-files", label: this.showDots ? "Hide dotfiles" : "Show dotfiles", active: !this.showDots, size: 22, onClick: (cx) => this.toggleDots(cx) }))
+          .child(IconButton({ id: "ws-dots", icon: "dot-files", label: this.showDots() ? "Hide dotfiles" : "Show dotfiles", active: !this.showDots(), size: 22, onClick: (cx) => this.toggleDots(cx) }))
           .child(IconButton({ id: "ws-collapse", icon: "collapse", label: "Collapse Folders", size: 22, onClick: (cx) => this.collapseAll(cx) }))
           .child(IconButton({ id: "ws-refresh", icon: "refresh", label: "Refresh", size: 22, spinning: (this.loading?.size ?? 0) > 0, onClick: (cx) => this.refreshEverything(cx) })))
         .child(IconButton({ id: "ws-more", icon: "more", label: "Workspace…", size: 22, onClick: () => this.openMenu({ kind: "header" }) })));

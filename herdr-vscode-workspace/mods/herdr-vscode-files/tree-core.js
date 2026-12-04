@@ -124,7 +124,7 @@ export function compactChain(rel, listing, maxDepth = 32) {
 }
 
 // VS Code's files.exclude: {"**/node_modules": true, "*.log": false}. Glob syntax: "*", "**",
-// "?", "{a,b}". A pattern without "/" matches the name at any depth (VS Code needs "**/" for
+// "?", "[a-z]", "{a,b}". A pattern without "/" matches the name at any depth (VS Code needs "**/" for
 // that, but its defaults all start with it, so the result is the same).
 /** @param {string} glob */
 export function globToRegExp(glob) {
@@ -139,13 +139,18 @@ export function globToRegExp(glob) {
       out += "[^/]*";
     } else if (char === "?") {
       out += "[^/]";
+    } else if (char === "[" && glob.indexOf("]", i + 2) !== -1 && glob[i + 1] !== "]") {
+      const end = glob.indexOf("]", i + 2);
+      const body = glob.slice(i + 1, end).replace(/^!/, "^").replace(/[\\[]/g, "\\$&");
+      out += `(?!/)[${body}]`;
+      i = end;
     } else if (char === "{") {
       const end = glob.indexOf("}", i);
       if (end < 0) {
         out += "\\{";
         continue;
       }
-      out += `(?:${glob.slice(i + 1, end).split(",").map((part) => part.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")).join("|")})`;
+      out += `(?:${glob.slice(i + 1, end).split(",").map((part) => globToRegExp(part).source.slice(1, -1)).join("|")})`;
       i = end;
     } else {
       out += char.replace(/[.+^$()|[\]\\]/g, "\\$&");
@@ -154,12 +159,158 @@ export function globToRegExp(glob) {
   return new RegExp(`^${out}$`);
 }
 
-// A matcher for a files.exclude map: (rel) => true when the path is excluded.
+/** @param {string} glob */
+export function anchoredExcludeGlob(glob) {
+  const clean = glob.replace(/^\.\//, "").replace(/\/+$/, "");
+  const bare = clean.endsWith("/**") ? clean.slice(0, -3) : clean;
+  if (!clean || !bare || bare === "**") {
+    return clean;
+  }
+  return glob.startsWith("./") || bare.includes("/") ? clean.replace(/^\//, "") : `**/${clean}`;
+}
+
+/** @param {string[]} paths */
+export function indexedSiblings(paths) {
+  const entries = new Set(paths);
+  for (const path of paths) {
+    for (let slash = path.lastIndexOf("/"); slash > 0; slash = path.lastIndexOf("/", slash - 1)) {
+      const dir = path.slice(0, slash);
+      if (entries.has(dir)) {
+        break;
+      }
+      entries.add(dir);
+    }
+  }
+  return (/** @type {string} */ path) => entries.has(path);
+}
+
 /** @param {unknown} map */
 export function excludeMatcher(map) {
-  const patterns = map && typeof map === "object" ? Object.entries(/** @type {Record<string, unknown>} */ (map)).filter(([, on]) => on === true).map(([glob]) => glob.replace(/^\.\//, "").replace(/\/+$/, "")) : [];
-  const regexes = patterns.filter(Boolean).map((glob) => (glob.includes("/") ? globToRegExp(glob) : globToRegExp(`**/${glob}`)));
-  return (/** @type {string} */ rel) => regexes.some((regex) => regex.test(rel));
+  const entries = map && typeof map === "object" ? Object.entries(/** @type {Record<string, unknown>} */ (map)) : [];
+  const rules = entries.flatMap(([glob, value]) => {
+    const when = value && typeof value === "object" && "when" in value && typeof value.when === "string" ? value.when : "";
+    const pattern = anchoredExcludeGlob(glob);
+    if (!pattern || (value !== true && !when)) {
+      return [];
+    }
+    try {
+      return [{ regex: globToRegExp(pattern), directory: pattern.endsWith("/**") ? globToRegExp(pattern.slice(0, -3)) : null, when }];
+    } catch {
+      return []; // Ignore an invalid character range, not the rest of the settings.
+    }
+  });
+  return (/** @type {string} */ rel, dir = false, /** @type {(path: string) => boolean} */ hasSibling = () => false) => {
+    for (const rule of rules) {
+      if (!rule.regex.test(rel) && !(dir && rule.directory?.test(rel))) {
+        continue;
+      }
+      if (!rule.when) {
+        return true;
+      }
+      const slash = rel.lastIndexOf("/") + 1;
+      const name = rel.slice(slash);
+      const dot = name.lastIndexOf(".");
+      const sibling = rule.when.replaceAll("$(basename)", () => dot > 0 ? name.slice(0, dot) : name);
+      if (sibling !== name && sibling !== "." && sibling !== ".." && !sibling.includes("/") && hasSibling(rel.slice(0, slash) + sibling)) {
+        return true;
+      }
+    }
+    return false;
+  };
+}
+
+/** @param {unknown} map */
+export function cachedExcludeMatcher(map) {
+  const signature = JSON.stringify(map);
+  let matches = excludeMatchers.get(signature);
+  if (!matches) {
+    matches = excludeMatcher(map);
+    if (excludeMatchers.size === MAX_EXCLUSION_MATCHERS) {
+      const oldest = excludeMatchers.keys().next();
+      if (!oldest.done) {
+        excludeMatchers.delete(oldest.value);
+      }
+    }
+    excludeMatchers.set(signature, matches);
+  }
+  return matches;
+}
+
+/** @type {Map<string, ReturnType<typeof excludeMatcher>>} */
+const excludeMatchers = new Map();
+const MAX_EXCLUSION_MATCHERS = 32;
+
+/** @param {unknown} map */
+export function hasSiblingExcludes(map) {
+  return Boolean(map && typeof map === "object" && Object.values(map).some((entry) => typeof entry?.when === "string" && entry.when));
+}
+
+// Ask the matcher for the sibling paths it needs, then check those names on the root's machine.
+// Listings omit ignored files, and a sibling need not contain a Search match.
+/** @param {ReturnType<typeof excludeMatcher>} matches @param {Iterable<string>} paths */
+export function requiredSiblings(matches, paths) {
+  /** @type {Set<string>} */
+  const needed = new Set();
+  for (const rel of paths) {
+    excludedPath(matches, rel, true, (path) => { needed.add(path); return false; });
+  }
+  return [...needed];
+}
+
+export const CHECK_SIBLINGS_SCRIPT = 'for p do [ -e "$p" ] || [ -L "$p" ] || continue; printf "%s\\0" "$p"; done; exit 0';
+
+/** @param {Iterable<string>} paths @param {(paths: string[]) => Promise<string>} check */
+export async function probeSiblings(paths, check) {
+  const maxBatchChars = 16000;
+  const batches = [];
+  let batch = [];
+  let size = 0;
+  for (const path of paths) {
+    if (size + path.length > maxBatchChars && batch.length) {
+      batches.push(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(path);
+    size += path.length + 1;
+  }
+  if (batch.length) {
+    batches.push(batch);
+  }
+  /** @type {Set<string>} */
+  const present = new Set();
+  for (const batch of batches) {
+    for (const path of (await check(batch)).split("\0")) {
+      if (path) {
+        present.add(path);
+      }
+    }
+  }
+  return (/** @type {string} */ path) => present.has(path);
+}
+
+/** @param {ReturnType<typeof excludeMatcher>} matches @param {string} rel @param {boolean} showHidden @param {(path: string) => boolean} hasSibling */
+export function excludedPath(matches, rel, showHidden, hasSibling) {
+  if (!showHidden && rel.split("/").some((name) => name.startsWith("."))) {
+    return true;
+  }
+  if (matches(rel, false, hasSibling)) {
+    return true;
+  }
+  for (let slash = rel.lastIndexOf("/"); slash > 0; slash = rel.lastIndexOf("/", slash - 1)) {
+    if (matches(rel.slice(0, slash), true, hasSibling)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** @param {ReturnType<typeof excludeMatcher>} matches @param {string} parent @param {{name: string, dir: boolean}[]} entries @param {boolean} showHidden */
+export function visibleTreeEntries(matches, parent, entries, showHidden) {
+  const prefix = parent ? `${parent}/` : "";
+  const names = new Set(entries.map((entry) => entry.name));
+  return entries.filter(({ name, dir }) => (showHidden || !name.startsWith("."))
+    && !matches(prefix + name, dir, (path) => names.has(path.slice(prefix.length))));
 }
 
 // VS Code's problem decorations: shared("herdr-vscode.checks") ({ [repoTop]: { items: [{ rel,

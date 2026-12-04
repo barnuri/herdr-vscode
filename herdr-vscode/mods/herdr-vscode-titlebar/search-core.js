@@ -1,5 +1,6 @@
 // The Search view (herdr-vscode-search): git grep arguments for a query, and its output parsed into files
 // and matches.
+import { anchoredExcludeGlob, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
 
 const BASE_GREP_ARGS = ["grep", "-n", "-I", "--column", "--no-color", "--untracked", "--full-name"];
 const GREP_LINE = /^(.*?):(\d+):(\d+):(.*)$/;
@@ -7,6 +8,30 @@ const DEFAULT_MAX_MATCHES = 2000;
 const DEFAULT_SNIPPET_BEFORE = 30;
 const DEFAULT_SNIPPET_WIDTH = 160;
 const ELLIPSIS = "…";
+const DEFAULT_SEARCH_EXCLUDES = Object.freeze({ "**/node_modules": true, "**/bower_components": true, "**/*.code-search": true });
+
+/** @param {unknown} value @returns {Record<string, unknown>} */
+const globMap = (value) => value && typeof value === "object" && !Array.isArray(value) ? /** @type {Record<string, unknown>} */ (value) : {};
+
+/** @param {unknown} files @param {unknown} search @param {boolean} [enabled] */
+export function searchExcludeMap(files, search, enabled = true) {
+  return enabled ? { ...DEFAULT_SEARCH_EXCLUDES, ...globMap(files), ...globMap(search) } : {};
+}
+
+// Pass only literal path segments to either engine. Git pathspecs and rg's override globs
+// disagree on other syntax (such as braces and anchoring). The shared matcher handles the rest.
+/** @param {unknown} map */
+function nativeExcludeGlobs(map) {
+  return Object.entries(globMap(map)).flatMap(([glob, enabled]) => {
+    if (enabled !== true) return [];
+    const pattern = anchoredExcludeGlob(glob);
+    const descendant = pattern.endsWith("/**");
+    const prefix = descendant ? pattern.slice(0, -3) : pattern;
+    const literal = prefix.replace(/^\*\*\//, "");
+    if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(literal) || literal.split("/").some((part) => part === "." || part === "..")) return [];
+    return descendant ? [pattern] : [prefix, `${prefix}/**`];
+  });
+}
 
 /** @param {boolean} regex @param {boolean} perl */
 function patternFlag(regex, perl) {
@@ -48,10 +73,10 @@ export function byteToIndex(text, byteOffset) {
 // built without PCRE), then -E.
 /**
  * @param {string} query
- * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean, perl?: boolean}} options
+ * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean, perl?: boolean, excludeMap?: unknown, relative?: boolean}} options
  */
-export function grepArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true, perl = true } = {}) {
-  const args = [...BASE_GREP_ARGS];
+export function grepArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true, perl = true, excludeMap, relative = false } = {}) {
+  const args = relative ? BASE_GREP_ARGS.filter((arg) => arg !== "--full-name") : [...BASE_GREP_ARGS];
   if (!ignoreFiles) {
     args.push("--no-exclude-standard");
   }
@@ -64,22 +89,22 @@ export function grepArgs(query, { caseSensitive = false, word = false, regex = f
   args.push(patternFlag(regex, perl), "-e", query, "--");
   const included = splitPatterns(include).flatMap((pattern) => patternSpecs(pattern, "glob"));
   const excluded = splitPatterns(exclude).flatMap((pattern) => patternSpecs(pattern, "exclude,glob"));
-  return [...args, ...included, ...excluded];
+  return [...args, ...included, ...excluded, ...nativeExcludeGlobs(ignoreFiles ? excludeMap : null).map((glob) => `:(exclude,glob)${glob}`)];
 }
 
 // "path:line:col:text" lines -> [{ rel, matches: [{ line, col, text }] }] in output order.
 // git counts `col` in UTF-8 bytes; the result's `col` is the 1-based UTF-16 index into `text`.
 /**
- * @param {unknown} stdout @param {{maxMatches?: number}} options
+ * @param {unknown} stdout @param {{maxMatches?: number, accept?: (rel: string) => boolean}} options
  * @returns {{files: {rel: string, matches: {line: number, col: number, text: string}[]}[], total: number, truncated: boolean}}
  */
-export function parseGrep(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
+export function parseGrep(stdout, { maxMatches = DEFAULT_MAX_MATCHES, accept = () => true } = {}) {
   /** @type {Map<string, {rel: string, matches: {line: number, col: number, text: string}[]}>} */
   const files = new Map();
   let total = 0;
   for (const row of String(stdout ?? "").split("\n")) {
     const match = GREP_LINE.exec(row);
-    if (!match) {
+    if (!match || !accept(match[1])) {
       continue;
     }
     if (total >= maxMatches) {
@@ -129,9 +154,9 @@ function rgGlobs(pattern, exclude) {
 // ripgrep arguments for the same options as grepArgs; it searches "." in the repo folder.
 /**
  * @param {string} query
- * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean, paths?: string[]}} options
+ * @param {{caseSensitive?: boolean, word?: boolean, regex?: boolean, include?: string, exclude?: string, ignoreFiles?: boolean, paths?: string[], excludeMap?: unknown, filterInclude?: boolean}} options
  */
-export function rgArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true, paths = [] } = {}) {
+export function rgArgs(query, { caseSensitive = false, word = false, regex = false, include = "", exclude = "", ignoreFiles = true, paths = [], excludeMap, filterInclude = false } = {}) {
   const args = ["--json", "-U", "--hidden", "-g", "!.git", caseSensitive ? "-s" : "-i"];
   if (word) {
     args.push("-w");
@@ -142,8 +167,10 @@ export function rgArgs(query, { caseSensitive = false, word = false, regex = fal
   if (!ignoreFiles) {
     args.push("--no-ignore");
   }
-  args.push(...splitPatterns(include).flatMap((pattern) => rgGlobs(pattern, false)));
+  // Positive -g overrides .gitignore. The Search view applies includes to results instead.
+  if (!filterInclude) args.push(...splitPatterns(include).flatMap((pattern) => rgGlobs(pattern, false)));
   args.push(...splitPatterns(exclude).flatMap((pattern) => rgGlobs(pattern, true)));
+  args.push(...nativeExcludeGlobs(ignoreFiles ? excludeMap : null).flatMap((glob) => ["-g", `!${glob.startsWith("**/") ? "" : "/"}${glob}`]));
   const targets = paths?.length ? paths : ["."];
   return [...args, "-e", query, "--", ...targets];
 }
@@ -151,10 +178,10 @@ export function rgArgs(query, { caseSensitive = false, word = false, regex = fal
 // `rg --json` output -> the same shape as parseGrep. A match that spans lines is listed at its
 // first line; `len` is the part of it on that line.
 /**
- * @param {unknown} stdout @param {{maxMatches?: number}} options
+ * @param {unknown} stdout @param {{maxMatches?: number, accept?: (rel: string) => boolean}} options
  * @returns {{files: {rel: string, matches: {line: number, col: number, text: string, len: number}[]}[], total: number, truncated: boolean}}
  */
-export function parseRgJson(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
+export function parseRgJson(stdout, { maxMatches = DEFAULT_MAX_MATCHES, accept = () => true } = {}) {
   /** @type {Map<string, {rel: string, matches: {line: number, col: number, text: string, len: number}[]}>} */
   const files = new Map();
   let total = 0;
@@ -172,10 +199,11 @@ export function parseRgJson(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
       continue;
     }
     const rel = path.replace(/^\.\//, "");
+    if (!accept(rel)) continue;
     const file = files.get(rel) ?? { rel, matches: [] };
     for (const sub of data.submatches ?? []) {
       if (total >= maxMatches) {
-        files.set(rel, file);
+        if (file.matches.length) files.set(rel, file);
         return { files: [...files.values()], total, truncated: true };
       }
       const start = byteToIndex(lines, sub.start);
@@ -192,6 +220,38 @@ export function parseRgJson(stdout, { maxMatches = DEFAULT_MAX_MATCHES } = {}) {
     }
   }
   return { files: [...files.values()], total, truncated: false };
+}
+
+/** @param {string} stdout @param {boolean} ripgrep */
+function searchResultPaths(stdout, ripgrep) {
+  const paths = new Set();
+  for (const row of stdout.split("\n")) {
+    if (!ripgrep) {
+      const match = GREP_LINE.exec(row);
+      if (match) paths.add(match[1]);
+      continue;
+    }
+    try {
+      const event = JSON.parse(row);
+      if (event?.type === "begin" && typeof event.data?.path?.text === "string") paths.add(event.data.path.text.replace(/^\.\//, ""));
+    } catch {
+      // Ignore non-JSON output.
+    }
+  }
+  return paths;
+}
+
+/** @param {string} stdout @param {boolean} ripgrep @param {unknown} map @param {(paths: string[]) => Promise<string>} check @param {string} [include] @param {string} [exclude] */
+export async function searchPathFilter(stdout, ripgrep, map, check, include = "", exclude = "") {
+  const matches = excludeMatcher(map);
+  const included = splitPatterns(include);
+  const includes = excludeMatcher(Object.fromEntries(included.map((pattern) => [pattern, true])));
+  const excludes = excludeMatcher(Object.fromEntries(splitPatterns(exclude).map((pattern) => [pattern, true])));
+  const hasSibling = hasSiblingExcludes(map)
+    ? await probeSiblings(requiredSiblings(matches, searchResultPaths(stdout, ripgrep)), check)
+    : () => false;
+  return (/** @type {string} */ rel) => (!included.length || excludedPath(includes, rel, true, hasSibling))
+    && !excludedPath(excludes, rel, true, hasSibling) && !excludedPath(matches, rel, true, hasSibling);
 }
 
 /** @param {any[]} roots @param {{ root: string, rel: string }[]} editors */

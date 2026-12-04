@@ -3,16 +3,14 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFile, commands, keys, window, exec } from "herdr";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow } from "./quickopen-core.js";
-import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles } from "./quickopen-core.js";
+import { grepArgs, parseGrep, matchSnippet, searchExcludeMap } from "./search-core.js";
+import { CHECK_SIBLINGS_SCRIPT, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
 import * as blockedHost from "herdr";
 import { installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
-import { featureEnabled } from "./settings.js";
+import { featureEnabled, getSetting } from "./settings.js";
 import { filesPreparedCommands } from "./blocked-feature-palettes.js";
-
-// A typed path: absolute (/x), home (~/x), dot-relative (./x, ../x) or any path with a slash.
-const isPathQuery = (/** @type {any} */ text) => /^(~\/?|\/|\.{1,2}\/)/.test(text) || text.includes("/");
 
 export const QO_ROW = 24;
 export const QO_ROWS = 18;
@@ -30,6 +28,7 @@ const MAX_RECENT_FILES = 50;
 const MAX_RECENT_HITS = 20;
 const MAX_RECENT_COMMANDS = 12;
 const TEXT_SEARCH_DELAY_MS = 250;
+const DISCOVERY_SETTINGS_MS = 300;
 const TEXT_SEARCH_TIMEOUT_MS = 15000;
 const SNIPPET = { before: 20, width: 90 };
 const KEY_SECTIONS = ["layout:herdr-vscode", "global"];
@@ -39,7 +38,7 @@ const MIN_THUMB_HEIGHT = 18;
 /** @typedef {{ root: QuickRoot, rel: string, on?: any }} QuickFile */
 /** @typedef {{ text: string, hit: boolean }} TextRun */
 /** @typedef {{ text: string, file?: QuickFile, line?: number|null, col?: number|null, kind?: string, key?: string, group?: string|null, label?: TextRun[], desc?: TextRun[], icon?: any, right?: string, tip?: string, keys?: string, prefix?: string, action?: string, recent?: boolean }} QuickRow */
-/** @typedef {{ quick?: boolean, files?: QuickFile[]|null, cursor?: number, hovered?: string|null, focusHandle?: any, top?: number, wheel?: number, textGen?: number, rankGen?: number, pathGen?: number, pathHit?: {text: string, file: QuickFile|null}|null, prepared?: any|null, fileHits?: {text: string, list: any[]}|null, textHits?: any[]|null, symbolHits?: any[]|null, rowsCache?: QuickRow[], query?: any, current?: QuickFile|null, currentText?: string|null, icons?: any }} QuickState */
+/** @typedef {{root: QuickRoot, paths: string[]}} QuickListing */
 
 // herdr-vscode's own commands: mods' commands aren't in commands().
 const VX_COMMANDS = [
@@ -132,7 +131,11 @@ const withoutFile = (/** @type {any} */ list, /** @type {any} */ file) => list.f
 export const quickMethods = {
   initQuick(/** @type {any} */ options, /** @type {any} */ cx) {
     this.quick = true;
+    /** @type {QuickListing[] | null} */
     this.files = null;
+    this.discoveryGeneration = 0;
+    this.discoverySignature = null;
+    this.discoveryRules = new Map();
     this.cursor = 0;
     this.hovered = null;
     this.focusHandle = cx.focus_handle();
@@ -159,6 +162,7 @@ export const quickMethods = {
     this.current = this.currentFile();
     this.loadFiles(cx);
     this.changed(cx);
+    cx.timer.every(DISCOVERY_SETTINGS_MS, (/** @type {any} */ cx) => this.applyDiscoverySettings(cx));
   },
 
   roots() {
@@ -180,11 +184,55 @@ export const quickMethods = {
           const found = await exec("sh", ["-c", FIND_FILES_SCRIPT, "herdr-vscode-qo", root.path], { on: root.on ?? null }).catch(/** @returns {any} */ () => null);
           paths = found?.code === 0 ? parseFindFiles(found.stdout) : [];
         }
-        return paths.map((/** @type {any} */ rel) => ({ root, rel, on: root.on ?? null }));
+        return { root, paths };
       }));
-      this.files = lists.flat();
-      this.prepared = prepareFiles(this.files);
-      this.changed(cx, true);
+      this.files = lists;
+      this.applyDiscoverySettings(cx);
+    });
+  },
+
+  discoveryMap(/** @type {QuickRoot} */ root) {
+    const context = { path: root.path, on: root.on ?? null };
+    return searchExcludeMap(getSetting("files", "exclude", {}, context), getSetting("search", "exclude", {}, context));
+  },
+
+  applyDiscoverySettings(/** @type {any} */ cx) {
+    /** @type {QuickListing[] | null} */
+    const files = this.files;
+    if (!files) {
+      return;
+    }
+    const maps = files.map(({ root }) => this.discoveryMap(root));
+    const signature = JSON.stringify(maps);
+    if (signature === this.discoverySignature) {
+      return;
+    }
+    this.discoverySignature = signature;
+    const generation = ++this.discoveryGeneration;
+    this.rankGen++;
+    this.prepared = null;
+    this.fileHits = null;
+    this.discoveryRules = new Map();
+    this.refresh(cx);
+    cx.spawn(async (/** @type {any} */ taskCx) => {
+      const lists = await Promise.all(files.map(async ({ root, paths }, index) => {
+        const map = maps[index];
+        const matches = excludeMatcher(map);
+        const recent = this.recentFiles().filter((/** @type {QuickFile} */ file) => file.root.path === root.path && (file.on ?? null) === (root.on ?? null));
+        const needed = hasSiblingExcludes(map) ? requiredSiblings(matches, [...paths, ...recent.map((/** @type {QuickFile} */ file) => file.rel)]) : [];
+        const hasSibling = await probeSiblings(needed, (batch) => exec("sh", ["-c", CHECK_SIBLINGS_SCRIPT, "herdr-vscode-siblings", ...batch], { cwd: root.path, on: root.on ?? null }).then((result) => result.stdout, () => ""));
+        return { root, matches, hasSibling, paths: discoverableFiles(paths, map, hasSibling) };
+      }));
+      if (generation !== this.discoveryGeneration) {
+        return;
+      }
+      this.discoveryRules = new Map(lists.map((list) => [JSON.stringify([list.root.path, list.root.on ?? null]), list]));
+      this.prepared = prepareFiles(lists.flatMap(({ root, paths }) => paths.map((rel) => ({ root, rel, on: root.on ?? null }))));
+      const query = parseQuery(this.query.value());
+      if (query.mode === "files" && query.text) {
+        this.rankAsync(query.text, taskCx);
+      }
+      this.refresh(taskCx);
     });
   },
 
@@ -224,7 +272,7 @@ export const quickMethods = {
     if (query.mode === "files" && query.text && this.prepared) {
       this.rankAsync(query.text, cx);
     }
-    if (query.mode === "files" && isPathQuery(query.text)) {
+    if (query.mode === "files" && query.text) {
       this.resolvePath(query.text, cx);
     }
     this.refresh(cx);
@@ -247,14 +295,28 @@ export const quickMethods = {
   async resolvePathQuery(/** @type {any} */ text) {
     const context = ctx();
     const on = context.on ?? null;
-    const result = await exec("sh", ["-c", PATH_SCRIPT, "herdr-vscode-path", text, context.cwd ?? ""], { on }).catch(/** @returns {any} */ () => null);
-    const abs = result?.code === 0 ? result.stdout.trim() : "";
-    if (!abs) {
-      return null;
-    }
-    const slash = abs.lastIndexOf("/");
-    const dir = abs.slice(0, slash) || "/";
-    return { root: { name: baseName(dir) || "/", path: dir }, rel: abs.slice(slash + 1), on };
+    const active = { path: context.cwd ?? "", on };
+    const scoped = /^(?:~(?:\/|$)|\/|\.{1,2}\/)/.test(text);
+    const roots = this.roots();
+    const targets = scoped ? [active] : [active, ...roots.filter((/** @type {QuickRoot} */ root) => root.path !== active.path || (root.on ?? null) !== on)];
+    const results = await Promise.all(targets.map(async (target) => {
+      if (!target.path && !scoped) {
+        return null;
+      }
+      const result = await exec("sh", ["-c", PATH_SCRIPT, "herdr-vscode-path", text, target.path], { on: target.on ?? null }).catch(/** @returns {any} */ () => null);
+      const abs = result?.code === 0 ? result.stdout : "";
+      if (!abs) {
+        return null;
+      }
+      const root = rootFor(abs, roots.filter((/** @type {QuickRoot} */ root) => (root.on ?? null) === (target.on ?? null)));
+      if (root) {
+        return { root, rel: abs.slice(root.path.replace(/\/$/, "").length + 1), on: target.on ?? null };
+      }
+      const slash = abs.lastIndexOf("/");
+      const dir = abs.slice(0, slash) || "/";
+      return { root: { name: baseName(dir) || "/", path: dir }, rel: abs.slice(slash + 1), on: target.on ?? null };
+    }));
+    return results.find(Boolean) ?? null;
   },
 
   loadCurrentText(/** @type {any} */ cx) {
@@ -551,7 +613,11 @@ export const quickMethods = {
   },
 
   fileRows(/** @type {any} */ query) {
-    const recent = this.recentFiles();
+    const recent = this.recentFiles().filter((/** @type {QuickFile} */ file) => {
+      const rule = this.discoveryRules.get(JSON.stringify([file.root.path, file.on ?? null]));
+      const matches = rule?.matches ?? excludeMatcher(this.discoveryMap(file.root));
+      return !excludedPath(matches, file.rel, true, rule?.hasSibling ?? (() => false));
+    });
     if (!query.text) {
       if (!recent.length) {
         return note("No recently opened files. Type to search every repo, or ? for help.");

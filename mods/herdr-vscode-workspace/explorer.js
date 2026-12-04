@@ -6,7 +6,7 @@ import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
-import { activeGuideLevel, excludeMatcher, treeKeyAction, compactChain, problemMarks } from "./tree-core.js";
+import { activeGuideLevel, cachedExcludeMatcher, excludedPath, indexedSiblings, visibleTreeEntries, treeKeyAction, compactChain, problemMarks } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { mergeProblemChecks } from "./explorer-core.js";
@@ -172,12 +172,13 @@ export const explorerMethods = {
     this.treeFocus = cx.focus_handle();
     this.ignored = new Map();
     this.index = new Map();
-    this.showDots = getSetting("explorer", "showHidden", localStorage.getItem(OLD_DOTS_KEY) !== "0") !== false;
-    this.excludes = new Map();
-    whenSettings(cx, () => {
-      this.showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
-      cx.notify();
-    });
+    this.dotDefault = localStorage.getItem(OLD_DOTS_KEY) !== "0";
+    whenSettings(cx);
+  },
+
+  /** @this {any} */
+  showDots() {
+    return getSetting("explorer", "showHidden", this.dotDefault) !== false;
   },
 
   /** @param {string} root @returns {string|null} @this {any} */
@@ -212,8 +213,7 @@ export const explorerMethods = {
 
   /** @param {any} cx @this {any} */
   toggleDots(cx) {
-    this.showDots = !this.showDots;
-    setSetting("explorer", "showHidden", this.showDots);
+    setSetting("explorer", "showHidden", !this.showDots());
     cx.notify();
   },
 
@@ -248,9 +248,12 @@ export const explorerMethods = {
     const lowerQuery = query.toLowerCase();
     const hits = [];
     for (const root of this.ws?.roots ?? []) {
-      for (const rel of this.index.get(root.path) ?? []) {
+      const paths = this.index.get(root.path) ?? [];
+      const hasSibling = indexedSiblings(paths);
+      const { matches, showHidden } = this.exclusionRules(root.path, root.on ?? null);
+      for (const rel of paths) {
         const score = matchScore(rel, lowerQuery);
-        if (score) {
+        if (score && !excludedPath(matches, rel, showHidden, hasSibling)) {
           hits.push({ root, rel, score });
         }
       }
@@ -370,25 +373,22 @@ export const explorerMethods = {
     cx.notify();
   },
 
+  /** @param {string} root @param {string|null} on @this {any} */
+  exclusionRules(root, on) {
+    const context = { path: root, on };
+    return {
+      matches: cachedExcludeMatcher(getSetting("files", "exclude", {}, context)),
+      showHidden: getSetting("explorer", "showHidden", this.dotDefault, context) !== false,
+    };
+  },
+
   // A folder's loaded entries without hidden or excluded ones; undefined while not loaded.
   /** @param {string} root @param {string} rel @param {string|null} [on] @returns {ListingEntry[]|undefined} @this {any} */
   visibleEntries(root, rel, on = this.onOf(root)) {
     const list = this.entries.get(entryKey(root, rel));
     if (!list) return undefined;
-    const map = getSetting("files", "exclude", {}, { path: root, on });
-    const key = JSON.stringify([on, root]);
-    const signature = JSON.stringify(map);
-    let cached = this.excludes.get(key);
-    if (cached?.signature !== signature) {
-      cached = { signature, matches: excludeMatcher(map) };
-      this.excludes.set(key, cached);
-    }
-    const matches = cached.matches;
-    const showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
-    return list.filter((/** @type {ListingEntry} */ entry) => {
-      const path = childPath(rel, entry.name);
-      return (showDots || !entry.name.startsWith(".")) && !matches(path) && !(entry.dir && matches(`${path}/`));
-    });
+    const { matches, showHidden } = this.exclusionRules(root, on);
+    return visibleTreeEntries(matches, rel, list, showHidden);
   },
 
   // Opening a folder that holds only one folder opens that one too (up to COMPACT_DEPTH), so the

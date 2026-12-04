@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampIndent, guideMode, rowPadding, guideX, guideLevels, activeGuideLevel } from "../shared/tree-core.js";
+import { clampIndent, guideMode, rowPadding, guideX, guideLevels, activeGuideLevel, excludeMatcher, visibleTreeEntries } from "../shared/tree-core.js";
+
+test("tree exclusions prune directories and check siblings before filtering entries", () => {
+  const entries = [
+    { name: "build", dir: true }, { name: "build-old", dir: true }, { name: "Bin", dir: true },
+    { name: ".env", dir: false }, { name: "pair.js", dir: false }, { name: "pair.ts", dir: false },
+    { name: "solo.js", dir: false }, { name: "file4.txt", dir: false }, { name: "file8.txt", dir: false },
+  ];
+  const matches = excludeMatcher({ "**/build/**": true, "**/[Bb]in": true, "**/*.js": { when: "$(basename).ts" }, "**/*.ts": true, "**/file[1-5].txt": true });
+  const names = (matcher, showHidden) => visibleTreeEntries(matcher, "sub", entries, showHidden).map(({ name }) => name);
+  assert.deepEqual(names(matches, false), ["build-old", "solo.js", "file8.txt"]);
+  assert.deepEqual(names(excludeMatcher({ "**/build/**": false }), true), entries.map(({ name }) => name));
+  assert.equal(matches("sub/build"), false);
+  assert.equal(excludeMatcher({ "**/[z-a]": true, "**/[!a].txt": true })("b.txt"), true);
+});
 
 test("tree indent: VS Code range 0-40, default 16", () => {
   assert.equal(clampIndent(undefined), 16);

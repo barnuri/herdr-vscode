@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles } from "../shared/quickopen-core.js";
+
+test("Quick Open discovery filters Git and filesystem paths but does not parse away an exact path", () => {
+  const paths = ["dist/a.js", "dist-more/a.js", "pair.js", "only.js", "Bin/a.json"];
+  const map = { "**/dist/**": true, "**/[Bb]in": true, "*.js": { when: "$(basename).ts" } };
+  const hasSibling = (path) => path === "pair.ts";
+  assert.deepEqual(discoverableFiles(paths, map, hasSibling), ["dist-more/a.js", "only.js"]);
+  assert.deepEqual(discoverableFiles(parseFindFiles(paths.map((path) => `./${path}`).join("\n")), map, hasSibling), ["dist-more/a.js", "only.js"]);
+  assert.deepEqual(discoverableFiles(paths, { ...map, "**/dist/**": false }, hasSibling), ["dist/a.js", "dist-more/a.js", "only.js"]);
+  assert.equal(parseQuery("./dist/a.js:2").text, "./dist/a.js");
+});
 
 test("Quick Open rejects old rankings and stale rendered rows", () => {
   const first = { key: "file:a.js", line: 2, col: 3 };

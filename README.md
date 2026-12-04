@@ -177,7 +177,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `files.insertFinalNewline` | `false` | Save: end the file with one newline in the file editor |
 | `files.trimFinalNewlines` | `false` | Save: remove extra blank lines at the end of the file in the file editor |
 | `files.blame` | `false` | Blame column in the file viewer |
-| `files.exclude` | `{}` | Glob patterns of files and folders the Explorer hides (VS Code `files.exclude`: `{ "**/node_modules": true }`) |
+| `files.exclude` | `{}` | Folder-aware glob patterns hidden from Explorer, Files and Quick Open, inherited by Search |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
 | `explorer.restoreWorkspace` | `false` | Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo) |
@@ -199,7 +199,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `search.caseSensitive` | `false` | Search: match case |
 | `search.word` | `false` | Search: whole word |
 | `search.regex` | `false` | Search: regular expression |
-| `search.ignoreFiles` | `true` | Search: skip files git ignores (`.gitignore`) |
+| `search.ignoreFiles` | `true` | Search: use exclude settings and ignore files (`.gitignore`) |
+| `search.exclude` | `{}` (built-in rules apply) | Search and Quick Open: folder-aware glob overrides for `files.exclude`, including `false` to disable a rule |
 | `ports.visible` | `[]` (all ports) | Ports: show ports matching these port numbers, ranges or process-name fragments |
 | `find.caseSensitive`, `find.word`, `find.regex` | `false` | File find bar (⌘F): match case, whole word, regular expression |
 | `graph.allBranches` | `true` | Git History: all branches (`false`: current branch) |
