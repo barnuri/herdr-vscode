@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
-import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window, focused, panes } from "herdr";
+import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window, focused, panes, spaces } from "herdr";
 import { randomUUID } from "crypto";
 import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
@@ -8,7 +8,8 @@ import { blameStatusText } from "./gitops-c3-core.js";
 import { parseLog, LOG_FORMAT, parseHunks } from "./git-core.js";
 import { LexCache, syntaxColors, editorSyntax } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, codeWrap, tint } from "./ui.js";
-import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
+import { editorLine, fileEditors, filePaneIdentity, keptTabs, recordEditorLocation, updateFileEditor, showInViewer, viewerValue } from "./tabs.js";
+import { resourceKey } from "./editor-tabs-core.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, filePreviewKind, isCurrentPreview, previewEditability, previewTextResult, windowDeactivated } from "./fileops-core.js";
 import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol } from "./text-core.js";
@@ -57,8 +58,6 @@ const UNSAVED_TOAST_MS = 3000;
 const SAVE_ERROR_TOAST_MS = 8000;
 const HEAT_STEPS = [[0.9, "ansi1"], [0.7, "ansi3"], [0.45, "ansi2"], [0.2, "ansi4"]];
 const DIRTY_KEY = "herdr-vscode.dirty";
-const KEPT_KEY = "herdr-vscode.tabs.kept";
-const VIEW_KEY = `${MOD}.view`;
 // Line ending per open file ({ [abs]: "LF" | "CRLF" }) for the status bar item (ED-26), and the
 // file the status bar asked to switch (EOL_TARGET_KEY, then the "eol" command).
 export const EOL_KEY = `${MOD}.eol`;
@@ -116,6 +115,7 @@ export const previewMethods = /** @type {any} */ ({
   ...editorModeMethods,
 
   initPreview(/** @type {any} */ initProps, /** @type {any} */ cx) {
+    this.initialEditorProps = initProps;
     this.viewSpace = initProps.space;
     this.previewGeneration = 0;
     this.scroller = VirtualListScrollHandle.new();
@@ -164,7 +164,6 @@ export const previewMethods = /** @type {any} */ ({
     });
     if (initProps.untitled?.name) {
       this.untitledSpec = initProps.untitled;
-      this.initUntitled(cx);
     }
     if (Number.isInteger(initProps.line)) {
       this.selLine = initProps.line;
@@ -224,63 +223,57 @@ export const previewMethods = /** @type {any} */ ({
     return this.editorCapabilities?.[name] ?? null;
   },
 
-  // Once the space's reused preview tab is kept, it shows its own file and the next preview opens a new tab.
-  followKept() {
-    if (this.fixed) {
+  bindEditor(/** @type {any} */ cx) {
+    if (this.editorPane || this.bindingEditor || Date.now() < (this.bindRetryAt ?? 0)) {
       return;
     }
-    this.myTab ??= viewerTab(MOD, this.viewSpace);
-    const kept = this.myTab ? keptTabs()[this.myTab] : null;
-    if (kept?.value?.rel) {
-      this.fixed = true;
-      this.previewLocked = true;
-      this.propsFile = kept.value;
-    }
+    this.bindingEditor = true;
+    const props = this.initialEditorProps;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        const pane = await filePaneIdentity(props, null);
+        if (!pane) {
+          return;
+        }
+        this.editorPane = pane.pane;
+        this.myTab = pane.tab;
+        this.viewSpace ??= spaces().find((space) => space.tabs.some((tab) => tab.id === pane.tab))?.id;
+        if (!fileEditors()[pane.pane]) {
+          const value = this.untitledSpec ? null : this.propsFile ?? keptTabs()[pane.tab]?.value ?? viewerValue(MOD, this.viewSpace);
+          const line = props.line ?? props.file?.line;
+          const request = Number.isInteger(line) ? { id: props.editorToken, value, line } : null;
+          updateFileEditor(pane.pane, { token: props.editorToken, preview: props.managed && !props.fixed, value, request, isolated: props.isolated || props.reveal || props.history || value?.virtual });
+        }
+        if (this.untitledSpec) {
+          this.initUntitled(cx);
+        }
+        this.syncPreview(cx);
+        this.rememberSavePane();
+        cx.notify();
+      } finally {
+        this.bindingEditor = false;
+        this.bindRetryAt = Date.now() + POLL_MS;
+      }
+    });
   },
 
   keepTab() {
-    if (this.fixed || !this.file) {
-      return;
+    const editor = fileEditors()[this.editorPane];
+    if (editor?.preview) {
+      updateFileEditor(this.editorPane, { preview: false });
+      this.fixed = true;
+      this.previewLocked = true;
     }
-    this.myTab ??= viewerTab(MOD, this.viewSpace);
-    if (!this.myTab) {
-      return;
-    }
-    const value = { root: this.file.root, on: this.file.on ?? null, rel: this.file.rel };
-    setShared(KEPT_KEY, { ...keptTabs(), [this.myTab]: { mod: MOD, value } });
-    this.fixed = true;
-    this.propsFile = value;
   },
 
   togglePreviewLock(/** @type {any} */ cx) {
-    this.previewLocked = !this.previewLocked;
-    if (this.previewLocked) {
-      this.fixed = true;
-      this.propsFile = this.file ? { root: this.file.root, on: this.file.on ?? null, rel: this.file.rel } : this.propsFile;
-      this.myTab ??= viewerTab(MOD, this.viewSpace);
-      if (this.myTab && this.propsFile) {
-        setShared(KEPT_KEY, { ...keptTabs(), [this.myTab]: { mod: MOD, value: this.propsFile } });
-      }
-    } else {
-      this.fixed = false;
-      this.propsFile = null;
-      this.myTab ??= viewerTab(MOD, this.viewSpace);
-      if (this.myTab) {
-        const kept = { ...keptTabs() };
-        delete kept[this.myTab];
-        setShared(KEPT_KEY, kept);
-      }
-      this.syncPreview(cx);
-    }
-    cx.notify();
-  },
-
-  // A tab opened onto a file shares it as the space's preview, so the tab bar, breadcrumbs and Timeline see it.
-  sharePropsFile() {
-    if (this.fixed || !this.propsFile || viewerValue(MOD, this.viewSpace) || !this.viewSpace) {
+    const editor = fileEditors()[this.editorPane];
+    if (!editor || editor.isolated || !resourceKey(this.file) || (this.editor && this.editor.value() !== this.saved)) {
       return;
     }
-    setShared(VIEW_KEY, { .../** @type {any} */ (shared(VIEW_KEY)), [this.viewSpace]: { ...this.propsFile, at: Date.now() } });
+    updateFileEditor(this.editorPane, { preview: !editor.preview });
+    this.syncPreview(cx);
+    cx.notify();
   },
 
   resetFile(/** @type {any} */ value, /** @type {any} */ key) {
@@ -327,16 +320,16 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   syncPreview(/** @type {any} */ cx, poll = false) {
-    if (this.untitledSpec && !this.myTab) {
-      this.initUntitled(cx);
-    }
+    this.bindEditor(cx);
     if (this.untitled || (this.untitledSpec && !this.myTab)) {
       return;
     }
-    this.followKept();
-    this.sharePropsFile();
-    this.publishLine();
-    const value = this.fixed ? this.propsFile : viewerValue(MOD, this.viewSpace) ?? this.propsFile;
+    const editor = fileEditors()[this.editorPane];
+    const request = editor?.request;
+    const value = editor?.value ?? this.propsFile;
+    if (editor) {
+      this.fixed = this.previewLocked = !editor.preview;
+    }
     if (!value?.rel) {
       return;
     }
@@ -349,14 +342,23 @@ export const previewMethods = /** @type {any} */ ({
       this.resetFile(value, key);
       cx.notify();
     }
-    if (Number.isInteger(value.line) && value.at && value.at !== this.jumpAt && !this.fixed) {
-      this.jumpAt = value.at;
-      this.jumpLine = value.line;
+    const fresh = request && request.id !== this.editorRequest;
+    const requestedEdit = fresh && request.edit;
+    if (fresh) {
+      this.editorRequest = request.id;
+      this.editWanted = Boolean(requestedEdit);
+      if (Number.isInteger(request.line) && request.line > 0) {
+        this.jumpLine = request.line;
+        if (this.lines) {
+          this.applyJump();
+          cx.notify();
+        }
+      }
     }
-    const requestedEdit = value.edit && value.at && value.at !== this.editAt && !this.fixed;
-    if (requestedEdit) {
-      this.editAt = value.at;
-      this.editWanted = true;
+    this.publishLine();
+    const keyForHistory = !editor?.isolated && resourceKey(value);
+    if (fresh && this.viewSpace && keyForHistory && !request.history && focused()?.pane === this.editorPane) {
+      recordEditorLocation(this.viewSpace, { key: keyForHistory, value, tab: this.myTab, pane: this.editorPane, name: request.name, line: editorLine(editor) ?? 1 }, Boolean(request.line));
     }
     if (!switched && !poll && !requestedEdit) {
       return;
@@ -508,7 +510,7 @@ export const previewMethods = /** @type {any} */ ({
     if (!this.jumpLine) {
       return;
     }
-    this.selLine = Math.min(this.jumpLine, this.lines.length);
+    this.selLine = Math.min(this.jumpLine, Math.max(1, this.lines.length));
     this.shareCursor();
     this.scroller.scroll_to_item(this.selLine - 1, "center");
     this.jumpLine = null;
@@ -524,21 +526,18 @@ export const previewMethods = /** @type {any} */ ({
     this.editor.set_selected_range({ start: at, end: at });
   },
 
-  // Go Back / Go Forward (herdr-vscode-tabs) returns to this line: shared "herdr-vscode.nav.line" = { [tabId]: { file, line } }.
-  // A pane opened to the side (props.fixed) does not know its tab, so it publishes nothing.
   publishLine() {
-    const tab = this.fixed ? this.myTab : viewerTab(MOD, this.viewSpace);
-    if (!tab || !this.file?.rel) {
+    if (!this.editorPane || !this.file?.rel) {
       return;
     }
     const range = this.editor?.selected_range();
-    const line = range ? lineAtOffset(this.editor.value(), range.start) : this.selLine ?? null;
+    const line = this.jumpLine ?? (range ? lineAtOffset(this.editor.value(), range.start) : this.selLine ?? 1);
     const file = navFileKey(this.file);
     const all = /** @type {Record<string, { file: string, line: number | null }>} */ (shared(NAV_LINE_KEY) ?? {});
-    if (all[tab]?.file === file && all[tab]?.line === line) {
+    if (all[this.editorPane]?.file === file && all[this.editorPane]?.line === line) {
       return;
     }
-    setShared(NAV_LINE_KEY, { ...all, [tab]: { file, line } });
+    setShared(NAV_LINE_KEY, { ...all, [this.editorPane]: { file, line } });
   },
 
   // Returns false when the file could not be read at all.
@@ -950,18 +949,13 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   rememberSavePane() {
-    const pane = focused()?.pane;
-    if (pane && (!this.editorPane || this.editorPane === pane) && panes().some((candidate) => candidate.pane === pane && candidate.mod === MOD && (!this.myTab || candidate.tab === this.myTab))) {
-      this.editorPane = pane;
-      if (this.editor) {
-        this.setDirty(this.editor.value() !== this.saved || Boolean(this.conflict?.recovery));
-      }
+    if (this.editorPane && this.editor) {
+      this.setDirty(this.editor.value() !== this.saved || Boolean(this.conflict?.recovery));
     }
   },
 
   ownEditorPane() {
-    const own = panes().filter((pane) => pane.mod === MOD && pane.tab === this.myTab);
-    return own.length === 1 ? own[0].pane : null;
+    return this.editorPane ?? null;
   },
 
   takeCloseRequest(/** @type {any} */ cx) {
@@ -1486,7 +1480,7 @@ export const previewMethods = /** @type {any} */ ({
       .when(isMarkdown, (el) => el
         .child(IconButton({ id: "pv-md", icon: "eye", label: "Rendered", active: !this.mdCode, onClick: (cx) => this.setMdCode(false, cx), size: 22 }))
         .child(IconButton({ id: "pv-code", icon: "file", label: "Code", active: this.mdCode, onClick: (cx) => this.setMdCode(true, cx), size: 22 }))
-        .when(!this.propsFile || Boolean(this.myTab), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "eye", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
+        .when(Boolean(resourceKey(this.file) && this.editorPane && !fileEditors()[this.editorPane]?.isolated), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "eye", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
       .when(showsCode && real, (el) => this.codeTools(t, el))
       .when(Boolean(this.editor), (el) => this.editTools(t, el))
       .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: "Open Externally", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })));

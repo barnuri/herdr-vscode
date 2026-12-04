@@ -66,7 +66,10 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `editor.formatOnPaste` | `false` | Imported from VS Code; not applied because editor change events do not identify paste input |
 | `editor.formatOnType` | `false` | Imported from VS Code; not applied because editor change events do not identify typed characters |
 | `editor.fontLigatures`, `editor.renderWhitespace`, `editor.cursorStyle`, `editor.cursorBlink`, `editor.minimap` | VS Code's | Imported from VS Code; not applied (gpui's editor has no such options) |
-| `tabs.sizing`, `tabs.wrap`, `tabs.preview` | VS Code's | Imported from VS Code; not applied yet |
+| `tabs.sizing` | `"fit"` | Editor tab width: fit, shrink, or fixed |
+| `tabs.wrap` | `false` | Wrap editor tabs across up to three visible rows. Scroll for more rows |
+| `tabs.preview` | `true` | Allow reusable preview editor tabs |
+| `tabs.previewFromQuickOpen` | `false` | Allow Quick Open to reuse a preview when editor previews are enabled |
 | `search.caseSensitive` | `false` | Search: match case |
 | `search.word` | `false` | Search: whole word |
 | `search.regex` | `false` | Search: regular expression |

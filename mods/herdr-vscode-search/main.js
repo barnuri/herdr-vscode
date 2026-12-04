@@ -1,13 +1,13 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec, spaces, panes, run, appHome } from "herdr";
+import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec, spaces, panes, appHome } from "herdr";
 import { workspace, rootGit, rootOn, ctx, baseName } from "./ws.js";
 import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson, openEditorPaths, filePathspecs, dismissSearchResult, searchEditorText } from "./search-core.js";
 import { describeTab } from "./kinds.js";
 import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.js";
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
-import { showInViewer } from "./tabs.js";
+import { createFileEditor, showInViewer } from "./tabs.js";
 import { TEXT, Icon, IconButton, FileIcon, RootIcon, tint } from "./ui.js";
 import { toast } from "./log.js";
 import { loadIcons } from "./icons.js";
@@ -23,6 +23,10 @@ import { normalizeSearchHistory, rememberSearch, stepSearchHistory } from "./sea
 /** @typedef {{kind: "root"|"file"|"match", key: string, g?: SearchGroup, f?: SearchFile, m?: SearchMatch, indent?: number}} SearchRow */
 
 export default class HerdrVscodeSearch extends View {
+  /** @type {{key: string, at: number} | null} */
+  lastMatchClick = null;
+
+  static DOUBLE_CLICK_MS = 500;
   static ROW_HEIGHT = 22;
   static MAX_MATCHES = 5000;
   // Caps each repo so one big repo can't fill the list.
@@ -369,9 +373,13 @@ export default class HerdrVscodeSearch extends View {
     }
     this.active = key;
     this.confirmAll = false;
+    const now = Date.now();
+    const last = this.lastMatchClick;
+    const keep = Boolean(last && last.key === key && now - last.at <= HerdrVscodeSearch.DOUBLE_CLICK_MS);
+    this.lastMatchClick = row.kind === "match" && !keep ? { key, at: now } : null;
     if (row.kind === "match") {
       cx.notify();
-      this.openResult(row);
+      this.openResult(row, false, keep);
       return;
     }
     if (this.collapsed.has(key)) {
@@ -383,18 +391,18 @@ export default class HerdrVscodeSearch extends View {
     cx.notify();
   }
 
-  /** @param {SearchRow} row @param {boolean} [side] */
-  openResult(row, side = false) {
+  /** @param {SearchRow} row @param {boolean} [side] @param {boolean} [keep] */
+  openResult(row, side = false, keep = false) {
     if (row.kind !== "match") {
       return;
     }
     const value = { root: row.g.root.path, on: rootOn(row.g.root), rel: row.f.rel, line: row.m.line };
     if (!side) {
-      showInViewer("herdr-vscode-files", value, baseName(row.f.rel));
+      void showInViewer("herdr-vscode-files", value, baseName(row.f.rel), { keep });
       return;
     }
     const space = spaces().find((candidate) => candidate.active);
-    run("pane.split", { direction: "right", mod: "herdr-vscode-files", props: { mode: "view", space: space?.id, fixed: true, file: { root: value.root, on: value.on, rel: value.rel }, line: value.line } });
+    void createFileEditor("pane.split", { direction: "right" }, { space: space?.id, fixed: true, file: value, line: value.line });
   }
 
   /** @param {any} t @param {number} count @returns {any} */
@@ -672,7 +680,7 @@ export default class HerdrVscodeSearch extends View {
     setShared(HerdrVscodeSearch.EDITOR_RESULT_KEY, { ...documents, [space.id]: { result, rel, at: Date.now() } });
     cx.spawn(async () => {
       await writeTextFile(abs, text, await readTextFile(abs).catch(() => /** @type {null} */ (null)));
-      showInViewer("herdr-vscode-files", { root, rel, edit: false }, "Search Results");
+      void showInViewer("herdr-vscode-files", { root, rel, edit: false, virtual: true }, "Search Results");
     });
   }
 

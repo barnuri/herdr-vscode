@@ -2,7 +2,8 @@ import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared, setShared } from "herdr";
 import { workspace, ctx } from "./ws.js";
-import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD } from "./quickopen.js";
+import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD, QUICK_FILE_KEY } from "./quickopen.js";
+import { createFileEditor, showInViewer } from "./tabs.js";
 import { TEXT, Icon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
@@ -10,6 +11,7 @@ import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import UpdatesWorker from "./updates-worker.js";
 import { SAVE_ALL_KEY } from "./fileops-core.js";
+import { NAV_KEY, stepLocation } from "./nav-core.js";
 
 class HerdrVscodeTitlebar extends View {
   static MOD = "herdr-vscode-titlebar";
@@ -55,6 +57,10 @@ class HerdrVscodeTitlebar extends View {
   }
 
   handleCommand(/** @type {any} */ command) {
+    if (command === "openQuickFile") {
+      this.openQuickFile();
+      return;
+    }
     if (command === "saveAll") {
       setShared(SAVE_ALL_KEY, Number(shared(SAVE_ALL_KEY) ?? 0) + 1);
       return;
@@ -65,18 +71,26 @@ class HerdrVscodeTitlebar extends View {
 
   }
 
+  openQuickFile() {
+    // The title bar outlives the Quick Open overlay and can await the host reply.
+    const request = /** @type {any} */ (shared(QUICK_FILE_KEY));
+    setShared(QUICK_FILE_KEY, null);
+    if (!request) {
+      return;
+    }
+    const { value, name, space, side, line } = request;
+    if (!side) {
+      void showInViewer("herdr-vscode-files", value, name, { quickOpen: true, space });
+      return;
+    }
+    void createFileEditor("pane.split", { direction: "right" }, { space, fixed: true, file: value, line });
+  }
+
   canGo(/** @type {any} */ step) {
     const space = spaces().find((s) => s.active);
-    const all = /** @type {Record<string, { list: string[], at: number }>} */ (shared("herdr-vscode.nav") ?? {});
+    const all = /** @type {Record<string, any>} */ (shared(NAV_KEY) ?? {});
     const history = space && all[space.id];
-    if (!history) {
-      return false;
-    }
-    let at = history.at + step;
-    while (at >= 0 && at < history.list.length && !(space.tabs ?? []).some((tab) => tab.id === history.list[at])) {
-      at += step;
-    }
-    return at >= 0 && at < history.list.length;
+    return Boolean(history && stepLocation(history, step, new Set(space.tabs.map((tab) => tab.id))));
   }
 
   // Quick Open sits over the command center, like VS Code's.

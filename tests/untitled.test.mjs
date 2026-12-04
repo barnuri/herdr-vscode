@@ -14,22 +14,29 @@ const tabsHooks = registerHooks({
       export const panes = () => untitledTabsHost.panes;
       export const shared = (key) => untitledTabsHost.shared.get(key);
       export const run = () => {};
+      export const focused = () => null;
+      export const exec = () => {};
+      export const home = () => '';
+      export const notify = () => {};
+      export const checking = () => false;
+      export const readTextFile = () => {};
+      export const writeTextFile = () => {};
+      export const watchFolder = () => {};
       export const setShared = () => {};`;
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
   },
 });
-const { isPreviewTab, viewerTab, UNTITLED_PENDING_KEY } = await import("../shared/tabs.js");
+const { isPreviewTab, viewerTab } = await import("../shared/tabs.js");
 tabsHooks.deregister();
 
-test("a pending or kept Untitled is not reused, but a real file named Untitled-N is", () => {
+test("an unregistered or kept Untitled is not reused, but a real file named Untitled-N is", () => {
   tabsHost.tabs = [{ id: "t1", name: "Untitled-1" }, { id: "t2", name: "Untitled-2" }];
-  tabsHost.panes = ["t1", "t2"].map((tab) => ({ mod: filesMod, tab }));
-  assert.equal(viewerTab(filesMod, "s1"), "t1");
-  tabsHost.shared.set(UNTITLED_PENDING_KEY, { name: "Untitled-1", space: "s1", at: Date.now() });
+  tabsHost.panes = ["t1", "t2"].map((tab) => ({ mod: filesMod, tab, pane: `p-${tab}` }));
+  const preview = { pane: "p-t2", preview: true, value: { root: "/repo", rel: "Untitled-2" } };
+  tabsHost.shared.set("herdr-vscode.files.panes", { "p-t2": preview });
   assert.equal(isPreviewTab("t1", filesMod), false);
   assert.equal(viewerTab(filesMod, "s1"), "t2");
-  tabsHost.shared.delete(UNTITLED_PENDING_KEY);
-  tabsHost.shared.set("herdr-vscode.tabs.kept", { t1: { mod: filesMod, value: { untitled: true } } });
+  tabsHost.shared.set("herdr-vscode.files.panes", { "p-t2": preview, "p-t1": { pane: "p-t1", preview: false, value: { untitled: true } } });
   assert.equal(viewerTab(filesMod, "s1"), "t2");
 });
 

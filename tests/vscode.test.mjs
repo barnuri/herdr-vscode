@@ -39,9 +39,10 @@ test("mapVscodeSettings: never copies a secret", () => {
 test("mapVscodeSettings: maps tab aliases and does not turn column wrap into soft wrap", () => {
   const mapped = mapVscodeSettings({
     "workbench.editor.tabSizing": "fixed", "workbench.editor.wrapTabs": true,
-    "workbench.editor.enablePreview": false, "editor.wordWrap": "wordWrapColumn",
+    "workbench.editor.enablePreview": false, "workbench.editor.enablePreviewFromQuickOpen": true, "editor.wordWrap": "wordWrapColumn",
   });
-  assert.deepEqual(mapped.tabs, { sizing: "fixed", wrap: true, preview: false });
+  assert.deepEqual(mapped.tabs, { sizing: "fixed", wrap: true, preview: false, previewFromQuickOpen: true });
+  assert.equal(mapVscodeSettings({}).tabs.previewFromQuickOpen, false);
   assert.equal(mapped.editor.wordWrap, undefined);
   assert.equal(mapVscodeSettings({ "editor.wordWrap": "on" }).editor.wordWrap, true);
 });

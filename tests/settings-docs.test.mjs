@@ -19,7 +19,9 @@ test("settings-docs: CLAUDE.md and README.md match shared/settings-schema.js", (
 test("settings-docs: docRow merges consecutive rows and keeps the first entry's text", () => {
   const table = settingsTable();
   assert.match(table, /\| `find.caseSensitive`, `find.word`, `find.regex` \| `false` \| File find bar \(⌘F\): match case, whole word, regular expression \|/);
-  assert.match(table, /\| `tabs.sizing`, `tabs.wrap`, `tabs.preview` \| VS Code's \|/);
+  assert.match(table, /\| `tabs.wrap` \| `false` \|/);
+  assert.match(table, /\| `tabs.preview` \| `true` \|/);
+  assert.match(table, /\| `tabs.previewFromQuickOpen` \| `false` \|/);
   assert.match(table, /\| `scm.view` \| `"flat"` \|/);
 });
 

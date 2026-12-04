@@ -27,7 +27,7 @@ export function navStep(history, step, live) {
 }
 
 // Shared keys: the history per space, the last line per viewer tab, and the closed editors.
-export const NAV_KEY = "herdr-vscode.nav";
+export const NAV_KEY = "herdr-vscode.nav.locations";
 export const NAV_LINE_KEY = "herdr-vscode.nav.line";
 export const CLOSED_KEY = "herdr-vscode.tabs.closed";
 export const CLOSED_MAX = 20;
@@ -39,6 +39,39 @@ export const navFileKey = (value) => `${value.on ?? ""}|${value.root}/${value.re
 /** @param {{ file: string, line: number | null } | undefined} record @param {string} file */
 export function restoredLine(record, file) {
   return record && record.file === file && Number.isInteger(record.line) ? record.line : null;
+}
+
+/** @typedef {{tab?: string, pane?: string, key?: string, value?: any, name?: string, line?: number|null}} Location */
+
+/** @param {Location|undefined} a @param {Location} b */
+export function sameLocation(a, b) {
+  return a && (a.key && b.key ? a.key === b.key && a.line === b.line : !a.key && !b.key && a.tab === b.tab);
+}
+
+/** @param {{list: Location[], at: number}} history @param {Location} location @param {boolean} [jump] */
+export function visitLocation(history, location, jump = false) {
+  const current = history.list[history.at];
+  if (sameLocation(current, location)) {
+    return history;
+  }
+  if (!jump && current?.key && current.key === location.key) {
+    return { ...history, list: history.list.map((entry, index) => index === history.at ? location : entry) };
+  }
+  const list = [...history.list.slice(0, history.at + 1), location].slice(-NAV_MAX);
+  return { list, at: list.length - 1 };
+}
+
+/** @param {{list: Location[], at: number}} history @param {number} step @param {Set<string>} live */
+export function stepLocation(history, step, live) {
+  const at = history.at + step;
+  const list = history.list;
+  for (let index = at; index >= 0 && index < list.length; index += step) {
+    const entry = list[index];
+    if (entry.value || (entry.tab && live.has(entry.tab))) {
+      return { list, at: index };
+    }
+  }
+  return null;
 }
 
 // 1-based line of a UTF-16 offset in text.

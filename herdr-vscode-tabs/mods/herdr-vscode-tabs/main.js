@@ -5,7 +5,8 @@ import { randomUUID } from "crypto";
 import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } from "./ws.js";
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
 import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
-import { showInViewer, keptTabs, viewerValue, UNTITLED_PENDING_KEY } from "./tabs.js";
+import { createFileEditor, editorLine, fileEditors, keptTabs, pruneFileEditors, recordEditorLocation, routeFileOpen, showInViewer, tabFileEditor, updateFileEditor, viewerValue } from "./tabs.js";
+import { nativeDropIndex, resourceKey } from "./editor-tabs-core.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { popupMethods, postTabs, visibleTabs } from "./popups.js";
 import { loadIcons } from "./icons.js";
@@ -17,7 +18,7 @@ import { featureEnabled, whenSettings, terminalsInPanel, getSetting } from "./se
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { runBlockedCommand } from "./blocked-wiring-core.js";
 import { editorTabs } from "./terminal-core.js";
-import { emptyNav, navVisit, navStep, navFileKey, restoredLine, closedPush, closedPop, closedSince, NAV_KEY, NAV_LINE_KEY, CLOSED_KEY } from "./nav-core.js";
+import { sameLocation, stepLocation, closedPush, closedPop, closedSince, NAV_KEY, CLOSED_KEY } from "./nav-core.js";
 import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
 import { partialEditorGroups } from "./blocked-features.js";
 import { partialFeatureWiring } from "./partial-feature-core.js";
@@ -37,6 +38,8 @@ class HerdrVscodeTabs extends View {
 
   static MOD = "herdr-vscode-tabs";
   static SHRINK_MIN_WIDTH = 60;
+  static TAB_ROW_HEIGHT = 35;
+  static MAX_TAB_ROWS = 3;
   static PANELS = [["files", "Files", "file"], ["changes", "Changes", "branch"], ["ci", "CI", "ci"]];
   static VIEWER_MODS = ["herdr-vscode-files", "herdr-vscode-changes"];
   static FOLLOW_MS = 400;
@@ -63,7 +66,6 @@ class HerdrVscodeTabs extends View {
   static KEY_DIRTY = "herdr-vscode.dirty";
   static TRANSIENT_VIEWER_FIELDS = ["at", "opening", "line"];
   static NAV_SETTLE_MS = 1500;
-  static REOPEN_SETTLE_MS = 3000;
   static NAV_STEPS = { back: -1, forward: 1 };
 
   /** @param {string} kind */
@@ -84,8 +86,7 @@ class HerdrVscodeTabs extends View {
     const context = ctx();
     const folder = context.root?.path ?? context.cwd ?? space?.folder ?? home();
     const id = randomUUID();
-    setShared(UNTITLED_PENDING_KEY, { id, space: space?.id, name, at: Date.now() });
-    run("tab.new", { space: space?.id, name, mod: HerdrVscodeTabs.FILES_MOD, props: { mode: "view", space: space?.id, untitled: { id, name, folder } } });
+    void createFileEditor("tab.new", { space: space?.id, name }, { space: space?.id, untitled: { id, name, folder } });
   }
 
   static EMPTY_MOD = "herdr-vscode-empty";
@@ -166,7 +167,7 @@ class HerdrVscodeTabs extends View {
     const value = described?.value;
     const rel = value?.rel ?? value?.path;
     if (described?.kind === "preview" && value?.root && rel) {
-      run("pane.split", { direction, mod: HerdrVscodeTabs.FILES_MOD, props: { mode: "view", space: space.id, fixed: true, file: { root: value.root, on: value.on ?? null, rel } } });
+      void createFileEditor("pane.split", { direction }, { space: space.id, fixed: true, file: { root: value.root, on: value.on ?? null, rel } });
       return;
     }
     run("pane.split", { direction });
@@ -234,8 +235,8 @@ class HerdrVscodeTabs extends View {
   initBar(options, cx) {
     this.style = options.style === "vscode" ? "vscode" : "pill";
     this.pressed = null;
-    this.dropOver = null;
-    this.dropSide = null;
+    this.dropOver = /** @type {number|null} */ (null);
+    this.dropSide = /** @type {"before"|"after"|null} */ (null);
     this.project = null;
     this.scroll = ScrollHandle.new();
     this.tops = new Map();
@@ -345,53 +346,52 @@ class HerdrVscodeTabs extends View {
     if (!space || !tab) {
       return;
     }
-    const all = /** @type {Record<string, { list: string[], at: number }>} */ (shared(NAV_KEY) ?? {});
-    const history = all[space.id] ?? emptyNav();
-    if (history.list[history.at] === tab) {
-      this.going = null;
+    const pane = focused()?.pane;
+    const editor = pane && fileEditors()[pane];
+    const key = editor && !editor.isolated && resourceKey(editor.value);
+    if (pane && !editor && panes().some((candidate) => candidate.pane === pane && candidate.mod === HerdrVscodeTabs.FILES_MOD)) {
       return;
     }
-    // A step selected a tab a moment ago: wait for it, so the tab being left is not recorded again.
-    if (this.going && Date.now() < this.going.until) {
+    const line = editorLine(editor);
+    if (key && line === null && editor.request) {
+      return;
+    }
+    const location = key ? { tab, pane, key, value: editor.value, name: space.tabs.find((t) => t.id === tab)?.name, line: line ?? 1 } : { tab };
+    if (this.going && Date.now() < this.going.until && !sameLocation(this.going.location, location)) {
       return;
     }
     this.going = null;
-    setShared(NAV_KEY, { ...all, [space.id]: navVisit(history, tab) });
+    recordEditorLocation(space.id, location);
   }
 
   /** @param {number} step */
   go(step) {
     const space = HerdrVscodeTabs.activeSpace();
-    const all = /** @type {Record<string, { list: string[], at: number }>} */ (shared(NAV_KEY) ?? {});
+    const all = /** @type {Record<string, any>} */ (shared(NAV_KEY) ?? {});
     const history = space && all[space.id];
-    const next = history && navStep(history, step, new Set((space.tabs ?? []).map((t) => t.id)));
+    const next = history && stepLocation(history, step, new Set((space.tabs ?? []).map((t) => t.id)));
     if (!space || !next) {
       return;
     }
-    const tab = next.list[next.at];
+    const location = next.list[next.at];
     setShared(NAV_KEY, { ...all, [space.id]: next });
-    this.going = { tab, until: Date.now() + HerdrVscodeTabs.NAV_SETTLE_MS };
-    run("tab.select", { id: tab });
-    HerdrVscodeTabs.restoreLine(space.id, tab);
-  }
-
-  // The space's preview tab shows the line it was on when it was left, if it still shows that file.
-  /** @param {string} spaceId @param {string} tab */
-  static restoreLine(spaceId, tab) {
-    const value = viewerValue(HerdrVscodeTabs.FILES_MOD, spaceId);
-    const record = /** @type {Record<string, any>} */ (shared(NAV_LINE_KEY) ?? {})[tab];
-    const line = value?.rel ? restoredLine(record, navFileKey(value)) : null;
-    if (!line || keptTabs()[tab]) {
-      return;
+    this.going = { location, until: Date.now() + HerdrVscodeTabs.NAV_SETTLE_MS };
+    if (location.value) {
+      const value = { ...location.value, line: location.line ?? 1 };
+      const name = location.name ?? baseName(value.rel);
+      const editor = fileEditors()[location.pane];
+      if (editor && resourceKey(editor.value) === location.key && panes().some((pane) => pane.pane === location.pane && pane.tab === location.tab)) {
+        routeFileOpen(editor, { value, name, line: value.line, id: randomUUID(), history: true }, false);
+      } else {
+        void showInViewer(HerdrVscodeTabs.FILES_MOD, value, name, { space: space.id, history: true });
+      }
+    } else {
+      run("tab.select", { id: location.tab });
     }
-    const key = `${HerdrVscodeTabs.FILES_MOD}.view`;
-    const all = /** @type {Record<string, any>} */ (shared(key) ?? {});
-    setShared(key, { ...all, [spaceId]: { ...value, line, at: Date.now() } });
   }
 
   // Remembers every open file tab; one gone from every space goes on the closed-editor stack (shared "herdr-vscode.tabs.closed").
   recordClosed() {
-    const lines = /** @type {Record<string, { line: number | null }>} */ (shared(NAV_LINE_KEY) ?? {});
     /** @type {Map<string, any>} */
     const open = new Map();
     const live = new Set();
@@ -399,9 +399,10 @@ class HerdrVscodeTabs extends View {
       for (const tab of space.tabs ?? []) {
         live.add(tab.id);
         const described = describeTab(tab, space.id);
-        const value = described.value;
-        if (described.mod === HerdrVscodeTabs.FILES_MOD && value?.root && value.rel && !value.untitled) {
-          open.set(tab.id, { space: space.id, name: tab.name, value: { root: value.root, on: value.on ?? null, rel: value.rel }, line: lines[tab.id]?.line ?? null });
+        const editor = tabFileEditor(tab.id);
+        const value = editor?.value;
+        if (described.mod === HerdrVscodeTabs.FILES_MOD && !editor?.isolated && resourceKey(value)) {
+          open.set(tab.id, { space: space.id, name: tab.name, value: { root: value.root, on: value.on ?? null, rel: value.rel }, line: editorLine(editor) });
         }
       }
     }
@@ -409,7 +410,6 @@ class HerdrVscodeTabs extends View {
     if (closed.length > 0) {
       setShared(CLOSED_KEY, closed.reduce((stack, entry) => closedPush(stack, entry), /** @type {any[]} */ (shared(CLOSED_KEY) ?? [])));
     }
-    this.keepReopened(open);
     this.openFiles = open;
   }
 
@@ -425,26 +425,7 @@ class HerdrVscodeTabs extends View {
       return;
     }
     logInfo(HerdrVscodeTabs.MOD, "reopen closed editor", `${entry.value.root}/${entry.value.rel}`);
-    const props = { mode: "view", space: space.id, fixed: true, file: entry.value, ...(entry.line ? { line: entry.line } : {}) };
-    run("tab.new", { space: space.id, name: entry.name, mod: HerdrVscodeTabs.FILES_MOD, props });
-    this.reopening = { space: space.id, name: entry.name, value: entry.value, until: Date.now() + HerdrVscodeTabs.REOPEN_SETTLE_MS };
-  }
-
-  // The reopened tab is a kept tab (not the space's reused preview), so the tab bar names its file.
-  /** @param {Map<string, any>} open */
-  keepReopened(open) {
-    const want = this.reopening;
-    if (!want) {
-      return;
-    }
-    const tab = spaces().find((s) => s.id === want.space)?.tabs?.find((t) => t.name === want.name && !this.openFiles?.has(t.id) && !keptTabs()[t.id]);
-    if (tab) {
-      setShared(HerdrVscodeTabs.KEY_KEPT, { ...keptTabs(), [tab.id]: { mod: HerdrVscodeTabs.FILES_MOD, value: want.value } });
-      open.set(tab.id, { space: want.space, name: want.name, value: want.value, line: null });
-    }
-    if (tab || Date.now() > want.until) {
-      this.reopening = null;
-    }
+    void showInViewer(HerdrVscodeTabs.FILES_MOD, { ...entry.value, line: entry.line }, entry.name, { space: space.id, keep: true });
   }
 
   applyPostedCommand() {
@@ -476,6 +457,7 @@ class HerdrVscodeTabs extends View {
       return;
     }
     this.pruneAt = Date.now();
+    pruneFileEditors();
     const live = new Set(spaces().flatMap((s) => (s.tabs ?? []).map((t) => t.id)));
     for (const key of [HerdrVscodeTabs.KEY_KEPT, HerdrVscodeTabs.KEY_PINNED]) {
       const map = /** @type {{ [id: string]: unknown }} */ (shared(key) ?? {});
@@ -501,6 +483,13 @@ class HerdrVscodeTabs extends View {
       return;
     }
     const value = viewerValue(pane.mod, space.id);
+    if (pane.mod === HerdrVscodeTabs.FILES_MOD) {
+      const editor = tabFileEditor(tabId);
+      if (editor?.preview) {
+        updateFileEditor(editor.pane, { preview: false });
+      }
+      return;
+    }
     if (!value) {
       return;
     }
@@ -737,15 +726,21 @@ class HerdrVscodeTabs extends View {
   /** @param {any} tab @param {number} index @param {any} shown */
   releaseTab(tab, index, shown) {
     const from = this.pressed;
-    const target = tabDropTarget(from, this.dropOver ?? index, this.dropSide ?? "before");
+    const over = this.dropOver ?? index;
+    const target = tabDropTarget(from, over, this.dropSide ?? "before");
     this.pressed = null;
     this.dropOver = null;
     this.dropSide = null;
     if (target) {
       const moving = shown[from];
       const pinned = /** @type {{ [tabId: string]: unknown }} */ (shared(HerdrVscodeTabs.KEY_PINNED) ?? {});
-      const lowest = pinned[moving.id] ? 1 : HerdrVscodeTabs.firstUnpinnedIndex(HerdrVscodeTabs.activeSpace(), moving.id, pinned);
-      run("tab.move", { id: moving.id, index: Math.max(target.index + 1, lowest) });
+      const space = HerdrVscodeTabs.activeSpace();
+      const anchor = shown[over];
+      const native = moving && anchor && nativeDropIndex((space?.tabs ?? []).map((entry) => entry.id), moving.id, anchor.id, target.side);
+      if (native != null) {
+        const lowest = pinned[moving.id] ? 1 : HerdrVscodeTabs.firstUnpinnedIndex(space, moving.id, pinned);
+        run("tab.move", { id: moving.id, index: Math.max(native, lowest) });
+      }
     } else {
       run("tab.select", { id: tab.id });
     }
@@ -779,7 +774,7 @@ class HerdrVscodeTabs extends View {
   /** @param {any} el @param {any} t @param {any} tab @param {any} pinned */
   styleTab(el, t, tab, pinned) {
     if (this.style === "vscode") {
-      return el.h_full().pl(HerdrVscodeTabs.EDGE_PADDING).pr(pinned ? 10 : 6).relative().border_r(1).border_color(t.border)
+      return el.h(HerdrVscodeTabs.TAB_ROW_HEIGHT - 1).pl(HerdrVscodeTabs.EDGE_PADDING).pr(pinned ? 10 : 6).relative().border_r(1).border_color(t.border)
         .bg(tab.active ? t.background : t.chrome).text_color(tab.active ? t.foreground : t.muted)
         .when(!tab.active, (/** @type {any} */ inner) => inner.hover((/** @type {any} */ s) => s.bg(t.hover)));
     }
@@ -1055,6 +1050,39 @@ class HerdrVscodeTabs extends View {
     const lights = this.lightsPadding(root, win, vs);
     this.syncPanel(space, findNode(root, "panel"), findNode(root, "panel-body"));
     const panelButtons = this.panelButtons(t, root, stop);
+    const wrap = vs && getSetting("tabs", "wrap", false) === true;
+    const items = shown.map((tab, index) => this.tabEl(t, tab, index, shown, active, space, stop));
+    const fillTabs = (/** @type {any} */ list) => list.items_center().gap(vs ? 0 : 3).children(items)
+      .when(vs, (/** @type {any} */ el) => el.child(div().id("tab-empty").flex_1().min_w(24).h(HerdrVscodeTabs.TAB_ROW_HEIGHT - 1)
+        .on_click((event) => {
+          if (event.click_count === 2) {
+            HerdrVscodeTabs.openUntitled(space);
+          }
+        })));
+    const tabScroll = h_flex().id("tab-scroll").flex_1().min_w(0).h_full().track_scroll(this.scroll)
+      .on_size_change((_size, cx) => {
+        if (active >= 0) {
+          this.scroll.scroll_to_item(active);
+          cx.notify();
+        }
+      });
+    if (wrap) {
+      const rows = fillTabs(h_flex().id("tab-rows").w_full().flex_none().flex_wrap());
+      tabScroll.items_start().overflow_y_scrollbar().child(rows.on_size_change((/** @type {{height:number}} */ size) => {
+        const rowHeight = HerdrVscodeTabs.TAB_ROW_HEIGHT - 1;
+        const height = Math.min(rowHeight * HerdrVscodeTabs.MAX_TAB_ROWS, Math.max(rowHeight, size.height)) + 1;
+        const block = findNode(/** @type {any} */ (layout()), "tabs");
+        if (/** @type {{px?: number}|null} */ (block?.size)?.px !== height) {
+          run("layout.resize", { id: "tabs", px: height });
+        }
+      }));
+    } else {
+      fillTabs(tabScroll.overflow_x_scrollbar());
+      const size = /** @type {{px?: number}|null} */ (findNode(root, "tabs")?.size);
+      if (vs && (size?.px ?? 0) > HerdrVscodeTabs.TAB_ROW_HEIGHT) {
+        run("layout.resize", { id: "tabs", px: HerdrVscodeTabs.TAB_ROW_HEIGHT });
+      }
+    }
     return h_flex().size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => {
         if (this.pressed !== null && this.dropOver !== null) {
@@ -1065,21 +1093,8 @@ class HerdrVscodeTabs extends View {
           this.dropSide = null;
         }
       })
-      .on_scroll_wheel((event) => this.wheel(event))
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(vs ? 0 : 3).overflow_x_scrollbar().track_scroll(this.scroll)
-        .on_size_change((_s, cx) => {
-          if (active >= 0) {
-            this.scroll.scroll_to_item(active);
-            cx.notify();
-          }
-        })
-        .children(shown.map((tab, index) => this.tabEl(t, tab, index, shown, active, space, stop)))
-        .when(vs, (el) => el.child(div().id("tab-empty").flex_1().min_w(24).h_full()
-          .on_click((event) => {
-            if (event.click_count === 2) {
-              HerdrVscodeTabs.openUntitled(space);
-            }
-          }))))
+      .when(!wrap, (el) => el.on_scroll_wheel((event) => this.wheel(event)))
+      .child(tabScroll)
       .child(button("tab-new", Icon("plus", 14), () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }), "New terminal or agent"))
       .when(vs, (el) => el.child(button("tab-split", Icon("split", 14), () => HerdrVscodeTabs.splitEditor("right"), "Split Editor Right (⌘\\)")))
       .child(button("tab-list", Icon(vs ? "more" : "chevron-down", 14), () => this.openList(), `All tabs (${shown.length})`))

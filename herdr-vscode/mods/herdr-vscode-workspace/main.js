@@ -18,7 +18,7 @@ import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings, setSett
 import { readWorkspaceLayers, workspaceSources, workspaceRequests } from "./settings-core.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { showInViewer } from "./tabs.js";
+import { createFileEditor, showInViewer } from "./tabs.js";
 import { explorerMethods } from "./explorer.js";
 import { revealMethods } from "./reveal.js";
 import { menuMethods, post } from "./menus.js";
@@ -666,12 +666,12 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   // A kept viewer of its own beside the current pane, like VS Code's Open to the Side.
   commandOpenSide(/** @type {any} */ command) {
     const space = HerdrVscodeWorkspace.activeSpaceId();
-    run("pane.split", { direction: "right", mod: HerdrVscodeWorkspace.FILES_MOD, props: { mode: "view", space, fixed: true, file: { root: command.root, rel: command.rel } } });
+    void createFileEditor("pane.split", { direction: "right" }, { space, fixed: true, file: { root: command.root, on: command.on ?? null, rel: command.rel } });
   }
 
   commandFileHistory(/** @type {any} */ command) {
     const space = HerdrVscodeWorkspace.activeSpaceId();
-    run("tab.new", { space, name: `History: ${baseName(command.rel)}`, mod: HerdrVscodeWorkspace.FILES_MOD, props: { mode: "view", space, fixed: true, history: "file", file: { root: command.root, rel: command.rel } } });
+    void createFileEditor("tab.new", { space, name: `History: ${baseName(command.rel)}` }, { space, fixed: true, history: "file", file: { root: command.root, on: command.on ?? null, rel: command.rel } });
   }
 
   // Cut or copy of one or many paths (the clipboard holds them until a paste).

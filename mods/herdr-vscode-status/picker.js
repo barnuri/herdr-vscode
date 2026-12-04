@@ -3,17 +3,15 @@
 // Picking posts a command (shared EDITOR_COMMAND_KEY) that the file view showing that file runs.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, openOverlay, closeOverlay, props, shared, setShared, focused, panes } from "herdr";
+import { theme, openOverlay, closeOverlay, props, shared, setShared, focused } from "herdr";
 import {
-  EDITOR_STATUS_KEY, EDITOR_COMMAND_KEY, INDENT_ACTIONS, languagePickRows, tabSizeRows, activeEditorKey,
+  EDITOR_STATUS_KEY, EDITOR_COMMAND_KEY, INDENT_ACTIONS, languagePickRows, tabSizeRows, editorFileKey,
 } from "./editor-status-core.js";
-import { keptTabs } from "./tabs.js";
+import { fileEditors } from "./tabs.js";
 import { TEXT } from "./ui.js";
 import { toast } from "./log.js";
 
 const MOD = "herdr-vscode-status";
-const FILES_MOD = "herdr-vscode-files";
-const FILES_VIEW_KEY = `${FILES_MOD}.view`;
 const PICK_WIDTH = 520;
 const PICK_TOP = 6;
 const PICK_ROW = 26;
@@ -29,9 +27,8 @@ const PLACEHOLDERS = {
 
 // The focused file tab's key and its published status, or null.
 export function activeEditor() {
-  const key = activeEditorKey({
-    focus: focused(), kept: keptTabs(), panes: /** @type {any[]} */ (panes()), views: /** @type {Record<string, any>} */ (shared(FILES_VIEW_KEY) ?? {}), mod: FILES_MOD,
-  });
+  const file = fileEditors()[focused()?.pane ?? ""]?.value;
+  const key = file?.rel ? editorFileKey(file) : null;
   const entry = key ? /** @type {Record<string, any>} */ (shared(EDITOR_STATUS_KEY) ?? {})[key] : null;
   return key && entry ? { key, entry } : null;
 }

@@ -130,6 +130,8 @@ mods/*/editor-capability-runtime.js
 */mods/*/editor-capability-runtime.js
 mods/*/editor-status-core.js
 */mods/*/editor-status-core.js
+mods/*/editor-tabs-core.js
+*/mods/*/editor-tabs-core.js
 mods/*/editor-wiring-core.js
 */mods/*/editor-wiring-core.js
 mods/*/explorer-core.js

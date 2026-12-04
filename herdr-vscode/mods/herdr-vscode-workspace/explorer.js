@@ -520,7 +520,7 @@ export const explorerMethods = {
       return;
     }
     setActive(root, "pick");
-    showInViewer(VIEWER_MOD, { root: root.path, on: root.on ?? null, rel: path }, entry.name);
+    void showInViewer(VIEWER_MOD, { root: root.path, on: root.on ?? null, rel: path }, entry.name, { keep: event?.click_count === DOUBLE_CLICK });
     cx.notify();
   },
 

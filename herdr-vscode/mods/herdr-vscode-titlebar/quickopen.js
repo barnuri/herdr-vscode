@@ -2,7 +2,6 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFile, commands, keys, window, exec } from "herdr";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
-import { showInViewer } from "./tabs.js";
 import { describeTab } from "./kinds.js";
 import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
@@ -18,6 +17,7 @@ const isPathQuery = (/** @type {any} */ text) => /^(~\/?|\/|\.{1,2}\/)/.test(tex
 export const QO_ROW = 24;
 export const QO_ROWS = 18;
 export const QO_HEAD = 38;
+export const QUICK_FILE_KEY = "herdr-vscode.goto.openFile";
 const RECENT_KEY = "herdr-vscode.goto.recent";
 const CMD_RECENT_KEY = "herdr-vscode.cmd.recent";
 const PLACEHOLDER = "Search files by name, or type a path (/abs, ~/x, ../x) (append : to go to line or @ to go to symbol)";
@@ -591,15 +591,9 @@ export const quickMethods = {
   openFile(/** @type {any} */ file, /** @type {any} */ line, /** @type {any} */ side) {
     this.remember(file);
     const value = { root: file.root.path, on: file.on ?? null, rel: file.rel, ...(line ? { line } : {}) };
-    if (!side) {
-      showInViewer("herdr-vscode-files", value, baseName(file.rel));
-      return;
-    }
     const space = spaces().find((s) => s.active);
-    run("pane.split", {
-      direction: "right", mod: "herdr-vscode-files",
-      props: { mode: "view", space: space?.id, fixed: true, file: { root: value.root, on: value.on, rel: value.rel }, ...(line ? { line } : {}) },
-    });
+    setShared(QUICK_FILE_KEY, { value, name: baseName(file.rel), space: space?.id, side, line });
+    run("herdr-vscode-titlebar.openQuickFile");
   },
 
   choose(/** @type {any} */ index, /** @type {any} */ cx, side = false) {

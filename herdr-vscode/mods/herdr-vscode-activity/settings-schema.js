@@ -50,7 +50,6 @@ export const SECTION_TITLES = Object.freeze({
 });
 
 const IMPORTED = "Imported from VS Code; not applied (gpui's editor has no such options)";
-const IMPORTED_TABS = "Imported from VS Code; not applied yet";
 
 /** @type {ReadonlyArray<SettingSpec>} */
 export const SETTINGS = Object.freeze([
@@ -88,9 +87,10 @@ export const SETTINGS = Object.freeze([
   { section: "editor", key: "cursorStyle", type: "enum", enum: ["line", "block", "underline", "line-thin", "block-outline", "underline-thin"], default: "line", docRow: "editor.imported", applied: false, description: IMPORTED },
   { section: "editor", key: "cursorBlink", type: "boolean", default: true, docRow: "editor.imported", applied: false, description: IMPORTED },
   { section: "editor", key: "minimap", type: "boolean", default: true, docRow: "editor.imported", applied: false, description: IMPORTED },
-  { section: "tabs", key: "sizing", type: "enum", enum: ["fit", "shrink", "fixed"], default: "fit", docRow: "tabs.imported", docDefault: "VS Code's", applied: false, description: IMPORTED_TABS },
-  { section: "tabs", key: "wrap", type: "boolean", default: false, docRow: "tabs.imported", applied: false, description: IMPORTED_TABS },
-  { section: "tabs", key: "preview", type: "boolean", default: true, docRow: "tabs.imported", applied: false, description: IMPORTED_TABS },
+  { section: "tabs", key: "sizing", type: "enum", enum: ["fit", "shrink", "fixed"], default: "fit", description: "Editor tab width: fit, shrink, or fixed" },
+  { section: "tabs", key: "wrap", type: "boolean", default: false, description: "Wrap editor tabs across up to three visible rows. Scroll for more rows" },
+  { section: "tabs", key: "preview", type: "boolean", default: true, description: "Allow reusable preview editor tabs" },
+  { section: "tabs", key: "previewFromQuickOpen", type: "boolean", default: false, description: "Allow Quick Open to reuse a preview when editor previews are enabled" },
   { section: "search", key: "caseSensitive", type: "boolean", default: false, description: "Search: match case" },
   { section: "search", key: "word", type: "boolean", default: false, description: "Search: whole word" },
   { section: "search", key: "regex", type: "boolean", default: false, description: "Search: regular expression" },

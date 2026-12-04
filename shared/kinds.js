@@ -3,7 +3,7 @@
 import { svg, image } from "gpui-kit";
 import { panes, theme } from "herdr";
 import { workspace, rootFor, baseName } from "./ws.js";
-import { viewerValue, keptTabs } from "./tabs.js";
+import { viewerValue, keptTabs, tabFileEditor, isPreviewTab } from "./tabs.js";
 import { colorSlot } from "./colors-core.js";
 import { FileIcon, Icon } from "./ui.js";
 import { isUntitledName } from "./untitled-core.js";
@@ -65,15 +65,15 @@ function viewerContext(rel, root) {
   return root ? baseName(root) : "";
 }
 
-/** @param {{ named?: boolean, name: string }} tab @param {string} spaceId @param {string} mod @param {Record<string, any> | undefined} kept */
-function describeViewer(tab, spaceId, mod, kept) {
-  const value = kept?.value ?? (mod === GRAPH_MOD ? null : viewerValue(mod, spaceId));
+/** @param {{ named?: boolean, name: string }} tab @param {string} spaceId @param {string} mod @param {Record<string, any> | undefined} kept @param {any} editor */
+function describeViewer(tab, spaceId, mod, kept, editor = null) {
+  const value = mod === UNTITLED_MOD ? editor?.value ?? null : kept?.value ?? (mod === GRAPH_MOD ? null : viewerValue(mod, spaceId));
   const rel = value?.rel ?? value?.path ?? null;
   const root = value?.root ?? null;
   return {
     kind: viewerKind(mod),
     mod,
-    preview: !kept && mod !== GRAPH_MOD,
+    preview: mod === UNTITLED_MOD ? Boolean(editor?.preview) : !kept && mod !== GRAPH_MOD,
     value,
     label: viewerLabel(tab, rel),
     context: viewerContext(rel, root),
@@ -95,11 +95,12 @@ export function describeTab(tab, spaceId) {
   const inTab = panes().filter((/** @type {Pane} */ pane) => pane.tab === tab.id);
   const lead = inTab.find((/** @type {Pane} */ pane) => pane.program?.agent) ?? inTab.find((/** @type {Pane} */ pane) => pane.terminal) ?? inTab[0];
   const modPane = inTab.find((/** @type {Pane} */ pane) => pane.mod && VIEWERS.has(pane.mod));
-  if (modPane?.mod === UNTITLED_MOD && isUntitledName(tab.name) && !keptTabs()[tab.id]) {
+  if (modPane?.mod === UNTITLED_MOD && isUntitledName(tab.name) && !tabFileEditor(tab.id)) {
     return { kind: "preview", lead: modPane, label: tab.name, context: "", repo: null, file: null, preview: false, value: null };
   }
   if (modPane && !inTab.some((/** @type {Pane} */ pane) => pane.terminal)) {
-    return describeViewer(tab, spaceId, modPane.mod, keptTabs()[tab.id]);
+    const editor = modPane.mod === UNTITLED_MOD ? tabFileEditor(tab.id) : null;
+    return describeViewer(tab, spaceId, modPane.mod, keptTabs()[tab.id], editor && { ...editor, preview: isPreviewTab(tab.id, modPane.mod) });
   }
   const cwd = lead?.cwd ?? null;
   const root = cwd ? rootFor(cwd, workspace()?.roots) : null;

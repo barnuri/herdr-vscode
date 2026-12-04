@@ -19,6 +19,7 @@ export const VSCODE_DEFAULTS = {
   "workbench.editor.tabSizing": "fit",
   "workbench.editor.wrapTabs": false,
   "workbench.editor.enablePreview": true,
+  "workbench.editor.enablePreviewFromQuickOpen": false,
   "scm.defaultViewMode": "list",
   "diffEditor.renderSideBySide": true,
   "files.autoSave": "off",

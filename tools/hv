@@ -5,6 +5,7 @@
 // GIT_EDITOR="hv --wait"). Herdr has no hook for ⌘-clicked paths in
 // terminals, so this is the way in from a shell: `alias code=hv`, or `ln -s` it onto your PATH.
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, statSync, realpathSync } from "node:fs";
 import path from "node:path";
 
@@ -29,7 +30,7 @@ function open(arg) {
     throw new Error(`${arg}: a folder`);
   }
   const root = repoRoot(path.dirname(abs)) ?? path.dirname(abs);
-  const props = { mode: "view", fixed: true, reveal: true, file: { root, rel: path.relative(root, abs) } };
+  const props = { mode: "view", fixed: true, reveal: true, isolated: true, editorToken: randomUUID(), file: { root, rel: path.relative(root, abs) } };
   if (given !== arg && line) {
     props.line = Number(line);
   }

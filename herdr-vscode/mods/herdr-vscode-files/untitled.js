@@ -1,9 +1,9 @@
-import { openOverlay, shared, setShared, spaces, panes, run, exec, writeTextFile } from "herdr";
+import { openOverlay, shared, setShared, run, exec, writeTextFile } from "herdr";
 import { randomUUID } from "crypto";
-import { SAVE_AS_KEY, untitledDirtyKey, untitledFile, matchesUntitledBuffer, finishSaveAs } from "./untitled-core.js";
+import { SAVE_AS_KEY, untitledDirtyKey, untitledFile, finishSaveAs } from "./untitled-core.js";
 import { editorFileKey } from "./editor-status-core.js";
 import { applyDefaultEol, saveSelection, saveTransform } from "./text-core.js";
-import { keptTabs, UNTITLED_PENDING_KEY } from "./tabs.js";
+import { keptTabs, updateFileEditor } from "./tabs.js";
 import { logError, toast } from "./log.js";
 import { bump } from "./ws.js";
 import { recordSave } from "./local-history.js";
@@ -20,31 +20,20 @@ export const untitledMethods = {
   initUntitled(cx) {
     const spec = this.untitledSpec;
     const kept = keptTabs();
-    const allSpaces = spaces();
-    const filePanes = panes().filter((pane) => pane.mod === MOD);
-    const pane = filePanes.find((candidate) => matchesUntitledBuffer(kept[candidate.tab]?.value, spec.id ?? candidate.tab))
-      ?? filePanes.find((candidate) => !kept[candidate.tab] && allSpaces.some((space) => (!this.viewSpace || space.id === this.viewSpace) && space.tabs.some((tab) => tab.id === candidate.tab && tab.name === spec.name)));
-    if (!pane) {
-      return;
-    }
-    this.myTab = pane.tab;
-    this.editorPane = pane.pane;
     this.fixed = true;
     this.previewLocked = true;
-    const previous = kept[pane.tab]?.value;
+    const previous = kept[this.myTab]?.value;
     if (previous && !previous.untitled) {
       this.propsFile = previous;
       this.mdCode = true;
+      updateFileEditor(this.editorPane, { value: previous });
       return;
     }
-    this.untitled = { ...spec, id: spec.id ?? pane.tab };
+    this.untitled = { ...spec, id: spec.id ?? this.myTab };
     this.file = previous ?? untitledFile(this.untitled);
     this.fileKey = editorFileKey(this.file);
-    setShared(KEPT_KEY, { ...kept, [pane.tab]: { mod: MOD, value: this.file } });
-    const pending = /** @type {{id: string}|null} */ (shared(UNTITLED_PENDING_KEY));
-    if (spec.id && pending?.id === spec.id) {
-      setShared(UNTITLED_PENDING_KEY, null);
-    }
+    setShared(KEPT_KEY, { ...kept, [this.myTab]: { mod: MOD, value: this.file } });
+    updateFileEditor(this.editorPane, { value: this.file });
     this.text = "";
     this.lines = [""];
     this.hunks = [];
@@ -124,6 +113,7 @@ export const untitledMethods = {
     this.setDirty(false);
     const mode = this.modePick();
     setShared(KEPT_KEY, { ...keptTabs(), [this.myTab]: { mod: MOD, value } });
+    updateFileEditor(this.editorPane, { value });
     run("tab.rename", { id: this.myTab, name: value.rel });
     this.untitled = null;
     this.propsFile = value;

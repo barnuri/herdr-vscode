@@ -113,6 +113,7 @@ const WORKSPACE_SETTINGS = Object.freeze({
   "tabs.sizing": "string",
   "tabs.wrap": "boolean",
   "tabs.preview": "boolean",
+  "tabs.previewFromQuickOpen": "boolean",
   "search.caseSensitive": "boolean",
   "search.word": "boolean",
   "search.regex": "boolean",
@@ -137,6 +138,7 @@ const ALIASES = Object.freeze({
   "workbench.editor.tabSizing": "tabs.sizing",
   "workbench.editor.wrapTabs": "tabs.wrap",
   "workbench.editor.enablePreview": "tabs.preview",
+  "workbench.editor.enablePreviewFromQuickOpen": "tabs.previewFromQuickOpen",
 });
 
 /** @param {unknown} value */
