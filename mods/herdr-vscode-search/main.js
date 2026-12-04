@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, v_virtual_list, Scrollbar } from "gpui-base";
-import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec, spaces, panes, appHome } from "herdr";
+import { theme, nextCommand, checking, readTextFile, writeTextFile, shared, setShared, exec, spaces, panes, appHome, props } from "herdr";
 import { workspace, rootGit, rootOn, ctx, baseName } from "./ws.js";
 import { grepArgs, parseGrep, matchSnippet, isMultiline, rgArgs, parseRgJson, openEditorPaths, filePathspecs, dismissSearchResult, searchEditorText } from "./search-core.js";
 import { describeTab } from "./kinds.js";
@@ -13,6 +13,7 @@ import { toast } from "./log.js";
 import { loadIcons } from "./icons.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { normalizeSearchHistory, rememberSearch, stepSearchHistory } from "./search-history-core.js";
+import ContextMenu from "./context-menu.js";
 
 /** @typedef {{caseSensitive: boolean, word: boolean, regex: boolean, ignoreFiles: boolean}} SearchOptions */
 /** @typedef {{path: string, name: string, on?: string | null}} SearchRoot */
@@ -76,7 +77,12 @@ export default class HerdrVscodeSearch extends View {
   /** @param {unknown} _props @param {any} cx @returns {void} */
   /** @param {unknown} _props @param {any} cx @returns {void} */
   /** @param {unknown} _props @param {any} cx @returns {void} */
-  init(_props, cx) {
+  init(given, cx) {
+    const options = props() ?? given ?? {};
+    if (options.menu) {
+      this.menu = new ContextMenu(options.menu, HerdrVscodeSearch.fireMenu, cx);
+      return;
+    }
     /** @type {any} */
     this.icons = {};
     loadIcons(this, cx);
@@ -379,7 +385,7 @@ export default class HerdrVscodeSearch extends View {
     this.lastMatchClick = row.kind === "match" && !keep ? { key, at: now } : null;
     if (row.kind === "match") {
       cx.notify();
-      this.openResult(row, false, keep);
+      HerdrVscodeSearch.openResult(row, false, keep);
       return;
     }
     if (this.collapsed.has(key)) {
@@ -392,7 +398,7 @@ export default class HerdrVscodeSearch extends View {
   }
 
   /** @param {SearchRow} row @param {boolean} [side] @param {boolean} [keep] */
-  openResult(row, side = false, keep = false) {
+  static openResult(row, side = false, keep = false) {
     if (row.kind !== "match") {
       return;
     }
@@ -403,6 +409,11 @@ export default class HerdrVscodeSearch extends View {
     }
     const space = spaces().find((candidate) => candidate.active);
     void createFileEditor("pane.split", { direction: "right" }, { space: space?.id, fixed: true, file: value });
+  }
+
+  /** @param {{type: "side", row: SearchRow}} action @returns {void} */
+  static fireMenu(action) {
+    HerdrVscodeSearch.openResult(action.row, true);
   }
 
   /** @param {any} t @param {number} count @returns {any} */
@@ -449,12 +460,6 @@ export default class HerdrVscodeSearch extends View {
         idPrefix: `${row.key}-${from}`, colorOf: (/** @type {any} */ run) => (run.kind ? /** @type {`#${string}`} */ (syntax[/** @type {keyof typeof syntax} */ (run.kind)]) : /** @type {`#${string}`} */ (t.foreground)), linkColor: /** @type {`#${string}`} */ (t.accent),
       }));
     return h_flex().id(row.key).h(HerdrVscodeSearch.ROW_HEIGHT).w_full().pl(pad + HerdrVscodeSearch.MATCH_EXTRA_PAD_PX).pr(6).items_center().cursor_pointer().hover((style) => style.bg(t.hover))
-      .on_click((event, cx) => {
-        if (event.modifiers?.platform || event.modifiers?.control) {
-          cx.stop_propagation();
-          this.openResult(row, true);
-        }
-      })
       .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_size(TEXT.small)
         .when(snippet.ellipsis, (el) => el.child(part().text_color(t.dim).child("…")))
         .children(colored(snippet.headFrom, snippet.start))
@@ -779,6 +784,9 @@ export default class HerdrVscodeSearch extends View {
 
   /** @returns {any} */
   render() {
+    if (this.menu) {
+      return this.menu.render();
+    }
     const t = theme();
     const rows = this.rowsCache ?? [];
     const listId = `search-${this.resultGen ?? 0}`;
@@ -790,7 +798,19 @@ export default class HerdrVscodeSearch extends View {
       .child(this.searchBox(t))
       .child(div().id("s-results").flex_1().min_h(0).relative()
         .child(v_virtual_list(listId, rows.length, HerdrVscodeSearch.ROW_HEIGHT, rowKey, drawRange)
-          .on_item_click((key, cx) => this.clickRow(key, cx)).size_full())
+          .on_item_click((key, cx) => this.clickRow(key, cx))
+          .on_item_secondary_click((key, _event, cx) => {
+            const row = rows.find((candidate) => candidate.key === key);
+            if (row?.kind !== "match") {
+              return;
+            }
+            cx.stop_propagation();
+            ContextMenu.open("herdr-vscode-search", {
+              title: baseName(row.f.rel),
+              subtitle: `${row.f.rel}:${row.m.line}`,
+              items: [{ label: "Open to the Side", icon: "split", act: { type: "side", row } }],
+            });
+          }).size_full())
         .child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0()));
   }
 }
