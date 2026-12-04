@@ -199,11 +199,12 @@ class RunningProbe {
         } catch {
           listed = null;
         }
-        if (Array.isArray(listed?.terminals)) {
-          this.terminals = listed.terminals;
-          await this.readAttachLabels(this.terminals);
+        const terminals = Array.isArray(listed) ? listed : listed?.terminals;
+        if (Array.isArray(terminals)) {
+          await this.readAttachLabels(terminals);
+          this.terminals = terminals;
         }
-        this.jobs = parseOrchJobs(this.terminals);
+        this.jobs = parseOrchJobs(terminals);
         const signature = JSON.stringify([[...this.activity], [...this.jobs], this.terminals]);
         changed = signature !== this.signature;
         this.signature = signature;

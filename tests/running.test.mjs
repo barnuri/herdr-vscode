@@ -172,6 +172,33 @@ test("formatGitLine counts like the minimal-git prompt", async () => {
   assert.equal(formatGitLine({ branch: null, behind: 0, ahead: 0, added: 0, untracked: 0, modified: 0, deleted: 0, conflicts: 0 }), "detached =");
 });
 
+test("parseOrchJobs groups only live labeled children in arrays and envelopes", async () => {
+  const { parseOrchJobs } = await import("../shared/running-web-core.js");
+  const job = (parent) => ({ state: "live", parent, labels: { orch: "1" } });
+  const terminals = [job("t5"), job("t5"), job("t6"), job(null), job(""),
+    { ...job("t5"), state: "finished" }, { state: "live", parent: "t6" },
+    { ...job("t7"), labels: { orch: "0" } }];
+  for (const input of [terminals, { terminals }, JSON.stringify(terminals), JSON.stringify({ terminals })]) {
+    assert.deepEqual([...parseOrchJobs(input)], [["t5", 2], ["t6", 1]]);
+  }
+  assert.deepEqual([...parseOrchJobs("{bad")], []);
+});
+
+test("formatStatusAge uses only a valid timestamp for the displayed native status", async () => {
+  const { formatStatusAge } = await import("../shared/running-web-core.js");
+  const now = 1_000_000_000;
+  const agent = { status: "working", since: now - 2500 };
+  assert.equal(formatStatusAge("working", agent, now), "2s");
+  assert.equal(formatStatusAge("working", { ...agent, since: now - 60_000 }, now), "1m");
+  assert.equal(formatStatusAge("working", { ...agent, since: now - 3_600_000 }, now), "1h");
+  assert.equal(formatStatusAge("working", { ...agent, since: now - 86_400_000 }, now), "1d");
+  assert.equal(formatStatusAge("working", undefined, now), "");
+  for (const since of [null, undefined, 0, NaN, now + 1]) {
+    assert.equal(formatStatusAge("working", { ...agent, since }, now), "");
+  }
+  assert.equal(formatStatusAge("orch", { ...agent, status: "idle" }, now), "");
+});
+
 test("orch: an idle agent with fresh orch activity or live child jobs shows as orch", async () => {
   const { parseActivity, parseOrchJobs, orchLookup } = await import("../shared/running-web-core.js");
   const now = 1_000_000_000;
@@ -182,9 +209,7 @@ test("orch: an idle agent with fresh orch activity or live child jobs shows as o
     "not json",
   ].join("\n"), now);
   assert.deepEqual([...activity], [["p1", "2 of 5 nodes"]]);
-  const jobs = parseOrchJobs({ terminals: [{ state: "live", parent: "t5", labels: { orch: "1" } }, { state: "live", parent: "t5", labels: { orch: "1" } }, { state: "finished", parent: "t6", labels: { orch: "1" } }, { state: "live", parent: "t5" }] });
-  assert.deepEqual([...jobs], [["t5", 2]]);
-  assert.deepEqual([...parseOrchJobs("{bad")], []);
+  const jobs = parseOrchJobs(Array.from({ length: 2 }, () => ({ state: "live", parent: "t5", labels: { orch: "1" } })));
   const orchOf = orchLookup({ activity, jobs });
   const folders = groupRunning({
     panes: [

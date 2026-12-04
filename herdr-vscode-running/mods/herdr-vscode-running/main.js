@@ -1,11 +1,11 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, panes, terminals, spaces, props, checking, watchFolder, home } from "herdr";
+import { theme, panes, terminals, spaces, agents, props, checking, watchFolder, home, window } from "herdr";
 import { repoTop, pruneShared } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, SORTS, GROUPINGS, CLOSE_MODES } from "./running-web-core.js";
+import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, formatStatusAge, SORTS, GROUPINGS, CLOSE_MODES } from "./running-web-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
 import { hiddenSet, knownTitles, HIDDEN_KEY, TITLES_KEY } from "./hidden.js";
@@ -129,6 +129,9 @@ class HerdrVscodeRunning extends View {
         this.refreshRoots(cx);
         this.probe.kick(cx);
         this.pruneSharedMaps();
+        if (this.hasStatusAge && window()?.visible !== false) {
+          cx.notify();
+        }
       }
     });
   }
@@ -370,11 +373,13 @@ class HerdrVscodeRunning extends View {
     const twoRows = this.twoRows() && Boolean(row.orchSummary);
     // The program icon names the harness, so the row shows the session title in its place.
     const name = row.title || row.label;
+    const statusAge = row.kind === "agent" ? formatStatusAge(row.status, this.agentsByAddress.get(row.terminal)) : "";
+    this.hasStatusAge ||= Boolean(statusAge);
     const head = h_flex().h(twoRows ? HerdrVscodeRunning.LINE_HEIGHT : this.rowHeight()).gap(6).items_center()
       .child(div().w(HerdrVscodeRunning.ICON_PX).flex_none().flex().justify_center().child(HerdrVscodeRunning.statusMark(row.status, colors)))
       .child(HerdrVscodeRunning.programIcon(row.program))
       .child(div().flex_1().min_w(0).truncate().text_color(row.focused ? colors.foreground : colors.muted).child(name))
-      .child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(row.orchSummary ? "orch" : ""))
+      .when(Boolean(row.orchSummary || statusAge), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(colors.dim).child(row.orchSummary ? "orch" : statusAge)))
       .child(IconButton({ id: `kill-${row.pane}`, icon: "x", label: "Close", onClick: () => this.closeRows(`Close ${row.label}?`, [row]) }));
     const detailColor = row.orchSummary ? colors.ansi5 : colors.dim;
     return v_flex().id(`p-${row.pane}`).pl(6 + (depth + 1) * HerdrVscodeRunning.INDENT_PX).pr(6).cursor_pointer()
@@ -435,6 +440,8 @@ class HerdrVscodeRunning extends View {
       return ConfirmView(this);
     }
     const colors = /** @type {Record<string, `#${string}`>} */ (theme());
+    this.agentsByAddress = new Map(agents().map((agent) => [agent.address, agent]));
+    this.hasStatusAge = false;
     const panes = filterRunningPanes(this.runningPanes(), this.prefs.hideOrchTerminals);
     const folders = sortFolders(groupRunning({ panes, spaces: spaces(), roots: this.roots, orchOf: this.probe.orchOf() }), this.prefs.sort);
     /** @type {{path: string, on: boolean}[]} */

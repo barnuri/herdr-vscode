@@ -479,7 +479,7 @@ export function parseActivity(text, nowMs) {
   return byPane;
 }
 
-// `hc ls --json --all --label orch=1`: live job count per parent terminal.
+// Live orch children per parent terminal, from `hc ls` with labels filled in by `hc get`.
 /** @param {unknown} json @returns {Map<string, number>} */
 export function parseOrchJobs(json) {
   let data = null;
@@ -489,12 +489,33 @@ export function parseOrchJobs(json) {
     return new Map();
   }
   const byParent = new Map();
-  for (const job of /** @type {any[]} */ (Array.isArray(data?.terminals) ? data.terminals : [])) {
-    if (job?.state === LIVE_JOB && job?.labels?.orch === "1" && typeof job.parent === "string") {
+  const terminals = Array.isArray(data) ? data : data?.terminals;
+  for (const job of Array.isArray(terminals) ? terminals : []) {
+    if (job?.state === LIVE_JOB && job.labels?.orch === "1" && typeof job.parent === "string" && job.parent) {
       byParent.set(job.parent, (byParent.get(job.parent) ?? 0) + 1);
     }
   }
   return byParent;
+}
+
+// Only age a native status, never a derived status such as "orch".
+/** @param {string|null} status @param {{status: string, since: number|null}} [agent] @param {number} [now] @returns {string} */
+export function formatStatusAge(status, agent, now = Date.now()) {
+  const since = agent?.since;
+  if (agent?.status !== status || typeof since !== "number" || !Number.isFinite(since) || since <= 0 || since > now) {
+    return "";
+  }
+  const seconds = Math.floor((now - since) / 1000);
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)}m`;
+  }
+  if (seconds < 86400) {
+    return `${Math.floor(seconds / 3600)}h`;
+  }
+  return `${Math.floor(seconds / 86400)}d`;
 }
 
 /** @param {unknown} terminal @returns {string} */
