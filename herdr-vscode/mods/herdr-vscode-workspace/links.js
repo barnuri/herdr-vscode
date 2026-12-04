@@ -1,12 +1,11 @@
 // Clickable file paths in our text views: find them (links-core.js), keep the ones that exist
-// (one batched `test -e` per pump, cached), and open one in the file editor at its line while the
-// Explorer reveals it.
+// (one batched `test -e` per pump, cached), and open one at its line and column while the Explorer reveals it.
 
 import { div } from "gpui-kit";
-import { exec, appHome, shared, setShared } from "herdr";
+import { exec, appHome, shared, setShared, spaces } from "herdr";
 import { ctx, workspace, repoTop, setActive, baseName } from "./ws.js";
 import { showInViewer } from "./tabs.js";
-import { findPathLinks, parseLinkTarget, pathCandidates, splitRoot, splitRunsAtLinks } from "./links-core.js";
+import { findPathLinks, parseLinkTarget, isMarkdownFragment, pathCandidates, splitRoot, splitRunsAtLinks } from "./links-core.js";
 import { parentOf } from "./ws-core.js";
 import { featureEnabled, livePoll } from "./settings.js";
 
@@ -97,36 +96,46 @@ export function watchLinks(cx, everyMs = 300) {
 }
 
 // Opens `abs` in the file editor at `line` and asks the Explorer to reveal it.
-/** @param {string} abs @param {number|null} [line] */
-export async function openPath(abs, line = null) {
+/** @param {string} abs @param {number|null} [line] @param {number|null} [col] @param {string|null} [spaceId] */
+export async function openPath(abs, line = null, col = null, spaceId = null) {
+  const space = spaces().find((candidate) => spaceId ? candidate.id === spaceId : candidate.active);
+  if (!space) {
+    return false;
+  }
   const top = (await repoTop(tops, parentOf(abs), null).catch(/** @returns {null} */ () => null)) ?? null;
   const roots = /** @type {string[]} */ ([top, ...(workspace()?.roots ?? []).map((/** @type {{path?: string}|string} */ root) => (/** @type {{path?: string}} */ (root)).path ?? /** @type {string} */ (root))].filter(Boolean));
   const { root, rel } = splitRoot(abs, roots);
-  if (top && ctx().cwd !== root && !String(ctx().cwd ?? "").startsWith(`${root}/`)) {
+  const cwd = ctx().cwd;
+  if (top && spaces().some((candidate) => candidate.id === space.id && candidate.active) && cwd !== root && !cwd?.startsWith(`${root}/`)) {
     setActive({ path: root, name: baseName(root) }, "pick");
   }
-  showInViewer(FILES_MOD, { root, on: null, rel, ...(line ? { line } : {}) }, baseName(rel));
+  const opened = await showInViewer(FILES_MOD, { root, on: null, rel, line, col }, baseName(rel), { space: space.id });
+  if (!opened) {
+    return false;
+  }
   setShared(REVEAL_KEY, { abs, root, at: Date.now() });
+  return true;
 }
 
 // A rendered-markdown link: local files open here, everything else goes to the browser.
 /** @param {unknown} url @param {{fileDir?: string|null, root?: string|null}} where */
-export function openMarkdownLink(url, where) {
+export async function openMarkdownLink(url, where) {
+  if (isMarkdownFragment(url)) {
+    return;
+  }
   const target = parseLinkTarget(url);
   if (!target) {
-    exec("open", [/** @type {string} */ (url)]).catch(() => {});
+    await exec("open", [String(url)]).catch(() => {});
     return;
   }
   const candidates = pathCandidates(target.path, { ...where, home: home() });
-  (async () => {
-    queue.clear();
-    candidates.forEach((abs) => queue.add(abs));
-    await pumpLinks();
-    const abs = candidates.find((candidate) => known.get(candidate)?.exists);
-    if (abs) {
-      openPath(abs, target.line);
+  for (const abs of candidates) {
+    const result = await exec("test", ["-f", abs]).catch(/** @returns {null} */ () => null);
+    if (result?.code === 0) {
+      await openPath(abs, target.line, target.col);
+      return;
     }
-  })();
+  }
 }
 
 export const lastReveal = () => shared(REVEAL_KEY) ?? null;

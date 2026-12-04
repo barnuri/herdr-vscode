@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow } from "../shared/quickopen-core.js";
+
+test("Quick Open rejects old rankings and stale rendered rows", () => {
+  const first = { key: "file:a.js", line: 2, col: 3 };
+  const updated = { ...first, line: 4, col: 5 };
+  const rank = { text: "a.js", list: [first] };
+  assert.deepEqual(rankedFilesFor(rank, parseQuery("b.js:4:5").text), []);
+  assert.deepEqual(rankedFilesFor(rank, parseQuery("a.js:4:5").text), [first]);
+  assert.equal(currentQuickRow([first], 0, first, "a.js:4:5", "a.js:2:3"), undefined);
+  assert.equal(currentQuickRow([updated], 0, first, "a.js:4:5", "a.js:4:5"), undefined);
+  assert.equal(currentQuickRow([first, updated], 1, first, "a.js:4:5", "a.js:4:5"), undefined);
+  assert.equal(currentQuickRow([updated], 0, updated, "a.js:4:5", "a.js:4:5"), updated);
+});
 
 test("parseFindFiles normalizes paths from the non-git fallback", () => {
   assert.deepEqual(parseFindFiles("./a.js\nfolder/b.js\n\n"), ["a.js", "folder/b.js"]);
@@ -37,6 +49,8 @@ test("parseQuery: prefixes and file:line", () => {
   assert.deepEqual(parseQuery("@render"), { mode: "symbols", text: "render" });
   assert.deepEqual(parseQuery(":42"), { mode: "line", text: "", line: 42, col: null });
   assert.deepEqual(parseQuery(":12:5"), { mode: "line", text: "", line: 12, col: 5 });
+  assert.deepEqual(parseQuery(":0:5"), { mode: "line", text: "", line: null, col: null });
+  assert.deepEqual(parseQuery("page.tsx(12,5)"), { mode: "files", text: "page.tsx", line: 12, col: 5 });
   assert.deepEqual(parseQuery("page.tsx:30"), { mode: "files", text: "page.tsx", line: 30, col: null });
   assert.deepEqual(parseQuery("%TODO"), { mode: "text", text: "TODO" });
   assert.deepEqual(parseQuery("# Store"), { mode: "workspaceSymbols", text: "Store" });

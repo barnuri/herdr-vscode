@@ -18,6 +18,8 @@ beforeEach(() => {
   stub.shared.clear();
   stub.files.clear();
   stub.terminals = [];
+  stub.spaces = [];
+  stub.panes = [];
   stub.hcResult = { code: 0, stdout: "", stderr: "" };
 });
 
@@ -124,7 +126,12 @@ test("herdr host: notify, pickFolder and settings", async () => {
 });
 
 test("herdr host: openFile opens the path in the file editor and asks the Explorer to reveal it", async () => {
+  stub.spaces = [{ id: "space-1", active: true, tabs: [{ id: "tab-1" }] }];
+  stub.panes = [{ pane: "pane-1", tab: "tab-1", mod: "herdr-vscode-files" }];
+  const value = { root: "/no/repo/here", rel: "a.txt" };
+  stub.shared.set("herdr-vscode.files.panes", { "pane-1": { pane: "pane-1", value, preview: true } });
   const host = createHerdrHost();
   await host.openFile("/no/repo/here/a.txt", 3);
   assert.deepEqual(stub.shared.get("herdr-vscode.reveal")?.abs, "/no/repo/here/a.txt");
+  assert.equal(stub.shared.get("herdr-vscode.files.panes")["pane-1"].request.line, 3);
 });

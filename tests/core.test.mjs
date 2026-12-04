@@ -4,6 +4,28 @@ import { readFileSync } from "node:fs";
 import { parseJsonc } from "../shared/jsonc.js";
 import { resolvePath, rootsFromWorkspace, rootFor, rootTarget, chooseContext, workspaceName } from "../shared/ws-core.js";
 import { parseStatus, parseNumstat, parseRemote, providerOf, defaultBranchOf, diffRows, splitRows, parseHunks, parseLog, lineStartOffset } from "../shared/git-core.js";
+import { currentFileJump, editorPosition, fileLocation } from "../shared/text-core.js";
+
+test("editor locations are 1-based and clip to line and UTF-16 boundaries", () => {
+  const text = "ab\r\n😀x\r\nlast";
+  assert.deepEqual(fileLocation(0, 8), null);
+  assert.deepEqual(fileLocation(3, Infinity), { line: 3, col: null });
+  assert.deepEqual(editorPosition(text, 1, 999), { line: 1, offset: 2 });
+  assert.deepEqual(editorPosition(text, 2, 2), { line: 2, offset: 4 });
+  assert.deepEqual(editorPosition(text, 2, 3), { line: 2, offset: 6 });
+  assert.deepEqual(editorPosition(text, 2, 999), { line: 2, offset: 7 });
+  assert.deepEqual(editorPosition(text, 900, 2), { line: 3, offset: 10 });
+  assert.deepEqual(editorPosition("\r\n", 900, 900), { line: 2, offset: 2 });
+});
+
+test("a pending jump belongs to one file and one read generation", () => {
+  const jump = { key: "|/repo/a.js", generation: 3, line: 4, col: 8 };
+  assert.equal(currentFileJump(jump, "|/repo/a.js", 3), jump);
+  assert.equal(currentFileJump(jump, "|/repo/b.js", 3), null);
+  assert.equal(currentFileJump(jump, "remote|/repo/a.js", 3), null);
+  assert.equal(currentFileJump(jump, "|/repo/a.js", 5), null);
+  assert.equal(currentFileJump(null, "|/repo/a.js", 3), null);
+});
 
 test("jsonc: comments, trailing commas, and // inside strings", () => {
   const text = `{

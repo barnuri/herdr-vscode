@@ -254,8 +254,16 @@ export function runsOf(text, at = [], offset = 0) {
   return runs;
 }
 
+/** @template T @param {{text: string, list: T[]}|null|undefined} batch @param {string} text */
+export const rankedFilesFor = (batch, text) => batch?.text === text ? batch.list : [];
+
+/** @template T @param {T[]} rows @param {number} index @param {T|undefined} rendered @param {string} currentQuery @param {string|undefined} renderedQuery */
+export function currentQuickRow(rows, index, rendered, currentQuery, renderedQuery) {
+  return currentQuery === renderedQuery && rows[index] === rendered ? rendered : undefined;
+}
+
 /** @param {string|undefined} text */
-const optionalNumber = (text) => (text ? Number(text) : null);
+const optionalNumber = (text) => (Number.isSafeInteger(Number(text)) && Number(text) > 0 ? Number(text) : null);
 
 // Prefixes as in VS Code: > commands, @ symbols, # workspace symbols, : line, % text, ? help.
 /** @param {unknown} raw */
@@ -272,11 +280,13 @@ export function parseQuery(raw) {
   }
   if (text.startsWith(":")) {
     const position = /^:(\d+)?(?::(\d+))?/.exec(text);
-    return { mode: "line", text: "", line: optionalNumber(position?.[1]), col: optionalNumber(position?.[2]) };
+    const line = optionalNumber(position?.[1]);
+    return { mode: "line", text: "", line, col: line ? optionalNumber(position?.[2]) : null };
   }
   const withLine = /^(.*?)[:(](\d+)(?:[:,](\d+))?\)?\s*$/.exec(text);
   if (withLine && withLine[1].trim()) {
-    return { mode: "files", text: withLine[1].trim(), line: Number(withLine[2]), col: optionalNumber(withLine[3]) };
+    const line = optionalNumber(withLine[2]);
+    return { mode: "files", text: withLine[1].trim(), line, col: line ? optionalNumber(withLine[3]) : null };
   }
   return { mode: "files", text: text.trim() };
 }

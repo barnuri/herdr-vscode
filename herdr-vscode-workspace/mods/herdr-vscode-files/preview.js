@@ -10,9 +10,9 @@ import { LexCache, syntaxColors, editorSyntax } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, codeWrap, tint } from "./ui.js";
 import { editorLine, fileEditors, filePaneIdentity, keptTabs, recordEditorLocation, updateFileEditor, showInViewer, viewerValue } from "./tabs.js";
 import { resourceKey } from "./editor-tabs-core.js";
-import { NAV_LINE_KEY, navFileKey, lineAtOffset, offsetOfLine } from "./nav-core.js";
+import { NAV_LINE_KEY, navFileKey, lineAtOffset } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, filePreviewKind, isCurrentPreview, previewEditability, previewTextResult, windowDeactivated } from "./fileops-core.js";
-import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol } from "./text-core.js";
+import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol, fileLocation, currentFileJump, editorPosition } from "./text-core.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, toast } from "./log.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
@@ -165,10 +165,6 @@ export const previewMethods = /** @type {any} */ ({
     if (initProps.untitled?.name) {
       this.untitledSpec = initProps.untitled;
     }
-    if (Number.isInteger(initProps.line)) {
-      this.selLine = initProps.line;
-      this.jumpLine = initProps.line;
-    }
     // Opened from a path link or `hv` (tools/hv): the Explorer reveals the file too.
     if (initProps.reveal && this.propsFile) {
       setShared(REVEAL_KEY, { abs: `${this.propsFile.root}/${this.propsFile.rel}`, root: this.propsFile.root, at: Date.now() });
@@ -240,9 +236,7 @@ export const previewMethods = /** @type {any} */ ({
         this.viewSpace ??= spaces().find((space) => space.tabs.some((tab) => tab.id === pane.tab))?.id;
         if (!fileEditors()[pane.pane]) {
           const value = this.untitledSpec ? null : this.propsFile ?? keptTabs()[pane.tab]?.value ?? viewerValue(MOD, this.viewSpace);
-          const line = props.line ?? props.file?.line;
-          const request = Number.isInteger(line) ? { id: props.editorToken, value, line } : null;
-          updateFileEditor(pane.pane, { token: props.editorToken, preview: props.managed && !props.fixed, value, request, isolated: props.isolated || props.reveal || props.history || value?.virtual });
+          updateFileEditor(pane.pane, { token: props.editorToken, preview: props.managed && !props.fixed, value, request: null, isolated: props.isolated || props.reveal || props.history || value?.virtual });
         }
         if (this.untitledSpec) {
           this.initUntitled(cx);
@@ -305,12 +299,10 @@ export const previewMethods = /** @type {any} */ ({
     this.hunks = [];
     this.hunksSeen = null;
     this.mdCode = false;
-    this.selLine = this.firstFileSeen ? null : this.selLine ?? null;
-    if (this.firstFileSeen) {
-      this.jumpLine = null;
-    }
+    this.selLine = null;
+    this.selCol = null;
+    this.pendingJump = null;
     this.editor = null;
-    this.firstFileSeen = true;
     this.blame = null;
     this.heat = null;
     this.blameError = null;
@@ -325,7 +317,6 @@ export const previewMethods = /** @type {any} */ ({
       return;
     }
     const editor = fileEditors()[this.editorPane];
-    const request = editor?.request;
     const value = editor?.value ?? this.propsFile;
     if (editor) {
       this.fixed = this.previewLocked = !editor.preview;
@@ -333,7 +324,8 @@ export const previewMethods = /** @type {any} */ ({
     if (!value?.rel) {
       return;
     }
-    const key = `${value.on ?? ""}|${value.root}/${value.rel}`;
+    const key = navFileKey(value);
+    const initial = !this.fileKey && this.propsFile && navFileKey(this.propsFile) === key;
     const switched = key !== this.fileKey;
     if (switched) {
       if (this.saving || this.recoveryLoading || this.conflict?.recovery || (this.editor && this.editor.value() !== this.saved)) {
@@ -342,17 +334,20 @@ export const previewMethods = /** @type {any} */ ({
       this.resetFile(value, key);
       cx.notify();
     }
-    const fresh = request && request.id !== this.editorRequest;
+    const props = this.initialEditorProps;
+    const request = editor?.request ?? (initial ? {
+      id: props.editorToken ?? "initial", value: this.propsFile, line: props.line ?? props.file?.line, col: props.col ?? props.file?.col,
+    } : null);
+    const fresh = request?.value && navFileKey(request.value) === key && request.id !== this.editorRequest;
     const requestedEdit = fresh && request.edit;
     if (fresh) {
       this.editorRequest = request.id;
       this.editWanted = Boolean(requestedEdit);
-      if (Number.isInteger(request.line) && request.line > 0) {
-        this.jumpLine = request.line;
-        if (this.lines) {
-          this.applyJump();
-          cx.notify();
-        }
+      const location = fileLocation(request.line, request.col);
+      this.pendingJump = location ? { key, generation: this.previewGeneration, ...location } : null;
+      if (location && (this.editor || (this.lines && !this.problem))) {
+        this.applyJump();
+        cx.notify();
       }
     }
     this.publishLine();
@@ -360,7 +355,7 @@ export const previewMethods = /** @type {any} */ ({
     if (fresh && this.viewSpace && keyForHistory && !request.history && focused()?.pane === this.editorPane) {
       recordEditorLocation(this.viewSpace, { key: keyForHistory, value, tab: this.myTab, pane: this.editorPane, name: request.name, line: editorLine(editor) ?? 1 }, Boolean(request.line));
     }
-    if (!switched && !poll && !requestedEdit) {
+    if (!switched && !poll && !requestedEdit && !(fresh && this.pendingJump)) {
       return;
     }
     this.readPreview(cx);
@@ -384,6 +379,9 @@ export const previewMethods = /** @type {any} */ ({
           return;
         }
         const kind = filePreviewKind(file.rel);
+        if (kind === "image" || kind === "video") {
+          this.pendingJump = null;
+        }
         if (kind === "image") {
           await this.readImage(file, generation);
           return;
@@ -507,14 +505,24 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   applyJump() {
-    if (!this.jumpLine) {
+    const jump = currentFileJump(this.pendingJump, this.fileKey, this.previewGeneration);
+    this.pendingJump = null;
+    if (!jump) {
       return;
     }
-    this.selLine = Math.min(this.jumpLine, Math.max(1, this.lines.length));
+    const text = this.editor?.value() ?? this.text;
+    const { line, offset } = editorPosition(text, jump.line, jump.col);
+    if (filePreviewKind(this.file.rel) === "markdown") {
+      this.mdCode = true;
+    }
+    this.selLine = this.editor ? line : Math.min(line, this.lines.length);
+    this.selCol = jump.col;
     this.shareCursor();
-    this.scroller.scroll_to_item(this.selLine - 1, "center");
-    this.jumpLine = null;
-    this.cursorToLine();
+    if (this.editor) {
+      this.editor.set_selected_range({ start: offset, end: offset });
+    } else {
+      this.scroller.scroll_to_item(this.selLine - 1, "center");
+    }
   },
 
   // An open editor follows a jump too (Go to Line, Go Back, a reopened tab).
@@ -522,7 +530,7 @@ export const previewMethods = /** @type {any} */ ({
     if (!this.editor || !this.selLine) {
       return;
     }
-    const at = offsetOfLine(this.editor.value(), this.selLine);
+    const at = editorPosition(this.editor.value(), this.selLine, this.selCol).offset;
     this.editor.set_selected_range({ start: at, end: at });
   },
 
@@ -531,7 +539,8 @@ export const previewMethods = /** @type {any} */ ({
       return;
     }
     const range = this.editor?.selected_range();
-    const line = this.jumpLine ?? (range ? lineAtOffset(this.editor.value(), range.start) : this.selLine ?? 1);
+    const jump = currentFileJump(this.pendingJump, this.fileKey, this.previewGeneration);
+    const line = jump?.line ?? (range ? lineAtOffset(this.editor.value(), range.start) : this.selLine ?? 1);
     const file = navFileKey(this.file);
     const all = /** @type {Record<string, { file: string, line: number | null }>} */ (shared(NAV_LINE_KEY) ?? {});
     if (all[this.editorPane]?.file === file && all[this.editorPane]?.line === line) {
@@ -554,6 +563,7 @@ export const previewMethods = /** @type {any} */ ({
     const { problem, changed } = previewTextResult(text, this.text, errorMessage);
     this.problem = problem;
     if (problem) {
+      this.pendingJump = null;
       if (this.editor && this.editor.value() !== this.saved && !this.conflict?.recovery) {
         this.confirmedDisk = undefined;
         this.conflict = { key: this.fileKey, kind: text === null ? "missing" : "unreadable" };
@@ -860,6 +870,7 @@ export const previewMethods = /** @type {any} */ ({
   clickLine(/** @type {any} */ key, /** @type {any} */ cx) {
     const lineNumber = Number(key.slice(1)) + 1;
     this.selLine = this.selLine === lineNumber ? null : lineNumber;
+    this.selCol = null;
     this.shareCursor();
     if (this.history?.kind === HISTORY_LINE && this.selLine) {
       this.openHistory(HISTORY_LINE, cx);
@@ -1533,7 +1544,7 @@ export const previewMethods = /** @type {any} */ ({
     if (isMarkdown && !this.mdCode && !retainedEditor) {
       const body = div().id("pv-md-body").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18)
         .child(TextView.markdown(`md-${this.fileKey}`, this.text).w_full().text_size(TEXT.title).selectable(true).scrollable(false)
-          .on_link_click((url) => openMarkdownLink(url, this.linkBase() ?? {})));
+          .on_link_click((url) => { void openMarkdownLink(url, this.linkBase() ?? {}); }));
       if (this.editorCapabilities?.webview) {
         const embedded = div().id("pv-md-embedded").flex_none();
         this.markdownExtendedRender = applyEditorWiringCommand(this.editorCapabilities, { value: () => this.text, selected_range: () => ({ start: 0, end: 0 }) }, "renderMarkdownExtensions", { container: embedded });

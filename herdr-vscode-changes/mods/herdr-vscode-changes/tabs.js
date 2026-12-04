@@ -7,6 +7,7 @@ import { fileSettingsContext } from "./settings-core.js";
 import { logError } from "./log.js";
 import { NAV_KEY, NAV_LINE_KEY, navFileKey, restoredLine, visitLocation } from "./nav-core.js";
 import { DIRTY_EDITORS_KEY } from "./untitled-core.js";
+import { fileLocation } from "./text-core.js";
 
 const PENDING_MS = 2000;
 const CREATE_TIMEOUT_MS = 5000;
@@ -102,7 +103,8 @@ export async function filePaneIdentity(props, preferred) {
 export async function createFileEditor(command, args, props, editor = {}) {
   const token = editor.request?.id ?? randomUUID();
   const request = { ...args, mod: FILES_MOD, props: { mode: "view", ...props, editorToken: token } };
-  const jump = Number.isInteger(props.line) ? { id: token, line: props.line, value: props.file, name: args.name } : null;
+  const location = fileLocation(props.line ?? props.file?.line, props.col ?? props.file?.col);
+  const jump = location ? { id: token, ...location, value: props.file, name: args.name } : null;
   try {
     const result = await exec("herdr-app", ["do", command, JSON.stringify(request)], { timeout: CREATE_TIMEOUT_MS });
     const created = JSON.parse(result.stdout);
@@ -178,12 +180,12 @@ export function routeFileOpen(editor, request, keep) {
 async function openFile(space, value, name, options) {
   const context = fileSettingsContext(value);
   const keep = Boolean(!resourceKey(value) || keepEditor(getSetting("tabs", "preview", true, context), getSetting("tabs", "previewFromQuickOpen", false, context), options));
-  const request = { id: randomUUID(), value, name, line: value.line, edit: value.edit, history: options.history };
+  const request = { id: randomUUID(), value, name, ...fileLocation(value.line, value.col), edit: value.edit, history: options.history };
   const editor = editorTarget(spaceEditors(space), value, keep, focused()?.pane ?? null);
   shareFileOpen(space, value);
   if (editor) {
     routeFileOpen(editor, request, keep);
-    return;
+    return true;
   }
   const pending = /** @type {Record<string, any>} */ (shared(PENDING_EDITORS_KEY) ?? {});
   const key = JSON.stringify([space.id, resourceKey(value) ?? request.id]);
@@ -191,19 +193,20 @@ async function openFile(space, value, name, options) {
   const opening = previous && Date.now() - previous.at <= CREATE_TIMEOUT_MS ? previous : null;
   setShared(PENDING_EDITORS_KEY, { ...pending, [key]: { request, keep: keep || opening?.keep, at: opening?.at ?? Date.now(), token: opening?.token ?? request.id } });
   if (opening) {
-    return;
+    return true;
   }
   const created = await createFileEditor("tab.new", { space: space.id, name }, { space: space.id, file: value, fixed: keep, managed: true }, { value, preview: !keep, request });
   const latest = /** @type {Record<string, any>} */ (shared(PENDING_EDITORS_KEY) ?? {});
   const next = latest[key];
   if (next?.token !== request.id) {
-    return;
+    return Boolean(created);
   }
   delete latest[key];
   setShared(PENDING_EDITORS_KEY, latest);
   if (created && next && next.request.id !== request.id) {
     routeFileOpen({ ...created, tab: panes().find((pane) => pane.pane === created.pane)?.tab }, next.request, next.keep);
   }
+  return Boolean(created);
 }
 
 // Quick Open's "recently opened": every local file previewed, from anywhere.

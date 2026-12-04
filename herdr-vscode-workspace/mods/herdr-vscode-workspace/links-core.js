@@ -1,8 +1,9 @@
 // File paths in text, like VS Code's terminal and editor link detection: absolute, ~/, ./ and
 // ../, repo-relative (a/b.ts) and bare file names (README.md), with an optional :line[:col],
-// #Lline[Ccol] or " (line N)". URLs are not paths. Only paths that exist get linked (links.js).
+// #Lline[Ccol], (line,column) or " (line N)". URLs are not paths.
 
 import { resolvePath, parentOf } from "./ws-core.js";
+import { fileLocation } from "./text-core.js";
 
 const PATH_CHAR = /[^\s#:"'`()<>[\]{},;|*?]/;
 const NAME_CHAR = /[\w.-]/;
@@ -11,14 +12,17 @@ const LETTER = /[A-Za-z]/;
 const MAX_EXTENSION = 10;
 const MAX_LINK_LINE = 2000;
 const LINK_CACHE_LIMIT = 4000;
-const POSITION = /^(?::(\d+)(?::(\d+))?|#L(\d+)(?:C(\d+))?|,? \(?line (\d+)(?:, col(?:umn)? (\d+))?\)?)/;
+const POSITION = /^(?::(\d+)(?::(\d+))?|#L(\d+)(?:C(\d+))?|,? \(?line (\d+)(?:, col(?:umn)? (\d+))?\)?|\((\d+),\s*(\d+)\))/;
 const TRAILING = /[.,;:!?'")\]}>]+$/;
 const URL_SCHEME_BEFORE = /[A-Za-z][\w+.-]*:\/\/\S*$/;
 const URL_HOST_BEFORE = /\bwww\.\S*$|[\w-]@\S*$/;
 const URL_LOOKBEHIND = 200;
 const URL_TARGET = /^(?:[A-Za-z][\w+.-]*:|\/\/|#|mailto:)/;
+const BARE_FILE_LOCATION = /^[\w.-]+\.[\w-]+:\d+(?::\d+)?(?:#.*)?$/;
 const BEFORE_PATH = /[\w~./@$%-]/;
 const HAS_LETTER = /[A-Za-z]/;
+/** @type {{line: null, col: null}} */
+const NO_LOCATION = { line: null, col: null };
 
 /** @param {string} text @param {number} end */
 const position = (text, end) => {
@@ -26,10 +30,17 @@ const position = (text, end) => {
   if (!match) {
     return { end, line: null, col: null };
   }
-  const line = Number(match[1] ?? match[3] ?? match[5]);
-  const col = match[2] ?? match[4] ?? match[6];
-  return { end: end + match[0].length, line, col: col ? Number(col) : null };
+  const location = fileLocation(Number(match[1] ?? match[3] ?? match[5] ?? match[7]), Number(match[2] ?? match[4] ?? match[6] ?? match[8]));
+  return { end: end + match[0].length, ...(location ?? NO_LOCATION) };
 };
+
+/** @param {import('herdr').LinkClick} click */
+export function nativeFileTarget({ link, source }) {
+  if (source.machine || link.kind !== "file" || !link.path?.startsWith("/")) {
+    return null;
+  }
+  return { path: link.path, space: source.space, ...(fileLocation(link.line, link.column) ?? NO_LOCATION) };
+}
 
 // Path candidates in `text`: [{ start, end, path, line, col }], end covering the position too.
 // Only the first MAX_LINK_LINE chars are scanned. Results are cached by text: do not mutate them.
@@ -154,19 +165,27 @@ function extensionEnd(text, wordAt) {
 // A markdown link target to a local file: { path, line, col }, or null for URLs and #anchors.
 /** @param {unknown} target */
 export function parseLinkTarget(target) {
-  const raw = decodeOrKeep(String(target ?? "").trim().replace(/^<|>$/g, ""));
-  if (!raw || URL_TARGET.test(raw) && !raw.startsWith("file://")) {
+  const raw = decodeOrKeep(markdownLinkText(target));
+  if (!raw || (URL_TARGET.test(raw) && !raw.startsWith("file://") && !BARE_FILE_LOCATION.test(raw))) {
     return null;
   }
-  const value = raw.replace(/^file:\/\//, "");
+  const value = raw.replace(/^file:\/\/(?:localhost(?=\/))?/i, "");
+  if (raw.startsWith("file://") && !value.startsWith("/")) {
+    return null;
+  }
   const hash = /#L(\d+)(?:C(\d+))?$|#.*$/.exec(value);
   const base = hash ? value.slice(0, hash.index) : value;
-  const colon = /:(\d+)(?::(\d+))?$/.exec(base);
-  const path = colon ? base.slice(0, colon.index) : base;
-  const line = Number(hash?.[1] ?? colon?.[1]) || null;
-  const col = Number(hash?.[2] ?? colon?.[2]) || null;
-  return path ? { path, line, col } : null;
+  const suffix = /:(\d+)(?::(\d+))?$|\((\d+),\s*(\d+)\)$/.exec(base);
+  const path = suffix ? base.slice(0, suffix.index) : base;
+  const location = hash?.[1] ? fileLocation(Number(hash[1]), Number(hash[2])) : fileLocation(Number(suffix?.[1] ?? suffix?.[3]), Number(suffix?.[2] ?? suffix?.[4]));
+  return path ? { path, ...(location ?? NO_LOCATION) } : null;
 }
+
+/** @param {unknown} target */
+const markdownLinkText = (target) => String(target ?? "").trim().replace(/^<|>$/g, "");
+
+/** @param {unknown} target */
+export const isMarkdownFragment = (target) => markdownLinkText(target).startsWith("#");
 
 // `text` URI-decoded, or as is when it has a stray "%".
 /** @param {string} text */

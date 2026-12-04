@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findPathLinks, parseLinkTarget, pathCandidates, splitRoot, parentDirs, splitRunsAtLinks } from "../shared/links-core.js";
+import { findPathLinks, isMarkdownFragment, nativeFileTarget, parseLinkTarget, pathCandidates, splitRoot, parentDirs, splitRunsAtLinks } from "../shared/links-core.js";
 
 const found = (text) => findPathLinks(text).map(({ path, line, col }) => [path, line, col]);
 
@@ -12,6 +12,19 @@ test("findPathLinks: paths with positions", () => {
   assert.deepEqual(found("a/b.go#L7"), [["a/b.go", 7, null]]);
   assert.deepEqual(found("../up/c.rs:9"), [["../up/c.rs", 9, null]]);
   assert.deepEqual(found("Read README.md."), [["README.md", null, null]]);
+  assert.deepEqual(found("src/a.ts(12, 3): error; b.rs(0,2)"), [["src/a.ts", 12, 3], ["b.rs", null, null]]);
+  assert.equal(findPathLinks("a.ts(12,3): error")[0].end, "a.ts(12,3)".length);
+});
+
+test("native paths are authoritative and only verified local absolute paths qualify", () => {
+  const source = { machine: null, space: "source" };
+  const link = { kind: "file", raw: "x.ts:5:9", path: "/r/x.ts:5:9" };
+  assert.deepEqual(nativeFileTarget({ link, source }), { path: link.path, space: "source", line: null, col: null });
+  assert.deepEqual(nativeFileTarget({ link: { ...link, line: 5, column: 9 }, source }), { path: link.path, space: "source", line: 5, col: 9 });
+  assert.deepEqual(nativeFileTarget({ link: { ...link, line: 0, column: 9 }, source }), { path: link.path, space: "source", line: null, col: null });
+  assert.equal(nativeFileTarget({ link: { ...link, path: null, line: 5 }, source }), null);
+  assert.equal(nativeFileTarget({ link, source: { ...source, machine: "remote" } }), null);
+  assert.equal(nativeFileTarget({ link: { kind: "url", raw: "https://x", url: "https://x" }, source }), null);
 });
 
 test("findPathLinks: trailing punctuation, URLs and noise", () => {
@@ -29,11 +42,16 @@ test("parseLinkTarget: local markdown targets", () => {
   assert.deepEqual(parseLinkTarget("docs/a.md"), { path: "docs/a.md", line: null, col: null });
   assert.deepEqual(parseLinkTarget("./src/x.ts#L12"), { path: "./src/x.ts", line: 12, col: null });
   assert.deepEqual(parseLinkTarget("src/x.ts:4:2"), { path: "src/x.ts", line: 4, col: 2 });
+  assert.deepEqual(parseLinkTarget("x.ts:4:2"), { path: "x.ts", line: 4, col: 2 });
+  assert.deepEqual(parseLinkTarget("x.ts(4,2)"), { path: "x.ts", line: 4, col: 2 });
+  assert.deepEqual(parseLinkTarget("./x.ts:6:3#L9"), { path: "./x.ts", line: 9, col: null });
   assert.deepEqual(parseLinkTarget("my%20file.md#intro"), { path: "my file.md", line: null, col: null });
   assert.deepEqual(parseLinkTarget("file:///etc/hosts"), { path: "/etc/hosts", line: null, col: null });
   assert.equal(parseLinkTarget("https://x.io/a.md"), null);
   assert.equal(parseLinkTarget("#section"), null);
   assert.equal(parseLinkTarget("mailto:a@b.c"), null);
+  assert.equal(isMarkdownFragment(" <#section> "), true);
+  assert.equal(isMarkdownFragment("x.md#section"), false);
 });
 
 test("pathCandidates resolve against the file folder, then the repo root", () => {

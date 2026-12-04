@@ -236,7 +236,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TM-04 | Terminal in editor area | Should | Done | `terminal.inPanel: false`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
 | TM-05 | Maximize terminal | Should | Done | panel Maximize; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
 | TM-06 | Persistent sessions | Should | Done | Herdr keeps terminals across restarts; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
-| TM-07 | Link detection | Must | Done | Herdr link handlers, `tools/hv`; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
+| TM-07 | Link detection | Must | Done | Native Cmd-click opens verified local text files at the reported line and column via `mods/herdr-vscode-files/link.js`. Unsupported paths pass to Herdr. Custom links and `tools/hv` forward file coordinates. | Exact rendered Markdown anchor scrolling needs a Herdr API. |
 | TM-08 | Copy, paste, select all | Must | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:27` | - |
 | TM-09 | Find in terminal | Must | Done | Herdr `terminal.search`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
 | TM-10 | Run selected text / file | Should | Done | Run Active File In Active Terminal sends the active file command through `hc`; evidence: `mods/herdr-vscode-panel/main.js:674` | - |

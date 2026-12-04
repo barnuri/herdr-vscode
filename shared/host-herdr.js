@@ -75,7 +75,7 @@ export function createHerdrHost({ app = () => null } = {}) {
       },
     },
     notify: (notification) => notify(notification),
-    openFile: (path, line = null) => openPath(path, line),
+    openFile: async (path, line = null) => { await openPath(path, line); },
     openUrl: async (url) => {
       requireApp("openUrl").open_url(url);
     },

@@ -78,12 +78,12 @@ class HerdrVscodeTitlebar extends View {
     if (!request) {
       return;
     }
-    const { value, name, space, side, line } = request;
+    const { value, name, space, side } = request;
     if (!side) {
       void showInViewer("herdr-vscode-files", value, name, { quickOpen: true, space });
       return;
     }
-    void createFileEditor("pane.split", { direction: "right" }, { space, fixed: true, file: value, line });
+    void createFileEditor("pane.split", { direction: "right" }, { space, fixed: true, file: value });
   }
 
   canGo(/** @type {any} */ step) {

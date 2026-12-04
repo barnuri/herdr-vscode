@@ -11,6 +11,8 @@ export const stub = {
   files: new Map(),
   /** @type {Record<string, any>[]} */
   terminals: [],
+  spaces: [],
+  panes: [],
   hcResult: { code: 0, stdout: "", stderr: "" },
   pickedFolder: /** @type {string | null} */ (null),
 };
@@ -72,8 +74,8 @@ export function setShared(key, value) {
 }
 
 export const terminals = () => stub.terminals;
-export const spaces = () => [];
-export const panes = () => [];
+export const spaces = () => stub.spaces;
+export const panes = () => stub.panes;
 export const focused = () => null;
 
 /** @param {string} name @param {Record<string, unknown>} [args] */

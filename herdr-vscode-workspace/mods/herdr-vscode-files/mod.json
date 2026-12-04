@@ -2,6 +2,7 @@
   "place": "none",
   "title": "Files",
   "focusable": true,
+  "link_handlers": [{ "kind": "file", "pattern": ".*" }],
   "palette": [
     { "title": "File: Save All", "command": "herdr-vscode-titlebar.saveAll", "args": {}, "words": "save all files editors" },
     { "title": "File: Revert File", "command": "herdr-vscode-files.revertFile", "args": {}, "words": "revert file reload from disk discard edits" },

@@ -2,8 +2,7 @@
 // hv <path[:line[:col]]> ...: open files in the herdr-vscode editor (a new tab in the shown space)
 // and reveal them in the Explorer, like `code -g`. `hv --diff <left> <right>` opens a diff tab of
 // two files (code --diff). `--wait` (-w) returns when the opened tabs close (code --wait, for
-// GIT_EDITOR="hv --wait"). Herdr has no hook for ⌘-clicked paths in
-// terminals, so this is the way in from a shell: `alias code=hv`, or `ln -s` it onto your PATH.
+// GIT_EDITOR="hv --wait"). For shell use: `alias code=hv`, or link it onto your PATH.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync, realpathSync } from "node:fs";
@@ -23,7 +22,7 @@ function repoRoot(dir) {
 }
 
 function open(arg) {
-  const [, file, line] = POSITION.exec(arg);
+  const [, file, line, col] = POSITION.exec(arg);
   const given = existsSync(arg) ? arg : file;
   const abs = absolute(given);
   if (statSync(abs).isDirectory()) {
@@ -33,6 +32,9 @@ function open(arg) {
   const props = { mode: "view", fixed: true, reveal: true, isolated: true, editorToken: randomUUID(), file: { root, rel: path.relative(root, abs) } };
   if (given !== arg && line) {
     props.line = Number(line);
+    if (col) {
+      props.col = Number(col);
+    }
   }
   return newTab({ name: path.basename(abs), mod: "herdr-vscode-files", props });
 }

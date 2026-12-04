@@ -1,6 +1,41 @@
 // Editor text helpers: preserve case replace (ED-20), whitespace on save (ED-24), line endings
 // (ED-26), diff options and compare files (ED-29, ED-30) and line number modes (ED-34). Pure.
 
+/** @param {unknown} line @param {unknown} [col] */
+export function fileLocation(line, col) {
+  if (typeof line !== "number" || !Number.isSafeInteger(line) || line < 1) {
+    return null;
+  }
+  return { line, col: typeof col === "number" && Number.isSafeInteger(col) && col >= 1 ? col : null };
+}
+
+/** @param {{key: string, generation: number, line: number, col: number|null}|null|undefined} jump @param {string} key @param {number} generation */
+export function currentFileJump(jump, key, generation) {
+  return jump?.key === key && jump.generation === generation ? jump : null;
+}
+
+// Columns count UTF-16 code units, but the caret cannot split a surrogate pair or CRLF.
+/** @param {string} text @param {number} line @param {number|null} [col] */
+export function editorPosition(text, line, col = null) {
+  const location = fileLocation(line, col) ?? { line: 1, col: null };
+  let start = 0;
+  let actualLine = 1;
+  let end = text.indexOf("\n");
+  while (actualLine < location.line && end !== -1) {
+    start = end + 1;
+    actualLine++;
+    end = text.indexOf("\n", start);
+  }
+  const limit = end === -1 ? text.length : end - Number(end > start && text[end - 1] === "\r");
+  let offset = Math.min(limit, start + (location.col ?? 1) - 1);
+  const unit = text.charCodeAt(offset);
+  const before = text.charCodeAt(offset - 1);
+  if (unit >= 0xdc00 && unit <= 0xdfff && before >= 0xd800 && before <= 0xdbff) {
+    offset--;
+  }
+  return { line: actualLine, offset };
+}
+
 /** @param {string} heading */
 export function markdownAnchor(heading) {
   return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").replace(/-+/g, "-");

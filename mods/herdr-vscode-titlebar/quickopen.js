@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFile, commands, keys, window, exec } from "herdr";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow } from "./quickopen-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "./search-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
 import * as blockedHost from "herdr";
@@ -152,7 +152,9 @@ export const quickMethods = {
       this.query.set_selected_range({ start: start.length, end: start.length });
     }
     this.query.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => this.changed(cx));
-    this.query.on("submit", (/** @type {any} */ e, /** @type {any} */ cx) => this.choose(this.cursor, cx, Boolean(e?.secondary)));
+    this.query.on("submit", (/** @type {any} */ e, /** @type {any} */ cx) => {
+      this.choose(this.cursor, this.renderedRows?.[this.cursor], this.renderedQuery, cx, Boolean(e?.secondary));
+    });
     this.query.focus();
     this.current = this.currentFile();
     this.loadFiles(cx);
@@ -208,6 +210,7 @@ export const quickMethods = {
       this.cursor = 0;
     }
     const query = parseQuery(this.query.value());
+    this.textGen++;
     const needsText = query.mode === "symbols" || query.mode === "line";
     if (needsText && this.current && this.currentText === undefined) {
       this.loadCurrentText(cx);
@@ -264,7 +267,8 @@ export const quickMethods = {
   },
 
   refresh(/** @type {any} */ cx) {
-    this.rowsCache = this.rows();
+    this.rowsQuery = this.query.value();
+    this.rowsCache = this.rows(parseQuery(this.rowsQuery));
     this.cursor = Math.min(this.cursor, Math.max(0, this.rowsCache.length - 1));
     this.reveal();
     cx.notify();
@@ -406,8 +410,7 @@ export const quickMethods = {
   },
 
   // The rows for the current query: { kind, group?, label runs, description runs, icon, … }.
-  rows() {
-    const query = parseQuery(this.query.value());
+  rows(/** @type {ReturnType<typeof parseQuery>} */ query) {
     /** @type {Record<string, () => any>} */
     const builders = {
       help: () => this.helpRows(),
@@ -420,13 +423,13 @@ export const quickMethods = {
     return (builders[query.mode] ?? (() => this.fileRows(query)))();
   },
 
-  fileRow(/** @type {any} */ item, /** @type {any} */ group, /** @type {any} */ at, /** @type {any} */ line) {
+  fileRow(/** @type {any} */ item, /** @type {any} */ group, /** @type {any} */ at, /** @type {ReturnType<typeof parseQuery>} */ query) {
     const multi = this.roots().length > 1;
     const name = baseName(item.rel);
     const cut = item.rel.length - name.length;
     const dir = cut > 0 ? item.rel.slice(0, cut - 1) : "";
     return {
-      kind: "file", key: `f:${item.root.path}:${item.rel}`, file: item, group, line: line ?? null,
+      kind: "file", key: `f:${item.root.path}:${item.rel}`, file: item, group, line: query.line ?? null, col: query.col ?? null,
       icon: { file: item.rel }, label: runsOf(name, at, cut),
       desc: [...(multi ? [{ text: item.root.name, hit: false }] : []), ...(multi && dir ? [{ text: " • ", hit: false }] : []), ...runsOf(dir, at, 0)],
     };
@@ -498,7 +501,7 @@ export const quickMethods = {
     }
     const line = lineCount ? Math.min(query.line, lineCount) : query.line;
     const label = `Go to line ${line}${query.col ? `, character ${query.col}` : ""}.`;
-    return [{ kind: "line", key: "l", file, line, icon: { ui: "arrow-down" }, label: plain(label), desc: plain(baseName(file.rel)) }];
+    return [{ kind: "line", key: "l", file, line, col: query.col, icon: { ui: "arrow-down" }, label: plain(label), desc: plain(baseName(file.rel)) }];
   },
 
   symbolRows(/** @type {any} */ query) {
@@ -539,7 +542,7 @@ export const quickMethods = {
     return this.textHits.map((/** @type {any} */ hit, /** @type {any} */ index) => {
       const snippet = matchSnippet(hit.text, hit.col, query.text.length, SNIPPET);
       return {
-        kind: "file", key: `t:${hit.root.path}:${hit.rel}:${hit.line}:${hit.col}`, file: { root: hit.root, rel: hit.rel, on: hit.on ?? null }, line: hit.line,
+        kind: "file", key: `t:${hit.root.path}:${hit.rel}:${hit.line}:${hit.col}`, file: { root: hit.root, rel: hit.rel, on: hit.on ?? null }, line: hit.line, col: hit.col,
         group: index === 0 ? "text results" : null, icon: { file: hit.rel },
         label: [{ text: snippet.head, hit: false }, { text: snippet.hit, hit: true }, { text: snippet.tail, hit: false }],
         desc: plain(`${multi ? `${hit.root.name} • ` : ""}${hit.rel}:${hit.line}`),
@@ -554,18 +557,17 @@ export const quickMethods = {
         return note("No recently opened files. Type to search every repo, or ? for help.");
       }
       return recent.slice(0, MAX_RECENT_FILES)
-        .map((/** @type {any} */ item, /** @type {any} */ index) => ({ ...this.fileRow(item, index === 0 ? "recently opened" : null, [], query.line), recent: true }));
+        .map((/** @type {any} */ item, /** @type {any} */ index) => ({ ...this.fileRow(item, index === 0 ? "recently opened" : null, [], query), recent: true }));
     }
     // A typed path that exists comes first, even outside the workspace.
     const pathFile = this.pathHit?.text === query.text ? this.pathHit.file : null;
-    const pathRows = pathFile ? [this.fileRow(pathFile, "path", [], query.line)] : [];
+    const pathRows = pathFile ? [this.fileRow(pathFile, "path", [], query)] : [];
     const recentHits = rankFiles(recent, query.text, MAX_RECENT_HITS);
-    // The last finished ranking stays up until the one for the new query lands.
-    const others = (this.fileHits?.list ?? []).filter((/** @type {any} */ item) => !recentHits.some((hit) => sameFile(hit, item)) && !(pathFile && sameFile(pathFile, item)));
+    const others = rankedFilesFor(this.fileHits, query.text).filter((item) => !recentHits.some((hit) => sameFile(hit, item)) && !(pathFile && sameFile(pathFile, item)));
     const out = [
       ...pathRows,
-      ...recentHits.map((item, index) => ({ ...this.fileRow(item, index === 0 && !pathRows.length ? "recently opened" : null, item.at, query.line), recent: true })),
-      ...others.map((/** @type {any} */ item, /** @type {any} */ index) => this.fileRow(item, index === 0 && !pathRows.length && !recentHits.length ? "file results" : null, item.at, query.line)),
+      ...recentHits.map((item, index) => ({ ...this.fileRow(item, index === 0 && !pathRows.length ? "recently opened" : null, item.at, query), recent: true })),
+      ...others.map((item, index) => this.fileRow(item, index === 0 && !pathRows.length && !recentHits.length ? "file results" : null, item.at, query)),
     ];
     const ranking = !this.prepared || this.fileHits?.text !== query.text;
     if (!out.length) {
@@ -588,17 +590,16 @@ export const quickMethods = {
     this.refresh(cx);
   },
 
-  openFile(/** @type {any} */ file, /** @type {any} */ line, /** @type {any} */ side) {
+  openFile(/** @type {any} */ file, /** @type {any} */ line, /** @type {any} */ col, /** @type {any} */ side) {
     this.remember(file);
-    const value = { root: file.root.path, on: file.on ?? null, rel: file.rel, ...(line ? { line } : {}) };
+    const value = { root: file.root.path, on: file.on ?? null, rel: file.rel, line, col };
     const space = spaces().find((s) => s.active);
-    setShared(QUICK_FILE_KEY, { value, name: baseName(file.rel), space: space?.id, side, line });
+    setShared(QUICK_FILE_KEY, { value, name: baseName(file.rel), space: space?.id, side });
     run("herdr-vscode-titlebar.openQuickFile");
   },
 
-  choose(/** @type {any} */ index, /** @type {any} */ cx, side = false) {
-    const rows = this.rowsCache;
-    const row = rows[Math.min(index, rows.length - 1)];
+  choose(/** @type {number} */ index, /** @type {QuickRow|undefined} */ rendered, /** @type {string|undefined} */ query, /** @type {any} */ cx, side = false) {
+    const row = currentQuickRow(this.rowsCache, index, rendered, this.query.value(), query);
     if (!row || row.kind === "note") {
       return;
     }
@@ -610,7 +611,7 @@ export const quickMethods = {
     }
     this.close();
     if (row.kind === "file" || row.kind === "line") {
-      return this.openFile(row.file, row.line, side);
+      return this.openFile(row.file, row.line, row.col, side);
     }
     if (row.kind !== "command") {
       return;
@@ -642,7 +643,7 @@ export const quickMethods = {
     return div().text_color(t[icon.color] ?? t.muted).font_medium().child(icon.glyph);
   },
 
-  drawRow(/** @type {any} */ t, /** @type {any} */ row, /** @type {any} */ index, /** @type {any} */ cur, /** @type {any} */ mac) {
+  drawRow(/** @type {any} */ t, /** @type {any} */ row, /** @type {any} */ index, /** @type {any} */ cur, /** @type {any} */ mac, /** @type {string} */ query) {
     const runsEl = (/** @type {any} */ runs, /** @type {any} */ base, /** @type {any} */ size) => h_flex().flex_none().min_w(0).overflow_hidden().whitespace_nowrap().text_size(size)
       .children(runs.filter((/** @type {any} */ part) => part.text).map((/** @type {any} */ part) => div().flex_none().whitespace_nowrap().text_color(part.hit ? t.accent : base).when(part.hit, (el) => el.font_semibold()).child(part.text)));
     const selected = index === cur && row.kind !== "note";
@@ -657,7 +658,7 @@ export const quickMethods = {
         .when(!selected && row.kind !== "note", (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
         .when(Boolean(row.tip), (el) => el.tooltip(row.tip))
         .on_hover((hovering, cx) => this.hoverRow(row.key, hovering, cx))
-        .on_click((e, cx) => this.choose(index, cx, Boolean(e?.modifiers?.platform || e?.modifiers?.control)))
+        .on_click((e, cx) => this.choose(index, row, query, cx, Boolean(e?.modifiers?.platform || e?.modifiers?.control)))
         .when(Boolean(row.icon), (el) => el.child(div().w(16).flex_none().flex().items_center().justify_center().child(this.iconEl(t, row.icon))))
         .child(runsEl(row.label, row.kind === "note" ? t.muted : t.foreground, 13))
         .child(h_flex().flex_1().min_w(0).overflow_hidden().child(runsEl(row.desc, t.dim, 12)))
@@ -665,7 +666,7 @@ export const quickMethods = {
         .when(Boolean(row.keys), (el) => el.child(div().flex_none().px(5).h(18).flex().items_center().rounded(3).border_1().border_color(t.border).bg(t.raised).text_size(11).text_color(t.muted).child(keyLabel(row.keys, mac))))
         .when(Boolean(row.group), (el) => el.child(div().flex_none().text_size(12).text_color(t.dim).child(row.group)))
         .when(showActions, (el) => el
-          .child(action("side", "split", "Open to the Side (⌘Enter)", () => { this.close(); this.openFile(row.file, row.line, true); }))
+          .child(action("side", "split", "Open to the Side (⌘Enter)", (/** @type {any} */ cx) => this.choose(index, row, query, cx, true)))
           .when(Boolean(row.recent), (inner) => inner.child(action("forget", "x", "Remove from Recently Opened", (/** @type {any} */ cx) => this.forget(row.file, cx))))));
   },
 
@@ -705,6 +706,9 @@ export const quickMethods = {
   renderQuick() {
     const t = /** @type {any} */ (theme());
     const rows = this.rowsCache;
+    const query = this.rowsQuery;
+    this.renderedRows = rows;
+    this.renderedQuery = query;
     const cur = Math.min(this.cursor, Math.max(0, rows.length - 1));
     const mac = window()?.platform === "macos";
     const shown = Math.max(1, Math.min(rows.length, QO_ROWS));
@@ -718,7 +722,7 @@ export const quickMethods = {
           .child(Input.new(this.query).flex_1().h(24).text_size(13))))
       .child(v_flex().id("qo-rows").flex_none().w_full().h(listHeight).mb(6).relative().overflow_hidden()
         .on_scroll_wheel((event, cx) => this.scrollBy(event, cx))
-        .children(rows.slice(top, top + QO_ROWS).map((/** @type {any} */ row, /** @type {any} */ offset) => this.drawRow(t, row, top + offset, cur, mac)))
+        .children(rows.slice(top, top + QO_ROWS).map((/** @type {any} */ row, /** @type {any} */ offset) => this.drawRow(t, row, top + offset, cur, mac, query)))
         .when(rows.length > QO_ROWS, (el) => el.child(div().absolute().right(1).w(6).rounded(3).bg(/** @type {`#${string}`} */ (tint(t.foreground, "30")))
           .top(Math.round((top / rows.length) * listHeight)).h(Math.max(MIN_THUMB_HEIGHT, Math.round((QO_ROWS / rows.length) * listHeight))))));
   },

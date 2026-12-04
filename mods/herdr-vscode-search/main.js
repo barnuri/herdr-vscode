@@ -396,13 +396,13 @@ export default class HerdrVscodeSearch extends View {
     if (row.kind !== "match") {
       return;
     }
-    const value = { root: row.g.root.path, on: rootOn(row.g.root), rel: row.f.rel, line: row.m.line };
+    const value = { root: row.g.root.path, on: rootOn(row.g.root), rel: row.f.rel, line: row.m.line, col: row.m.col };
     if (!side) {
       void showInViewer("herdr-vscode-files", value, baseName(row.f.rel), { keep });
       return;
     }
     const space = spaces().find((candidate) => candidate.active);
-    void createFileEditor("pane.split", { direction: "right" }, { space: space?.id, fixed: true, file: value, line: value.line });
+    void createFileEditor("pane.split", { direction: "right" }, { space: space?.id, fixed: true, file: value });
   }
 
   /** @param {any} t @param {number} count @returns {any} */
