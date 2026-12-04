@@ -6,7 +6,6 @@ import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
   expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
 } from "./edit-core.js";
-import { tabSpaces } from "./ui.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import { logError, toast } from "./log.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
@@ -145,7 +144,9 @@ export const editMethods = {
       return;
     }
     const text = editor.value();
-    const result = transform({ text, sel: editor.selected_range(), rel: this.file.rel, unit: tabSpaces() });
+    const indent = this.fileIndent(text);
+    const unit = indent.insertSpaces ? " ".repeat(indent.tabSize) : "\t";
+    const result = transform({ text, sel: editor.selected_range(), rel: this.file.rel, unit });
     if (result) {
       this.applyEdit(text, result, cx);
     }

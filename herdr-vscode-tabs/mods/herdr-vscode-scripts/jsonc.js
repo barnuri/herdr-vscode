@@ -26,7 +26,11 @@ function stripComments(src) {
       }
     } else if (char === "/" && next === "*") {
       const end = src.indexOf("*/", i + 2);
-      i = end < 0 ? src.length : end + 2;
+      if (end < 0) {
+        throw new SyntaxError("Unterminated block comment");
+      }
+      out += " ";
+      i = end + 2;
     } else {
       out += char;
       i++;
@@ -55,7 +59,7 @@ function stripTrailingCommas(text) {
       i = end;
       continue;
     }
-    if (char === "," && closesContainer(text, i)) {
+    if (char === "," && closesContainer(text, i) && /[^\s{[,]/.test(clean.trimEnd().slice(-1))) {
       continue;
     }
     clean += char;
@@ -65,7 +69,7 @@ function stripTrailingCommas(text) {
 
 /** @param {unknown} text @returns {string} */
 export function stripJsonc(text) {
-  return stripTrailingCommas(stripComments(String(text ?? "")));
+  return stripTrailingCommas(stripComments(String(text ?? "").replace(/^\uFEFF/, "")));
 }
 
 /** @param {unknown} text @returns {unknown} */

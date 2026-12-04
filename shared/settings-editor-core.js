@@ -1,11 +1,41 @@
 // Pure logic for the Settings editor: search, grouping, modified state and value parsing over the
 // schema in settings-schema.js and the parsed settings.json ({ section: { key: value } }).
 import { SETTINGS, SECTION_TITLES, settingId } from "./settings-schema.js";
-import { readSetting } from "./settings-core.js";
+import { readSetting, resolveScopedSetting } from "./settings-core.js";
 
 /** @typedef {import("./settings-schema.js").SettingSpec} SettingSpec */
 
 export const MODIFIED_FILTER = "@modified";
+
+/** @param {import('./settings-core.js').WorkspaceLayers|null} layers */
+export function workspaceSettingContexts(layers) {
+  const window = layers?.window;
+  const windowLanguages = Object.keys(window?.layer?.languages ?? {});
+  return [
+    { label: "Workspace", context: null },
+    ...windowLanguages.map((language) => ({ label: `Workspace [${language}]`, context: { path: "", language } })),
+    ...(layers?.folders ?? []).flatMap(({ source, layer }) => {
+      const path = source.root?.path ?? "";
+      const label = source.on ? `${source.on}:${path}` : path;
+      return [null, ...new Set([...windowLanguages, ...Object.keys(layer?.languages ?? {})])].map((language) => ({
+        label: language ? `${label} [${language}]` : label, context: { path, on: source.on, language },
+      }));
+    }),
+  ];
+}
+
+/** @param {unknown} user @param {import('./settings-core.js').WorkspaceLayers|null} layers
+ * @param {ReturnType<typeof workspaceSettingContexts>} contexts @param {SettingSpec} spec */
+export function workspaceOverrides(user, layers, contexts, spec) {
+  const seen = new Set();
+  return contexts.flatMap(({ label, context }) => {
+    const { value, sources } = resolveScopedSetting(user, layers, context, spec.section, spec.key, spec.default);
+    const key = JSON.stringify([value, sources]);
+    if (sources.length === 0 || seen.has(key)) return [];
+    seen.add(key);
+    return [{ label, value, sources }];
+  });
+}
 
 /** @param {unknown} values @param {SettingSpec} spec */
 export const storedValue = (values, spec) => readSetting(values, spec.section, spec.key, undefined);

@@ -1,4 +1,6 @@
-// Pure logic for ~/.config/herdr-vscode/settings.json: { <section>: { <key>: value } }.
+// Pure logic for user and workspace settings.
+import { parseJsonc } from "./jsonc.js";
+import { rootFor } from "./ws-core.js";
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -13,7 +15,7 @@ export function parseSettings(text) {
     return { settings: {}, error: null };
   }
   try {
-    const parsed = JSON.parse(text);
+    const parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
     return isObject(parsed) ? { settings: parsed, error: null } : { settings: {}, error: "settings.json is not a JSON object" };
   } catch (error) {
     return { settings: {}, error: String(/** @type {Error} */ (error)?.message ?? error) };
@@ -82,7 +84,6 @@ export function mergeSettingsText(text, section, values) {
 }
 
 // Workspace files can set document and presentation preferences, not user or process settings.
-// Workspace language blocks are not supported. Only user settings supply language overrides.
 /** @type {Readonly<Record<string, "boolean" | "number" | "string" | "globMap" | "colorMap">>} */
 const WORKSPACE_SETTINGS = Object.freeze({
   "editor.fontFamily": "string",
@@ -100,6 +101,7 @@ const WORKSPACE_SETTINGS = Object.freeze({
   "editor.cursorBlink": "boolean",
   "editor.minimap": "boolean",
   "files.autoSave": "string",
+  "files.autoSaveDelay": "number",
   "files.trimTrailingWhitespace": "boolean",
   "files.insertFinalNewline": "boolean",
   "files.trimFinalNewlines": "boolean",
@@ -127,12 +129,32 @@ const WORKSPACE_SETTINGS = Object.freeze({
   "workbench.colorCustomizations": "colorMap",
 });
 
+const RESOURCE_KEYS = new Set(["files.exclude", "files.autoSave", "files.autoSaveDelay", "files.trimTrailingWhitespace", "files.insertFinalNewline", "files.trimFinalNewlines", "files.blame"]);
+/** @param {string} id */
+const languageSetting = (id) => id.startsWith("editor.") || (RESOURCE_KEYS.has(id) && id !== "files.exclude" && id !== "files.blame");
+
+const ALIASES = Object.freeze({
+  "workbench.editor.tabSizing": "tabs.sizing",
+  "workbench.editor.wrapTabs": "tabs.wrap",
+  "workbench.editor.enablePreview": "tabs.preview",
+});
+
+/** @param {unknown} value */
+export const normalizeWordWrap = (value) => value === "on" || value === true ? true
+  : value === "off" || value === false ? false : undefined;
+
+/** @param {string} id */
+const resourceSetting = (id) => id.startsWith("editor.") || RESOURCE_KEYS.has(id);
+
 /** @param {string} id @param {unknown} value */
 function workspaceValue(id, value) {
   if (!Object.hasOwn(WORKSPACE_SETTINGS, id)) {
     return undefined;
   }
   const type = WORKSPACE_SETTINGS[id];
+  if (id === "editor.wordWrap") {
+    return normalizeWordWrap(value);
+  }
   if (type === "globMap" || type === "colorMap") {
     const entryType = type === "globMap" ? "boolean" : "string";
     return isObject(value) ? Object.fromEntries(Object.entries(value).filter(([, entry]) => typeof entry === entryType)) : undefined;
@@ -151,25 +173,16 @@ export function workspaceSettingsFromFlat(flat) {
   /** @type {Record<string, Record<string, unknown>>} */
   const out = {};
   for (const [name, value] of Object.entries(flat)) {
-    const accepted = workspaceValue(name, value);
+    const id = ALIASES[/** @type {keyof typeof ALIASES} */ (name)] ?? name;
+    const accepted = workspaceValue(id, value);
     if (accepted === undefined) {
       continue;
     }
-    const dot = name.indexOf(".");
-    const section = name.slice(0, dot);
-    (out[section] ??= {})[name.slice(dot + 1)] = accepted;
+    const dot = id.indexOf(".");
+    const section = id.slice(0, dot);
+    (out[section] ??= {})[id.slice(dot + 1)] = accepted;
   }
   return out;
-}
-
-/** @param {unknown} workspace @returns {Record<string, Record<string, unknown>>} */
-export function filterWorkspaceSettings(workspace) {
-  if (!isObject(workspace)) {
-    return {};
-  }
-  const flat = Object.fromEntries(Object.entries(workspace).flatMap(([section, values]) =>
-    isObject(values) ? Object.entries(values).map(([key, value]) => [`${section}.${key}`, value]) : []));
-  return workspaceSettingsFromFlat(flat);
 }
 
 /** @param {unknown} user @param {unknown} overrides */
@@ -188,16 +201,6 @@ export function layerSettings(user, overrides) {
   return out;
 }
 
-/** @param {unknown} settings @param {string | null | undefined} language @returns {Record<string, any>} */
-export function languageSettings(settings, language) {
-  const base = isObject(settings) ? settings : {};
-  if (!language) {
-    return base;
-  }
-  const overrides = isObject(base.languages) && isObject(base.languages[language]) ? base.languages[language] : null;
-  return isObject(overrides) ? layerSettings(base, overrides) : base;
-}
-
 /** @param {unknown} settings @param {string} active @returns {Record<string, any>} */
 export function profileSettings(settings, active) {
   const base = isObject(settings) ? settings : {};
@@ -206,17 +209,129 @@ export function profileSettings(settings, active) {
   return layerSettings(base, selected);
 }
 
-/**
- * @param {unknown} user @param {unknown} workspace @param {string | null | undefined} language
- * @param {string} section @param {string} key @param {unknown} [fallback]
- */
-export function resolveSetting(user, workspace, language, section, key, fallback) {
-  const preference = workspaceValue(`${section}.${key}`, readSetting(workspace, section, key));
-  if (preference !== undefined) {
-    return preference;
+/** @typedef {{path: string, on?: string|null}} Root */
+/** @typedef {{path: string, on?: string|null, language?: string|null}} SettingsContext */
+/** @typedef {{path: string, on: string|null, kind: "workspace"|"folder", root?: Root}} SettingsSource */
+/** @typedef {{values: Record<string, any>, languages: Record<string, Record<string, any>>}} SettingsLayer */
+/** @typedef {{source: SettingsSource, layer: SettingsLayer|null, error: string|null}} SettingsRead */
+/** @typedef {{window: SettingsRead|null, folders: SettingsRead[]}} WorkspaceLayers */
+
+/** @param {{root: string, rel: string, on?: string|null, untitled?: boolean}|null|undefined} file @param {string|null} [language] @returns {SettingsContext|null} */
+export const fileSettingsContext = (file, language = null) => file?.rel
+  ? { path: file.untitled ? "" : `${file.root.replace(/\/$/, "")}/${file.rel}`, on: file.on, language }
+  : null;
+
+/** @param {SettingsSource} source */
+const sourceId = (source) => JSON.stringify([source.kind, source.on, source.path]);
+
+/** @param {{file?: string|null, dir?: string|null, roots?: Root[]}} ws */
+export function workspaceSources(ws) {
+  /** @type {SettingsSource[]} */
+  const folders = (ws.roots ?? []).map((root) => ({ kind: "folder", root, path: folderSettingsPath(root.path), on: root.on ?? null }));
+  /** @type {SettingsSource|null} */
+  const window = ws.file ? { kind: "workspace", path: ws.file, on: null }
+    : ws.dir && folders.length === 1 && folders[0].root?.path === ws.dir ? folders[0] : null;
+  return { window, folders };
+}
+
+/** @param {string} path */
+const folderSettingsPath = (path) => `${path.replace(/\/$/, "")}/.vscode/settings.json`;
+
+/** @param {unknown} flat @returns {SettingsLayer} */
+function settingsLayer(flat) {
+  if (!isObject(flat)) {
+    throw new Error("Expected a JSON object for settings");
   }
+  /** @type {SettingsLayer['languages']} */
+  const languages = Object.create(null);
+  for (const [key, value] of Object.entries(flat)) {
+    if (!/^(?:\[[\w-]+\])+$/.test(key)) {
+      continue;
+    }
+    if (!isObject(value)) {
+      throw new Error(`Expected a JSON object for ${key}`);
+    }
+    const overrides = workspaceSettingsFromFlat(Object.fromEntries(Object.entries(value).filter(([id]) => languageSetting(id))));
+    for (const [, language] of key.matchAll(/\[([^\]]+)\]/g)) {
+      languages[language] = layerSettings(languages[language], overrides);
+    }
+  }
+  return { values: workspaceSettingsFromFlat(flat), languages };
+}
+
+/**
+ * @param {ReturnType<typeof workspaceSources>} sources
+ * @param {WorkspaceLayers|null} previous
+ * @param {(source: SettingsSource) => Promise<string|null>} read
+ * @returns {Promise<WorkspaceLayers>}
+ */
+export async function readWorkspaceLayers(sources, previous, read) {
+  const inputs = [sources.window, ...sources.folders].filter((source) => source !== null);
+  const unique = new Map(inputs.map((source) => [sourceId(source), source]));
+  const last = new Map([previous?.window, ...(previous?.folders ?? [])].filter((entry) => entry != null)
+    .map((entry) => [sourceId(entry.source), entry.layer]));
+  const results = new Map(await Promise.all([...unique].map(async ([id, source]) => {
+    try {
+      const text = await read(source);
+      if (text === null) {
+        return /** @type {const} */ ([id, { source, layer: null, error: null }]);
+      }
+      const json = parseJsonc(text);
+      if (!isObject(json)) {
+        throw new Error("Expected a JSON object");
+      }
+      const flat = source.kind === "folder" ? json : Object.hasOwn(json, "settings") ? json.settings : {};
+      return /** @type {const} */ ([id, { source, layer: settingsLayer(flat), error: null }]);
+    } catch (error) {
+      return /** @type {const} */ ([id, { source, layer: last.get(id) ?? null, error: String(/** @type {Error} */ (error)?.message ?? error) }]);
+    }
+  })));
+  return {
+    window: sources.window ? results.get(sourceId(sources.window)) ?? null : null,
+    folders: sources.folders.map((source) => /** @type {SettingsRead} */ (results.get(sourceId(source)))),
+  };
+}
+
+// A switch or close invalidates all outstanding reads, even when reopening the same path.
+export function workspaceRequests() {
+  let generation = 0;
+  return { begin: () => ++generation, current: () => generation, isCurrent: (/** @type {number} */ request) => generation === request };
+}
+
+/** @param {unknown} user @param {WorkspaceLayers|null} layers @param {SettingsContext|null} context
+ * @param {string} section @param {string} key @param {unknown} [fallback] */
+export function resolveScopedSetting(user, layers, context, section, key, fallback) {
+  const id = `${section}.${key}`;
   const profile = profileSettings(user, String(readSetting(user, "profiles", "active", "")));
-  return readSetting(languageSettings(profile, language), section, key, fallback);
+  const window = layers?.window ?? null;
+  const folder = context && resourceSetting(id) && layers ? rootFor(context.path, layers.folders
+    .filter(({ source }) => source.on === (context.on ?? null))
+    .map((entry) => ({ path: entry.source.root?.path, entry })))?.entry : null;
+  /** @type {SettingsSource[]} */
+  const sources = [];
+  const map = WORKSPACE_SETTINGS[id] === "globMap" || WORKSPACE_SETTINGS[id] === "colorMap";
+  let value = readSetting(profile, section, key, fallback);
+  /** @param {unknown} next @param {SettingsSource} [source] */
+  const apply = (next, source) => {
+    if (next === undefined) return;
+    value = map && isObject(value) && isObject(next) ? { ...value, ...next } : next;
+    if (source && !map) sources.length = 0;
+    if (source && !sources.includes(source)) sources.push(source);
+    if (!source && !map) sources.length = 0;
+  };
+  const applicableWindow = window?.source.kind === "folder" && context && resourceSetting(id) ? null : window;
+  const entries = [applicableWindow, folder];
+  for (const entry of entries) {
+    if (entry?.layer) apply(workspaceValue(id, readSetting(entry.layer.values, section, key)), entry.source);
+  }
+  const language = context?.language;
+  if (language && languageSetting(id)) {
+    apply(workspaceValue(id, readSetting(profile.languages?.[language], section, key)));
+    for (const entry of entries) {
+      if (entry?.layer) apply(workspaceValue(id, readSetting(entry.layer.languages[language], section, key)), entry.source);
+    }
+  }
+  return { value: id === "editor.wordWrap" ? normalizeWordWrap(value) ?? fallback : value, sources };
 }
 
 /** @param {unknown} settings @returns {{ version: 1, settings: Record<string, any> } | { error: string }} */

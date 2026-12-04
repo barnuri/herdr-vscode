@@ -3,13 +3,12 @@
 // setSetting() updates the cache and writes the file (read-modify-write, so other keys stay).
 import { shared, setShared, home, exec, readTextFile, writeTextFile, checking, watchFolder } from "herdr";
 import { logError } from "./log.js";
-import { parseSettings, withSettings, mergeSettingsText, resolveSetting, filterWorkspaceSettings, exportSettings, importSettings } from "./settings-core.js";
+import { parseSettings, withSettings, mergeSettingsText, resolveScopedSetting, exportSettings, importSettings } from "./settings-core.js";
 
 const MOD = "herdr-vscode-settings";
 const CACHE_KEY = "herdr-vscode.settings";
 // Workspace settings (ST-02), set by the workspace mod from the open workspace: read-only here.
-const WORKSPACE_CACHE_KEY = "herdr-vscode.settings.workspace";
-const LANGUAGE_CACHE_KEY = "herdr-vscode.settings.language";
+const WORKSPACE_CACHE_KEY = "herdr-vscode.settings.workspaceLayers";
 const SETTINGS_DIR = ".config/herdr-vscode";
 const SETTINGS_FILE = "settings.json";
 export const SETTINGS_BACKUP_FILE = "settings-export.json";
@@ -76,19 +75,18 @@ export const allSettings = () => /** @type {Record<string, any>} */ (shared(CACH
  * @param {string} section
  * @param {string} key
  * @param {unknown} [fallback]
+ * @param {import('./settings-core.js').SettingsContext|null} [context]
  */
-export const getSetting = (section, key, fallback) => resolveSetting(
-  shared(CACHE_KEY), shared(WORKSPACE_CACHE_KEY), /** @type {string | null} */ (shared(LANGUAGE_CACHE_KEY)), section, key, fallback,
-);
+export const settingDetails = (section, key, fallback, context = null) => resolveScopedSetting(
+  allSettings(), workspaceSettings(), context, section, key, fallback);
 
-/** @param {string | null | undefined} language */
-export const setLanguage = (language) => setShared(LANGUAGE_CACHE_KEY, language || null);
+/** @type {(section: string, key: string, fallback?: unknown, context?: import('./settings-core.js').SettingsContext|null) => any} */
+export const getSetting = (section, key, fallback, context) => settingDetails(section, key, fallback, context).value;
 
-/** @param {unknown} values */
-export function setWorkspaceSettings(values) {
-  const settings = filterWorkspaceSettings(values);
-  setShared(WORKSPACE_CACHE_KEY, Object.keys(settings).length ? settings : null);
-}
+export const workspaceSettings = () => /** @type {import('./settings-core.js').WorkspaceLayers|null} */ (shared(WORKSPACE_CACHE_KEY) ?? null);
+
+/** @param {import('./settings-core.js').WorkspaceLayers|null} layers */
+export const setWorkspaceSettings = (layers) => setShared(WORKSPACE_CACHE_KEY, layers);
 
 // terminal.inPanel: terminals show in the bottom panel, not in the editor tab bar.
 export const terminalsInPanel = () => getSetting("terminal", "inPanel", true) !== false;

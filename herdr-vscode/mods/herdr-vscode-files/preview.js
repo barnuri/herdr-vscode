@@ -140,7 +140,7 @@ export const previewMethods = /** @type {any} */ ({
       webview: activeEditorCapability("webview", featureEnabled),
     };
     this.availableWiredCommands = editorCommandTitles(this.editorCapabilities);
-    this.blameOn = initProps.blame === true || getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true;
+    this.forceBlame = initProps.blame === true;
     whenSettings(cx, (cx) => {
       const folding = featureEnabled("editorFolding");
       if (this.editorFolding !== folding && this.editor) {
@@ -160,12 +160,6 @@ export const previewMethods = /** @type {any} */ ({
         }
       } else {
         this.editorFolding = folding;
-      }
-      if (!this.blameOn && getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1") === true) {
-        this.blameOn = true;
-        if (this.file && !this.untitled) {
-          this.loadBlame(cx);
-        }
       }
     });
     if (initProps.untitled?.name) {
@@ -196,11 +190,34 @@ export const previewMethods = /** @type {any} */ ({
       this.takeEditorCommand(cx);
       this.takeSaveAsAnswer(cx);
       this.takeCloseRequest(cx);
+      this.syncFileSettings(cx);
       this.publishEditorStatus();
       this.lspTick(cx);
       this.takeLspRename(cx);
     });
     this.syncPreview(cx);
+  },
+
+  syncFileSettings(/** @type {any} */ cx) {
+    if (typeof this.text !== "string") return;
+    const context = this.settingsContext();
+    const wrap = codeWrap(context);
+    const indent = this.fileIndent(this.text);
+    const appearance = JSON.stringify([codeFont(context), codeSize(context), codeLineHeight(context)]);
+    if (wrap !== this.liveWrap || indent !== this.liveIndent || appearance !== this.liveAppearance) {
+      this.liveWrap = wrap;
+      this.liveIndent = indent;
+      this.liveAppearance = appearance;
+      this.editor?.set_soft_wrap(wrap);
+      this.relayout(cx, false);
+      cx.notify();
+    }
+    const blame = this.blamePick ?? (this.forceBlame || getSetting("files", "blame", localStorage.getItem(OLD_BLAME_KEY) === "1", context) === true);
+    if (blame !== this.blameOn) {
+      this.blameOn = blame;
+      if (blame && !this.untitled && !this.blame) this.loadBlame(cx);
+      cx.notify();
+    }
   },
 
   hasEditorCapability(/** @type {keyof NonNullable<any>} */ name) {
@@ -285,6 +302,8 @@ export const previewMethods = /** @type {any} */ ({
     this.previewRecoveryChecked = false;
     this.fileKey = key;
     this.file = value;
+    this.blamePick = null;
+    this.blameOn = undefined;
     this.imageCopy = null;
     this.text = undefined;
     this.problem = null;
@@ -467,8 +486,8 @@ export const previewMethods = /** @type {any} */ ({
     }
     const text = this.editor.value();
     if (autoSaveDue({
-      mode: getSetting("files", "autoSave", AUTOSAVE_DEFAULT),
-      delay: getSetting("files", "autoSaveDelay", AUTOSAVE_DELAY_MS),
+      mode: getSetting("files", "autoSave", AUTOSAVE_DEFAULT, this.settingsContext()),
+      delay: getSetting("files", "autoSaveDelay", AUTOSAVE_DELAY_MS, this.settingsContext()),
       dirty: text !== this.saved, writable: this.writable, blocked: Boolean(this.saving || this.recoveryLoading || this.conflict?.recovery),
       text, failedText: this.failedSaveText, editedAt: this.editedAt ?? 0, now: Date.now(), trigger,
     })) {
@@ -674,6 +693,7 @@ export const previewMethods = /** @type {any} */ ({
 
   toggleBlame(/** @type {any} */ cx) {
     this.blameOn = !this.blameOn;
+    this.blamePick = this.blameOn;
     setSetting("files", "blame", this.blameOn);
     if (this.blameOn) {
       this.loadBlame(cx);
@@ -849,11 +869,12 @@ export const previewMethods = /** @type {any} */ ({
   },
 
   codeRows(/** @type {any} */ t) {
-    const size = /** @type {number} */ (codeSize());
+    const context = this.settingsContext();
+    const size = codeSize(context);
     const lines = this.lines ?? [];
     const blameOn = Boolean(this.blameOn && this.blame);
     const layout = {
-      colors: syntaxColors(t), size, height: Math.round(size * codeLineHeight()), lines, lang: this.lexLanguage(), blameOn,
+      colors: syntaxColors(t), size, height: Math.round(size * codeLineHeight(context)), lines, lang: this.lexLanguage(), blameOn,
       where: this.linkBase(),
     };
     // Lexed lazily: only up to the last row shown, each line once.
@@ -870,7 +891,7 @@ export const previewMethods = /** @type {any} */ ({
       }
       return out;
     };
-    return div().id("pv-code").flex_1().min_w(0).h_full().min_h(0).relative().font_family(codeFont()).text_size(size)
+    return div().id("pv-code").flex_1().min_w(0).h_full().min_h(0).relative().font_family(codeFont(context)).text_size(size)
       .child(div().id("pv-x").size_full().overflow_x_scrollbar()
         .child(div().h_full().min_w(minWidth)
           .child(v_virtual_list(listId, lines.length, layout.height, (i) => `l${i}`, renderRange)
@@ -1047,7 +1068,7 @@ export const previewMethods = /** @type {any} */ ({
     }
     applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "bracketPairColorizer", { tabSize: this.fileIndent(this.text ?? "").tabSize });
     applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "indentGuides", { tabSize: this.fileIndent(this.text ?? "").tabSize });
-    applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "renderWhitespace", { mode: getSetting("editor", "renderWhitespace", "selection") });
+    applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "renderWhitespace", { mode: getSetting("editor", "renderWhitespace", "selection", this.settingsContext()) });
     applyEditorWiringCommand(this.editorCapabilities ?? {}, this.editor, "toggleMinimap", { width: 64, height: 400, lineHeight: 2 });
     if (this.editorCapabilities?.viewport && !this.viewportUnsubscribe) {
       this.viewportUnsubscribe = this.editorCapabilities.viewport.onVisibleRangeChange(this.editor, () => {
@@ -1069,8 +1090,9 @@ export const previewMethods = /** @type {any} */ ({
       this.keepTab();
     }
     const colors = syntaxColors(/** @type {any} */ (theme()));
+    const context = this.settingsContext();
     this.editor = EditorState.new({
-      language: this.editorLanguage(), ...this.editorIndentOptions(), value: initial, font_family: codeFont(), font_size: /** @type {number} */ (codeSize()), soft_wrap: codeWrap(), folding: featureEnabled("editorFolding"),
+      language: this.editorLanguage(), ...this.editorIndentOptions(), value: initial, font_family: codeFont(context), font_size: codeSize(context), soft_wrap: codeWrap(context), folding: featureEnabled("editorFolding"),
       syntax: editorSyntax(colors),
     });
     this.saved = initial;
@@ -1280,9 +1302,9 @@ export const previewMethods = /** @type {any} */ ({
 
   saveTransformOptions() {
     return {
-      trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false),
-      insertFinalNewline: getSetting("files", "insertFinalNewline", false),
-      trimFinalNewlines: getSetting("files", "trimFinalNewlines", false),
+      trimTrailingWhitespace: getSetting("files", "trimTrailingWhitespace", false, this.settingsContext()),
+      insertFinalNewline: getSetting("files", "insertFinalNewline", false, this.settingsContext()),
+      trimFinalNewlines: getSetting("files", "trimFinalNewlines", false, this.settingsContext()),
       defaultEol: this.defaultEol,
     };
   },
@@ -1526,7 +1548,7 @@ export const previewMethods = /** @type {any} */ ({
       return body;
     }
     if (this.editor && (this.untitled || !this.blameOn || retainedEditor)) {
-      const editor = div().id("pv-editor").flex_1().min_h(0).font_family(codeFont())
+      const editor = div().id("pv-editor").flex_1().min_h(0).font_family(codeFont(this.settingsContext()))
         .on_mouse_down("right", (event) => this.openFileMenu(event.position))
         .on_key_down((event, cx) => {
           if (event.key === "s" && event.modifiers?.platform) {

@@ -36,6 +36,16 @@ test("mapVscodeSettings: never copies a secret", () => {
   assert.ok(!isSecretKey("editor.fontSize"));
 });
 
+test("mapVscodeSettings: maps tab aliases and does not turn column wrap into soft wrap", () => {
+  const mapped = mapVscodeSettings({
+    "workbench.editor.tabSizing": "fixed", "workbench.editor.wrapTabs": true,
+    "workbench.editor.enablePreview": false, "editor.wordWrap": "wordWrapColumn",
+  });
+  assert.deepEqual(mapped.tabs, { sizing: "fixed", wrap: true, preview: false });
+  assert.equal(mapped.editor.wordWrap, undefined);
+  assert.equal(mapVscodeSettings({ "editor.wordWrap": "on" }).editor.wordWrap, true);
+});
+
 test("herdrTerminalSettings: terminal font, clamped line height", () => {
   assert.deepEqual(herdrTerminalSettings(fixture), { font: "Example Mono Nerd Font", terminal_line_height: 2 });
 });

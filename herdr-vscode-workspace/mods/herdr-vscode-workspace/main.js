@@ -15,8 +15,7 @@ import {
 } from "./fileops-core.js";
 import { logInfo, toast, logError } from "./log.js";
 import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings, setSetting } from "./settings.js";
-import { workspaceSettingsFromFlat, layerSettings } from "./settings-core.js";
-import { parseJsonc } from "./jsonc.js";
+import { readWorkspaceLayers, workspaceSources, workspaceRequests } from "./settings-core.js";
 import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { showInViewer } from "./tabs.js";
@@ -211,6 +210,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     cx.timer.every(HerdrVscodeWorkspace.RECHECK_FILE_MS, (/** @type {any} */ cx) => {
       if (this.ws?.file) {
         this.openFile(this.ws.file, cx, { quiet: true });
+      } else {
+        this.refreshWorkspaceSettings(cx);
       }
     });
   }
@@ -234,12 +235,13 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   async restoreWorkspace(/** @type {any} */ cx) {
+    const request = this.workspaceSelection.current();
     if (localStorage.getItem(HerdrVscodeWorkspace.KEY_CLOSED) === "1") {
       cx.notify();
       return;
     }
     const ws = workspace();
-    if (ws?.roots?.length && (/** @type {any} */ (ws).auto || ws.file)) {
+    if (ws && (ws.roots?.length || ws.file)) {
       this.adopt(ws, cx);
       return;
     }
@@ -248,15 +250,29 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     // explorer.restoreWorkspace on.
     await loadSettings();
     const saved = localStorage.getItem(HerdrVscodeWorkspace.KEY_FILE);
-    if (saved && getSetting("explorer", "restoreWorkspace", false)) {
+    if (this.workspaceSelection.isCurrent(request) && saved && getSetting("explorer", "restoreWorkspace", false)) {
       await this.openFile(saved, cx);
     }
   }
 
+  workspaceSelection = workspaceRequests();
+  settingsReads = workspaceRequests();
+  /** @type {import('./settings-core.js').WorkspaceLayers|null} */
+  settingsLayers = null;
+  /** @type {number|null} */
+  readingSettings = null;
+  /** @type {number|null} */
+  openingWorkspace = null;
+  /** @type {number|null} */
+  recheckingWorkspace = null;
+  /** @type {string|null} */
+  autoCwd = null;
+
   // Shows a workspace and makes it the one every herdr-vscode mod uses.
   adopt(/** @type {any} */ ws, /** @type {any} */ cx) {
     const changed = JSON.stringify(ws) !== JSON.stringify(this.ws);
-    const switched = HerdrVscodeWorkspace.workspaceKey(ws) !== HerdrVscodeWorkspace.workspaceKey(this.ws);
+    const switched = HerdrVscodeWorkspace.workspaceKey(ws) !== HerdrVscodeWorkspace.workspaceKey(this.ws)
+      || (ws.auto && (ws.roots?.[0]?.on ?? null) !== (this.ws?.roots?.[0]?.on ?? null));
     this.ws = ws;
     setShared(HerdrVscodeWorkspace.SHARED_WORKSPACE, ws);
     if (ws.file) {
@@ -264,47 +280,44 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
     localStorage.removeItem(HerdrVscodeWorkspace.KEY_CLOSED);
     if (switched) {
-      setWorkspaceSettings(null);
+      this.clearWorkspaceSettings();
       this.resetForWorkspace(ws, cx);
     }
-    if (changed && !checking()) {
-      this.settingsRequest = ws;
-      cx.spawn(async () => {
-        const settings = await HerdrVscodeWorkspace.workspaceSettings(ws);
-        if (this.settingsRequest === ws) {
-          setWorkspaceSettings(settings);
-        }
-      });
-    }
     if (changed) {
+      if (!switched) {
+        this.settingsReads.begin();
+      }
       this.refreshAll(cx);
     }
+    this.refreshWorkspaceSettings(cx);
     cx.notify();
   }
 
-  // Each root's .vscode/settings.json takes precedence over the .code-workspace file's settings.
-  static async workspaceSettings(/** @type {any} */ ws) {
-    const parse = (/** @type {string|null} */ text) => {
-      try {
-        return text ? workspaceSettingsFromFlat(parseJsonc(text)) : {};
-      } catch {
-        return {};
-      }
-    };
-    let layered = {};
-    if (ws.file) {
-      const text = await readTextFile(ws.file).catch(/** @returns {null} */ () => null);
-      try {
-        layered = workspaceSettingsFromFlat(/** @type {any} */ (text ? parseJsonc(text) : {})?.settings);
-      } catch {
-        layered = {};
-      }
+  clearWorkspaceSettings() {
+    this.settingsReads.begin();
+    this.settingsLayers = null;
+    setWorkspaceSettings(null);
+  }
+
+  refreshWorkspaceSettings(/** @type {any} */ cx) {
+    const request = this.settingsReads.current();
+    if (!this.ws || checking() || this.readingSettings === request) {
+      return;
     }
-    for (const root of ws.roots ?? []) {
-      const text = await readTextFile(`${root.path}/.vscode/settings.json`, { on: root.on ?? null }).catch(/** @returns {null} */ () => null);
-      layered = layerSettings(layered, parse(text));
-    }
-    return layered;
+    this.readingSettings = request;
+    const sources = workspaceSources(this.ws);
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const next = await readWorkspaceLayers(sources, this.settingsLayers, ({ path, on }) => readTextFile(path, { on }));
+      if (!this.settingsReads.isCurrent(request)) {
+        return;
+      }
+      this.readingSettings = null;
+      if (JSON.stringify(next) !== JSON.stringify(this.settingsLayers)) {
+        this.settingsLayers = next;
+        setWorkspaceSettings(next);
+        cx.notify();
+      }
+    });
   }
 
   resetForWorkspace(/** @type {any} */ ws, /** @type {any} */ cx) {
@@ -338,32 +351,66 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     setShared(HerdrVscodeWorkspace.SHARED_RECENT, this.recent);
   }
 
-  async openFile(/** @type {any} */ file, /** @type {any} */ cx, { quiet = false } = {}) {
+  /** @param {string} file @param {any} cx @param {{quiet?: boolean, request?: number}} [options] */
+  async openFile(file, cx, { quiet = false, request: existing } = {}) {
+    const request = existing ?? (quiet ? this.workspaceSelection.current() : this.workspaceSelection.begin());
+    if (quiet && (this.openingWorkspace !== null || this.recheckingWorkspace === request)) {
+      return;
+    }
+    const before = this.ws;
+    if (quiet) {
+      this.recheckingWorkspace = request;
+    } else {
+      this.openingWorkspace = request;
+    }
+    const current = () => this.workspaceSelection.isCurrent(request) && (!quiet || this.ws === before);
     try {
       const ws = await loadWorkspace(file);
-      if (!quiet || JSON.stringify(ws) !== JSON.stringify(this.ws)) {
+      if (!current()) {
+        return;
+      }
+      if (!quiet || JSON.stringify(ws) !== JSON.stringify(before)) {
         this.adopt(ws, cx);
+      } else {
+        this.refreshWorkspaceSettings(cx);
       }
       this.error = null;
     } catch (error) {
-      logError("herdr-vscode-workspace", "workspace discovery failed", String(/** @type {any} */ (error)?.message ?? error));
-      if (!quiet) {
+      if (!current()) {
+        return;
+      }
+      if (quiet) {
+        this.refreshWorkspaceSettings(cx);
+      } else {
+        logError("herdr-vscode-workspace", "workspace discovery failed", HerdrVscodeWorkspace.errorText(error));
         this.error = HerdrVscodeWorkspace.errorText(error);
       }
       cx.notify();
+    } finally {
+      if (quiet && this.recheckingWorkspace === request) this.recheckingWorkspace = null;
+      if (!quiet && this.openingWorkspace === request) this.openingWorkspace = null;
     }
   }
 
-  async openDir(/** @type {any} */ dir, /** @type {any} */ cx) {
-    const file = await findWorkspaceFile(dir);
-    if (file && file.startsWith(`${dir}/`)) {
-      return this.openFile(file, cx);
+  async openDir(/** @type {string} */ dir, /** @type {any} */ cx) {
+    const request = this.workspaceSelection.begin();
+    this.openingWorkspace = request;
+    try {
+      const file = await findWorkspaceFile(dir);
+      if (!this.workspaceSelection.isCurrent(request)) return;
+      if (file && file.startsWith(`${dir}/`)) {
+        await this.openFile(file, cx, { request });
+        return;
+      }
+      const roots = await folderRoots(dir);
+      if (!this.workspaceSelection.isCurrent(request)) return;
+      if (!roots.length) {
+        roots.push({ name: baseName(dir), path: dir });
+      }
+      this.adopt({ file: null, name: baseName(dir), dir, roots }, cx);
+    } finally {
+      if (this.openingWorkspace === request) this.openingWorkspace = null;
     }
-    const roots = await folderRoots(dir);
-    if (!roots.length) {
-      return toast("herdr-vscode-workspace", { title: "No workspace there", body: "That folder has no .code-workspace file and no git repos.", level: "warning" });
-    }
-    this.adopt({ file: null, name: baseName(dir), dir, roots }, cx);
   }
 
   // Focus moved to a terminal (or the terminal changed folder): a pick hands over to it.
@@ -392,14 +439,17 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   // With no workspace open, the Explorer shows the focused terminal's repo (or folder).
   followActiveFolder(/** @type {any} */ cx) {
     const cwd = ctx().focus.cwd;
-    if (!cwd || (this.ws && !this.ws.auto) || cwd === this.autoCwd) {
+    const on = ctx().focus.space?.machine ?? null;
+    const target = JSON.stringify([on, cwd]);
+    if (!cwd || this.openingWorkspace !== null || localStorage.getItem(HerdrVscodeWorkspace.KEY_CLOSED) === "1" || (this.ws && !this.ws.auto) || target === this.autoCwd) {
       return;
     }
-    this.autoCwd = cwd;
-    const on = ctx().focus.space?.machine ?? null;
+    this.autoCwd = target;
+    const request = this.workspaceSelection.current();
     cx.spawn(async (/** @type {any} */ cx) => {
       const top = (await repoTop(this.tops, cwd, on).catch(/** @returns {any} */ () => null)) ?? cwd;
-      if (this.autoCwd !== cwd || (this.ws && !this.ws.auto) || this.ws?.dir === top) {
+      if (!this.workspaceSelection.isCurrent(request) || this.autoCwd !== target || (this.ws && !this.ws.auto)
+          || (this.ws?.dir === top && (this.ws.roots?.[0]?.on ?? null) === on)) {
         return;
       }
       this.adopt({ file: null, auto: true, name: baseName(top), dir: top, roots: [{ name: baseName(top), path: top, ...(on ? { on } : {}) }] }, cx);
@@ -477,8 +527,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     if (!this.ws?.file) {
       return toast("herdr-vscode-workspace", { title: "Save the workspace first", body: "This is a folder of repos, not a .code-workspace file: use Save Workspace As… in the ⋯ menu.", level: "warning" });
     }
+    const request = this.workspaceSelection.current();
     try {
       const { ws, lostComments } = await editWorkspaceFile(this.ws.file, op);
+      if (!this.workspaceSelection.isCurrent(request)) return;
       this.adopt(ws, cx);
       if (lostComments) {
         toast("herdr-vscode-workspace", { title: "Workspace saved", body: "Comments in the .code-workspace file were not kept.", level: "warning" });
@@ -521,8 +573,9 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   async commandPickOpen(/** @type {any} */ _command, /** @type {any} */ cx) {
+    const request = this.workspaceSelection.current();
     const dir = await pickFolder({ prompt: "Open a folder holding a .code-workspace file, or a folder of repos" });
-    if (dir) {
+    if (dir && this.workspaceSelection.isCurrent(request)) {
       await this.openDir(dir, cx);
     }
   }
@@ -536,9 +589,11 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   commandClose(/** @type {any} */ _command, /** @type {any} */ cx) {
+    this.workspaceSelection.begin();
+    this.openingWorkspace = null;
+    this.error = null;
     this.ws = null;
-    this.settingsRequest = null;
-    setWorkspaceSettings(null);
+    this.clearWorkspaceSettings();
     setShared(HerdrVscodeWorkspace.SHARED_WORKSPACE, null);
     setShared(HerdrVscodeWorkspace.SHARED_ACTIVE, null);
     localStorage.setItem(HerdrVscodeWorkspace.KEY_CLOSED, "1");
@@ -546,6 +601,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   async commandCreate(/** @type {any} */ command, /** @type {any} */ cx) {
+    const request = this.workspaceSelection.current();
     try {
       const exists = await exec("test", ["-e", command.file]);
       if (exists.code === 0) {
@@ -553,7 +609,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       }
       const dir = command.file.replace(/\/[^/]+$/, "");
       await writeText(command.file, stringifyWorkspace(newWorkspace(dir, command.paths)));
-      await this.openFile(command.file, cx);
+      if (this.workspaceSelection.isCurrent(request)) await this.openFile(command.file, cx);
       toast("herdr-vscode-workspace", /** @type {any} */ ({ title: `Created ${workspaceName(command.file)}`, body: command.file, level: "success", timeout: HerdrVscodeWorkspace.CREATED_TOAST_MS }));
     } catch (error) {
       toast("herdr-vscode-workspace", { title: "Couldn't create the workspace", body: HerdrVscodeWorkspace.errorText(error), level: "error" });
@@ -1042,6 +1098,11 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   refreshEverything(/** @type {any} */ cx) {
+    if (this.ws?.file) {
+      this.openFile(this.ws.file, cx, { quiet: true });
+    } else {
+      this.refreshWorkspaceSettings(cx);
+    }
     this.index = new Map();
     this.refreshAll(cx);
     this.reloadOpen(cx);
@@ -1162,6 +1223,15 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       });
     if (this.error) {
       body.child(div().px(16).py(6).text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (t.ansi1)).whitespace_normal().child(this.error));
+    }
+    const settingsErrors = new Map([this.settingsLayers?.window, ...(this.settingsLayers?.folders ?? [])]
+      .filter((entry) => entry?.error).map((entry) => [JSON.stringify(entry?.source), entry]));
+    for (const entry of settingsErrors.values()) {
+      if (!entry) continue;
+      const { source, error, layer } = entry;
+      const location = source.on ? `${source.on}:${source.path}` : source.path;
+      body.child(div().px(16).py(6).text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (t.ansi1)).whitespace_normal()
+        .child(`Fix workspace settings in ${location}: ${error}. ${layer ? "Using the last valid settings." : "No settings loaded from this file."}`));
     }
     this.fillBody(t, body, narrow);
     this.scrollToReveal(this.error ? 1 : 0);

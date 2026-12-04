@@ -8,6 +8,7 @@ import {
   applyIndentAction, convertIndentation, editorPosition, withStatusEntry,
 } from "./editor-status-core.js";
 import { featureEnabled, getSetting } from "./settings.js";
+import { fileSettingsContext } from "./settings-core.js";
 import { toast } from "./log.js";
 
 const MOD = "herdr-vscode-files";
@@ -30,6 +31,10 @@ export const editorModeMethods = /** @type {any} */ ({
     return languageModeById(this.modePick().language) ?? languageModeOf(this.file?.rel);
   },
 
+  settingsContext() {
+    return fileSettingsContext(this.file, this.languageMode().id);
+  },
+
   // Our preview lexer; a picked mode overrides the file name's.
   lexLanguage() {
     const picked = languageModeById(this.modePick().language);
@@ -43,10 +48,11 @@ export const editorModeMethods = /** @type {any} */ ({
 
   // Detected once per file and text, like VS Code on load; a pick overrides it.
   fileIndent(/** @type {string} */ text) {
+    const context = this.settingsContext();
     const settings = {
-      tabSize: Number(getSetting("editor", "tabSize", DEFAULT_TAB_SIZE)) || DEFAULT_TAB_SIZE,
-      insertSpaces: getSetting("editor", "insertSpaces", true) !== false,
-      detect: getSetting("editor", "detectIndentation", true) !== false,
+      tabSize: Number(getSetting("editor", "tabSize", DEFAULT_TAB_SIZE, context)) || DEFAULT_TAB_SIZE,
+      insertSpaces: getSetting("editor", "insertSpaces", true, context) !== false,
+      detect: getSetting("editor", "detectIndentation", true, context) !== false,
     };
     if (this.indentSeen?.key !== this.fileKey || this.indentSeen.pick !== this.modePick().indent || this.indentSeen.settings !== JSON.stringify(settings)) {
       this.indentSeen = { key: this.fileKey, pick: this.modePick().indent, settings: JSON.stringify(settings), indent: resolveIndent(text ?? "", settings, this.modePick().indent) };

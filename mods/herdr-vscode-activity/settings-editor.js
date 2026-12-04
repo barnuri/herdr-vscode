@@ -4,8 +4,9 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { theme, exec, readTextFile, writeTextFile, checking } from "herdr";
 import { SETTINGS, settingId } from "./settings-schema.js";
-import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, MODIFIED_FILTER } from "./settings-editor-core.js";
-import { allSettings, exportUserSettings, importUserSettings, setSetting, setSettings, settingsDir, settingsPath, SETTINGS_BACKUP_FILE, whenSettings, loadSettings, featureEnabled } from "./settings.js";
+import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, MODIFIED_FILTER, workspaceSettingContexts, workspaceOverrides } from "./settings-editor-core.js";
+import { allSettings, exportUserSettings, importUserSettings, setSetting, setSettings, settingsDir, settingsPath, SETTINGS_BACKUP_FILE, whenSettings, loadSettings, featureEnabled, workspaceSettings } from "./settings.js";
+import { baseName, parentOf } from "./ws-core.js";
 import { showInViewer } from "./tabs.js";
 import { Icon, IconButton, TEXT } from "./ui.js";
 import { logError, toast } from "./log.js";
@@ -144,7 +145,10 @@ export const settingsEditorMethods = {
     whenSettings(cx, () => this.syncFields());
     if (!checking()) {
       cx.timer.every(SYNC_MS, (/** @type {any} */ cx) => {
-        if (this.syncFields()) {
+        const layers = JSON.stringify(workspaceSettings());
+        const changed = layers !== this.workspaceSettingsSeen;
+        this.workspaceSettingsSeen = layers;
+        if (this.syncFields() || changed) {
           cx.notify();
         }
       });
@@ -232,8 +236,9 @@ export const settingsEditorMethods = {
         .on_click(() => openSettingsJson()).child("Edit in settings.json"));
   },
 
-  /** @param {any} t @param {SettingSpec} spec @param {string} sectionTitle */
-  settingRow(t, spec, sectionTitle) {
+  /** @param {any} t @param {SettingSpec} spec @param {string} sectionTitle
+   * @param {ReturnType<typeof workspaceOverrides>} overrides */
+  settingRow(t, spec, sectionTitle, overrides) {
     const id = settingId(spec);
     const modified = isModified(allSettings(), spec);
     return h_flex().id(`set-row-${elementId(id)}`).w_full().flex_none().py(10).pr(12).gap(10).items_start().rounded(4)
@@ -247,12 +252,22 @@ export const settingsEditorMethods = {
             .child(IconButton({ id: `set-reset-${elementId(id)}`, icon: "discard", label: "Reset Setting", size: 20, onClick: () => this.resetSetting(spec) }))))
         .child(div().text_size(TEXT.caption).text_color(t.dim).child(id))
         .child(div().whitespace_normal().text_color(t.muted).child(spec.description.replace(/`/g, "")))
+        .children(overrides.map(({ label, value, sources }, index) => v_flex().gap(2)
+          .child(div().whitespace_normal().text_size(TEXT.small).text_color(t.muted).child(`${label} override: ${formatValue(spec, value)}`))
+          .children(sources.map(({ path, on }, sourceIndex) => {
+            const location = on ? `${on}:${path}` : path;
+            return div().id(`set-source-${elementId(id)}-${index}-${sourceIndex}`).cursor_pointer().text_size(TEXT.small).text_color(t.accent)
+              .tooltip(location).on_click(() => showInViewer("herdr-vscode-files", { root: parentOf(path) || "/", rel: baseName(path), on, edit: !on }, baseName(path)))
+              .child(`Open ${location}`);
+          }))))
         .child(div().pt(4).child(this.settingControl(t, spec))));
   },
 
   renderSettingsEditor() {
     const t = /** @type {any} */ (theme());
     const values = allSettings();
+    const layers = workspaceSettings();
+    const contexts = workspaceSettingContexts(layers);
     const groups = groupBySection(filterSettings(this.query.value(), values));
     const found = groups.reduce((sum, group) => sum + group.specs.length, 0);
     const modifiedOnly = this.query.value().split(/\s+/).includes(MODIFIED_FILTER);
@@ -263,7 +278,7 @@ export const settingsEditorMethods = {
     for (const group of groups) {
       headerAt.set(group.section, items.length);
       items.push(div().id(`set-head-${group.section}`).flex_none().pt(18).pb(6).text_size(TEXT.title + 4).font_semibold().text_color(t.foreground).child(group.title));
-      items.push(...group.specs.map((spec) => this.settingRow(t, spec, group.title)));
+      items.push(...group.specs.map((spec) => this.settingRow(t, spec, group.title, workspaceOverrides(values, layers, contexts, spec))));
     }
     const toggleModified = () => {
       const words = this.query.value().split(/\s+/).filter((/** @type {string} */ word) => word && word !== MODIFIED_FILTER);
@@ -276,7 +291,7 @@ export const settingsEditorMethods = {
             .child(Icon("search", 14)).child(Input.new(this.query).flex_1().h(26).text_size(TEXT.body)))
           .child(IconButton({ id: "set-modified", icon: "pencil", label: "Show Modified Settings (@modified)", active: modifiedOnly, onClick: (/** @type {any} */ cx) => { toggleModified(); cx.notify(); } }))
           .child(IconButton({ id: "set-json", icon: "file-code", label: "Open Settings (JSON)", onClick: () => openSettingsJson() })))
-        .child(div().text_size(TEXT.caption).text_color(t.dim).child(this.query.value().trim() ? `${found} Setting${found === 1 ? "" : "s"} Found` : "User · ~/.config/herdr-vscode/settings.json")))
+        .child(div().text_size(TEXT.caption).text_color(t.dim).child(`User Settings · ~/.config/herdr-vscode/settings.json${this.query.value().trim() ? ` · ${found} found` : ""}`)))
       .child(h_flex().flex_1().min_h(0)
         .child(v_flex().id("set-toc").w(TOC_WIDTH).flex_none().h_full().py(10).overflow_y_scrollbar()
           .children(groups.map((group) => div().id(`set-toc-${group.section}`).px(16).h(24).flex_none().flex().items_center().cursor_pointer()

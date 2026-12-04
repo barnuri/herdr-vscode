@@ -1,5 +1,6 @@
 // Pure logic for tools/import-vscode-settings.mjs and tools/build-vscode-themes.mjs: VS Code
 // settings to herdr-vscode settings.json, and VS Code color themes to Herdr themes.
+import { normalizeWordWrap, workspaceSettingsFromFlat } from "../shared/settings-core.js";
 
 // VS Code's defaults on macOS, for keys the user did not set.
 export const VSCODE_DEFAULTS = {
@@ -54,17 +55,13 @@ export function mapVscodeSettings(settings) {
       lineHeight: lineHeightRatio(pick(settings, "editor.lineHeight"), editorFontSize),
       fontLigatures: Boolean(pick(settings, "editor.fontLigatures")),
       tabSize: Number(pick(settings, "editor.tabSize")) || 4,
-      wordWrap: pick(settings, "editor.wordWrap") !== "off",
+      wordWrap: normalizeWordWrap(pick(settings, "editor.wordWrap")),
       renderWhitespace: String(pick(settings, "editor.renderWhitespace")),
       cursorStyle: String(pick(settings, "editor.cursorStyle")),
       cursorBlink: pick(settings, "editor.cursorBlinking") !== "solid",
       minimap: pick(settings, "editor.minimap.enabled") !== false,
     },
-    tabs: {
-      sizing: String(pick(settings, "workbench.editor.tabSizing")),
-      wrap: Boolean(pick(settings, "workbench.editor.wrapTabs")),
-      preview: pick(settings, "workbench.editor.enablePreview") !== false,
-    },
+    tabs: workspaceSettingsFromFlat({ ...VSCODE_DEFAULTS, ...settings }).tabs,
     scm: {
       view: pick(settings, "scm.defaultViewMode") === "tree" ? "tree" : "flat",
       diffLayout: pick(settings, "diffEditor.renderSideBySide") === false ? "inline" : "split",

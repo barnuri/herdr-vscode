@@ -173,10 +173,9 @@ export const explorerMethods = {
     this.ignored = new Map();
     this.index = new Map();
     this.showDots = getSetting("explorer", "showHidden", localStorage.getItem(OLD_DOTS_KEY) !== "0") !== false;
-    this.excluded = excludeMatcher(getSetting("files", "exclude", {}));
+    this.excludes = new Map();
     whenSettings(cx, () => {
       this.showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
-      this.excluded = excludeMatcher(getSetting("files", "exclude", {}));
       cx.notify();
     });
   },
@@ -372,12 +371,23 @@ export const explorerMethods = {
   },
 
   // A folder's loaded entries without hidden or excluded ones; undefined while not loaded.
-  /** @param {string} root @param {string} rel @returns {ListingEntry[]|undefined} @this {any} */
-  visibleEntries(root, rel) {
+  /** @param {string} root @param {string} rel @param {string|null} [on] @returns {ListingEntry[]|undefined} @this {any} */
+  visibleEntries(root, rel, on = this.onOf(root)) {
     const list = this.entries.get(entryKey(root, rel));
-    return list?.filter((/** @type {ListingEntry} */ entry) => {
+    if (!list) return undefined;
+    const map = getSetting("files", "exclude", {}, { path: root, on });
+    const key = JSON.stringify([on, root]);
+    const signature = JSON.stringify(map);
+    let cached = this.excludes.get(key);
+    if (cached?.signature !== signature) {
+      cached = { signature, matches: excludeMatcher(map) };
+      this.excludes.set(key, cached);
+    }
+    const matches = cached.matches;
+    const showDots = getSetting("explorer", "showHidden", this.showDots) !== false;
+    return list.filter((/** @type {ListingEntry} */ entry) => {
       const path = childPath(rel, entry.name);
-      return (this.showDots || !entry.name.startsWith(".")) && !this.excluded?.(path) && !(entry.dir && this.excluded?.(`${path}/`));
+      return (showDots || !entry.name.startsWith(".")) && !matches(path) && !(entry.dir && matches(`${path}/`));
     });
   },
 
@@ -590,7 +600,7 @@ export const explorerMethods = {
   pushRootTree(t, rows, root, firstDepth = 1) {
     const marks = this.marksOf(root);
     /** @param {string} rel */
-    const listing = (rel) => this.visibleEntries(root.path, rel);
+    const listing = (rel) => this.visibleEntries(root.path, rel, root.on ?? null);
     /** @param {string} rel @param {number} depth */
     const walk = (rel, depth) => {
       const list = listing(rel);

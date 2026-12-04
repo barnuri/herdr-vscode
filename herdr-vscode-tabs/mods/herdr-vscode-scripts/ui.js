@@ -30,11 +30,17 @@ const HOVER_OPACITY = 0.88;
 const HIDDEN_CONFIRM_ARGS = /^(core|diff)\./;
 
 // Code views follow settings.json "editor" (imported from VS Code), else Herdr's font.
-export const codeFont = () => getSetting("editor", "fontFamily", "") || settings().font_family || DEFAULT_CODE_FONT;
-export const codeSize = () => Number(getSetting("editor", "fontSize", 0)) || settings().font_size || DEFAULT_CODE_SIZE;
-export const codeLineHeight = () => Math.min(MAX_LINE_HEIGHT, Math.max(MIN_LINE_HEIGHT, Number(getSetting("editor", "lineHeight", DEFAULT_LINE_HEIGHT)) || DEFAULT_LINE_HEIGHT));
-export const tabSpaces = () => " ".repeat(Math.min(MAX_TAB_SIZE, Math.max(1, Number(getSetting("editor", "tabSize", DEFAULT_TAB_SIZE)) || DEFAULT_TAB_SIZE)));
-export const codeWrap = () => getSetting("editor", "wordWrap", false) === true;
+/** @typedef {import('./settings-core.js').SettingsContext|null} CodeContext */
+/** @param {CodeContext} [context] */
+export const codeFont = (context) => getSetting("editor", "fontFamily", "", context) || settings().font_family || DEFAULT_CODE_FONT;
+/** @param {CodeContext} [context] */
+export const codeSize = (context) => Number(getSetting("editor", "fontSize", 0, context)) || Number(settings().font_size) || DEFAULT_CODE_SIZE;
+/** @param {CodeContext} [context] */
+export const codeLineHeight = (context) => Math.min(MAX_LINE_HEIGHT, Math.max(MIN_LINE_HEIGHT, Number(getSetting("editor", "lineHeight", DEFAULT_LINE_HEIGHT, context)) || DEFAULT_LINE_HEIGHT));
+/** @param {CodeContext} [context] */
+export const tabSpaces = (context) => " ".repeat(Math.min(MAX_TAB_SIZE, Math.max(1, Number(getSetting("editor", "tabSize", DEFAULT_TAB_SIZE, context)) || DEFAULT_TAB_SIZE)));
+/** @param {CodeContext} [context] */
+export const codeWrap = (context) => getSetting("editor", "wordWrap", false, context) === true;
 /**
  * @param {string} color
  * @param {string} [alpha]

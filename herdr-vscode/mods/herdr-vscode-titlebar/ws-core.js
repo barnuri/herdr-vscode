@@ -62,7 +62,7 @@ export function rootFor(cwd, roots) {
   if (!cwd) {
     return null;
   }
-  const holding = (roots ?? []).filter((root) => cwd === root.path || cwd.startsWith(`${root.path}/`));
+  const holding = (roots ?? []).filter((root) => cwd === root.path || cwd.startsWith(`${root.path.replace(/\/$/, "")}/`));
   return holding.reduce((best, root) => (!best || root.path.length > best.path.length ? root : best), null);
 }
 
