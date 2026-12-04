@@ -1,17 +1,19 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared, setShared } from "herdr";
+import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared, setShared, focused, setWindowTitle } from "herdr";
 import { workspace, ctx } from "./ws.js";
 import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD, QUICK_FILE_KEY } from "./quickopen.js";
-import { createFileEditor, showInViewer } from "./tabs.js";
+import { createFileEditor, fileEditors, showInViewer } from "./tabs.js";
 import { TEXT, Icon } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
 import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
-import { featureEnabled, getSetting } from "./settings.js";
+import { featureEnabled, getSetting, whenSettings } from "./settings.js";
 import UpdatesWorker from "./updates-worker.js";
 import { SAVE_ALL_KEY } from "./fileops-core.js";
 import { NAV_KEY, stepLocation } from "./nav-core.js";
+import { DIRTY_EDITORS_KEY } from "./untitled-core.js";
+import { resolveWindowTitle, windowTitleSeparator } from "./window-title-core.js";
 
 class HerdrVscodeTitlebar extends View {
   static MOD = "herdr-vscode-titlebar";
@@ -33,6 +35,9 @@ class HerdrVscodeTitlebar extends View {
   static STEPS = { back: -1, forward: 1 };
   static VERSIONS_MIN_WIDTH = 900;
 
+  /** @type {string|null} */
+  nativeTitle = null;
+
   init(/** @type {any} */ given, /** @type {any} */ cx) {
     const options = props() ?? given ?? {};
     loadIcons(/** @type {any} */ (this), cx);
@@ -43,6 +48,7 @@ class HerdrVscodeTitlebar extends View {
     if (checking()) {
       return;
     }
+    whenSettings(cx);
     this.updatesWorker = new UpdatesWorker();
     if (featureEnabled("updates")) {
       this.updatesWorker.start(cx);
@@ -128,6 +134,27 @@ class HerdrVscodeTitlebar extends View {
       .when(Boolean(label.waiting), (el) => el.child(div().text_color(t.accent).font_medium().child(`↑ ${label.waiting}`)));
   }
 
+  /** @param {ReturnType<typeof workspace>} ws @param {ReturnType<typeof window>} win */
+  updateNativeTitle(ws, win) {
+    if (checking() || !win) {
+      return;
+    }
+    const template = getSetting("window", "title", "");
+    let title = null;
+    if (typeof template === "string" && template.trim()) {
+      const focus = focused();
+      const pane = !focus?.terminal ? focus?.pane : null;
+      const file = pane ? fileEditors()[pane]?.value : null;
+      const dirtyKey = file && pane ? /** @type {Record<string, string>|null} */ (shared(DIRTY_EDITORS_KEY))?.[pane] : undefined;
+      const separator = windowTitleSeparator(getSetting("window", "titleSeparator"), win.platform);
+      title = resolveWindowTitle(template, { workspace: ws, file, dirtyKey, separator });
+    }
+    if (title !== this.nativeTitle) {
+      setWindowTitle(title);
+      this.nativeTitle = title;
+    }
+  }
+
   render() {
     if (/** @type {any} */ (this).quick) {
       return /** @type {any} */ (this).renderQuick();
@@ -138,6 +165,7 @@ class HerdrVscodeTitlebar extends View {
     const lights = HerdrVscodeTitlebar.lightsPadding(root, win);
     const stop = (/** @type {any} */ _e, /** @type {any} */ cx) => cx.stop_propagation();
     const ws = workspace();
+    this.updateNativeTitle(ws, win);
     const label = ws?.name ?? (ctx().root?.name ?? "Herdr");
     const toggle = (/** @type {any} */ id, /** @type {any} */ icon, /** @type {any} */ tip, /** @type {any} */ on, /** @type {any} */ action) => div().id(`tb-${id}`).size(26).flex_none().flex().items_center().justify_center().rounded(5)
       .text_color(on ? t.foreground : t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)

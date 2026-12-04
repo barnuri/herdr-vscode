@@ -129,6 +129,8 @@ const WORKSPACE_SETTINGS = Object.freeze({
   "diffEditor.ignoreTrimWhitespace": "boolean",
   "graph.allBranches": "boolean",
   "workbench.colorCustomizations": "colorMap",
+  "window.title": "string",
+  "window.titleSeparator": "string",
 });
 
 const RESOURCE_KEYS = new Set(["files.exclude", "files.autoSave", "files.autoSaveDelay", "files.trimTrailingWhitespace", "files.insertFinalNewline", "files.trimFinalNewlines", "files.blame", "search.exclude", "explorer.showHidden"]);

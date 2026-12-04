@@ -308,6 +308,8 @@ mods/*/web-view-models.js
 */mods/*/web-view-models.js
 mods/*/web-views-core.js
 */mods/*/web-views-core.js
+mods/*/window-title-core.js
+*/mods/*/window-title-core.js
 mods/*/ws-core.js
 */mods/*/ws-core.js
 mods/*/ws.js

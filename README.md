@@ -310,6 +310,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `polling.appearanceMs` | `3000` | macOS appearance detection interval in milliseconds |
 | `polling.linksMs` | `300` | File-link existence check interval in milliseconds |
 | `diffEditor.ignoreTrimWhitespace` | `false` | Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on |
+| `window.title` | `""` | Native window title template. Use VS Code variables like `${activeEditorShort}`, `${separator}`, and `${rootName}`. Empty uses the Herdr default. |
+| `window.titleSeparator` | `" — "` on macOS, `" - "` elsewhere | Text for `${separator}` between nonempty parts of the window title |
 | `window.autoDetectColorScheme` | `false` | Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`) |
 | `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern`) | Theme for light appearance |
 | `window.preferredDarkColorTheme` | `""` (`herdr-vscode-dark-modern`) | Theme for dark appearance |

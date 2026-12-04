@@ -207,6 +207,8 @@ export const SETTINGS = Object.freeze([
   { section: "polling", key: "appearanceMs", type: "number", default: 3000, min: 500, max: 300000, step: 500, description: "macOS appearance detection interval in milliseconds" },
   { section: "polling", key: "linksMs", type: "number", default: 300, min: 100, max: 30000, step: 100, description: "File-link existence check interval in milliseconds" },
   { section: "diffEditor", key: "ignoreTrimWhitespace", type: "boolean", default: false, description: "Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on" },
+  { section: "window", key: "title", type: "string", default: "", description: "Native window title template. Use VS Code variables like `${activeEditorShort}`, `${separator}`, and `${rootName}`. Empty uses the Herdr default." },
+  { section: "window", key: "titleSeparator", type: "string", default: null, docDefault: "`\" — \"` on macOS, `\" - \"` elsewhere", description: "Text for `${separator}` between nonempty parts of the window title" },
   { section: "window", key: "autoDetectColorScheme", type: "boolean", default: false, description: "Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`)" },
   { section: "window", key: "preferredLightColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-light-modern`)", description: "Theme for light appearance" },
   { section: "window", key: "preferredDarkColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-dark-modern`)", description: "Theme for dark appearance" },
