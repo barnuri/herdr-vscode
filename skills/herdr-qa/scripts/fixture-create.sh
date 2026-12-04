@@ -2,27 +2,21 @@
 # fixture-create.sh: make the disposable QA workspace. Never touches real work files.
 # Layout: $QA_FIXTURE/one (git repo with staged, modified, deleted and untracked files),
 #         $QA_FIXTURE/two (git repo), $QA_FIXTURE/qa.code-workspace (both folders).
-# It also saves a copy of ~/.config/herdr-vscode/settings.json; fixture-reset.sh restores it.
 set -u
 . "$(dirname "$0")/lib.sh"
 
-case "$QA_FIXTURE" in
-  "$HOME"/sandbox*|"$HOME"/code*|"$HOME"|/) fail "refusing fixture path $QA_FIXTURE: it may hold real work" ;;
-esac
+require_fixture_path
 if [ -e "$QA_FIXTURE" ]; then
   [ -f "$QA_FIXTURE/.herdr-qa-fixture" ] || fail "$QA_FIXTURE exists and is not a QA fixture"
   ok "fixture exists $QA_FIXTURE (run fixture-reset.sh for a clean copy)"
 fi
 
-settings="$HOME/.config/herdr-vscode/settings.json"
-if [ -f "$settings" ] && [ ! -f "$QA_CACHE/settings.backup.json" ]; then
-  cp "$settings" "$QA_CACHE/settings.backup.json" || fail "could not back up $settings"
-fi
-
 set -e
+mkdir "$QA_FIXTURE"
+trap 'echo "FAIL fixture incomplete at $QA_FIXTURE; keep it for inspection and start a new run"' ERR
 mkdir -p "$QA_FIXTURE/one/src" "$QA_FIXTURE/one/.vscode" "$QA_FIXTURE/one/docs" "$QA_FIXTURE/two"
-touch "$QA_FIXTURE/.herdr-qa-fixture"
-g() { git -C "$1" -c user.name="herdr-qa" -c user.email="qa@example.invalid" -c commit.gpgsign=false "${@:2}"; }
+g() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$1" -c core.hooksPath=/dev/null -c user.name="herdr-qa" -c user.email="qa@example.invalid" -c commit.gpgsign=false "${@:2}"; }
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 
 cd "$QA_FIXTURE/one"
 cat > README.md <<'EOF'
@@ -81,7 +75,8 @@ g . commit -q -am "qa: extend notes"
 # Working tree state for Source Control cases.
 printf 'export function mul(a, b) {\n  return a * b;\n}\n' >> src/util.js   # modified, unstaged
 printf '{\n  "name": "qa-data",\n  "count": 4\n}\n' > data.json && g . add data.json   # staged
-g . rm -q deleted.txt                                                    # deleted, staged
+trash deleted.txt                                                        # deleted, staged
+g . add -u -- deleted.txt
 printf 'untracked file\n' > untracked.txt                                # untracked
 
 cd "$QA_FIXTURE/two"
@@ -96,4 +91,5 @@ cat > "$QA_FIXTURE/qa.code-workspace" <<'EOF'
   "settings": {}
 }
 EOF
+touch "$QA_FIXTURE/.herdr-qa-fixture"
 ok "fixture created $QA_FIXTURE"

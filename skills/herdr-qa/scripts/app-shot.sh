@@ -5,8 +5,13 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 [ $# -ge 1 ] || fail "usage: app-shot.sh NAME"
+require_app
+require_active_space
 file="$(evidence_path "$1" png)" || { echo "$file"; exit 1; }
-herdr-app shot "$file" >/dev/null 2>"$QA_CACHE/shot.err" || fail "herdr-app shot failed: $(head -c 200 "$QA_CACHE/shot.err")"
+tmp="${file%.png}.$$.png"
+timeout 15 herdr-app shot "$tmp" >/dev/null 2>"$QA_CACHE/shot.err" || fail "herdr-app shot failed: $(head -c 200 "$QA_CACHE/shot.err")"
+[ -s "$tmp" ] || fail "no screenshot written at $tmp"
+mv "$tmp" "$file" || fail "cannot save screenshot"
 [ -s "$file" ] || fail "no screenshot written at $file"
 size="$(stat -f %z "$file")"
 [ "$size" -gt 5000 ] || fail "screenshot too small ($size bytes): $file"

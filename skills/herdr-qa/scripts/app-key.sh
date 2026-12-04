@@ -5,12 +5,15 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 [ $# -ge 1 ] || fail "usage: app-key.sh KEY | app-key.sh type TEXT"
+require_app
+require_active_space
 herdr_front
+require_active_space
 if [ "$1" = "type" ]; then
   shift
   text="$*"
   esc="${text//\\/\\\\}"; esc="${esc//\"/\\\"}"
-  osascript -e "tell application \"System Events\" to keystroke \"$esc\"" >/dev/null 2>&1 || fail "keystroke failed (Accessibility permission?)"
+  timeout 8 osascript -e "tell application \"System Events\" to keystroke \"$esc\"" >/dev/null 2>&1 || fail "keystroke failed (Accessibility permission?)"
   sleep 0.3
   ok "typed ${#text} chars"
 fi
@@ -45,6 +48,6 @@ else
   k="$key"; [ "$k" = "\"" ] && k="\\\""; [ "$k" = "\\" ] && k="\\\\"
   script="tell application \"System Events\" to keystroke \"$k\"$using"
 fi
-osascript -e "$script" >/dev/null 2>&1 || fail "key $chord failed (Accessibility permission?)"
+timeout 8 osascript -e "$script" >/dev/null 2>&1 || fail "key $chord failed (Accessibility permission?)"
 sleep 0.4
 ok "key $chord"

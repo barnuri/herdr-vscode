@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const cli = fileURLToPath(new URL("./qa.mjs", import.meta.url));
+const skill = path.dirname(path.dirname(cli));
+const clock = 1733333300000;
+
+function fixture() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "herdr-qa-test-"));
+  const out = path.join(tmp, "session");
+  const run = (args, options = {}) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd: skill, encoding: "utf8", timeout: 5000,
+      env: { ...process.env, QA_OUT: options.out ?? out, QA_CACHE: path.join(tmp, "cache"), QA_NOW_MS: String(options.now ?? clock), QA_CASE_LIMIT_S: "180" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, options.status ?? 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+  const start = () => run(["start", "--surface", "selftest", "--out", out]);
+  const evidence = (id) => {
+    fs.writeFileSync(path.join(out, "evidence", `${id}.txt`), "test evidence\n");
+    return `evidence/${id}.txt`;
+  };
+  const pass = (id, options) => run(["record", id, "pass", "--note", "observed", "--evidence", evidence(id)], options);
+  const fail = (id, extra = [], options) => run(["record", id, "fail", "--note", "observed", "--actual", "same words", "--evidence", evidence(id), ...extra], options);
+  return { tmp, out, run, start, pass, fail };
+}
+
+test("default output works from the skill, and a stale QA_OUT does not redirect start", () => {
+  const { tmp, run } = fixture();
+  assert.ok(run(["start", "--surface", "web", "--tag", "smoke"]).includes(path.join(tmp, "cache", "runs")));
+  assert.match(run(["todo"], { out: "" }), /cases not recorded/u);
+});
+
+test("rejects missing, invalid, unknown and duplicate arguments", () => {
+  const { run } = fixture();
+  for (const args of [["start", "--surface"], ["start", "--surface", "typo"], ["start", "--surface", "web", "--taag", "smoke"], ["start", "--surface", "web", "--surface", "app"], ["areas", "--surface", "../../"], ["todo", "extra"]]) {
+    assert.match(run(args, { status: 1 }), /^REFUSED /u);
+  }
+});
+
+test("refuses an existing output folder and a symlink into source", () => {
+  const { tmp, run, start } = fixture();
+  start();
+  assert.throws(start, /exists: pick a new --out/u);
+  const link = path.join(tmp, "link");
+  fs.symlinkSync(skill, link);
+  assert.match(run(["start", "--surface", "web", "--out", path.join(link, "never-created")], { status: 1 }), /inside the source tree/u);
+});
+
+test("refuses missing, empty, and external evidence", () => {
+  const { out, run, start } = fixture();
+  start();
+  run(["show", "st-pass"]);
+  fs.writeFileSync(path.join(out, "evidence", "empty.txt"), "");
+  fs.symlinkSync(cli, path.join(out, "evidence", "linked.txt"));
+  for (const file of ["missing.txt", "empty.txt", "linked.txt", cli]) {
+    assert.match(run(["record", "st-pass", "pass", "--note", "seen", "--evidence", file], { status: 1 }), /evidence file/u);
+  }
+});
+
+test("rejects duplicate records and resumes after an interrupted append", () => {
+  const { out, run, start, pass } = fixture();
+  start();
+  run(["show", "st-pass"]);
+  pass("st-pass");
+  assert.match(pass("st-pass", { status: 1 }), /already recorded/u);
+  fs.appendFileSync(path.join(out, "results.jsonl"), '{"case_id":"st-blocked"');
+  const todo = run(["todo"]);
+  assert.match(todo, /3 of 4 cases not recorded/u);
+  assert.doesNotMatch(todo, /st-pass/u);
+  run(["record", "st-blocked", "blocked", "--note", "no evidence"]);
+  assert.match(run(["todo"]), /2 of 4 cases not recorded/u);
+});
+
+test("enforces the clock and allows a blocked result after timeout", () => {
+  const { run, start, pass } = fixture();
+  start();
+  run(["show", "st-pass"]);
+  const now = clock + 180001;
+  assert.match(pass("st-pass", { now, status: 1 }), /limit 180 s/u);
+  assert.match(run(["record", "st-pass", "blocked", "--note", "timed out"], { now }), /OK st-pass blocked/u);
+});
+
+test("same error text is not a duplicate without an explicit link", () => {
+  const { run, start, fail } = fixture();
+  start();
+  run(["show", "st-fail"]);
+  run(["show", "st-same"]);
+  assert.match(fail("st-same", ["--same-as", "st-fail"], { status: 1 }), /earlier primary failure/u);
+  fail("st-fail");
+  fail("st-same");
+  assert.match(run(["report"]), /bugs: 2/u);
+});
+
+test("a duplicate case left blocked prevents a false fixed verdict", () => {
+  const { out, tmp, run, start, fail } = fixture();
+  start();
+  for (const id of ["st-fail", "st-same"]) run(["show", id]);
+  fail("st-fail");
+  fail("st-same", ["--same-as", "st-fail"]);
+  assert.match(run(["report"]), /bugs: 1/u);
+  const old = path.join(out, "bugs.json");
+  const next = path.join(tmp, "recheck");
+  run(["recheck", old, "--out", next]);
+  const evidence = path.join(next, "evidence", "pass.txt");
+  fs.writeFileSync(evidence, "simulated fix\n");
+  run(["show", "st-fail"], { out: next });
+  run(["record", "st-fail", "pass", "--note", "fixed", "--evidence", evidence], { out: next });
+  run(["record", "st-same", "blocked", "--note", "missing dependency"], { out: next });
+  run(["report"], { out: next });
+  const diff = run(["diff", old, path.join(next, "bugs.json")]);
+  assert.match(diff, /fixed: 0\n/u);
+  assert.match(diff, /not rechecked .*: 1/u);
+});

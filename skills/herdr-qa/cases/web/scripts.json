@@ -1,0 +1,45 @@
+{
+  "area": "NPM Scripts",
+  "cases": [
+    {
+      "id": "web-npm-01",
+      "title": "NPM Scripts finds both fixture scripts",
+      "tag": "smoke",
+      "setup": ["scripts/web-do.sh view scripts"],
+      "steps": ["scripts/web-do.sh text '#sidebar-body .view-list' web-npm-01"],
+      "expect": "The list contains qa-echo and qa-fail from qa-fixture-one.",
+      "judge": "Pass if all three names appear in evidence/web-npm-01.txt. Otherwise fail.",
+      "cleanup": []
+    },
+    {
+      "id": "web-npm-02",
+      "title": "Script filter keeps matching rows only",
+      "tag": "full",
+      "setup": ["scripts/web-do.sh view scripts"],
+      "steps": ["scripts/web-do.sh fill 'input[aria-label=\"Filter scripts\"]' qa-echo", "scripts/web-do.sh text '#sidebar-body .view-list' web-npm-02"],
+      "expect": "The list contains qa-echo but not qa-fail.",
+      "judge": "Pass if evidence/web-npm-02.txt contains qa-echo and does not contain qa-fail. Otherwise fail.",
+      "cleanup": ["scripts/web-do.sh fill 'input[aria-label=\"Filter scripts\"]' ''"]
+    },
+    {
+      "id": "web-npm-03",
+      "title": "Unmatched script filter shows the empty state",
+      "tag": "full",
+      "setup": ["scripts/web-do.sh view scripts"],
+      "steps": ["scripts/web-do.sh fill 'input[aria-label=\"Filter scripts\"]' qa-never-matches", "scripts/web-do.sh text '#sidebar-body .view-list' web-npm-03"],
+      "expect": "The list says No scripts found.",
+      "judge": "Pass if evidence/web-npm-03.txt contains only No scripts found. Otherwise fail.",
+      "cleanup": ["scripts/web-do.sh fill 'input[aria-label=\"Filter scripts\"]' ''"]
+    },
+    {
+      "id": "web-npm-04",
+      "title": "Package manager selection changes the active button",
+      "tag": "full",
+      "setup": ["scripts/web-do.sh view scripts"],
+      "steps": ["scripts/web-do.sh click '#sidebar-body button:text-is(\"pnpm\")'", "scripts/web-do.sh text '#sidebar-body .view-toolbar button.active' web-npm-04"],
+      "expect": "The active package manager is pnpm.",
+      "judge": "Pass if evidence/web-npm-04.txt contains only pnpm. Otherwise fail. Do not click Run or Split.",
+      "cleanup": ["scripts/web-do.sh click '#sidebar-body button:text-is(\"npm\")'"]
+    }
+  ]
+}

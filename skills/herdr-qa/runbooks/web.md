@@ -1,82 +1,46 @@
-# Runbook: web QA
+# Web QA
 
-Test the web version at http://127.0.0.1:3333 in one visible playwright-cli browser.
-Run every command from the skill folder `skills/herdr-qa`. Each helper prints one line that
-starts with `OK` or `FAIL`.
+Use an authenticated loopback copy of the checkout. It has its own settings, home and browser session. It cannot reach Herdr Core through `hc`. This is a test fixture, not an operating-system sandbox.
 
-## Steps
+## Set up
 
-1. Go to the skill folder and check the service:
-   ```sh
-   cd ~/sandbox/private/herdr-vscode/skills/herdr-qa
-   scripts/web-up.sh
-   ```
-2. Make the disposable fixture and point the web root at it:
-   ```sh
-   scripts/fixture-create.sh
-   node scripts/web-root.mjs both
-   ```
-3. Start the session. Use `--tag smoke` for a smoke run, no `--tag` for the full run. Then export
-   the folder it prints (the case steps use `$QA_OUT` and `$QA_FIXTURE`):
-   ```sh
-   node scripts/qa.mjs start --surface web --tag smoke --by "<your model name>"
-   export QA_OUT="<the folder after 'OK session web at'>"
-   export QA_FIXTURE="${TMPDIR%/}/herdr-qa-fixture"
-   ```
-4. Open the browser:
-   ```sh
-   scripts/web-do.sh open
-   scripts/web-do.sh reload
-   ```
-5. Print the cases left to run:
-   ```sh
-   node scripts/qa.mjs todo
-   ```
-6. For each case id in the list, in order:
-   1. `node scripts/qa.mjs show <case-id>`. This starts the 3-minute clock for the case.
-   2. Run each `setup` line, then each `steps` line, exactly as printed.
-   3. Read the evidence files the steps wrote (`$QA_OUT/evidence/<case-id>.txt` or `.png`).
-      Compare them with `expect` and apply the `judge` rule.
-   4. Record the result (see "Record" below).
-   5. Run each `cleanup` line.
-7. Repeat step 5 until `todo` prints `0 of N cases not recorded`.
-8. Write the report:
-   ```sh
-   node scripts/qa.mjs report
-   ```
-9. Clean up:
-   ```sh
-   node scripts/web-root.mjs clear
-   scripts/web-do.sh close
-   scripts/fixture-reset.sh --remove
-   ```
+| Step | Action | Check |
+| --- | --- | --- |
+| 1 | Run `node -p 'typeof WebSocket'`. | It prints `function`. |
+| 2 | Run `command -v playwright-cli timeout trash`. | It prints 3 paths. |
+| 3 | Run `node -e 'require.resolve("ws")'`. | It exits 0. If not, stop and record setup blocked. |
+| 4 | Run `scripts/fixture-create.sh`. | It prints `OK fixture created` or `OK fixture exists` with `$QA_FIXTURE`. |
+| 5 | Run `node scripts/web-sandbox.mjs start`. | It prints `OK sandbox http://127.0.0.1:PORT http=200`. The port is not 3333. |
+| 6 | Run `node scripts/web-root.mjs both`. | It prints `OK web root both` with both fixture paths. |
+| 7 | Run `scripts/web-do.sh open`. | It prints `OK session herdr-qa-…` and opens a visible browser at the sandbox URL. |
+| 8 | Run `scripts/web-do.sh text '#sidebar-body' baseline`. | `evidence/baseline.txt` lists `one`, `two` and fixture files. |
 
-## Record
+Continue with **Run cases** in `SKILL.md`. Do not use `web-up.sh` as setup. It only checks the live service.
 
-- Pass: `node scripts/qa.mjs record <id> pass --note "<what you saw>" --evidence evidence/<id>.txt`
-- Fail:
-  ```sh
-  node scripts/qa.mjs record <id> fail --note "<one line>" \
-    --actual "<what happened>" --expected "<expect text>" \
-    --steps "<step 1> | <step 2>" --evidence evidence/<id>.png
-  ```
-  Add `--same-as <other-id>` when the defect is the same one you already recorded for another case.
-- Blocked: `node scripts/qa.mjs record <id> blocked --note "<reason>"`
+## Missing dependencies and recovery
 
-## If X then Y
+| Condition | Action | Check |
+| --- | --- | --- |
+| Case needs Core terminals or agents: `web-ter-02` through `04`, `web-run-02`, `05`, `06`, `08` | Record `blocked` with note `isolated web server has no Herdr Core`. Do not run those steps. | `record` prints `OK ID blocked`. |
+| Case needs Projects rows: `web-prj-01` through `04`, `06` through `08` | Record `blocked` with note `sandbox has no project entries`. Do not run those steps. | `record` prints `OK ID blocked`. |
+| Case needs a Pending Repos audit: `web-pen-02`, `04`, `06` through `08` | Record `blocked` with note `sandbox has no fixture audit script`. Do not run those steps. | `record` prints `OK ID blocked`. |
+| Action cannot find a selector | Run `scripts/web-shot.sh ID` once. | If the screenshot proves the expected control is absent, record `fail`. Otherwise record `blocked` with the helper error. |
+| Browser stops answering | Follow **Resume** once. | If baseline still fails, record the remaining cases `blocked` and report. |
+| An action would open an external URL, start an update, or act on a non-fixture repo or process | Omit the action and record `blocked` with the reason. | `record` prints `OK ID blocked`. |
 
-| If | Then |
-| --- | --- |
-| `web-up.sh` prints `FAIL web service down` | Wait 60 s and run it again (the updater restarts the server). Still down: record every case `blocked` with note `web service down` and run `report`. Never start, install or restart the service yourself. |
-| A `web-do.sh` line prints `FAIL ... timeout` or the browser stops answering (session stuck) | Run `scripts/web-do.sh close`, then `scripts/web-do.sh open`, then run the case again from its `setup`. Stuck twice in one case: record it `blocked`. |
-| A selector is not found (`FAIL click ... not found`) | Take `scripts/web-shot.sh <id>`. If the element is truly missing, the case fails: record `fail` with the screenshot. |
-| `web-shot.sh` prints `FAIL screenshot too small` or the image is black | Run `scripts/web-do.sh reload`, take it again. Still bad: record `blocked`. |
-| The Explorer shows real repos instead of `one` and `two` | Run `node scripts/web-root.mjs both`, then `scripts/web-do.sh reload`. |
-| A case runs over 3 minutes | `record` refuses pass and fail. Record it `blocked` with the reason. |
-| A step asks you to read X Y or a value | Read it from the evidence file the step before wrote. Never guess. |
+The sandbox disables `hc`. The status bar can show `hc exited with code 1`; do not count that message as a product failure. Apply the case judge to the specified evidence.
 
-## Do not
+`web-do.sh text` and `count` use CSS selectors. `click` and `fill` also accept Playwright selectors such as `:has-text()`. A screenshot command saves evidence but does not judge it.
 
-- Do not type into, close or kill a terminal you did not make with `#term-new`.
-- Do not click actions in Running, Projects or Pending Repos rows. They act on real work.
-- Do not edit any file in the repo, and do not fix bugs.
+## Resume
+
+1. Run `scripts/web-do.sh close` if `$QA_OUT/web.json` exists. Check the named browser closes. If it fails, do not close unrelated browsers.
+2. Run `node scripts/web-sandbox.mjs stop`. Check it prints `OK sandbox stopped`.
+3. Run `scripts/fixture-reset.sh`. Check it prints `OK fixture reset`. If it refuses, stop and record the remaining cases `blocked`.
+4. Follow **Set up**. Check the baseline before returning to `todo`.
+
+## Clean up
+
+1. Run `scripts/web-do.sh close` if `$QA_OUT/web.json` exists. Check it prints `OK session … closed`.
+2. Run `node scripts/web-sandbox.mjs stop`. Check it prints `OK sandbox stopped` even if no sandbox was started.
+3. Run `scripts/fixture-reset.sh --remove`. Check `test ! -e "$QA_FIXTURE"`. Keep `evidence/`, `results.jsonl` and the reports.

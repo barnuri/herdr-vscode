@@ -75,7 +75,7 @@
     },
     {
       "id": "web-exp-05",
-      "title": "The .git folder is hidden",
+      "title": "The fixture exposes dot directories by default",
       "tag": "full",
       "setup": [
         "scripts/web-do.sh view explorer",
@@ -84,8 +84,8 @@
       "steps": [
         "scripts/web-do.sh text '#sidebar-body' web-exp-05"
       ],
-      "expect": "No '.git' row shows in the tree (VS Code hides .git by default).",
-      "judge": "fail if evidence/web-exp-05.txt contains '.git' as its own entry (not .gitignore); else pass",
+      "expect": "The default explorer.showHidden setting exposes the .git directory in each fixture root.",
+      "judge": "Pass if web-exp-05.txt contains 2 lines that read .git. Do not count .gitignore. Otherwise fail.",
       "cleanup": []
     },
     {

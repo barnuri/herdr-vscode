@@ -3,18 +3,17 @@
   "cases": [
     {
       "id": "web-ter-01",
-      "title": "Panel shows with a terminal list",
+      "title": "Terminal panel has no Core sessions",
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view explorer"
       ],
       "steps": [
-        "scripts/web-do.sh count '#panel'",
-        "scripts/web-do.sh text '#terminal-list' web-ter-01",
+        "scripts/web-do.sh count '#terminal-list > li' web-ter-01",
         "scripts/web-shot.sh web-ter-01"
       ],
-      "expect": "The bottom panel shows and lists terminals.",
-      "judge": "pass if web-ter-01.txt lists at least 1 terminal, else fail",
+      "expect": "The Terminal tab is visible and the terminal list has no rows.",
+      "judge": "Pass if web-ter-01.png shows the active Terminal tab and web-ter-01.txt contains 0. Otherwise fail.",
       "cleanup": []
     },
     {

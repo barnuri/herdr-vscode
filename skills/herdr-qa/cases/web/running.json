@@ -3,7 +3,7 @@
   "cases": [
     {
       "id": "web-run-01",
-      "title": "Running view lists spaces and terminals",
+      "title": "Running view shows the empty state without Core",
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view running",
@@ -13,8 +13,8 @@
         "scripts/web-do.sh text '#sidebar-body' web-run-01",
         "scripts/web-shot.sh web-run-01"
       ],
-      "expect": "The view shows cards with running terminals.",
-      "judge": "pass if web-run-01.txt is not empty and has no error, else fail",
+      "expect": "The view says Nothing running.",
+      "judge": "Pass if web-run-01.txt contains Nothing running. and no error. Otherwise fail.",
       "cleanup": []
     },
     {
@@ -116,8 +116,8 @@
         "sleep 2",
         "scripts/web-do.sh text '#sidebar-body' web-run-07"
       ],
-      "expect": "The list shows again.",
-      "judge": "pass if not empty, else fail",
+      "expect": "Running renders the same Nothing running. message after reload.",
+      "judge": "Pass if web-run-07.txt contains Nothing running. and no error. Otherwise fail.",
       "cleanup": []
     },
     {

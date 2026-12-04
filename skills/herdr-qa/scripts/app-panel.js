@@ -4,9 +4,13 @@
 //   osascript -l JavaScript app-panel.js choose PATH    raise the panel, Go to Folder PATH, press Open
 // Prints one line. app-workspace.sh calls it; you do not need it directly.
 function run(argv) {
+  ObjC.import("Foundation");
+  const env = $.NSProcessInfo.processInfo.environment;
+  const account = ObjC.unwrap(env.objectForKey("QA_DISPOSABLE_ACCOUNT"));
+  if (!account || account !== ObjC.unwrap($.NSUserName())) throw new Error("native QA requires a disposable macOS account");
   const se = Application("System Events");
   const procs = se.processes.whose({ name: "Herdr" });
-  if (!procs.length) return "FAIL Herdr is not running";
+  if (procs.length !== 1) throw new Error("expected exactly one running Herdr process");
   const proc = procs[0];
   const panels = () => proc.windows.whose({ name: "Open" });
   const raise = () => {
@@ -22,10 +26,13 @@ function run(argv) {
       se.keyCode(53);
       delay(0.6);
     }
-    return panels().length ? "FAIL a panel did not close" : "OK no folder panel open";
+    if (panels().length) throw new Error("a panel did not close");
+    return "OK no folder panel open";
   }
   if (mode === "choose" && argv[1]) {
-    if (!panels().length) return "FAIL no folder panel is open";
+    const out = ObjC.unwrap(env.objectForKey("QA_OUT"));
+    if (!out || argv[1] !== `${out}/fixture`) throw new Error("choose requires this run's fixture path");
+    if (panels().length !== 1) throw new Error("expected one folder panel");
     // Never type blind: keys that miss the panel land in a terminal. Set the Go to Folder field by
     // Accessibility and press Return only while that field has focus.
     const panel = panels()[0];
@@ -45,19 +52,20 @@ function run(argv) {
       delay(1);
       field = goField();
     }
-    if (!field) return "FAIL the Go to Folder field did not open";
+    if (!field) throw new Error("the Go to Folder field did not open");
     field.focused = true;
     field.value = argv[1];
     delay(0.5);
-    if (!field.focused()) return "FAIL the Go to Folder field lost focus";
+    if (!field.focused()) throw new Error("the Go to Folder field lost focus");
     se.keyCode(36);
     delay(1);
     if (!panels().length) return `OK chose ${argv[1]}`;
     raise();
-    if (se.processes.whose({ frontmost: true })[0].name() !== "Herdr") return "FAIL the panel is not in front";
+    if (se.processes.whose({ frontmost: true })[0].name() !== "Herdr") throw new Error("the panel is not in front");
     se.keyCode(36);
     delay(1.5);
-    return panels().length ? "FAIL the panel is still open" : `OK chose ${argv[1]}`;
+    if (panels().length) throw new Error("the panel is still open");
+    return `OK chose ${argv[1]}`;
   }
-  return "FAIL usage: app-panel.js count | cancel | choose PATH";
+  throw new Error("usage: app-panel.js count | cancel | choose PATH");
 }

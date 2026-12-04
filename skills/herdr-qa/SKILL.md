@@ -1,88 +1,77 @@
 ---
 name: herdr-qa
-description: Run a real QA pass on herdr-vscode, on the web version (http://127.0.0.1:3333) or on the native Herdr app, and write a bug list (bugs.json, bugs.md) with evidence for every bug. A recheck mode re-runs only the cases of an earlier bug list and prints what got fixed. Built so a small model can run it step by step with no judgement calls about method. Triggers: "qa the web version", "qa the app", "run the herdr qa", "smoke test herdr", "find bugs in herdr-vscode", "recheck the qa bugs", "herdr-qa".
-compatibility: macOS, Node 18+, playwright-cli (web), herdr-app with a visible Herdr window and Accessibility permission for osascript (app), swiftc (app).
+description: Run evidence-based QA on the Herdr VS Code mods in an isolated browser or a disposable macOS account. Record bugs and recheck them. Triggers include "qa the web version", "qa the app", "smoke test herdr", "recheck the qa bugs", and "herdr-qa".
+compatibility: macOS, Node 22.4+, Git, GNU timeout, trash, installed repository dependencies; playwright-cli and Chromium for web; running Herdr and Accessibility permission for native.
 ---
 
-# herdr-qa
+# Herdr QA
 
-You are the QA tester. You run test cases, look at evidence and record results. You never fix.
+Run cases and record results. Do not fix product bugs or edit source files during a QA run.
 
-All commands run from this folder (`skills/herdr-qa`). Every helper prints one line that starts
-with `OK` or `FAIL` and exits non-zero on failure.
-
-## Pick the mode
-
-| The user asks for | Mode | Read and follow |
-| --- | --- | --- |
-| QA of the web version, the browser, port 3333 | `web` | `runbooks/web.md` |
-| QA of the app, the native window, Herdr itself | `app` | `runbooks/app.md` |
-| A re-run of the bugs in a bugs.json | `recheck` | "Recheck" below |
-
-No surface named: run `web`, then `app`. No depth named: use `--tag smoke` (about 20 cases).
-"Full" or "all": leave out `--tag`.
-
-## Hard rules
-
-1. Never edit source files, and never fix a bug. Record it and go on.
-2. No evidence file means `blocked`, not `pass`. `record` refuses a pass with no evidence and a
-   fail with no actual, expected, steps or evidence.
-3. Never restart or quit herdr-app. Never start, stop or restart the web service.
-4. A case over 3 minutes is `blocked`. `record` refuses pass or fail after 3 minutes from `show`.
-5. Run the whole list. A failed case is not a reason to stop. Stop early only when a runbook
-   "If X then Y" row says so, and then record every case left as `blocked`.
-6. One bug record per defect. When a 2nd case fails because of a defect you already recorded, add
-   `--same-as <first-case-id>`.
-7. Touch only the fixture: folder `$QA_FIXTURE`, space `qa-fixture`, terminals you made. Never type
-   into, close or kill anything else.
-8. Do not interpret a step. Run it as printed. If a step cannot run, the case is `blocked` with the
-   printed `FAIL` line as the note.
-
-## The CLI
-
-`node scripts/qa.mjs <command>`:
-
-| Command | What it does |
+| Request | Runbook |
 | --- | --- |
-| `start --surface web\|app [--tag smoke\|full] [--area A] [--by MODEL]` | Start a session. Prints its folder. Export it as `QA_OUT`. |
-| `todo` | The cases in the session with no result yet. |
-| `show <case-id>` | One case: setup, steps, expect, judge, cleanup. Starts its 3-minute clock. |
-| `record <id> pass\|fail\|blocked --note "..." [...]` | Save a result. Flags are in `runbooks/web.md`, section "Record". |
-| `report` | Write `bugs.json` and `bugs.md` into `$QA_OUT`, print 5 lines. |
-| `diff OLD.json NEW.json` | Fixed, still open, new and not rechecked bugs. |
-| `recheck BUGS.json` | Start a session with only the cases of those bugs. |
-| `list [--surface S] [--area A] [--tag T]`, `areas` | Browse cases. |
-| `selftest` | Test the CLI itself. Run it first when you are not sure the CLI works. |
+| Web, browser, port 3333 | [Web](runbooks/web.md). Test a local copy, not the service on port 3333. |
+| Native, app, Herdr window | [Native](runbooks/app.md). Do not use your normal account. |
+| Recheck an earlier `bugs.json` | Use **Recheck** below. |
 
-Output goes to `$QA_OUT`, default `./qa-results/<date>-<surface>`. The CLI refuses a folder inside
-the repo source tree.
+If no surface is named, run web first, then native. Use smoke by default. Full runs include smoke cases.
+
+## Start
+
+1. Change to `skills/herdr-qa` in the checkout. Check `pwd` ends in `/skills/herdr-qa`.
+2. Run `node scripts/qa.mjs selftest`. Check `21/21` and zero failed Node tests.
+3. Run `node scripts/qa.mjs start --surface web --tag smoke --by '<model name>'`. Check `OK session web at` and the case count. Replace `web` with `app` for native. Omit `--tag smoke` for all cases.
+4. Export `QA_OUT` as the absolute path after `at` on the first output line. Check `test -f "$QA_OUT/session.json"`.
+5. Export `QA_FIXTURE="$QA_OUT/fixture"`. Check `printf '%s\n' "$QA_FIXTURE"` ends in `/fixture` and starts with `QA_OUT`.
+6. Follow the surface runbook from **Set up**.
+
+Use one writer per run. Do not rely on the CLI's latest-session pointer when multiple runs exist.
+Use `--out PATH` for a new output directory outside the source tree. The default is `~/.cache/herdr-qa/runs/`.
+
+## Run cases
+
+1. Run `node scripts/qa.mjs todo`. Use the first listed ID. Stop the loop when it prints `0 of N cases not recorded`.
+2. Run `node scripts/qa.mjs show ID`. Check the printed ID. This starts the 180-second clock.
+3. Check the runbook's blocked conditions for this ID before running any commands. If one applies, record `blocked` and skip to the next ID.
+4. Run each `setup` line in order. Check the `OK` line after each helper. Follow prose lines as instructions, not shell commands.
+5. Run each `steps` line in order. Check each helper result and open the saved evidence, not just its preview.
+6. Apply `judge` to the evidence. Use `blocked` for missing prerequisites, missing evidence or the time limit. Use `fail` only when evidence shows an unmet expectation.
+
+Record the result with one of these commands. Substitute the actual case ID and file name. Add all relevant files after `--evidence`.
+
+```sh
+node scripts/qa.mjs record ID pass --note 'what the evidence shows' --evidence evidence/ID.txt
+node scripts/qa.mjs record ID fail --note 'what the evidence shows' --actual 'observed result' --evidence evidence/ID.png
+node scripts/qa.mjs record ID blocked --note 'specific missing prerequisite, evidence or time limit'
+```
+
+Check `OK ID STATUS`. Add `--same-as FIRST_ID` only for the same demonstrated defect. The first ID must be a primary failure in this run.
+
+Run the case's `cleanup` lines in order. Check each result. Do not continue from a dirty fixture if cleanup fails. Use the runbook recovery procedure.
+
+If the runbook cannot set up safely, record each ID from `todo` as `blocked` with the reason. Do not run its case steps.
+
+## Resume
+
+1. Export the existing run's `QA_OUT` and `QA_FIXTURE` as in **Start**. Check `session.json` exists. Do not run `start`.
+2. Follow the surface runbook's **Resume** instructions. The last recorded case may not have completed cleanup.
+3. Run `todo`. Start the first unrecorded case from its setup. Do not record a case twice.
 
 ## Recheck
 
-1. `cd ~/sandbox/private/herdr-vscode/skills/herdr-qa`
-2. `node scripts/qa.mjs recheck <path>/bugs.json --by "<your model name>"`
-3. `export QA_OUT="<the folder it prints>"`
-4. Do steps 2 to 4 of the runbook for that bug list's surface (fixture, browser or space), but skip
-   its `start` line. Then run its case loop and `report`.
-5. `node scripts/qa.mjs diff <path>/bugs.json "$QA_OUT/bugs.json"`
-6. Do the runbook clean-up steps.
+1. Run `node scripts/qa.mjs recheck /absolute/old/bugs.json --by '<model name>'`. Check `OK session` and the recheck case count.
+2. Export the new `QA_OUT` and `QA_FIXTURE` as in **Start**. Check the new `session.json` exists.
+3. Follow **Set up** in the runbook for the surface printed by `recheck`. Do not run `start`.
+4. Follow **Run cases**. Check `todo` lists zero cases.
+5. Run `node scripts/qa.mjs report`. Check it prints both report paths.
+6. Run `node scripts/qa.mjs diff /absolute/old/bugs.json "$QA_OUT/bugs.json"`. Check fixed, still open, new and not rechecked counts.
+7. Follow the surface runbook's **Clean up**. Keep the run output.
 
-## Cases
+If `recheck` refuses a retired case ID, keep the old report intact. Start a new run on the same surface and record the replacement case if one exists. Do not call the old defect fixed from that result alone.
 
-- `cases/web/*.json` (13 areas) and `cases/app/*.json` (12 areas), one file per area. `list` and
-  `areas` print them.
-- Fields: `id`, `title`, `tag`, `setup`, `steps`, `expect`, `judge`, `cleanup`, and optional
-  `severity`. Evidence files are named after the case id.
+## Report
 
-## Output contract
+Run `node scripts/qa.mjs report`. Check that `bugs.md` and `bugs.json` exist. Follow **Clean up** in the surface runbook.
 
-When the run is done, your final message is exactly:
-
-```text
-QA <surface> <smoke|full|recheck>: <pass> pass, <fail> fail, <blocked> blocked of <total> cases.
-Bugs: <count> (<high> high, <medium> medium, <low> low). Report: <$QA_OUT>/bugs.md
-<one line per bug, most severe first: BUG-001 [severity] <area>: <title>, max 5 lines>
-Blocked: <case ids and the reason, or "none">
-```
-
-For a recheck, add one line: `Fixed: <ids>. Still open: <ids>. New: <ids>.` from `diff`.
+Report the surface, depth, counts, and absolute `bugs.md` path. List up to 5 bugs in report order.
+State any blocked or unrecorded cases. For a recheck, include the four classifications from `diff`.

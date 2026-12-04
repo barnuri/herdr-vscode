@@ -3,7 +3,7 @@
   "cases": [
     {
       "id": "web-pen-01",
-      "title": "Pending Repos view loads",
+      "title": "Pending Repos identifies missing audit configuration",
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view pending",
@@ -13,8 +13,8 @@
         "scripts/web-do.sh text '#sidebar-body' web-pen-01",
         "scripts/web-shot.sh web-pen-01"
       ],
-      "expect": "The view lists repos with uncommitted or unpushed work, or says none. No error.",
-      "judge": "fail on error text, else pass",
+      "expect": "The sandbox shows 0 of 0 repos pending and tells the operator to set pending.auditScript.",
+      "judge": "Pass if web-pen-01.txt contains 0 of 0 repos pending and Set pending.auditScript to the repo audit script. Otherwise fail.",
       "cleanup": []
     },
     {

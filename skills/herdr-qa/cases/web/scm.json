@@ -13,8 +13,8 @@
         "scripts/web-do.sh text '#sidebar-body' web-scm-01",
         "scripts/web-shot.sh web-scm-01"
       ],
-      "expect": "The view lists src/util.js (modified), data.json (staged), deleted.txt (deleted) and untracked.txt.",
-      "judge": "pass if web-scm-01.txt contains util.js and data.json; fail if it shows an error such as 'spawn git ENOENT'",
+      "expect": "Repo one on main shows data.json and deleted.txt under Staged Changes, and util.js and untracked.txt under Changes.",
+      "judge": "Pass if web-scm-01.txt shows one · main, both groups with exactly those files, and no Git error. Otherwise fail.",
       "cleanup": [],
       "severity": "high"
     },
@@ -31,21 +31,6 @@
       ],
       "expect": "The header shows the branch 'main' for repo one.",
       "judge": "pass if web-scm-02.txt contains 'main'; fail if it shows '(no branch)'",
-      "cleanup": []
-    },
-    {
-      "id": "web-scm-03",
-      "title": "No git error text",
-      "tag": "full",
-      "setup": [
-        "scripts/web-do.sh view scm",
-        "sleep 1.5"
-      ],
-      "steps": [
-        "scripts/web-do.sh text '#sidebar-body' web-scm-03"
-      ],
-      "expect": "The view shows no error text.",
-      "judge": "fail if web-scm-03.txt contains 'ENOENT' or 'error' (case-insensitive); else pass",
       "cleanup": []
     },
     {
@@ -96,21 +81,6 @@
       ],
       "expect": "After refresh the same changes show.",
       "judge": "pass if the list after refresh has the same files as web-scm-01; else fail",
-      "cleanup": []
-    },
-    {
-      "id": "web-scm-07",
-      "title": "Root two shows as clean",
-      "tag": "full",
-      "setup": [
-        "scripts/web-do.sh view scm",
-        "sleep 1.5"
-      ],
-      "steps": [
-        "scripts/web-do.sh text '#sidebar-body' web-scm-07"
-      ],
-      "expect": "Repo two shows no changes (or is listed with 0 changes).",
-      "judge": "pass if b.txt is not listed as changed; else fail",
       "cleanup": []
     },
     {

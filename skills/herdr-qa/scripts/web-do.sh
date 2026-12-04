@@ -9,27 +9,39 @@
 #   type TEXT                 type into the focused element
 #   press KEY                 for example Enter, Escape, Meta+p, Control+Backquote, Meta+s
 #   text SELECTOR NAME        save innerText of the first match to evidence NAME.txt, print its start
-#   count SELECTOR            print how many elements match
+#   count SELECTOR [NAME]     print how many elements match and optionally save the count
 #   close                     close the browser session
 set -u
 . "$(dirname "$0")/lib.sh"
-pw() { timeout 45 playwright-cli -s="$QA_WEB_SESSION" "$@" 2>&1; }
+require_web
+command -v playwright-cli >/dev/null || fail "playwright-cli not found"
+command -v timeout >/dev/null || fail "timeout not found"
+mkdir -p "$QA_OUT/.playwright-cli" || fail "cannot create browser output directory"
+cd "$QA_OUT/.playwright-cli" || fail "cannot enter browser output directory"
+pw() {
+  local output status
+  output="$(timeout 25 playwright-cli -s="$QA_WEB_SESSION" "$@" 2>&1)"
+  status=$?
+  printf '%s\n' "$output"
+  if [ "$status" -eq 124 ]; then echo 'Error: browser command timed out after 25 s'; fi
+  [ "$status" -eq 0 ] && ! printf '%s\n' "$output" | grep -qiE '^error|^### Error'
+}
 js_str() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
 eval_js() {
   local out
   out="$(pw eval "$1")" || { echo "$out" | grep -m1 -i error; return 1; }
-  printf '%s\n' "$out" | awk '/^### Result/{getline; print; exit}'
+  printf '%s\n' "$out" | awk '/^### Result/{if (getline) {print; found=1}; exit} END{if (!found) exit 1}'
 }
 err() { printf '%s' "$1" | grep -v '^###' | grep -m1 -v '^\s*$' | cut -c1-200; }
 cmd="${1:-}"; shift || true
 case "$cmd" in
   open)
-    mkdir -p .playwright-cli 2>/dev/null
-    if pw eval '() => location.href' | grep -q '^"http'; then
+    current="$(eval_js '() => location.origin' 2>/dev/null)" || current=""
+    if [ "$current" = "\"$QA_WEB_URL\"" ]; then
       pw goto "$QA_WEB_URL/" >/dev/null || fail "goto failed"
       ok "session $QA_WEB_SESSION reused on $QA_WEB_URL"
     fi
-    out="$(pw open "$QA_WEB_URL/" --headed --persistent)" || fail "open failed: $(err "$out")"
+    pw open "$QA_WEB_URL/?token=$QA_WEB_AUTH" --headed >/dev/null || fail "open failed: check sandbox and playwright-cli"
     sleep 2
     ok "session $QA_WEB_SESSION open on $QA_WEB_URL"
     ;;
@@ -81,19 +93,24 @@ case "$cmd" in
     [ $# -ge 2 ] || fail "usage: web-do.sh text SELECTOR NAME"
     file="$(evidence_path "$2" txt)" || { echo "$file"; exit 1; }
     sel="$(js_str "$1")"
-    val="$(eval_js "() => { const e = document.querySelector($sel); return e ? e.innerText : '<<no element>>'; }")" || fail "eval failed"
-    node -e 'const v=JSON.parse(process.argv[1]||"\"\"");require("fs").writeFileSync(process.argv[2],v+"\n")' "$val" "$file" 2>/dev/null || fail "could not parse text of $1"
-    [ "$(head -c 14 "$file")" = "<<no element>>" ] && fail "no element matches $1 (saved $file)"
+    val="$(eval_js "() => { const e = document.querySelector($sel); return JSON.stringify(e ? e.innerText : null); }")" || fail "eval failed"
+    node -e 'const v=JSON.parse(JSON.parse(process.argv[1])); if(v===null) process.exit(2); require("fs").writeFileSync(process.argv[2],v+"\n")' "$val" "$file" 2>/dev/null
+    case $? in 0) ;; 2) fail "no element matches $1" ;; *) fail "could not parse text of $1" ;; esac
     ok "$file: $(tr '\n' ' ' < "$file" | cut -c1-160)"
     ;;
   count)
     [ $# -ge 1 ] || fail "usage: web-do.sh count SELECTOR"
     sel="$(js_str "$1")"
     val="$(eval_js "() => document.querySelectorAll($sel).length")" || fail "eval failed"
+    [[ "$val" =~ ^[0-9]+$ ]] || fail "invalid count for $1"
+    if [ $# -eq 2 ]; then
+      file="$(evidence_path "$2" txt)" || { echo "$file"; exit 1; }
+      printf '%s\n' "$val" > "$file" || fail "cannot write $file"
+    fi
     ok "count $1 = $val"
     ;;
   close)
-    pw close >/dev/null
+    out="$(pw close)" || fail "close failed: $(err "$out")"
     ok "session $QA_WEB_SESSION closed"
     ;;
   *) fail "usage: web-do.sh open|view|reload|click|dblclick|hover|rclick|fill|type|press|text|count|close (see the header of this file)" ;;

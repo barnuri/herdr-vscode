@@ -1,0 +1,15 @@
+{
+  "area": "Updates",
+  "cases": [
+    {
+      "id": "web-upd-01",
+      "title": "Updates lists App and Core",
+      "tag": "smoke",
+      "setup": ["scripts/web-do.sh view updates"],
+      "steps": ["scripts/web-do.sh text '#sidebar-body' web-upd-01"],
+      "expect": "App, Core, and Automatic updates appear without a view error.",
+      "judge": "Pass if evidence/web-upd-01.txt contains all three labels and no error. Otherwise fail. Do not click a control.",
+      "cleanup": []
+    }
+  ]
+}

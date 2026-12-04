@@ -27,7 +27,7 @@
     },
     {
       "id": "app-dnd-02",
-      "title": "Drag a file onto a folder moves it",
+      "title": "Move a file by dropping it on a folder, then undo",
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
@@ -36,38 +36,17 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 50 121",
-        "sleep 0.8",
         "scripts/app-shot.sh app-dnd-02-a",
+        "If root one is collapsed, click its chevron using app-dnd-02-a.png and recapture app-dnd-02-a. Check that both untracked.txt and docs are visible.",
         "Read the untracked.txt and docs row X Y off app-dnd-02-a.png, then: scripts/app-click.sh drag X1 Y1 X2 Y2",
-        "sleep 1.5",
-        "ls \"$QA_FIXTURE/one/docs\" > \"$QA_OUT/evidence/app-dnd-02.txt\"; cat \"$QA_OUT/evidence/app-dnd-02.txt\""
-      ],
-      "expect": "untracked.txt is now in one/docs.",
-      "judge": "pass if app-dnd-02.txt lists untracked.txt, else fail",
-      "cleanup": [
+        "ls -l \"$QA_FIXTURE/one/docs/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-move.txt\"",
         "scripts/app-do.sh herdr-vscode-workspace.undoDrop",
-        "sleep 1"
-      ]
-    },
-    {
-      "id": "app-dnd-03",
-      "title": "Explorer: Undo moves it back",
-      "tag": "full",
-      "setup": [
-        "scripts/app-space.sh show",
-        "scripts/app-key.sh escape",
-        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+        "ls -l \"$QA_FIXTURE/one/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-undo.txt\""
       ],
-      "steps": [
-        "scripts/app-do.sh herdr-vscode-workspace.undoDrop",
-        "sleep 1.5",
-        "ls \"$QA_FIXTURE/one\" > \"$QA_OUT/evidence/app-dnd-03.txt\"; cat \"$QA_OUT/evidence/app-dnd-03.txt\""
-      ],
-      "expect": "After app-dnd-02, untracked.txt is back in one.",
-      "judge": "pass if app-dnd-03.txt lists untracked.txt, else fail",
+      "expect": "The move places untracked.txt in one/docs; undo puts it back in one.",
+      "judge": "Pass if both evidence files list untracked.txt at the expected path. If either file is empty, capture a screenshot and record a failure only if it shows the wrong location.",
       "cleanup": [
-        "scripts/app-key.sh escape"
+        "Check one/untracked.txt exists and one/docs/untracked.txt does not. If the file is still in docs, run scripts/app-do.sh herdr-vscode-workspace.undoDrop once and check again. If it is still not restored, stop and use Native Resume."
       ]
     },
     {

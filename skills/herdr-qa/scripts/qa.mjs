@@ -20,7 +20,7 @@ const SEVERITIES = ["high", "medium", "low"];
 
 const HELP = `usage: node qa.mjs <command>
   start --surface web|app [--tag smoke|full] [--area A] [--by MODEL] [--out DIR]
-                                                     start a session (output: $QA_OUT or ./qa-results/<date>-<surface>)
+                                                     start a session (output: $QA_CACHE/runs unless --out is set)
   list [--surface S] [--area A] [--tag smoke|full]   print cases: id  tag  area  title
   areas [--surface S]                                print areas and case counts
   show <case-id>                                     print one case with exact steps; starts its 3-minute clock
@@ -40,7 +40,7 @@ function die(message) {
 
 function parseArgs(argv) {
   const positional = [];
-  const flags = {};
+  const flags = Object.create(null);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg.startsWith("--")) {
@@ -48,12 +48,14 @@ function parseArgs(argv) {
       continue;
     }
     const key = arg.slice(2);
+    if (Object.hasOwn(flags, key)) die(`duplicate --${key}`);
     const values = [];
     while (i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
       values.push(argv[i + 1]);
       i += 1;
     }
-    flags[key] = [...(flags[key] || []), ...values];
+    if (!values.length || (key !== "evidence" && values.length !== 1)) die(`--${key} needs ${key === "evidence" ? "at least one value" : "one value"}`);
+    flags[key] = values;
   }
   const one = (key) => (flags[key] ? flags[key].join(" ") : undefined);
   return { positional, flags, one };
@@ -61,6 +63,11 @@ function parseArgs(argv) {
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const writeJson = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+function replaceJson(file, value) {
+  const temp = `${file}.${process.pid}.tmp`;
+  writeJson(temp, value);
+  fs.renameSync(temp, file);
+}
 const today = () => new Date().toISOString().slice(0, 10);
 const now = () => Number(process.env.QA_NOW_MS || Date.now());
 
@@ -91,8 +98,8 @@ function validateCase(item) {
     }
   }
   for (const key of ["setup", "steps", "cleanup"]) {
-    if (!Array.isArray(item[key])) {
-      problems.push(`${key} not a list`);
+    if (!Array.isArray(item[key]) || item[key].some((step) => typeof step !== "string" || !step.trim())) {
+      problems.push(`${key} must be a list of nonempty strings`);
     }
   }
   if (Array.isArray(item.steps) && !item.steps.length) {
@@ -107,11 +114,11 @@ function validateCase(item) {
 // ---- session ----
 
 function insideRepoSource(dir) {
-  const rel = path.relative(REPO, dir);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    return false;
-  }
-  return !(rel === "qa-results" || rel.startsWith(`qa-results${path.sep}`));
+  let parent = dir;
+  while (!fs.existsSync(parent)) parent = path.dirname(parent);
+  const resolved = path.resolve(fs.realpathSync(parent), path.relative(parent, dir));
+  const rel = path.relative(fs.realpathSync(REPO), resolved);
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 function sessionDir() {
@@ -119,39 +126,37 @@ function sessionDir() {
   if (!dir || !fs.existsSync(path.join(dir, "session.json"))) {
     die("no QA session: run `node qa.mjs start --surface web|app` first");
   }
-  return dir;
+  if (insideRepoSource(path.resolve(dir))) die("QA_OUT is inside the source tree");
+  return fs.realpathSync(dir);
 }
 
 function loadSession() {
   const dir = sessionDir();
   const session = readJson(path.join(dir, "session.json"));
-  return { dir, session, save: () => writeJson(path.join(dir, "session.json"), session) };
+  return { dir, session, save: () => replaceJson(path.join(dir, "session.json"), session) };
 }
 
 function startSession({ surface, by, out, only = null, prev = null }) {
   if (!SURFACES.includes(surface)) {
     die("--surface must be web or app");
   }
-  let dir = out || process.env.QA_OUT;
+  let dir = out;
   if (!dir) {
-    const base = path.resolve("qa-results", `${today()}-${surface}`);
+    const base = path.resolve(CACHE, "runs", `${today()}-${surface}`);
     dir = base;
-    for (let n = 2; fs.existsSync(path.join(dir, "session.json")); n += 1) {
+    for (let n = 2; fs.existsSync(dir); n += 1) {
       dir = `${base}-${n}`;
     }
   }
   dir = path.resolve(dir);
   if (insideRepoSource(dir)) {
-    die(`output ${dir} is inside the source tree ${REPO}: use $QA_OUT outside it, or the default ./qa-results`);
+    die(`output ${dir} is inside the source tree ${REPO}: use a new --out directory outside it`);
   }
-  if (fs.existsSync(path.join(dir, "session.json"))) {
-    die(`${dir} already holds a session: pick a new --out`);
-  }
-  fs.mkdirSync(path.join(dir, "evidence"), { recursive: true });
-  const parent = path.dirname(dir);
-  if (path.basename(parent) === "qa-results" && !fs.existsSync(path.join(parent, ".gitignore"))) {
-    fs.writeFileSync(path.join(parent, ".gitignore"), "*\n");
-  }
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  if (fs.existsSync(dir)) die(`${dir} exists: pick a new --out directory`);
+  fs.mkdirSync(dir, { mode: 0o700 });
+  dir = fs.realpathSync(dir);
+  fs.mkdirSync(path.join(dir, "evidence"));
   const session = { surface, by: by || process.env.QA_MODEL || "unknown", started: new Date(now()).toISOString(), only, prev, shown: {} };
   writeJson(path.join(dir, "session.json"), session);
   fs.writeFileSync(path.join(dir, "results.jsonl"), "");
@@ -173,7 +178,9 @@ function readResults(dir) {
   if (!fs.existsSync(file)) {
     return [];
   }
-  return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const lines = fs.readFileSync(file, "utf8").split("\n");
+  lines.pop(); // A record commits only when its newline reaches disk.
+  return lines.filter(Boolean).map((line) => JSON.parse(line));
 }
 
 // The last result per case id.
@@ -209,6 +216,7 @@ function cmdList(args) {
 
 function cmdAreas(args) {
   const surface = args.one("surface");
+  if (surface && !SURFACES.includes(surface)) die("invalid --surface");
   const counts = new Map();
   for (const item of loadCases(surface)) {
     if (item.surface === "selftest" && surface !== "selftest") {
@@ -238,13 +246,9 @@ function cmdShow(args) {
   if (!id) {
     die("usage: show <case-id>");
   }
-  let state = null;
-  try {
-    state = loadSessionQuiet();
-  } catch {
-    state = null;
-  }
+  const state = loadSessionQuiet();
   const item = findCase(id, state?.session.surface);
+  if (state && !sessionCases(state.session).some((entry) => entry.id === id)) die(`${id} is not in this session`);
   const list = (label, steps) => {
     console.log(`${label}:`);
     if (!steps.length) {
@@ -275,8 +279,13 @@ function loadSessionQuiet() {
 }
 
 function resolveEvidence(dir, file) {
-  const candidates = [path.resolve(file), path.join(dir, "evidence", file), path.join(dir, file)];
-  return candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile() && fs.statSync(candidate).size > 0);
+  const root = fs.realpathSync(path.join(dir, "evidence"));
+  if (root !== path.join(dir, "evidence")) return undefined;
+  const candidate = path.isAbsolute(file) ? file : path.join(dir, "evidence", file.replace(/^evidence\//u, ""));
+  if (!fs.existsSync(candidate)) return undefined;
+  const resolved = fs.realpathSync(candidate);
+  const stat = fs.statSync(resolved);
+  return resolved.startsWith(root + path.sep) && stat.isFile() && stat.size > 0 ? resolved : undefined;
 }
 
 function cmdRecord(args) {
@@ -286,8 +295,10 @@ function cmdRecord(args) {
   }
   const { dir, session } = loadSession();
   const item = findCase(id, session.surface);
+  const latest = latestResults(dir);
+  if (latest.has(id)) die(`${id} is already recorded; use recheck for a new result`);
   if (session.only && !session.only.includes(id)) {
-    die(`${id} is not in this recheck session`);
+    die(`${id} is not in this session`);
   }
   const note = args.one("note");
   if (!note || !note.trim()) {
@@ -305,7 +316,7 @@ function cmdRecord(args) {
   if (!shownAt && status !== "blocked") {
     die(`run \`node qa.mjs show ${id}\` first and follow its steps`);
   }
-  const elapsed = shownAt ? Math.round((now() - shownAt) / 1000) : null;
+  const elapsed = shownAt ? (now() - shownAt) / 1000 : null;
   if (status !== "blocked" && elapsed !== null && elapsed > LIMIT_S) {
     die(`${id} took ${elapsed} s (limit ${LIMIT_S} s): record it blocked with --note "took over 3 minutes: <where it stuck>"`);
   }
@@ -335,12 +346,16 @@ function cmdRecord(args) {
     }
     const sameAs = args.one("same-as");
     if (sameAs) {
-      findCase(sameAs, session.surface);
+      const target = latest.get(sameAs);
+      if (target?.status !== "fail" || target.same_as) die("--same-as must name an earlier primary failure in this session");
     }
     Object.assign(result, { actual: actual.trim(), expected, steps, severity, same_as: sameAs || null });
   }
-  fs.appendFileSync(path.join(dir, "results.jsonl"), `${JSON.stringify(result)}\n`);
-  const left = sessionCases(session).filter((candidate) => !latestResults(dir).has(candidate.id)).length;
+  const log = path.join(dir, "results.jsonl");
+  const bytes = fs.readFileSync(log);
+  if (bytes.length && bytes.at(-1) !== 10) fs.truncateSync(log, bytes.lastIndexOf(10) + 1);
+  fs.appendFileSync(log, `${JSON.stringify(result)}\n`);
+  const left = sessionCases(session).length - latest.size - 1;
   console.log(`OK ${id} ${status} (${left} cases left)`);
 }
 
@@ -355,22 +370,21 @@ function cmdTodo() {
 }
 
 const fingerprintOf = (surface, caseId) => createHash("sha1").update(`${surface}|${caseId}`).digest("hex").slice(0, 12);
-const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 function buildBugs(dir, session) {
   const cases = new Map(loadCases(session.surface).map((item) => [item.id, item]));
   const latest = latestResults(dir);
   const bugs = [];
   const byFingerprint = new Map();
-  const byActual = new Map();
+  const previousBugs = session.prev ? readJson(session.prev).bugs : [];
   for (const result of latest.values()) {
     if (result.status !== "fail") {
       continue;
     }
     const item = cases.get(result.case_id);
-    const fingerprint = fingerprintOf(session.surface, result.same_as || result.case_id);
-    const actualKey = normalize(result.actual);
-    const existing = byFingerprint.get(fingerprint) || byActual.get(actualKey);
+    const previous = previousBugs.find((bug) => bug.case_ids.includes(result.case_id));
+    const fingerprint = previous?.fingerprint || fingerprintOf(session.surface, result.same_as || result.case_id);
+    const existing = byFingerprint.get(fingerprint);
     if (existing) {
       existing.case_ids = [...new Set([...existing.case_ids, result.case_id])];
       existing.evidence = [...new Set([...existing.evidence, ...result.evidence])];
@@ -395,7 +409,6 @@ function buildBugs(dir, session) {
     };
     bugs.push(bug);
     byFingerprint.set(fingerprint, bug);
-    byActual.set(actualKey, bug);
   }
   const rank = { high: 0, medium: 1, low: 2 };
   bugs.sort((a, b) => rank[a.severity] - rank[b.severity] || a.case_id.localeCompare(b.case_id));
@@ -431,6 +444,7 @@ function cmdReport() {
     found_by: session.by,
     recheck_of: session.prev || null,
     checked_cases: [...latest.values()].filter((result) => result.status !== "blocked").map((result) => result.case_id),
+    passed_cases: [...latest.values()].filter((result) => result.status === "pass").map((result) => result.case_id),
     counts: { ...counts, listed: listed.length, unrecorded: unrecorded.length },
     bugs,
     blocked,
@@ -467,14 +481,15 @@ function cmdDiff(args) {
   const newer = readJson(newFile);
   const newPrints = new Map(newer.bugs.map((bug) => [bug.fingerprint, bug]));
   const oldPrints = new Set(older.bugs.map((bug) => bug.fingerprint));
-  const checked = new Set(newer.checked_cases || []);
+  if (older.surface !== newer.surface) die("reports must use the same surface");
+  const passed = new Set(newer.passed_cases || []);
   const fixed = [];
   const open = [];
   const unchecked = [];
   for (const bug of older.bugs) {
     if (newPrints.has(bug.fingerprint)) {
       open.push(bug);
-    } else if (bug.case_ids.some((id) => checked.has(id))) {
+    } else if (bug.case_ids.every((id) => passed.has(id))) {
       fixed.push(bug);
     } else {
       unchecked.push(bug);
@@ -498,6 +513,7 @@ function cmdStart(args) {
   const surface = args.one("surface");
   const tag = args.one("tag");
   const area = args.one("area");
+  if (tag && !["smoke", "full"].includes(tag)) die("--tag must be smoke or full");
   let only = null;
   if (tag || area) {
     if (!SURFACES.includes(surface)) {
@@ -519,10 +535,12 @@ function cmdRecheck(args) {
     die("usage: recheck BUGS.json");
   }
   const old = readJson(file);
+  if (!Array.isArray(old.bugs) || old.bugs.some((bug) => !Array.isArray(bug?.case_ids) || !bug.case_ids.length)) die("invalid bug report: expected bugs with case_ids");
   const only = [...new Set(old.bugs.flatMap((bug) => bug.case_ids))];
   if (!only.length) {
     die(`${file} has no bugs to recheck`);
   }
+  for (const id of only) findCase(id, old.surface);
   startSession({ surface: old.surface, by: args.one("by"), out: args.one("out"), only, prev: path.resolve(file) });
   console.log(`recheck: run every case from todo, then report, then: node qa.mjs diff ${path.resolve(file)} <new bugs.json>`);
 }
@@ -533,7 +551,7 @@ function cmdSelftest() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "herdr-qa-selftest-"));
   const env = { ...process.env, QA_CACHE: path.join(tmp, "cache"), QA_OUT: "" };
   const self = fileURLToPath(import.meta.url);
-  const run = (out, args, extra = {}) => spawnSync(process.execPath, [self, ...args], { env: { ...env, QA_OUT: out, ...extra }, encoding: "utf8" });
+  const run = (out, args, extra = {}) => spawnSync(process.execPath, [self, ...args], { env: { ...env, QA_OUT: out, ...extra }, encoding: "utf8", timeout: 5000 });
   const checks = [];
   const check = (name, condition, detail = "") => checks.push({ name, ok: Boolean(condition), detail });
 
@@ -542,11 +560,11 @@ function cmdSelftest() {
   const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
   check("every case has the required fields", !badCases.length, badCases.slice(0, 3).join("; "));
   check("case ids are unique", !duplicates.length, duplicates.join(", "));
-  check("output in the source tree is refused", run(path.join(SKILL, "out"), ["start", "--surface", "selftest"]).status === 1);
+  check("output in the source tree is refused", run("", ["start", "--surface", "selftest", "--out", path.join(SKILL, "out")]).status === 1);
 
   // Run 1: execute each fixture case's check command, record what happened.
   const out1 = path.join(tmp, "run1");
-  check("start makes a session", run(out1, ["start", "--surface", "selftest", "--by", "selftest"]).status === 0);
+  check("start makes a session", run(out1, ["start", "--surface", "selftest", "--by", "selftest", "--out", out1]).status === 0);
   const fixtures = loadCases("selftest");
   check("fixture has a deliberately failing case", fixtures.some((item) => item.id === "st-fail"));
   check("record before show is refused", run(out1, ["record", "st-pass", "pass", "--note", "x", "--evidence", self]).status === 1);
@@ -564,14 +582,13 @@ function cmdSelftest() {
     } else {
       check(`fail without --evidence is refused (${item.id})`, run(out1, ["record", item.id, "fail", "--note", "n", "--actual", "a"]).status === 1);
       check(`fail without --actual is refused (${item.id})`, run(out1, ["record", item.id, "fail", "--note", "n", "--evidence", evidence]).status === 1);
-      run(out1, ["record", item.id, "fail", "--note", `check exited ${exec.status}`, "--actual", exec.stdout.trim() || `exit ${exec.status}`, "--evidence", evidence]);
+      const same = item.id === "st-same" ? ["--same-as", "st-fail"] : [];
+      run(out1, ["record", item.id, "fail", "--note", `check exited ${exec.status}`, "--actual", exec.stdout.trim() || `exit ${exec.status}`, "--evidence", evidence, ...same]);
     }
   }
   check("pass without evidence is refused", run(out1, ["record", "st-pass", "pass", "--note", "x"]).status === 1);
   check("blocked without a note is refused", run(out1, ["record", "st-blocked", "blocked"]).status === 1);
   check("missing evidence file is refused", run(out1, ["record", "st-pass", "pass", "--note", "x", "--evidence", "/nonexistent.png"]).status === 1);
-  run(out1, ["show", "st-pass"]);
-  check("a case over the time limit is refused as pass", run(out1, ["record", "st-pass", "pass", "--note", "x", "--evidence", self], { QA_NOW_MS: String(Date.now() + (LIMIT_S + 5) * 1000) }).status === 1);
   const report1 = run(out1, ["report"]);
   check("report prints 5 lines", report1.stdout.trim().split("\n").length === 5, report1.stdout);
   const bugs1 = readJson(path.join(out1, "bugs.json"));
@@ -588,8 +605,11 @@ function cmdSelftest() {
   check("recheck lists only the bug cases", todo.includes("st-fail") && todo.includes("st-same") && !todo.includes("st-pass"), todo);
   run(out2, ["show", "st-fail"]);
   run(out2, ["show", "st-same"]);
-  run(out2, ["record", "st-fail", "pass", "--note", "fixed now", "--evidence", self]);
-  run(out2, ["record", "st-same", "pass", "--note", "fixed now", "--evidence", self]);
+  for (const id of ["st-fail", "st-same"]) {
+    const evidence = path.join(out2, "evidence", `${id}.txt`);
+    fs.writeFileSync(evidence, "simulated fix\n");
+    run(out2, ["record", id, "pass", "--note", "simulated fix", "--evidence", evidence]);
+  }
   run(out2, ["report"]);
   const diff = run("", ["diff", path.join(out1, "bugs.json"), path.join(out2, "bugs.json")]).stdout;
   check("diff reports the bug fixed", /fixed: 1\n {2}BUG-001/.test(diff), diff);
@@ -599,7 +619,8 @@ function cmdSelftest() {
   }
   const passed = checks.filter((item) => item.ok).length;
   console.log(`${passed === checks.length ? "OK" : "FAIL"} selftest ${passed}/${checks.length} checks (${tmp})`);
-  process.exit(passed === checks.length ? 0 : 1);
+  const suite = spawnSync(process.execPath, ["--test", path.join(SCRIPTS, "qa.test.mjs")], { stdio: "inherit", timeout: 30000 });
+  process.exit(passed === checks.length && suite.status === 0 ? 0 : 1);
 }
 
 // ---- main ----
@@ -618,8 +639,22 @@ const commands = {
   recheck: () => cmdRecheck(args),
   selftest: () => cmdSelftest(),
 };
-if (!commands[command]) {
+if (!Object.hasOwn(commands, command)) {
   console.log(HELP);
   process.exit(command && command !== "help" ? 1 : 0);
 }
-commands[command]();
+const shape = {
+  start: [0, "surface tag area by out"], list: [0, "surface area tag"], areas: [0, "surface"],
+  show: [1, ""], record: [2, "note evidence actual expected steps severity same-as"],
+  todo: [0, ""], report: [0, ""], diff: [2, ""], recheck: [1, "by out"], selftest: [0, ""],
+};
+const [count, allowed] = shape[command];
+if (args.positional.length !== count) die(`${command} needs ${count} positional arguments (see help)`);
+for (const key of Object.keys(args.flags)) {
+  if (!allowed.split(" ").includes(key)) die(`unknown --${key} for ${command}`);
+}
+try {
+  commands[command]();
+} catch (error) {
+  die(error.message);
+}

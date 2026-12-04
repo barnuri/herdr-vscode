@@ -1,0 +1,55 @@
+{
+  "area": "Panel views",
+  "cases": [
+    {
+      "id": "web-pan-01",
+      "title": "Panel lists all four views",
+      "tag": "smoke",
+      "setup": ["scripts/web-do.sh view explorer"],
+      "steps": ["scripts/web-do.sh text '.web-panel-tabs' web-pan-01"],
+      "expect": "The panel lists Problems, Terminal, Ports and Output.",
+      "judge": "Pass if all four labels appear in evidence/web-pan-01.txt. Otherwise fail.",
+      "cleanup": []
+    },
+    {
+      "id": "web-pan-02",
+      "title": "Problems reports a clean fixture",
+      "tag": "smoke",
+      "setup": ["scripts/web-do.sh view explorer"],
+      "steps": ["scripts/web-do.sh click '.web-panel-tab:has-text(\"Problems\")'", "scripts/web-do.sh text '.web-panel-content' web-pan-02"],
+      "expect": "The panel says No problems in the workspace.",
+      "judge": "Pass if evidence/web-pan-02.txt contains the exact sentence. Otherwise fail.",
+      "cleanup": ["scripts/web-do.sh click '.web-panel-tab:has-text(\"Terminal\")'"]
+    },
+    {
+      "id": "web-pan-03",
+      "title": "Output lists three channels",
+      "tag": "smoke",
+      "setup": ["scripts/web-do.sh view explorer"],
+      "steps": ["scripts/web-do.sh click '.web-panel-tab:has-text(\"Output\")'", "scripts/web-do.sh text '.output-channels' web-pan-03"],
+      "expect": "The output channels are Git, Log (herdr-vscode), and Web server.",
+      "judge": "Pass if evidence/web-pan-03.txt contains all three labels. Otherwise fail.",
+      "cleanup": ["scripts/web-do.sh click '.web-panel-tab:has-text(\"Terminal\")'"]
+    },
+    {
+      "id": "web-pan-04",
+      "title": "Output selects the Web server channel",
+      "tag": "full",
+      "setup": ["scripts/web-do.sh view explorer", "scripts/web-do.sh click '.web-panel-tab:has-text(\"Output\")'"],
+      "steps": ["scripts/web-do.sh click '.output-channel:has-text(\"Web server\")'", "scripts/web-do.sh text '.output-channel.active' web-pan-04"],
+      "expect": "The active channel is Web server.",
+      "judge": "Pass if evidence/web-pan-04.txt contains only Web server. Otherwise fail.",
+      "cleanup": ["scripts/web-do.sh click '.output-channel:text-is(\"Git\")'", "scripts/web-do.sh click '.web-panel-tab:has-text(\"Terminal\")'"]
+    },
+    {
+      "id": "web-pan-05",
+      "title": "Ports tab becomes active",
+      "tag": "full",
+      "setup": ["scripts/web-do.sh view explorer"],
+      "steps": ["scripts/web-do.sh click '.web-panel-tab:has-text(\"Ports\")'", "scripts/web-do.sh text '.web-panel-tab.active' web-pan-05"],
+      "expect": "Ports is the active panel tab.",
+      "judge": "Pass if evidence/web-pan-05.txt contains only Ports. Otherwise fail. Do not click a port action.",
+      "cleanup": ["scripts/web-do.sh click '.web-panel-tab:has-text(\"Terminal\")'"]
+    }
+  ]
+}

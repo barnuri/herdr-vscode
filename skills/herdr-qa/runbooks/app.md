@@ -1,93 +1,57 @@
-# Runbook: app QA
+# Native QA
 
-Test the native Herdr app (GPUI, no DOM). You see it only through screenshots and drive it only
-through the helpers below. Run every command from the skill folder `skills/herdr-qa`. Each helper
-prints one line that starts with `OK` or `FAIL`.
+Use a disposable macOS **console account** with its own Herdr state and no real repos or terminals.
+A separate app settings folder is not enough. Herdr Core can still expose the normal spaces.
+If the operator has not provided a disposable account, record the native cases `blocked`. Do not set the account variable to bypass this check.
 
-## Input method (proven)
+## Set up
 
-- See: `scripts/app-shot.sh NAME` writes `$QA_OUT/evidence/NAME.png`, scaled to 1400 px wide.
-  Read X Y off that image. They are the X Y that `app-click.sh` takes.
-- Click: `scripts/app-click.sh X Y`, `app-click.sh double X Y`, `right X Y`, `move X Y`,
-  `drag X1 Y1 X2 Y2`, `scroll X Y LINES`.
-- Keys: `scripts/app-key.sh f1`, `app-key.sh cmd-p`, `app-key.sh escape`, `app-key.sh type 'text'`.
-- Commands: `scripts/app-do.sh <command> [--arg value]` runs one `herdr-app do` command. Prefer it
-  over clicks, for example `scripts/app-do.sh layout.select --stack sidebar-views --child scm`.
-- Folder panels: `osascript -l JavaScript scripts/app-panel.js count|cancel|choose PATH`.
+| Step | Action | Check |
+| --- | --- | --- |
+| 1 | Run `id -un`. | It prints the disposable account name the operator supplied. |
+| 2 | Run `stat -f %Su /dev/console`. | It prints the same account name. |
+| 3 | Export `QA_DISPOSABLE_ACCOUNT` with that name. | `test "$QA_DISPOSABLE_ACCOUNT" = "$(id -un)"` succeeds. |
+| 4 | Run `command -v timeout swiftc herdr-app osascript sips trash`. | It prints 6 paths. |
+| 5 | Run `timeout 8 herdr-app ls`. | It returns JSON and lists no user-owned spaces or terminals. |
+| 6 | Run `scripts/fixture-create.sh`. | It prints `OK fixture created` or `OK fixture exists`. |
+| 7 | Run `scripts/app-space.sh open`. | It prints the owned space ID and `$QA_FIXTURE/one`. |
+| 8 | Run `scripts/app-do.sh layout.select --stack sidebar-views --child explorer`. | It prints `OK layout.select`. |
+| 9 | Run `scripts/app-workspace.sh open`. | It saves `evidence/workspace-action.png`. This does not open a workspace. |
+| 10 | Follow **Workspace actions** for `open`. | The last screenshot shows `qa (Workspace)`, `one` and `two`. |
 
-## Fixture
+Continue with **Run cases** in `SKILL.md`. Never start, quit or restart Herdr. Never send input to a terminal the run did not create.
 
-All app cases work in a disposable fixture, never in real work files:
+## Missing dependencies
 
-- Folder `$QA_FIXTURE` (default `$TMPDIR/herdr-qa-fixture`) with git repos `one` and `two` and
-  `qa.code-workspace`. `fixture-create.sh` makes it and saves a copy of
-  `~/.config/herdr-vscode/settings.json`. `fixture-reset.sh` restores that copy.
-- Herdr space `qa-fixture` (its terminal starts in `$QA_FIXTURE/one`). `app-space.sh` makes, shows
-  and closes only this space. Type only in this space's terminal.
-- Explorer workspace `qa (Workspace)` with roots one and two (`app-workspace.sh open|close`).
+| Condition | Action | Check |
+| --- | --- | --- |
+| `app-prt-03` or `app-prt-04` | Record `blocked`. These cases need a run-owned loopback listener with a reserved port. Do not start a listener on all interfaces or send Ctrl+C to an unverified terminal. | `record` prints `OK ID blocked`. |
+| A case requires a setting or a diagnostic not present in the fixture | Record `blocked` with the missing prerequisite. Do not change the account's defaults or use another repo to force the condition. | `record` prints `OK ID blocked`. |
 
-## Steps
+## Workspace actions
 
-1. Go to the skill folder and make the fixture:
-   ```sh
-   cd ~/sandbox/private/herdr-vscode/skills/herdr-qa
-   scripts/fixture-create.sh
-   export QA_FIXTURE="${TMPDIR%/}/herdr-qa-fixture"
-   ```
-2. Start the session and export the folder it prints:
-   ```sh
-   node scripts/qa.mjs start --surface app --tag smoke --by "<your model name>"
-   export QA_OUT="<the folder after 'OK session app at'>"
-   ```
-3. Open the fixture space and the fixture workspace, then take a first shot:
-   ```sh
-   scripts/app-space.sh open
-   scripts/app-workspace.sh open
-   scripts/app-shot.sh start
-   ```
-   Check `evidence/start.png`: the Explorer title reads `qa (Workspace)`.
-4. Print the cases left to run:
-   ```sh
-   node scripts/qa.mjs todo
-   ```
-5. For each case id in the list, in order:
-   1. `node scripts/qa.mjs show <case-id>`. This starts the 3-minute clock for the case.
-   2. Run each `setup` line, then each `steps` line, exactly as printed. A line that starts with
-      "Read ... X Y off" asks you to open that screenshot, find the item and use its X Y.
-   3. Look at the evidence files (`$QA_OUT/evidence/<case-id>.png` or `.txt`). Compare them with
-      `expect` and apply the `judge` rule.
-   4. Record the result: the "Record" section of `runbooks/web.md` has the exact commands.
-   5. Run each `cleanup` line.
-6. Repeat step 4 until `todo` prints `0 of N cases not recorded`.
-7. Write the report:
-   ```sh
-   node scripts/qa.mjs report
-   ```
-8. Clean up, in this order:
-   ```sh
-   osascript -l JavaScript scripts/app-panel.js cancel
-   scripts/app-workspace.sh close
-   scripts/app-space.sh close
-   scripts/fixture-reset.sh --remove
-   ```
+Complete this procedure whenever a case calls `app-workspace.sh open` or `close`.
 
-## If X then Y
+1. Open `$QA_OUT/evidence/workspace-action.png`. Check the Explorer header. If the requested state is already present, finish the action. Stop if it shows another workspace.
+2. For `open`, click **Open Workspace…**. If it is in the Explorer `…` menu, open the menu and take a new screenshot first. Check `timeout 12 osascript -l JavaScript scripts/app-panel.js count` prints `1`.
+3. For `open`, run `timeout 12 osascript -l JavaScript scripts/app-panel.js choose "$QA_FIXTURE"`. Check it prints `OK chose`. Take a new screenshot and check the title and roots from setup step 10.
+4. For `close`, open the Explorer `…` menu. Take a new screenshot and check it shows **Close Workspace** under the fixture title.
+5. For `close`, click **Close Workspace**. Take a new screenshot and check for **No workspace open**.
 
-| If | Then |
-| --- | --- |
-| A helper prints `FAIL Herdr is not running` | Record every case left `blocked` with note `herdr-app not running`, run `report`, stop. Never start or restart herdr-app. |
-| `app-shot.sh` prints `FAIL herdr-app shot failed` or `no screenshot` (window not found) | Run `scripts/app-space.sh show`, wait 2 s, take the shot again. Still failing: record the case `blocked`. |
-| `app-shot.sh` prints `FAIL screenshot black` | The screen is locked or asleep. Wait 30 s, take it again. Still black: record every case left `blocked` with note `screen black`. |
-| The shot shows a palette, menu or dialog left over (session stuck) | Run `scripts/app-key.sh escape` twice and `osascript -l JavaScript scripts/app-panel.js cancel`, then run the case again from its `setup`. |
-| The shot shows another space, not the fixture (terminal not in `herdr-qa-fixture/one`) | Run `scripts/app-space.sh show` before you click or type anything. |
-| The Explorer shows a real repo, not `qa (Workspace)` | Run `scripts/app-workspace.sh open`. |
-| `app-key.sh` prints `FAIL keystroke failed` | Accessibility permission is missing. Record every key case `blocked` with that note. |
-| An `app-do.sh` command prints `FAIL ... unknown command` | That is a finding: record the case `fail` with the printed line as `--actual` and save it with `> "$QA_OUT/evidence/<id>.txt"`. |
-| A case runs over 3 minutes | `record` refuses pass and fail. Record it `blocked` with the reason. |
+Use `scripts/app-shot.sh NAME` for screenshots. Use the pixels in the newest 1400-pixel-wide screenshot with `scripts/app-click.sh X Y`. When a case lists fixed coordinates, locate the named target in the latest screenshot before clicking. Apply the same rule to drag sources and destinations. If a target is not named or visible, record `blocked`. Do not guess.
 
-## Do not
+## Resume
 
-- Do not type into, close or kill any terminal or space other than `qa-fixture`.
-- Do not click actions in Running, Projects or Pending Repos rows. They act on real work.
-- Do not run `herdr-app` quit or restart (`app-do.sh` refuses them).
-- Do not edit any file in the repo, and do not fix bugs.
+1. Run `scripts/app-space.sh show`. Check the active space ID matches `$QA_OUT/native/space-id`.
+2. Run `timeout 12 osascript -l JavaScript scripts/app-panel.js cancel`. Check it prints `OK no folder panel open`.
+3. Take a screenshot. Check for a palette, menu, changed setting or pending editor operation left by the interrupted case.
+4. Apply the interrupted case's cleanup only if the screenshot proves the cleanup is safe. If you cannot establish a clean fixture, record the remaining cases `blocked`.
+
+A black screenshot or Accessibility failure is a blocked case, not a product failure. If none of the remaining cases can use the window, record all of them `blocked` and report.
+
+## Clean up
+
+1. Cancel the run's open folder panel, if any. Check `app-panel.js count` prints `0`.
+2. Run `scripts/app-workspace.sh close` if the fixture workspace is open. Follow **Workspace actions** and check the title.
+3. Run `scripts/app-space.sh close`. Check it prints `OK space … closed` or `OK no QA space open`.
+4. Run `scripts/fixture-reset.sh --remove`. Check `test ! -e "$QA_FIXTURE"`. It does not restore any settings.
