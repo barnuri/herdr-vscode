@@ -1,6 +1,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, run, closeOverlay, props, shared, setShared, spaces, readTextFile, commands, keys, window, exec } from "herdr";
+import { theme, run, closeOverlay, props, shared, setShared, spaces, panes, readTextFile, commands, keys, window, exec } from "herdr";
+import { TERMINAL_ACTION_KEY, requestEditorSelection } from "./terminal-core.js";
+import { toast } from "./log.js";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
 import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles } from "./quickopen-core.js";
@@ -58,10 +60,26 @@ const VX_COMMANDS = [
   ["herdr-vscode-activity.runtests", "Test: Run All Tests"],
   ["herdr-vscode-activity.rerunfailed", "Test: Rerun Failed Tests"],
   ["herdr-vscode-activity.newterm", "Terminal: Create New Terminal in the Panel"],
-  ["herdr-vscode-activity.clearterm", "Terminal: Clear"],
-  ["herdr-vscode-activity.runfile", "Terminal: Run Active File In Active Terminal"],
+  ["herdr-vscode-panel.clear", "Terminal: Clear"],
+  ["herdr-vscode-panel.kill", "Terminal: Kill Active Terminal"],
+  ["herdr-vscode-panel.split", "Terminal: Split Terminal"],
+  ["herdr-vscode-panel.restart", "Terminal: Restart Active Terminal"],
+  ["herdr-vscode-panel.duplicate", "Terminal: Duplicate Active Terminal"],
+  ["herdr-vscode-panel.runFile", "Terminal: Run Active File In Active Terminal"],
+  ["herdr-vscode-titlebar.runSelectedText", "Terminal: Run Selected Text In Active Terminal"],
+  ["herdr-vscode-panel.recent", "Terminal: Run Recent Command…"],
+  ["herdr-vscode-panel.recentDir", "Terminal: Go to Recent Directory…"],
   ["herdr-vscode-panel.terminal.selectAll", "Terminal: Select All"],
   ["herdr-vscode-panel.terminal.copy", "Terminal: Copy Selection"],
+  ["herdr-vscode-panel.terminal.copyAndClear", "Terminal: Copy and Clear Selection"],
+  ["herdr-vscode-panel.terminal.selectLeft", "Terminal: Extend Selection Left"],
+  ["herdr-vscode-panel.terminal.selectRight", "Terminal: Extend Selection Right"],
+  ["herdr-vscode-panel.terminal.selectUp", "Terminal: Select to Previous Line"],
+  ["herdr-vscode-panel.terminal.selectDown", "Terminal: Select to Next Line"],
+  ["herdr-vscode-panel.terminal.selectPageUp", "Terminal: Select to Previous Page"],
+  ["herdr-vscode-panel.terminal.selectPageDown", "Terminal: Select to Next Page"],
+  ["herdr-vscode-panel.terminal.selectLineStart", "Terminal: Select to Start of Line"],
+  ["herdr-vscode-panel.terminal.selectLineEnd", "Terminal: Select to End of Line"],
   ["herdr-vscode-panel.terminal.clearSelection", "Terminal: Clear Selection"],
   ["herdr-vscode-panel.terminal.rightClickProgram", "Terminal: Send Right Click to Program"],
   ["herdr-vscode-panel.terminal.rightClickMenu", "Terminal: Show Right-Click Menu"],
@@ -131,6 +149,9 @@ const withoutFile = (/** @type {any} */ list, /** @type {any} */ file) => list.f
 export const quickMethods = {
   initQuick(/** @type {any} */ options, /** @type {any} */ cx) {
     this.quick = true;
+    this.editorTarget = options.goto?.pane ?? null;
+    const panel = /** @type {{shown?:string|null}|null} */ (shared("herdr-vscode.panel"));
+    this.terminalTarget = options.goto?.terminal ?? panel?.shown ?? null;
     /** @type {QuickListing[] | null} */
     this.files = null;
     this.discoveryGeneration = 0;
@@ -684,6 +705,17 @@ export const quickMethods = {
     }
     setShared(CMD_RECENT_KEY, withRecent(/** @type {string[]} */ (shared(CMD_RECENT_KEY) ?? []), row.action, MAX_RECENT_COMMANDS));
     const target = actionToRun(row.action, commands() ?? []);
+    const address = this.terminalTarget;
+    if (row.action === "herdr-vscode-titlebar.runSelectedText") {
+      requestEditorSelection(this.editorTarget, address, panes(), setShared, (title) => toast("herdr-vscode-titlebar", { title, level: "warning" }));
+      return;
+    }
+    const panelAction = /^herdr-vscode-panel\.(split|kill|restart|duplicate|clear|runFile|recent|recentDir|terminal\..+)$/.exec(row.action)?.[1];
+    if (panelAction) {
+      setShared(TERMINAL_ACTION_KEY, { command: panelAction, address });
+      run("herdr-vscode-panel.targeted");
+      return;
+    }
     if (target) {
       run(target.name, target.args);
     }

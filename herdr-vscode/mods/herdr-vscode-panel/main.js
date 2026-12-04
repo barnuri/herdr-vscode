@@ -1,7 +1,7 @@
 import * as herdr from "herdr";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound } from "herdr";
+import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound, window } from "herdr";
 import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
@@ -11,15 +11,15 @@ import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
 import { showInViewer, viewerValue } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
-import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems } from "./panel-core.js";
+import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems, canSplitPanel, consumePanelRequest } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
 import { killTarget } from "./split-focus-core.js";
-import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, terminalMouseCommands, agentArgs } from "./terminal-core.js";
+import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, terminalMouseCommands, agentArgs, TERMINAL_ACTION_KEY, selectionCommands, copySelectionCommands, reusableShellArgv } from "./terminal-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { toast } from "./log.js";
+import { progress, toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear, outputPath } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
@@ -42,7 +42,6 @@ import { phoneLink, webBaseUrl } from "./web-link-core.js";
 /** @typedef {{port: number, pid: number, cmd: string, hosts: string[]}} PortInfo */
 
 export default class HerdrVscodePanel extends View {
-  /** @type {string|undefined} */ showDone;
 
   /** @type {Record<string, unknown>|undefined} */ icons;
   /** @type {Record<string, any>|undefined} */ tops;
@@ -64,6 +63,7 @@ export default class HerdrVscodePanel extends View {
   static MRU_KEY = "herdr-vscode.tabs.mru";
   static REDIRECT_MS = 50;
   static FOCUS_WAIT_TICKS = 10;
+  static START_WAIT_MS = 2000;
   static SHOW_KEY = "herdr-vscode.panel.show";
   static VIEWER_MODS = ["herdr-vscode-files", "herdr-vscode-changes"];
   static SIZE = 260;
@@ -115,6 +115,12 @@ export default class HerdrVscodePanel extends View {
   static TASK_POLL_MS = 2000;
   static LOCAL_HOSTS = ["127.0.0.1", "[::1]", "localhost"];
   static LSOF_LISTEN_ARGS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"];
+  static selectionDirections = new Map([
+    ["terminal.selectLeft", "left"], ["terminal.selectRight", "right"],
+    ["terminal.selectUp", "up"], ["terminal.selectDown", "down"],
+    ["terminal.selectPageUp", "page_up"], ["terminal.selectPageDown", "page_down"],
+    ["terminal.selectLineStart", "line_start"], ["terminal.selectLineEnd", "line_end"],
+  ]);
   static NO_PROBLEMS = "No problems in the workspace: no conflicts, no failing pipelines, nothing behind. Run checks to type-check and lint the repo you're in.";
 
   static {
@@ -226,8 +232,13 @@ export default class HerdrVscodePanel extends View {
 
   /** @returns {Promise<any|null>} */
   static listListeningPorts() {
-    return exec("lsof", HerdrVscodePanel.LSOF_LISTEN_ARGS).catch((/** @type {unknown} */ _error) => /** @type {null} */ (null));
+    return HerdrVscodePanel.listeningPorts ??= exec("lsof", HerdrVscodePanel.LSOF_LISTEN_ARGS)
+      .catch(() => /** @type {null} */ (null))
+      .finally(() => { HerdrVscodePanel.listeningPorts = null; });
   }
+
+  /** @type {Promise<any|null>|null} */
+  static listeningPorts = null;
 
   /** @param {Record<string, unknown>|null|undefined} given @param {any} cx */
   init(given, /** @type {any} */ cx) {
@@ -296,9 +307,7 @@ export default class HerdrVscodePanel extends View {
         this.pollTaskProblems(cx);
       }
     });
-    if (featureEnabled("ports")) {
-      this.countPorts(cx);
-    }
+    this.countPorts(cx);
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         await this.handleCommand(await nextCommand(), cx);
@@ -317,8 +326,10 @@ export default class HerdrVscodePanel extends View {
       this.cwds = new Map();
       this.portsPacer = new PollPacer({ baseMs: HerdrVscodePanel.PORTS_POLL_MS, maxMs: HerdrVscodePanel.PORTS_POLL_MAX_MS });
       this.portsPacer.baseMs = pollInterval("portsMs", HerdrVscodePanel.PORTS_POLL_MS, 500);
-      if (featureEnabled("ports")) {
+      if (this.portBadgeVisible() && featureEnabled("ports")) {
         this.loadPorts(cx, () => this.schedulePorts(cx));
+      } else {
+        this.schedulePorts(cx);
       }
     }
     if (view === HerdrVscodePanel.OUTPUT) {
@@ -355,11 +366,26 @@ export default class HerdrVscodePanel extends View {
 
   /** @param {string} command @param {any} cx */
   async handleCommand(command, cx) {
+    if (command === "targeted") {
+      const action = consumePanelRequest(/** @type {{command:string,address:string|null,text?:string}|null} */ (shared(TERMINAL_ACTION_KEY)), () => setShared(TERMINAL_ACTION_KEY, null));
+      if (action) {
+        if (action.command === "sendRecent" && action.address && action.text) {
+          const { address, text } = action;
+          cx.spawn(() => this.send(address, text, "Couldn't send to the terminal"));
+        } else {
+          await this.terminalAction(action.command, action.address, cx);
+        }
+      }
+      return;
+    }
     if (command === "new") {
       await this.add(cx);
     }
-    if (command === "split") {
-      await this.split(cx);
+    if (["split", "kill", "restart", "duplicate", "clear", "runFile", "recent", "recentDir"].includes(command) || command.startsWith("terminal.")) {
+      const state = HerdrVscodePanel.state();
+      const focus = focused();
+      await this.terminalAction(command, focus?.shown ?? focus?.terminal ?? state.shown ?? null, cx);
+      return;
     }
     if (command === "checks") {
       this.runChecks(cx);
@@ -376,25 +402,12 @@ export default class HerdrVscodePanel extends View {
         preparedQuickFixRuntime(capability, problem, /** @type {any} */ (this).blockedEditor);
       }
     }
-    if (command === "clear") {
-      await this.clear();
-    }
-    const keyCommand = terminalKeyCommand(command, HerdrVscodePanel.state().shown);
-    if (keyCommand) {
-      run(keyCommand.name, keyCommand.args ?? undefined);
-    }
     if (command === "quickChat") {
       await this.quickChat(cx);
     }
     if (command === "runTests" || command === "rerunFailedTests") {
       this.pick(HerdrVscodePanel.TESTS);
       /** @type {any} */ (this).runTests(cx, { failedOnly: command === "rerunFailedTests" });
-    }
-    if (command === "runFile") {
-      await this.runActiveFile();
-    }
-    if (command === "recent" || command === "recentDir") {
-      await this.openRecent(command === "recent" ? "commands" : "dirs");
     }
     const registration = blockedOwnerRegistration("debug", herdr, featureEnabled);
     if (registration?.commands.some((item) => item.id === command)) {
@@ -404,6 +417,62 @@ export default class HerdrVscodePanel extends View {
     }
     if (HerdrVscodePanel.activeViews().some(([id]) => id === command)) {
       this.pick(command);
+    }
+  }
+
+  /** @param {string} command @param {string|null} address @param {any} cx */
+  async terminalAction(command, address, cx) {
+    if (command === "split") {
+      return this.split(cx, address);
+    }
+    if (!address) {
+      return toast(HerdrVscodePanel.MOD, { title: "No terminal selected", level: "warning" });
+    }
+    switch (command) {
+      case "kill": return this.kill(address);
+      case "restart":
+      case "duplicate": return this.reopenShell(address, command === "restart", cx);
+      case "clear": return this.clear(address);
+      case "runFile": return cx.spawn(() => this.runActiveFile(address));
+      case "recent":
+      case "recentDir": return this.openRecent(command === "recent" ? "commands" : "dirs", address);
+      case "terminal.copy":
+      case "terminal.copyAndClear": return this.copySelection(address, command === "terminal.copyAndClear", cx);
+      default: {
+        const key = terminalKeyCommand(command, address);
+        const direction = HerdrVscodePanel.selectionDirections.get(command);
+        if (direction) {
+          const selected = HerdrVscodePanel.selection(address);
+          for (const step of selectionCommands(address, Boolean(selected), direction)) {
+            run(step.name, step.args);
+          }
+        } else if (key) {
+          run(key.name, key.args);
+        }
+      }
+    }
+  }
+
+  /** @param {string} address */
+  static selection(address) {
+    const focus = focused();
+    return (focus?.shown ?? focus?.terminal) === address ? focus?.selection : terminals().find((term) => term.address === address)?.selection;
+  }
+
+  /** @param {string} address @param {boolean} clear @param {any} cx */
+  copySelection(address, clear, cx) {
+    const copy = () => {
+      const focus = focused();
+      for (const step of copySelectionCommands(address, focus?.shown ?? focus?.terminal, Boolean(focus?.selection), clear)) {
+        run(step.name, step.args);
+      }
+    };
+    const focus = focused();
+    if ((focus?.shown ?? focus?.terminal) === address) {
+      copy();
+    } else if (HerdrVscodePanel.selection(address)) {
+      run("pane.focus", { terminal: address });
+      cx.timer.after(HerdrVscodePanel.REDIRECT_MS, copy);
     }
   }
 
@@ -551,29 +620,37 @@ export default class HerdrVscodePanel extends View {
     this.editorSeen = null;
   }
 
-  // Focuses the terminal once the panel block shows it (or after FOCUS_WAIT_TICKS).
+  // Focus only after the target is visible in the panel, never its backing tab.
   focusPendingTerminal() {
     const pending = this.focusPending;
     if (!pending) {
       return;
     }
+    const state = HerdrVscodePanel.state();
+    if (state.view !== HerdrVscodePanel.TERMINAL || (state.shown !== pending.address && state.split !== pending.address)) {
+      this.focusPending = null;
+      return;
+    }
     pending.ticks += 1;
-    const termNode = /** @type {{content?: {terminal?: string}}|undefined} */ (findNode(/** @type {any} */ (layout()), "term"));
-    const shown = termNode?.content?.terminal === pending.address;
+    const bottom = this.bottom();
+    const block = findNode(bottom, state.shown === pending.address ? "term" : HerdrVscodePanel.SPLIT_BLOCK);
+    const content = /** @type {{ terminal?: string } | undefined} */ (block?.content);
+    const shown = bottom && !bottom.hidden && block && !block.hidden && content?.terminal === pending.address;
     if (shown || pending.ticks >= HerdrVscodePanel.FOCUS_WAIT_TICKS) {
       this.focusPending = null;
-      run("pane.focus", { terminal: pending.address });
+      if (shown) {
+        run("pane.focus", { terminal: pending.address });
+      }
     }
   }
 
   // A click in Running (or any mod) asks for a terminal with shared(SHOW_KEY) = { id, terminal, space }:
   // the terminal's tab is never selected, so nothing flashes in the editor.
   takeShowRequest() {
-    const request = /** @type {{id?:string,terminal?:string,space?:string}|null} */ (shared(HerdrVscodePanel.SHOW_KEY));
-    if (!request || request.id === this.showDone) {
+    const request = consumePanelRequest(/** @type {{terminal?:string,space?:string}|null} */ (shared(HerdrVscodePanel.SHOW_KEY)), () => setShared(HerdrVscodePanel.SHOW_KEY, null));
+    if (!request) {
       return false;
     }
-    this.showDone = request.id;
     const space = (spaces() ?? []).find((candidate) => candidate.id === request.space) ?? HerdrVscodePanel.activeSpace();
     if (space && request.terminal) {
       this.moveToPanel(space, request.terminal);
@@ -583,10 +660,13 @@ export default class HerdrVscodePanel extends View {
 
   /** @returns {void} */
   redirect() {
-    if (!settingsLoaded() || !HerdrVscodePanel.inPanel() || !this.bottom()) {
+    if (!settingsLoaded() || !this.bottom()) {
       return;
     }
     this.focusPendingTerminal();
+    if (!HerdrVscodePanel.inPanel()) {
+      return;
+    }
     if (this.takeShowRequest()) {
       return;
     }
@@ -694,87 +774,168 @@ export default class HerdrVscodePanel extends View {
     });
   }
 
-  /** @param {{ split?: boolean }} [options] */
-  async start({ split = false } = {}) {
+  /** @param {any} cx @param {{ source?: any, argv?: string[] }} [options] */
+  async start(cx, { source, argv } = {}) {
     const context = ctx();
-    const state = HerdrVscodePanel.state();
-    const shownCwd = HerdrVscodePanel.entries(state).find((entry) => entry.address === state.shown)?.cwd ?? null;
-    const cwd = newTerminalCwd({ split, shownCwd, rootPath: context.root?.path ?? null, contextCwd: context.cwd ?? null, home: home() });
+    const cwd = newTerminalCwd({ split: Boolean(source), shownCwd: source?.foreground?.cwd ?? source?.cwd, rootPath: context.root?.path ?? null, contextCwd: context.cwd ?? null, home: home() });
     const args = ["run", "--bg", "--json", "--keep", "--no-parent", "--outlive-parent", "--no-notify", "--label", HerdrVscodePanel.TERMINAL_LABEL, "--cwd", cwd];
-    const space = HerdrVscodePanel.activeSpace()?.id;
+    const space = argv ? source.labels?.[HerdrVscodePanel.SPACE_LABEL_KEY] : HerdrVscodePanel.activeSpace()?.id;
     if (space) {
       args.push("--label", `${HerdrVscodePanel.SPACE_LABEL_KEY}=${space}`);
     }
-    if (context.on) {
-      args.push("--on", context.on);
+    const on = source ? (source.address?.includes("/") ? source.address.split("/")[0] : null) : context.on;
+    if (on) {
+      args.push("--on", on);
+    }
+    if (argv) {
+      args.push("--", ...argv);
     }
     const result = await hc(args);
     if (result.code !== 0) {
       toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't start a panel terminal", body: (result.stderr || result.stdout).trim(), level: "error" }));
       return null;
     }
+    /** @type {string|null} */
+    let address;
     try {
-      return JSON.parse(result.stdout).address ?? null;
+      address = JSON.parse(result.stdout).address ?? null;
     } catch {
       return null;
     }
+    if (!address) {
+      return null;
+    }
+    // hc returns before the app publishes the terminal. Tidy only keeps published terminals.
+    const deadline = Date.now() + HerdrVscodePanel.START_WAIT_MS;
+    while (!HerdrVscodePanel.liveTerminals().has(address)) {
+      if (Date.now() >= deadline) {
+        toast(HerdrVscodePanel.MOD, { title: "The new terminal is not yet available in the panel", level: "warning" });
+        return null;
+      }
+      await cx.sleep(HerdrVscodePanel.REDIRECT_MS);
+    }
+    return address;
   }
 
-  async add(/** @type {any} */ _cx, split = false) {
-    const address = await this.start({ split });
+  async add(/** @type {any} */ cx) {
+    const address = await this.start(cx);
     if (!address) {
       return;
     }
     const state = HerdrVscodePanel.state();
     this.commit({ ...state, view: HerdrVscodePanel.TERMINAL, shown: address, list: [...state.list.filter((other) => other !== address), address] });
     run("layout.show", { id: "bottom" });
-    run("pane.focus", { terminal: address });
+    this.focusPending = { address, ticks: 0 };
   }
 
-  /** @param {any} cx */
-  async split(cx) {
-    const before = HerdrVscodePanel.state().shown;
-    await this.add(cx, true);
-    const state = HerdrVscodePanel.state();
-    if (before && state.shown !== before) {
-      this.commit({ ...state, shown: before, split: state.shown });
+  /** @param {any} cx @param {string|null} [target] */
+  async split(cx, target = killTarget(HerdrVscodePanel.state(), focused()?.terminal ?? null)) {
+    if (this.splitting || !canSplitPanel(HerdrVscodePanel.state())) {
+      return toast(HerdrVscodePanel.MOD, { title: "Only two panel terminals can be shown side by side", level: "warning" });
+    }
+    if (!target) {
+      return this.add(cx);
+    }
+    const before = HerdrVscodePanel.state();
+    const source = terminals().find((term) => term.address === target && term.state === "live");
+    if (!source || !HerdrVscodePanel.entries(before).some((entry) => entry.address === target)) {
+      return toast(HerdrVscodePanel.MOD, { title: "Select a terminal in the panel to split it", level: "warning" });
+    }
+    this.splitting = true;
+    try {
+      const address = await this.start(cx, { source });
+      if (address) {
+        const state = HerdrVscodePanel.state();
+        this.commit({ ...state, view: HerdrVscodePanel.TERMINAL, shown: target, split: address, list: [...state.list, address] });
+        run("layout.show", { id: "bottom" });
+        this.focusPending = { address, ticks: 0 };
+      }
+    } finally {
+      this.splitting = false;
+    }
+  }
+
+  /** @param {string} target @param {boolean} restart @param {any} cx */
+  async reopenShell(target, restart, cx) {
+    if (this.reopening) {
+      return;
+    }
+    this.reopening = true;
+    try {
+      const entry = HerdrVscodePanel.liveTerminals().get(target);
+      const result = entry && await hc(["get", target, "--json"]);
+      const info = result?.code === 0 ? JSON.parse(result.stdout) : null;
+      const argv = reusableShellArgv(info);
+      if (!argv || !info.cwd) {
+        return toast(HerdrVscodePanel.MOD, { title: "Only idle local panel shells with a supported profile can be reopened", level: "warning" });
+      }
+      const address = await this.start(cx, { source: info, argv });
+      if (!address) {
+        return;
+      }
+      if (restart) {
+        const current = await hc(["get", target, "--json"]);
+        const latest = current.code === 0 ? JSON.parse(current.stdout) : null;
+        const hasChildren = terminals().some((term) => term.state === "live" && term.parent === target);
+        if (latest?.pid === info.pid && reusableShellArgv(latest) && !hasChildren) {
+          const state = HerdrVscodePanel.state();
+          run("terminal.kill", { terminal: target });
+          this.commit({ ...state, list: state.list.map((item) => item === target ? address : item), shown: state.shown === target ? address : state.shown, split: state.split === target ? address : state.split });
+          if (state.shown === target || state.split === target) {
+            this.focusPending = { address, ticks: 0 };
+          }
+          return;
+        }
+        toast(HerdrVscodePanel.MOD, { title: "Original terminal changed. Kept it and opened a duplicate.", level: "warning" });
+      }
+      this.commit({ ...HerdrVscodePanel.state(), list: [...new Set([...HerdrVscodePanel.state().list, address])] });
+      this.show(address);
+    } finally {
+      this.reopening = false;
     }
   }
 
   /** @param {string} address */
   show(address) {
-    this.commit({ ...HerdrVscodePanel.state(), view: HerdrVscodePanel.TERMINAL, shown: address });
+    const state = HerdrVscodePanel.state();
+    this.commit({ ...state, view: HerdrVscodePanel.TERMINAL, shown: state.split === address ? state.shown : address });
     run("layout.show", { id: "bottom" });
-    run("pane.focus", { terminal: address });
+    this.focusPending = { address, ticks: 0 };
   }
 
-  // Terminal: Clear (TM-19). Herdr has no scrollback-clear command: ctrl+l makes the shell clear
-  // its screen, so a full-screen program in the terminal gets ctrl+l too.
   // Terminal: Run Active File In Active Terminal (TM-10): the file the editor shows, by path.
-  async runActiveFile() {
+  /** @param {string} address */
+  async runActiveFile(address) {
     const space = HerdrVscodePanel.activeSpace()?.id;
     const line = runFileLine(viewerValue("herdr-vscode-files", space));
-    const address = HerdrVscodePanel.state().shown;
-    if (!line || !address) {
-      toast("herdr-vscode-panel", /** @type {any} */ ({ title: line ? "No terminal in the panel" : "No file open in the editor", level: "warning" }));
+    if (!line) {
+      toast(HerdrVscodePanel.MOD, { title: "No file open in the editor", level: "warning" });
       return;
     }
-    const result = await hc(["send", address, line]);
-    if (result.code !== 0) {
-      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't run the file", body: (result.stderr || result.stdout).trim(), level: "error" }));
+    await this.send(address, line, "Couldn't run the file");
+  }
+
+  /** @param {string} address @param {string} text @param {string} errorTitle */
+  async send(address, text, errorTitle) {
+    const stop = progress(HerdrVscodePanel.MOD, "Sending to terminal (waits for any protected draft)");
+    try {
+      const result = await hc(["send", address, "--", text]);
+      if (result.code !== 0) {
+        toast(HerdrVscodePanel.MOD, { title: errorTitle, body: (result.stderr || result.stdout).trim(), level: "error" });
+      }
+    } finally {
+      stop();
     }
   }
 
   // Terminal: Run Recent Command / Go to Recent Directory (TM-12): a picker over the shell history.
-  /** @param {"commands" | "dirs"} kind */
-  async openRecent(kind) {
-    const address = HerdrVscodePanel.state().shown;
-    if (!address) {
-      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "No terminal in the panel", level: "warning" }));
-      return;
+  /** @param {"commands" | "dirs"} kind @param {string} address */
+  async openRecent(kind, address) {
+    if (kind === "dirs" && address.includes("/")) {
+      return toast(HerdrVscodePanel.MOD, { title: "Recent directories are only available for local terminals", level: "warning" });
     }
     const texts = await Promise.all(HerdrVscodePanel.HISTORY_FILES.map((file) => readTextFile(`${home()}/${file}`).catch(() => /** @type {string | null} */ (null))));
-    const items = parseShellHistory(texts.find(Boolean) ?? "", HerdrVscodePanel.RECENT_MAX)[kind];
+    const items = parseShellHistory(texts.find(Boolean) ?? "", HerdrVscodePanel.RECENT_MAX, home())[kind];
     if (!items.length) {
       toast("herdr-vscode-panel", /** @type {any} */ ({ title: kind === "commands" ? "No shell history" : "No recent directories", body: `Read ${HerdrVscodePanel.HISTORY_FILES.join(", ")} in your home folder.`, level: "warning" }));
       return;
@@ -801,12 +962,9 @@ export default class HerdrVscodePanel extends View {
   /** @param {Theme} t @returns {any} */
   renderRecent(t) {
     const { address, kind, items } = this.recent;
-    const send = async (/** @type {string} */ item) => {
+    const send = (/** @type {string} */ item) => {
       closeOverlay(this.menuOverlay);
-      const result = await hc(["send", address, kind === "dirs" ? `cd ${shellQuote(item)}` : item]);
-      if (result.code !== 0) {
-        toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't send to the terminal", body: (result.stderr || result.stdout).trim(), level: "error" }));
-      }
+      HerdrVscodePanel.requestAction("sendRecent", address, kind === "dirs" ? `cd ${shellQuote(item)}` : item);
     };
     const pick = (/** @type {number} */ index) => send(items[index]);
     return v_flex().id("vp-recent").size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(/** @type {any} */ (t.popover) ?? /** @type {any} */ (t.surface))
@@ -831,14 +989,9 @@ export default class HerdrVscodePanel extends View {
   }
 
   /** @param {string|null|undefined} address */
-  async clear(address = HerdrVscodePanel.state().shown) {
-    if (!address) {
-      return;
-    }
-    const result = await hc(["keys", address, "ctrl+l"]);
-    if (result.code !== 0) {
-      toast("herdr-vscode-panel", /** @type {any} */ ({ title: "Couldn't clear the terminal", body: (result.stderr || result.stdout).trim(), level: "error" }));
-    }
+  clear(address) {
+    // Ctrl+L clears the shell's screen, not Herdr scrollback.
+    run("terminal.send_key", { terminal: address, keys: "ctrl+l" });
   }
 
   /** @param {string|null|undefined} address */
@@ -1006,20 +1159,43 @@ export default class HerdrVscodePanel extends View {
 
   /** @param {any} cx */
   countPorts(cx) {
+    if (!featureEnabled("ports") || !this.portBadgeVisible() || HerdrVscodePanel.state().view === HerdrVscodePanel.PORTS || this.countingPorts) {
+      return;
+    }
+    this.countingPorts = true;
     cx.spawn(async () => {
-      const result = await HerdrVscodePanel.listListeningPorts();
-      const count = parsePorts(result?.stdout).length;
-      if (shared(HerdrVscodePanel.PORTS_KEY) !== count) {
-        setShared(HerdrVscodePanel.PORTS_KEY, count);
+      try {
+        const result = await HerdrVscodePanel.listListeningPorts();
+        HerdrVscodePanel.publishPortCount(parsePorts(result?.stdout).length);
+      } finally {
+        this.countingPorts = false;
       }
     });
+  }
+
+  portBadgeVisible() {
+    const bottom = this.bottom();
+    return Boolean(bottom && !bottom.hidden && window()?.visible !== false);
+  }
+
+  /** @param {number} count */
+  static publishPortCount(count) {
+    if (shared(HerdrVscodePanel.PORTS_KEY) !== count) {
+      setShared(HerdrVscodePanel.PORTS_KEY, count);
+    }
   }
 
   // One timer chain, not a fixed interval: the next read waits for the last one and backs off
   // while the port list is unchanged or lsof is slow.
   /** @param {any} cx @returns {void} */
   schedulePorts(cx) {
-    cx.timer.after(this.portsPacer.nextMs(), (/** @type {any} */ cx) => this.loadPorts(cx, () => this.schedulePorts(cx)));
+    cx.timer.after(this.portsPacer.nextMs(), (/** @type {any} */ cx) => {
+      if (this.portBadgeVisible() && featureEnabled("ports")) {
+        this.loadPorts(cx, () => this.schedulePorts(cx));
+      } else {
+        this.schedulePorts(cx);
+      }
+    });
   }
 
   /** @param {any} cx @param {() => void} done */
@@ -1035,6 +1211,7 @@ export default class HerdrVscodePanel extends View {
       try {
         const result = await HerdrVscodePanel.listListeningPorts();
         const ports = parsePorts(result?.stdout);
+        HerdrVscodePanel.publishPortCount(ports.length);
         for (const port of ports) {
           await this.learnCwd(port.pid);
         }
@@ -1119,7 +1296,7 @@ export default class HerdrVscodePanel extends View {
         .on_click(() => exec("open", [url]).catch(() => {})).child(Icon("globe", 13)))
       .child(action(`port-phone-${port.port}`)
         .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Copy phone link for ${port.port}`)
-        .on_click((_event, cx) => { void this.copyPhoneLink(port.port, cx); }).child(Icon("link", 13)))
+        .on_click((_event, cx) => cx.spawn((asyncCx) => this.copyPhoneLink(port.port, asyncCx))).child(Icon("link", 13)))
       .child(action(`port-forward-${port.port}`)
         .hover((style) => style.bg(/** @type {any} */ (t.raised)).text_color(/** @type {any} */ (t.foreground))).tooltip(`Show SSH forwarding command for ${port.port}`)
         .on_click(() => {
@@ -1477,16 +1654,13 @@ export default class HerdrVscodePanel extends View {
         this.renaming = InputState.new({ placeholder: name, value: name });
         this.renaming.focus();
       }))
-      .child(item("split", "split", "Split Terminal", (cx) => {
-        this.show(address);
-        cx.spawn(async (/** @type {any} */ cx) => {
-          await this.split(cx);
-          done();
-        });
+      .child(item("split", "split", "Split Terminal", () => {
+        done();
+        HerdrVscodePanel.requestAction("split", address);
       }))
       .children(featureEnabled("terminalMouseActions") ? terminalMouseCommands(address).map((command) => item(`mouse-${command.id}`, command.icon, command.label, () => {
-        run(command.command.name, command.command.args);
         done();
+        HerdrVscodePanel.requestAction(`terminal.${command.id}`, address);
       })) : [])
       .child(item("clear", "discard", "Clear", () => {
         this.clear(address);
@@ -1496,6 +1670,12 @@ export default class HerdrVscodePanel extends View {
         this.kill(address);
         done();
       }));
+  }
+
+  /** @param {string} command @param {string} address @param {string} [text] */
+  static requestAction(command, address, text) {
+    setShared(TERMINAL_ACTION_KEY, text === undefined ? { command, address } : { command, address, text });
+    run(`${HerdrVscodePanel.MOD}.targeted`);
   }
 
   /** @param {Theme} t @returns {any} */

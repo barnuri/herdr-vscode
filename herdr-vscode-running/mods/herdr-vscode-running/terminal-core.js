@@ -120,8 +120,29 @@ export const runFileLine = (file) => (file?.root && file.rel ? shellQuote(`${fil
 // Terminal: Run Recent Command / Go to Recent Directory (TM-12): a zsh or bash history file ->
 // { commands, dirs }, newest first, no repeats. zsh's ": <time>:<secs>;" prefix and "\" line
 // continuations are handled; `cd <dir>` lines name the directories.
-/** @param {unknown} text @param {number} [max] @returns {{ commands: string[], dirs: string[] }} */
-export function parseShellHistory(text, max = 20) {
+/** @param {string} entry @param {string} home */
+function historyDirectory(entry, home) {
+  const word = /^cd[ \t]+([^\n]+)$/.exec(entry)?.[1];
+  if (!word) {
+    return null;
+  }
+  const single = /^'([^']+)'$/.exec(word)?.[1];
+  const double = /^"([^"$`\\!]+)"$/.exec(word)?.[1];
+  const literal = single ?? double;
+  if (literal?.startsWith("/")) {
+    return literal;
+  }
+  const quotedHome = /^"(\$(?:HOME|\{HOME\})(?:\/[^"$`\\!]*)?)"$/.exec(word)?.[1];
+  const absolute = (quotedHome ?? word).replace(/^\$\{HOME\}(?=\/|$)/, "$HOME");
+  const fromHome = quotedHome ? /^\$HOME(\/.*)?$/.exec(absolute) : /^(?:~|\$HOME)(\/[-\w@%+=:,./]*)?$/.exec(absolute);
+  if (!literal && fromHome && home.startsWith("/")) {
+    return `${home.replace(/\/$/, "")}${fromHome[1] ?? ""}` || "/";
+  }
+  return /^\/[-\w@%+=:,./]*$/.test(word) ? word : null;
+}
+
+/** @param {unknown} text @param {number} [max] @param {string} [home] @returns {{ commands: string[], dirs: string[] }} */
+export function parseShellHistory(text, max = 20, home = "") {
   /** @type {string[]} */
   const entries = [];
   let pending = "";
@@ -137,7 +158,7 @@ export function parseShellHistory(text, max = 20) {
   /** @param {string[]} list */
   const newestUnique = (list) => [...new Set(list.reverse())].slice(0, max);
   const commands = entries.filter((entry) => entry && !/^(cd|ls|clear|exit)\b\s*$/.test(entry));
-  const dirs = entries.map((entry) => /^cd\s+(.+)$/.exec(entry)?.[1]?.trim() ?? "").filter((dir) => dir && dir !== "-" && !dir.includes("\n"));
+  const dirs = entries.map((entry) => historyDirectory(entry, home)).filter((dir) => dir !== null);
   return { commands: newestUnique(commands), dirs: newestUnique(dirs) };
 }
 
@@ -181,13 +202,65 @@ export function terminalMouseCommands(address) {
   ].filter((entry) => entry.command);
 }
 
-/** @param {string} id @param {string|null|undefined} address */
+/** @param {string} id @param {string|null|undefined} address @returns {{name:string,args?:Record<string,unknown>}|null} */
 export function terminalKeyCommand(id, address) {
   const command = TERMINAL_KEY_COMMANDS.get(id);
   if (!command || !address) {
     return null;
   }
-  return { name: command.name, args: { ...command.args, terminal: address } };
+  return command.name === "terminal.copy" ? { name: command.name } : { name: command.name, args: { ...command.args, terminal: address } };
+}
+
+export const TERMINAL_ACTION_KEY = "herdr-vscode.panel.action";
+export const EDITOR_RUN_SELECTION_KEY = "herdr-vscode.editor.runSelection";
+export const EDITOR_RUN_SELECTION_MAX_AGE_MS = 1500;
+
+/** @param {string|null} pane @param {string|null} address @param {{pane:string,mod?:string|null}[]} panes
+ * @param {(key:string,value:unknown)=>unknown} publish @param {(title:string)=>unknown} warn */
+export function requestEditorSelection(pane, address, panes, publish, warn) {
+  if (!pane || !panes.some((entry) => entry.pane === pane && entry.mod === "herdr-vscode-files")) {
+    return warn("Focus the file editor with the selection first");
+  }
+  if (!address) {
+    return warn("No terminal selected");
+  }
+  return publish(EDITOR_RUN_SELECTION_KEY, { pane, address, at: Date.now() });
+}
+
+/** @param {string} address @param {boolean} hasSelection @param {string} direction */
+export function selectionCommands(address, hasSelection, direction) {
+  const adjust = { name: "terminal.adjust_selection", args: { terminal: address, direction } };
+  return hasSelection ? [adjust] : [{ name: "terminal.select", args: { terminal: address, at: "cursor" } }, adjust];
+}
+
+/** @param {string} address @param {string|null|undefined} focusedAddress @param {boolean} hasSelection @param {boolean} clear @returns {{name:string,args?:Record<string,unknown>}[]} */
+export function copySelectionCommands(address, focusedAddress, hasSelection, clear) {
+  if (!hasSelection || address !== focusedAddress) {
+    return [];
+  }
+  const copy = { name: "terminal.copy" };
+  return clear ? [copy, { name: "terminal.clear_selection", args: { terminal: address } }] : [copy];
+}
+
+/** @param {string} pane @param {string|undefined} owner @param {{value:()=>string,selected_range:()=>{start:number,end:number}}|null|undefined} editor */
+export function explicitSelection(pane, owner, editor) {
+  if (!editor || pane !== owner) {
+    return null;
+  }
+  const { start, end } = editor.selected_range();
+  const text = editor.value().slice(start, end);
+  return text.trim() ? text : "";
+}
+
+/** @param {any} terminal @returns {string[]|null} */
+export function reusableShellArgv(terminal) {
+  const argv = terminal?.argv;
+  if (!Array.isArray(argv) || !/^\/(?:[\w.-]+\/)*(?:zsh|bash|fish)$/.test(argv[0] ?? "") ||
+      argv.slice(1).some((arg) => !["-l", "--login", "-i", "--interactive"].includes(arg)) ||
+      !terminal.pid || terminal.foreground?.pid !== terminal.pid || terminal.address?.includes("/")) {
+    return null;
+  }
+  return argv;
 }
 
 /** @param {{harness?:string|null, model?:string|null}} args */

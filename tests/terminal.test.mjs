@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { displayTitle, isTerminalTab, editorTabs, fallbackTab, leadTerminal, panelTerminals, pickShown, shellQuote, runFileLine, parseShellHistory, newTerminalCwd, terminalKeyCommand, terminalMouseCommands, agentArgs } from "../shared/terminal-core.js";
+import { copySelectionCommands, selectionCommands, explicitSelection, requestEditorSelection, EDITOR_RUN_SELECTION_KEY, reusableShellArgv } from "../shared/terminal-core.js";
 
 const SPACE_LABEL = "herdr-vscode.space";
 const spaces = [
@@ -77,12 +78,22 @@ test("runFileLine quotes the active file's path for the shell", () => {
 
 test("TM-12 parseShellHistory: zsh extended lines, continuations, newest first, cd dirs", () => {
   const zsh = [": 1700000000:0;npm test", ": 1700000001:0;cd ~/code/app", ": 1700000002:0;git status", ": 1700000003:0;echo a \\", "b", ": 1700000004:0;npm test", ": 1700000005:0;ls", ""].join("\n");
-  const { commands, dirs } = parseShellHistory(zsh);
+  const { commands, dirs } = parseShellHistory(zsh, 20, "/home/me");
   assert.deepEqual(commands, ["npm test", "echo a \nb", "git status", "cd ~/code/app"]);
-  assert.deepEqual(dirs, ["~/code/app"]);
+  assert.deepEqual(dirs, ["/home/me/code/app"]);
   assert.deepEqual(parseShellHistory("make\nmake\ncd -\n", 5), { commands: ["cd -", "make"], dirs: [] });
   assert.deepEqual(parseShellHistory(null), { commands: [], dirs: [] });
   assert.equal(parseShellHistory("a\nb\nc", 2).commands.length, 2);
+});
+
+test("TM-12 replays only unambiguous absolute directories, quoted once", () => {
+  const history = [
+    "cd ~/a", 'cd "$HOME/a b"', "cd ${HOME}/c", "cd '/literal/$HOME'", 'cd "/a b"',
+    "cd ../rel", "cd -- /opt", "cd /a /b", "cd /a; pwd", "cd /a*", 'cd "~/literal"', "cd '$HOME/literal'",
+  ].join("\n");
+  const { dirs } = parseShellHistory(history, 20, "/home/me");
+  assert.deepEqual(dirs, ["/a b", "/literal/$HOME", "/home/me/c", "/home/me/a b", "/home/me/a"]);
+  assert.equal(shellQuote(dirs[0]), "'/a b'");
 });
 
 test("TM-13 newTerminalCwd: a split inherits the shown terminal's folder", () => {
@@ -98,8 +109,44 @@ test("TM-18 terminal key commands target the shown terminal and reject unknown a
   assert.deepEqual(terminalKeyCommand("terminal.rightClickMenu", "t3"), { name: "terminal.right_click", args: { to: "menu", terminal: "t3" } });
   assert.equal(terminalKeyCommand("terminal.unknown", "t1"), null);
   assert.equal(terminalKeyCommand("terminal.copy", null), null);
+  assert.deepEqual(terminalKeyCommand("terminal.copy", "t2"), { name: "terminal.copy" });
   assert.deepEqual(terminalMouseCommands("t4").map((entry) => entry.id), ["selectAll", "copy", "scrollTop", "scrollBottom", "rightClickProgram", "rightClickMenu"]);
   assert.deepEqual(terminalMouseCommands(null), []);
+});
+
+test("native selection starts at the cursor only when needed and copies before clearing", () => {
+  const extend = { name: "terminal.adjust_selection", args: { terminal: "t2", direction: "up" } };
+  assert.deepEqual(selectionCommands("t2", false, "up"), [{ name: "terminal.select", args: { terminal: "t2", at: "cursor" } }, extend]);
+  assert.deepEqual(selectionCommands("t2", true, "up"), [extend]);
+  assert.deepEqual(copySelectionCommands("t2", "t1", true, true), []);
+  assert.deepEqual(copySelectionCommands("t2", "t2", false, true), []);
+  assert.deepEqual(copySelectionCommands("t2", "t2", true, false), [{ name: "terminal.copy" }]);
+  assert.deepEqual(copySelectionCommands("t2", "t2", true, true), [{ name: "terminal.copy" }, { name: "terminal.clear_selection", args: { terminal: "t2" } }]);
+});
+
+test("Run Selected Text routes to a file pane and reads only the requested editor", () => {
+  const panes = [{ pane: "p1", mod: "herdr-vscode-files" }, { pane: "p2", mod: "another-mod" }];
+  const publish = (key, value) => ({ key, ...value });
+  const warn = (title) => title;
+  assert.equal(requestEditorSelection("p2", "t2", panes, publish, warn), "Focus the file editor with the selection first");
+  assert.equal(requestEditorSelection("p1", null, panes, publish, warn), "No terminal selected");
+  const { at, ...request } = requestEditorSelection("p1", "t2", panes, publish, warn);
+  assert.ok(at > 0);
+  assert.deepEqual(request, { key: EDITOR_RUN_SELECTION_KEY, pane: "p1", address: "t2" });
+  let reads = 0;
+  const editor = { selected_range: () => { reads++; return { start: 2, end: 8 }; }, value: () => "  echo x\n" };
+  assert.equal(explicitSelection("p1", "p2", editor), null);
+  assert.equal(reads, 0);
+  assert.equal(explicitSelection("p1", "p1", editor), "echo x");
+  assert.equal(explicitSelection("p1", "p1", { ...editor, selected_range: () => ({ start: 0, end: 0 }) }), "");
+});
+
+test("restart and duplicate preserve supported shell argv and reject busy or remote shells", () => {
+  const shell = { address: "t2", argv: ["/bin/zsh", "-l"], pid: 20, foreground: { pid: 20 } };
+  assert.deepEqual(reusableShellArgv(shell), shell.argv);
+  assert.equal(reusableShellArgv({ ...shell, foreground: { pid: 40 } }), null);
+  assert.equal(reusableShellArgv({ ...shell, address: "remote/t2" }), null);
+  assert.equal(reusableShellArgv({ ...shell, argv: ["/bin/zsh", "-c", "sleep 5"] }), null);
 });
 
 test("AI-06 agent launch arguments stay explicit", () => {

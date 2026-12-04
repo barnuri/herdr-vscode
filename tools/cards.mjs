@@ -41,6 +41,11 @@ export const LAYOUT_CARDS = {
         "f8": "herdr-vscode-panel.nextProblem",
         "shift-f8": "herdr-vscode-panel.prevProblem",
       },
+      terminal: {
+        "ctrl-shift-`": "herdr-vscode-panel.new",
+        "cmd-\\": "herdr-vscode-panel.split",
+        "ctrl-shift-5": "herdr-vscode-panel.split",
+      },
       // Editor commands, only while the file viewer has focus (VS Code's macOS keys).
       "mod:herdr-vscode-files": {
         "cmd-/": "herdr-vscode-files.toggleLineComment",

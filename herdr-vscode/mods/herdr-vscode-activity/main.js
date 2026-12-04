@@ -20,6 +20,7 @@ import { keybindingsEditorMethods, openKeybindingsJson, applyFutureKeybinding } 
 import { partialExtensions } from "./blocked-features.js";
 import { partialFeatureWiring } from "./partial-feature-core.js";
 import { ACTIVITY_ITEMS } from "./web-mods-core.js";
+import { panelRestoreTarget } from "./panel-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -425,8 +426,9 @@ class HerdrVscodeActivity extends View {
     }
     run("layout.show", { id: HerdrVscodeActivity.BOTTOM });
     const panelState = /** @type {PanelState | null} */ (shared(HerdrVscodeActivity.PANEL_KEY));
-    if (panelState?.shown) {
-      run("pane.focus", { terminal: panelState.shown });
+    const target = panelRestoreTarget(panelState ?? { view: getSetting("panel", "view", "terminal") });
+    if (target) {
+      run("pane.focus", { terminal: target });
     }
   }
 

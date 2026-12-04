@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { canSplitPanel } from "../shared/panel-core.js";
 import { killTarget } from "../mods/herdr-vscode-panel/split-focus-core.js";
+
+test("split capacity rejects replacing the second visible terminal", () => {
+  assert.equal(canSplitPanel({ shown: "t1", split: "t2" }), false);
+  assert.equal(canSplitPanel({ shown: "t1", split: null }), true);
+  assert.equal(canSplitPanel({ shown: "t1", split: "t1" }), true);
+});
 
 test("killTarget: with a split, kills the focused terminal of the two shown", () => {
   const state = { shown: "t1", split: "t2" };

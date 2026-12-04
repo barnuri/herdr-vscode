@@ -7,10 +7,11 @@
     { "title": "Open Settings", "command": "app.settings", "args": {}, "words": "preferences configuration options" },
     { "title": "Go to Symbol in Workspace", "command": "herdr-vscode-titlebar.workspaceSymbols", "args": {}, "words": "symbol workspace # cmd-t" },
     { "title": "View: Toggle Zen Mode", "command": "herdr-vscode-activity.zen", "args": {}, "words": "zen focus distraction hide" },
-    { "title": "Terminal: Clear", "command": "herdr-vscode-activity.clearterm", "args": {}, "words": "terminal clear screen" },
-    { "title": "Terminal: Run Active File In Active Terminal", "command": "herdr-vscode-activity.runfile", "args": {}, "words": "terminal run file execute" },
-    { "title": "Terminal: Run Recent Command…", "command": "herdr-vscode-activity.recentcmd", "args": {}, "words": "terminal history recent command rerun ctrl-r" },
+    { "title": "Terminal: Clear", "command": "herdr-vscode-panel.clear", "args": {}, "words": "terminal clear screen" },
+    { "title": "Terminal: Run Active File In Active Terminal", "command": "herdr-vscode-panel.runFile", "args": {}, "words": "terminal run file execute" },
+    { "title": "Terminal: Run Selected Text In Active Terminal", "command": "herdr-vscode-titlebar.runSelectedText", "args": {}, "words": "terminal run selected text editor execute" },
+    { "title": "Terminal: Run Recent Command…", "command": "herdr-vscode-panel.recent", "args": {}, "words": "terminal history recent command rerun ctrl-r" },
     { "title": "Preferences: Toggle Auto Detect Color Scheme (Follow OS)", "command": "herdr-vscode-activity.followos", "args": {}, "words": "theme dark light os appearance auto detect color scheme" },
-    { "title": "Terminal: Go to Recent Directory…", "command": "herdr-vscode-activity.recentdir", "args": {}, "words": "terminal history recent directory cd folder" }
+    { "title": "Terminal: Go to Recent Directory…", "command": "herdr-vscode-panel.recentDir", "args": {}, "words": "terminal history recent directory cd folder" }
   ]
 }

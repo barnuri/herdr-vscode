@@ -1,8 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput } from "../shared/panel-core.js";
+import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, consumePanelRequest, panelRestoreTarget } from "../shared/panel-core.js";
 import { emptyNav, navVisit, navStep } from "../shared/nav-core.js";
 import { grepArgs, parseGrep, matchSnippet } from "../shared/search-core.js";
+
+test("restoring the panel focuses only a terminal view", () => {
+  assert.equal(panelRestoreTarget({ view: "ports", shown: "t1" }), null);
+  assert.equal(panelRestoreTarget({ view: "problems", shown: "t1" }), null);
+  assert.equal(panelRestoreTarget({ view: "terminal", shown: "t1" }), "t1");
+});
+
+test("the shared show request is cleared before replay and stays consumed for a new instance", () => {
+  const request = { terminal: "t2", space: "s1" };
+  let stored = request;
+  const take = () => consumePanelRequest(stored, () => { stored = null; });
+  assert.equal(take(), request);
+  assert.equal(stored, null);
+  assert.equal(take(), null);
+});
 
 test("parsePorts: one entry per port, hosts merged, sorted", () => {
   const out = parsePorts("p480\ncCode Helper\nf33\nn127.0.0.1:54395\np505\ncnode\nf11\nn*:3000\nf12\nn[::1]:3000\n");

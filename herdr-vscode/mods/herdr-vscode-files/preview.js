@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
-import { theme, readTextFile, writeTextFile, exec, appHome, shared, setShared, window, focused, panes, spaces } from "herdr";
+import { theme, readTextFile, writeTextFile, exec, hc, appHome, shared, setShared, window, focused, panes, spaces } from "herdr";
 import { randomUUID } from "crypto";
 import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
@@ -14,7 +14,8 @@ import { NAV_LINE_KEY, navFileKey, lineAtOffset } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, filePreviewKind, isCurrentPreview, previewEditability, previewTextResult, windowDeactivated } from "./fileops-core.js";
 import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol, fileLocation, currentFileJump, editorPosition } from "./text-core.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
-import { logInfo, logError, toast } from "./log.js";
+import { logInfo, logError, progress, toast } from "./log.js";
+import { EDITOR_RUN_SELECTION_KEY, EDITOR_RUN_SELECTION_MAX_AGE_MS, explicitSelection } from "./terminal-core.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 import { editorModeMethods } from "./editor-mode.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
@@ -183,6 +184,7 @@ export const previewMethods = /** @type {any} */ ({
     cx.timer.every(AUTOSAVE_TICK_MS, (/** @type {any} */ cx) => {
       this.takeFileMenuCommand(cx);
       this.takeEditorCommand(cx);
+      this.takeRunSelection(cx);
       this.takeSaveAsAnswer(cx);
       this.takeCloseRequest(cx);
       this.syncFileSettings(cx);
@@ -191,6 +193,37 @@ export const previewMethods = /** @type {any} */ ({
       this.takeLspRename(cx);
     });
     this.syncPreview(cx);
+  },
+
+  takeRunSelection(/** @type {any} */ cx) {
+    const request = /** @type {{pane:string,address:string,at:number}|null} */ (shared(EDITOR_RUN_SELECTION_KEY));
+    if (!request) {
+      return;
+    }
+    if (Date.now() - request.at > EDITOR_RUN_SELECTION_MAX_AGE_MS) {
+      setShared(EDITOR_RUN_SELECTION_KEY, null);
+      return;
+    }
+    if (request.pane !== this.editorPane) {
+      return;
+    }
+    setShared(EDITOR_RUN_SELECTION_KEY, null);
+    const text = explicitSelection(request.pane, this.editorPane, this.editor);
+    if (!text) {
+      toast("herdr-vscode-files", { title: "No text selected in the file editor", level: "warning" });
+      return;
+    }
+    cx.spawn(async () => {
+      const stop = progress("herdr-vscode-files", "Sending selected text (waits for any protected draft)");
+      try {
+        const result = await hc(["send", request.address, "--", text]);
+        if (result.code !== 0) {
+          toast("herdr-vscode-files", { title: "Couldn't run the selected text", body: (result.stderr || result.stdout).trim(), level: "error" });
+        }
+      } finally {
+        stop();
+      }
+    });
   },
 
   syncFileSettings(/** @type {any} */ cx) {

@@ -24,6 +24,11 @@
     "f8": "herdr-vscode-panel.nextProblem",
     "shift-f8": "herdr-vscode-panel.prevProblem"
   },
+  "terminal": {
+    "ctrl-shift-`": "herdr-vscode-panel.new",
+    "cmd-\\": "herdr-vscode-panel.split",
+    "ctrl-shift-5": "herdr-vscode-panel.split"
+  },
   "mod:herdr-vscode-files": {
     "cmd-/": "herdr-vscode-files.toggleLineComment",
     "shift-alt-a": "herdr-vscode-files.toggleBlockComment",

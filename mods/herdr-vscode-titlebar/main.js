@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, updates, shared, setShared, focused, setWindowTitle } from "herdr";
+import { theme, layout, run, window, settings, openOverlay, props, nextCommand, checking, spaces, panes, updates, shared, setShared, focused, setWindowTitle } from "herdr";
 import { workspace, ctx } from "./ws.js";
 import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD, QUICK_FILE_KEY } from "./quickopen.js";
 import { createFileEditor, fileEditors, showInViewer } from "./tabs.js";
@@ -14,6 +14,8 @@ import { SAVE_ALL_KEY } from "./fileops-core.js";
 import { NAV_KEY, stepLocation } from "./nav-core.js";
 import { DIRTY_EDITORS_KEY } from "./untitled-core.js";
 import { resolveWindowTitle, windowTitleSeparator } from "./window-title-core.js";
+import { requestEditorSelection } from "./terminal-core.js";
+import { toast } from "./log.js";
 
 class HerdrVscodeTitlebar extends View {
   static MOD = "herdr-vscode-titlebar";
@@ -63,6 +65,12 @@ class HerdrVscodeTitlebar extends View {
   }
 
   handleCommand(/** @type {any} */ command) {
+    if (command === "runSelectedText") {
+      const focus = focused();
+      const panel = /** @type {{shown?:string|null}|null} */ (shared("herdr-vscode.panel"));
+      requestEditorSelection(focus?.pane ?? null, focus?.shown ?? focus?.terminal ?? panel?.shown ?? null, panes(), setShared, (title) => toast(HerdrVscodeTitlebar.MOD, { title, level: "warning" }));
+      return;
+    }
     if (command === "openQuickFile") {
       this.openQuickFile();
       return;
@@ -104,9 +112,10 @@ class HerdrVscodeTitlebar extends View {
     const width = Math.round(Math.min(HerdrVscodeTitlebar.QUICK_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.QUICK_MIN_WIDTH, /** @type {any} */ (this).width * HerdrVscodeTitlebar.QUICK_WIDTH_RATIO)));
     const height = QO_HEAD + QO_ROWS * QO_ROW + HerdrVscodeTitlebar.QUICK_PADDING;
     const center = getSetting("quickOpen", "position", "top") === "center";
+    const focus = focused();
     openOverlay({
       mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height,
-      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query } },
+      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query, pane: focus?.pane ?? null, terminal: focus?.shown ?? focus?.terminal ?? null } },
     });
   }
 

@@ -170,3 +170,21 @@ export function countProblems(list, checks = {}) {
   const errors = levels.filter((level) => level === "error").length;
   return { errors, warnings: levels.length - errors };
 }
+/** @param {{view?:string,shown?:string|null}|null} state */
+export function panelRestoreTarget(state) {
+  return state?.view === "terminal" ? state.shown ?? null : null;
+}
+
+/** @param {{shown?:string|null,split?:string|null}} state */
+export function canSplitPanel({ shown, split }) {
+  return !shown || !split || shown === split;
+}
+
+/** @template T @param {T|null|undefined} request @param {()=>void} consume */
+export function consumePanelRequest(request, consume) {
+  if (request == null) {
+    return null;
+  }
+  consume();
+  return request;
+}

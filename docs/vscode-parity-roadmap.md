@@ -239,7 +239,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TM-07 | Link detection | Must | Done | Native Cmd-click opens verified local text files at the reported line and column via `mods/herdr-vscode-files/link.js`. Unsupported paths pass to Herdr. Custom links and `tools/hv` forward file coordinates. | Exact rendered Markdown anchor scrolling needs a Herdr API. |
 | TM-08 | Copy, paste, select all | Must | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:27` | - |
 | TM-09 | Find in terminal | Must | Done | Herdr `terminal.search`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
-| TM-10 | Run selected text / file | Should | Done | Run Active File In Active Terminal sends the active file command through `hc`; evidence: `mods/herdr-vscode-panel/main.js:674` | - |
+| TM-10 | Run selected text / file | Should | Done | Run Active File and Run Selected Text submit to the targeted terminal through `hc send`. Run Selected Text reads only the invoking editor's selection on request. Both wait for protected drafts. | - |
 | TM-11 | Shell integration marks | Should | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 (#1597) |
 | TM-12 | Run recent command / directory | Should | Done | Run Recent Terminal Command reads shell history and sends the selected command; evidence: `shared/terminal-core.js:35` | - |
 | TM-13 | CWD detection | Should | Done | terminal creation uses the focused split/repository CWD and reports pane folders; evidence: `mods/herdr-vscode-panel/main.js:349` | - |
@@ -248,7 +248,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TM-16 | Terminal quick fixes | Nice | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:59`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 (#1597) |
 | TM-17 | Drop paths into terminal | Should | Done | Herdr `drag_paths` to terminals; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
 | TM-18 | Keybinding passthrough | Should | Done | terminal select/copy/clear, mouse-menu and scroll commands target the shown terminal; evidence: `shared/terminal-core.js:45` | - |
-| TM-19 | Clear, kill, restart | Must | Done | Clear, kill and restart/duplicate terminal commands are exposed in the panel and palette; evidence: `mods/herdr-vscode-panel/main.js:349` | - |
+| TM-19 | Clear, kill, restart | Must | Partial | Kill targets the selected terminal. Restart and Duplicate preserve the executable and arguments of supported idle local panel shells. Clear sends Ctrl+L to the terminal and does not clear scrollback. | Native clear-scrollback and safe restart of other processes are unavailable. |
 | TM-20 | Rendering and Unicode | Nice | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
 | TM-21 | Mouse features | Nice | Done | terminal list right-click actions route select/copy, scroll, split, and right-click mode commands through Herdr with live toggle `features.terminalMouseActions`; terminal canvas mouse input remains provided by Herdr; evidence: `mods/herdr-vscode-panel/main.js:1336` | - |
 
