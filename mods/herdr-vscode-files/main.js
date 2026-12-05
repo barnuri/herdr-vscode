@@ -161,7 +161,7 @@ class HerdrVscodeFiles extends View {
       return;
     }
     if (command === "edit") {
-      /** @type {any} */ (this).toggleEdit(cx);
+      /** @type {any} */ (this).editCommand(cx);
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && /** @type {any} */ (this).isLspCommand(command)) {
       /** @type {any} */ (this).lspCommand(command, cx);

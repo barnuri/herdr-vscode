@@ -28,7 +28,7 @@ import { execOn, readEncoded, writeEncoded } from "./encoding-io.js";
 import { writeRemoteFile } from "./remote-files-core.js";
 import { bufferRecoveryKey, recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
 import { latestRecovery, loadRecovery, writeRecovery } from "./local-buffer-recovery.js";
-import { trackEditorChanges } from "./edit-core.js";
+import { trackEditorChanges, fileEditCommandAction } from "./edit-core.js";
 import { conflictChoice } from "./explorer-core.js";
 import { activeEditorCapability } from "./editor-capability-runtime.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
@@ -1257,10 +1257,12 @@ export const previewMethods = /** @type {any} */ ({
     cx.notify();
   },
 
-  toggleEdit(/** @type {any} */ cx) {
-    if (this.editor) {
+  // The palette command reaches every open viewer: only the one with the focus acts.
+  editCommand(/** @type {any} */ cx) {
+    const action = fileEditCommandAction({ focusedPane: focused()?.pane, viewerPane: this.editorPane ?? this.ownEditorPane(), editing: Boolean(this.editor) });
+    if (action === "stop") {
       this.stopEdit(cx);
-    } else {
+    } else if (action === "start") {
       this.startEdit(cx);
     }
   },

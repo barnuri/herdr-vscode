@@ -707,3 +707,16 @@ export function formatResult(/** @type {{ code: number, stdout: string, stderr: 
   }
   return { status: "ok", text: result.stdout };
 }
+
+/**
+ * What the palette command File: Edit / Stop Editing does in one viewer. The command reaches every open file viewer,
+ * so only the viewer whose pane has the focus acts: it stops when it is editing and starts when it is not.
+ * @param {{ focusedPane: string | null | undefined, viewerPane: string | null | undefined, editing: boolean }} state
+ * @returns {"start" | "stop" | "ignore"}
+ */
+export function fileEditCommandAction({ focusedPane, viewerPane, editing }) {
+  if (!focusedPane || !viewerPane || focusedPane !== viewerPane) {
+    return "ignore";
+  }
+  return editing ? "stop" : "start";
+}
