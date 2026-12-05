@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey, imageMimeType } from "../shared/web-views-core.js";
+import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, createQuickOpenVm, createSearchVm, replacementLines, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey, imageMimeType } from "../shared/web-views-core.js";
 import { createFakeHost } from "./fake-host.mjs";
 
 const root = { name: "repo", path: "/repo", on: null };
@@ -127,6 +127,81 @@ test("search vm treats git grep exit 1 as no matches, without an error", async (
   await vm.search("zzz");
   assert.equal(vm.state.error, "");
   assert.deepEqual(vm.state.files, []);
+});
+
+test("search vm passes case, word, regex, include and exclude to git grep", async () => {
+  const host = createFakeHost({ app: { cwd: "/repo" }, exec: () => ({ code: 1 }) });
+  const vm = createSearchVm(host);
+  await vm.search("a.b", { caseSensitive: true, word: true, regex: true, include: "src", exclude: "*.md" });
+  const args = host.calls.at(0).args[1];
+  assert.ok(!args.includes("-i"));
+  assert.ok(args.includes("-w"));
+  assert.ok(args.includes("-E") || args.includes("-P"));
+  assert.ok(args.some((arg) => arg.startsWith(":(glob)") && arg.includes("src")));
+  assert.ok(args.some((arg) => arg.startsWith(":(exclude,glob)") && arg.includes("*.md")));
+  await vm.search("a.b");
+  const plain = host.calls.at(1).args[1];
+  assert.ok(plain.includes("-i") && plain.includes("-F") && !plain.includes("-w"));
+});
+
+const replaceSeed = {
+  app: { cwd: "/repo" },
+  files: { "/repo/a.txt": "foo one\nbar\nfoo two", "/repo/b.txt": "foo three", "/repo/c.txt": "Foo four" },
+  exec: () => ({ stdout: "a.txt:1:1:foo one\na.txt:3:1:foo two\nb.txt:1:1:foo three\nc.txt:1:1:Foo four\n" }),
+};
+
+test("replace preview lists changed lines and writes nothing", async () => {
+  const host = createFakeHost(replaceSeed);
+  const vm = createSearchVm(host);
+  await vm.search("foo", { caseSensitive: true });
+  await vm.previewReplace("qux");
+  assert.deepEqual(vm.state.preview.entries.map((entry) => [entry.rel, entry.count, entry.checked]), [["a.txt", 2, true], ["b.txt", 1, true], ["c.txt", 0, true]].filter((row) => row[1]));
+  assert.deepEqual(vm.state.preview.entries[0].lines, [{ line: 1, before: "foo one", after: "qux one" }, { line: 3, before: "foo two", after: "qux two" }]);
+  assert.equal(await host.fs.read("/repo/a.txt"), "foo one\nbar\nfoo two");
+});
+
+test("replace writes only the checked files", async () => {
+  const host = createFakeHost(replaceSeed);
+  const vm = createSearchVm(host);
+  await vm.search("foo", { caseSensitive: true });
+  await vm.previewReplace("qux");
+  vm.toggleFile(vm.state.preview.entries[1].key, false);
+  const applied = await vm.applyReplace();
+  assert.deepEqual(applied.written, ["a.txt"]);
+  assert.equal(applied.count, 2);
+  assert.equal(await host.fs.read("/repo/a.txt"), "qux one\nbar\nqux two");
+  assert.equal(await host.fs.read("/repo/b.txt"), "foo three");
+  assert.equal(await host.fs.read("/repo/c.txt"), "Foo four");
+  assert.equal(vm.state.preview, null);
+});
+
+test("replace honours the regex option with group templates and reports an invalid regex", async () => {
+  const host = createFakeHost(replaceSeed);
+  const vm = createSearchVm(host);
+  await vm.search("(f)oo", { caseSensitive: true, regex: true });
+  await vm.previewReplace("$1ee");
+  assert.equal(vm.state.preview.entries[1].next, "fee three");
+  await vm.search("(", { regex: true });
+  await vm.previewReplace("x");
+  assert.equal(vm.state.preview, null);
+  assert.notEqual(vm.state.error, "");
+});
+
+test("replace skips a file changed on disk after the preview", async () => {
+  const host = createFakeHost(replaceSeed);
+  const vm = createSearchVm(host);
+  await vm.search("foo", { caseSensitive: true });
+  await vm.previewReplace("qux");
+  await host.fs.write("/repo/b.txt", "foo changed", "foo three");
+  const applied = await vm.applyReplace();
+  assert.deepEqual(applied.written, ["a.txt"]);
+  assert.equal(applied.failed.length, 1);
+  assert.equal(await host.fs.read("/repo/b.txt"), "foo changed");
+});
+
+test("replacementLines lists changed lines, or one hunk when the line count changes", () => {
+  assert.deepEqual(replacementLines("a\nb\nc", "a\nB\nc"), [{ line: 2, before: "b", after: "B" }]);
+  assert.deepEqual(replacementLines("a\nb\nc", "a\nx\ny\nc"), [{ line: 2, before: "b", after: "x\ny" }]);
 });
 
 test("quick open vm loads files and ranks the query", async () => {

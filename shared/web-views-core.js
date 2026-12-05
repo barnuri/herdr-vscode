@@ -1,4 +1,5 @@
 import { grepArgs, parseGrep } from "./search-core.js";
+import { buildPattern, replaceAll } from "./find-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles, rankFiles } from "./quickopen-core.js";
 import { normalizeEncoding } from "./encoding-core.js";
 import { AUTOSAVE_AFTER_DELAY, AUTOSAVE_DELAY_MS, AUTOSAVE_ON_FOCUS_CHANGE, autoSaveMode } from "./fileops-core.js";
@@ -212,13 +213,30 @@ export function createFilesVm(host) {
   return Object.assign(model, { open, edit, save, reopen });
 }
 
+// The lines a replacement changes: [{ line, before, after }] (1-based). Equal line counts list each
+// changed line. A replacement that adds or removes lines is one hunk from the first to the last change.
+export function replacementLines(before, after) {
+  const old = String(before).split("\n");
+  const next = String(after).split("\n");
+  if (old.length === next.length) {
+    return old.flatMap((text, index) => (text === next[index] ? [] : [{ line: index + 1, before: text, after: next[index] }]));
+  }
+  let head = 0;
+  while (head < old.length && head < next.length && old[head] === next[head]) head++;
+  let tail = 0;
+  while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+  return [{ line: head + 1, before: old.slice(head, old.length - tail).join("\n"), after: next.slice(head, next.length - tail).join("\n") }];
+}
+
+const fileKey = (file) => `${file.root.path}\0${file.rel}`;
+
 export function createSearchVm(host) {
-  const model = createModel({ query: "", results: [], files: [], busy: false, error: "", options: {} });
+  const model = createModel({ query: "", results: [], files: [], busy: false, error: "", options: {}, replacement: "", preview: null, applied: null });
   let generation = 0;
 
   async function search(query, options = {}) {
     const current = ++generation;
-    model.set({ query, options, busy: true, error: "" });
+    model.set({ query, options, busy: true, error: "", preview: null, applied: null });
     if (!String(query).trim()) {
       model.set({ results: [], files: [], busy: false });
       return;
@@ -246,7 +264,63 @@ export function createSearchVm(host) {
     }
   }
 
-  return Object.assign(model, { search });
+  // Reads every result file and lists what replacing the query with `replacement` would change.
+  // Nothing is written. Every file starts checked.
+  async function previewReplace(replacement) {
+    const { query, options, files } = model.state;
+    const { pattern, error } = buildPattern(query, options);
+    if (!pattern) {
+      model.set({ replacement, preview: null, error: error ?? "" });
+      return;
+    }
+    const current = ++generation;
+    model.set({ replacement, busy: true, error: "", applied: null });
+    try {
+      const entries = (await Promise.all(files.map(async (file) => {
+        const path = joinPath(file.root.path, file.rel);
+        const text = await host.fs.read(path, { on: file.root.on ?? null });
+        if (typeof text !== "string") return null;
+        const done = replaceAll(text, pattern, replacement, Boolean(options.regex));
+        return done.count ? { key: fileKey(file), root: file.root, rel: file.rel, path, text, next: done.text, count: done.count, lines: replacementLines(text, done.text), checked: true } : null;
+      }))).filter(Boolean);
+      if (current === generation) model.set({ preview: { entries }, busy: false });
+    } catch (failure) {
+      if (current === generation) model.set({ error: String(failure?.message || failure), busy: false });
+    }
+  }
+
+  function toggleFile(key, checked) {
+    const { preview } = model.state;
+    if (!preview) return;
+    model.set({ preview: { entries: preview.entries.map((entry) => (entry.key === key ? { ...entry, checked: checked ?? !entry.checked } : entry)) } });
+  }
+
+  function cancelReplace() {
+    model.set({ preview: null });
+  }
+
+  // Writes only the checked files. A file changed on disk since the preview is skipped and reported.
+  async function applyReplace() {
+    const { preview } = model.state;
+    if (!preview) return null;
+    const written = [];
+    const failed = [];
+    let count = 0;
+    for (const entry of preview.entries.filter((candidate) => candidate.checked)) {
+      try {
+        await host.fs.write(entry.path, entry.next, entry.text);
+        written.push(entry.rel);
+        count += entry.count;
+      } catch (error) {
+        failed.push(`${entry.rel}: ${String(error?.message || error)}`);
+      }
+    }
+    const applied = { written, failed, count };
+    model.set({ preview: null, applied, error: failed.join("\n") });
+    return applied;
+  }
+
+  return Object.assign(model, { search, previewReplace, toggleFile, cancelReplace, applyReplace });
 }
 
 export function createQuickOpenVm(host) {
