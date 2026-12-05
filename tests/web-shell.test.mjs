@@ -104,6 +104,16 @@ test("commandForKey maps VS Code workbench keybindings", () => {
   assert.equal(commandForKey({ key: "a" }, true), null);
 });
 
+test("commandForKey opens the activity views listed with ⌘⇧E, F, G and R", () => {
+  assert.equal(commandForKey({ key: "E", metaKey: true, shiftKey: true }, true), "workbench.view.explorer");
+  assert.equal(commandForKey({ key: "F", metaKey: true, shiftKey: true }, true), "workbench.view.search");
+  assert.equal(commandForKey({ key: "G", metaKey: true, shiftKey: true }, true), "workbench.view.scm");
+  assert.equal(commandForKey({ key: "R", metaKey: true, shiftKey: true }, true), "workbench.view.running");
+  assert.equal(commandForKey({ key: "E", ctrlKey: true, shiftKey: true }, false), "workbench.view.explorer");
+  assert.equal(commandForKey({ key: "E", metaKey: true, shiftKey: true, altKey: true }, true), null);
+  assert.equal(commandForKey({ key: "E", metaKey: true }, true), null);
+});
+
 /** @param {Record<string, { code?: number, stdout: string }>} answers */
 function fakeHc(answers) {
   /** @type {string[][]} */

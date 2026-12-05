@@ -1,6 +1,11 @@
 import { PANEL_ITEMS, panelModel, runWebAction } from "/shared/web-mods-core.js";
-import { OUTPUT_CHANNELS } from "/shared/output-core.js";
+import { OUTPUT_CHANNELS, linesAfterClear } from "/shared/output-core.js";
 import { icon } from "../icons.js";
+
+// Output view state, kept for the page session: Follow scrolls to the newest line; Clear hides the lines
+// logged so far, by remembering the last line of the channel at the time of Clear.
+let outputFollow = true;
+let outputCleared = null;
 
 export default async function renderPanel(context) {
   const root = context.el("div", "web-panel-view");
@@ -14,6 +19,7 @@ export default async function renderPanel(context) {
   }
   root.append(tabs);
   const body = context.el("div", "web-panel-content");
+  let outputLines = null;
   if (context.shell.panelView === "terminal") {
     body.append(context.terminalElement, context.terminalList);
   } else {
@@ -25,8 +31,16 @@ export default async function renderPanel(context) {
         button.addEventListener("click", async () => { await context.host.settings.set("panel", "outputChannel", id); context.showPanel("output"); });
         channels.append(button);
       }
+      const follow = context.el("button", `output-follow${outputFollow ? " active" : ""}`, "Follow");
+      follow.setAttribute("aria-pressed", String(outputFollow));
+      follow.addEventListener("click", () => { outputFollow = !outputFollow; void renderPanel(context); });
+      const clear = context.el("button", "output-clear", "Clear");
+      clear.addEventListener("click", () => { outputCleared = { channel: model.outputChannel, line: model.output.at(-1) ?? null }; void renderPanel(context); });
+      channels.append(follow, clear);
       body.append(channels);
-      body.append(context.el("pre", "output-lines", model.output.join("\n")));
+      const cleared = outputCleared?.channel === model.outputChannel ? outputCleared.line : null;
+      outputLines = context.el("pre", "output-lines", linesAfterClear(model.output, cleared).join("\n"));
+      body.append(outputLines);
     } else if (context.shell.panelView === "problems") {
       if (!model.problems.length) {
         body.append(context.el("p", "empty-copy", "No problems in the workspace."));
@@ -78,4 +92,5 @@ export default async function renderPanel(context) {
   }
   root.append(body);
   context.mount(root);
+  if (outputLines && outputFollow) { outputLines.scrollTop = outputLines.scrollHeight; }
 }

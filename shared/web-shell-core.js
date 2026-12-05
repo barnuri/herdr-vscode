@@ -28,6 +28,7 @@ export const PANEL_VIEWS = Object.freeze([
   { id: "problems", title: "Problems" },
   { id: "output", title: "Output" },
   { id: "terminal", title: "Terminal" },
+  { id: "ports", title: "Ports" },
 ]);
 
 /** @returns {ShellState} */
@@ -77,7 +78,9 @@ export const showFile = (state, compact = false) => (compact ? { ...state, sideb
 
 /** @typedef {{ key: string, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, altKey?: boolean, code?: string }} KeyLike */
 
-// The VS Code command bound to a key event, or null. `mac` picks ⌘ over Ctrl for ⌘B and ⌘J.
+// The VS Code command bound to a key event, or null. `mac` picks ⌘ over Ctrl for ⌘B, ⌘J and ⌘⇧E/F/G/R.
+// ⌘⇧E explorer, ⌘⇧F search, ⌘⇧G source control, ⌘⇧R running (the titles in shared/web-mods-core.js).
+const SHIFT_VIEW_KEYS = Object.freeze({ e: "explorer", f: "search", g: "scm", r: "running" });
 /** @param {KeyLike} event @param {boolean} mac @returns {string | null} */
 export function commandForKey(event, mac) {
   const primary = mac ? event.metaKey : event.ctrlKey;
@@ -92,6 +95,12 @@ export function commandForKey(event, mac) {
     }
     if (key === "j") {
       return "workbench.action.togglePanel";
+    }
+  }
+  if (primary && event.shiftKey && !event.altKey) {
+    const view = SHIFT_VIEW_KEYS[/** @type {keyof typeof SHIFT_VIEW_KEYS} */ (event.key.toLowerCase())];
+    if (view) {
+      return `workbench.view.${view}`;
     }
   }
   return null;

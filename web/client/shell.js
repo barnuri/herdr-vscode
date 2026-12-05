@@ -441,6 +441,10 @@ const commands = {
   "workbench.action.terminal.toggleTerminal": () => update(toggleTerminal(shell)),
   "workbench.action.terminal.new": () => void newTerminal(),
   "workbench.action.terminal.kill": () => void killTerminal(),
+  "workbench.view.explorer": () => openView("explorer", { restore: true }),
+  "workbench.view.search": () => openView("search", { restore: true }),
+  "workbench.view.scm": () => openView("scm", { restore: true }),
+  "workbench.view.running": () => openView("running", { restore: true }),
 };
 
 window.addEventListener("keydown", (event) => {
