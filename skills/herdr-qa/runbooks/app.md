@@ -66,6 +66,10 @@ Both views scan the user's real folders by default (Projects: the globs in `proj
 | --- | --- | --- |
 | A case requires a setting or a diagnostic not present in the fixture | Record `blocked` with the missing prerequisite. Do not change the user's settings outside a case's own setup and cleanup, or use another repo to force the condition. | `record` prints `OK ID blocked`. |
 
+## Clicks
+
+- `app-click.sh X Y` takes image pixels of the last `app-shot.sh` image (0 to its width and height). It refuses a negative or screen-sized point (`FAIL ... is outside the last screenshot`) before it focuses Herdr or sends input.
+
 ## Workspace actions
 
 Complete this procedure whenever a case calls `app-workspace.sh open` or `close`.

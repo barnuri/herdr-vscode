@@ -84,6 +84,20 @@ input_tool() {
   echo "$bin"
 }
 
+# shot_point_check SW SH X Y [X Y ...]: every X Y must be whole image pixels inside the last app-shot.sh image (0..SW, 0..SH).
+# A negative or screen-sized value is a screen coordinate, not an image pixel: fail before any input.
+shot_point_check() {
+  local sw="$1" sh="$2" x y
+  shift 2
+  while [ $# -ge 2 ]; do
+    x="$1"; y="$2"; shift 2
+    [[ "$x" =~ ^-?[0-9]+$ && "$y" =~ ^-?[0-9]+$ ]] || fail "$x $y is not a whole-pixel point: pass image pixels from the last screenshot"
+    if [ "$((10#$x))" -lt 0 ] || [ "$((10#$x))" -gt "$sw" ] || [ "$((10#$y))" -lt 0 ] || [ "$((10#$y))" -gt "$sh" ]; then
+      fail "$x $y is outside the last screenshot (${sw}x${sh}): pass image pixels, not screen coordinates"
+    fi
+  done
+}
+
 # Bring the Herdr window to the front. Never starts or restarts the app.
 herdr_front() {
   [ "$(pgrep -u "$(id -u)" -x Herdr | wc -l | tr -d ' ')" = 1 ] || fail "expected one running Herdr process owned by this account"

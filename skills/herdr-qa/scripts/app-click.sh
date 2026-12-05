@@ -40,6 +40,11 @@ if [ "$1" = "label" ]; then
     set -- "$px" "$py"
   fi
 fi
+case "$action" in
+  drag) shot_point_check "$sw" "$sh" "$1" "$2" "$3" "$4" ;;
+  scroll) shot_point_check "$sw" "$sh" "$1" "$2" ;;
+  *) shot_point_check "$sw" "$sh" "$1" "$2" ;;
+esac
 herdr_front
 require_active_space
 timeout 8 "$tool" "$action" "$@" "$sw" "$sh" || fail "$action did not complete"
