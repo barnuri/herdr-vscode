@@ -346,6 +346,21 @@ export function visibleTreeEntries(matches, parent, entries, showHidden, ignored
     && !(ignored?.(prefix + name)));
 }
 
+const naturalName = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
+
+// explorer.sortOrder: "default" lists folders first, "mixed" sorts folders and files together by
+// name, "filesFirst" lists files first. Any other value behaves as "default".
+/** @param {{name: string, dir: boolean}[]} entries @param {string} order @returns {{name: string, dir: boolean}[]} */
+export function sortTreeEntries(entries, order) {
+  const group = (dir) => {
+    if (order === "mixed") {
+      return 0;
+    }
+    return dir === (order !== "filesFirst") ? 0 : 1;
+  };
+  return [...entries].sort((a, b) => group(a.dir) - group(b.dir) || naturalName(a.name, b.name));
+}
+
 // VS Code's problem decorations: shared("herdr-vscode.checks") ({ [repoTop]: { items: [{ rel,
 // level }] } }) as a map of absolute path -> { level, count }. A file gets its own count; each
 // folder above it gets the worst level and the sum. "error" beats "warning".

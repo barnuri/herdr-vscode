@@ -6,7 +6,7 @@ import { TEXT, Icon, FileIcon, RootIcon, markColor, tint } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
-import { activeGuideLevel, cachedExcludeMatcher, excludedPath, indexedSiblings, visibleTreeEntries, treeKeyAction, compactChain, problemMarks, treePathDrag, treeTransferPath } from "./tree-core.js";
+import { activeGuideLevel, cachedExcludeMatcher, excludedPath, indexedSiblings, sortTreeEntries, visibleTreeEntries, treeKeyAction, compactChain, problemMarks, treePathDrag, treeTransferPath } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
 import { mergeProblemChecks } from "./explorer-core.js";
@@ -46,7 +46,6 @@ const LIST = `cd -- "$1" || exit 2; n=0; for p in * .[!.]* ..?*; do [ -e "$p" ] 
 /** @typedef {{keys: Set<string>, sources: string[], on: string|null, start: {x: number, y: number}, active: boolean, copy?: boolean, over: (DropTarget & {valid: boolean})|null}} DragState */
 
 /** @param {string} left @param {string} right @returns {number} */
-const natural = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
 
 /** @param {string} root @param {string} rel @returns {string} */
 const entryKey = (root, rel) => `${root}\0${rel}`;
@@ -73,8 +72,8 @@ function isOutside(event) {
 /** @param {string} rel @param {string} name @returns {string} */
 const childPath = (rel, name) => (rel ? `${rel}/${name}` : name);
 
-/** @param {string} stdout @returns {ListingEntry[]} */
-function parseListing(stdout) {
+/** @param {string} stdout @param {string} [order] explorer.sortOrder @returns {ListingEntry[]} */
+function parseListing(stdout, order = "default") {
   const fields = stdout.split("\0");
   const list = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -82,7 +81,7 @@ function parseListing(stdout) {
       list.push({ name: fields[i + 1], dir: fields[i] === "d" });
     }
   }
-  return list.sort((a, b) => Number(b.dir) - Number(a.dir) || natural(a.name, b.name));
+  return sortTreeEntries(list, order);
 }
 
 /** @param {string} rel @param {string} query @returns {number} */
@@ -344,7 +343,7 @@ export const explorerMethods = {
     if (result.code !== 0) {
       throw new Error(result.stderr.trim() || `Can't list ${dir}`);
     }
-    this.entries.set(entryKey(root, rel), parseListing(result.stdout));
+    this.entries.set(entryKey(root, rel), parseListing(result.stdout, getSetting("explorer", "sortOrder", "default")));
     if (!rel) {
       await this.loadIgnored(root);
     }

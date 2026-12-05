@@ -1,7 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampIndent, guideMode, rowPadding, guideX, guideLevels, activeGuideLevel, excludeMatcher, visibleTreeEntries, treeTransferPath, treePathDrag, treeFileReferenceItem } from "../shared/tree-core.js";
+import { clampIndent, guideMode, rowPadding, guideX, guideLevels, activeGuideLevel, excludeMatcher, visibleTreeEntries, treeTransferPath, treePathDrag, treeFileReferenceItem, sortTreeEntries } from "../shared/tree-core.js";
 import { shellQuote } from "../shared/terminal-core.js";
+
+test("explorer.sortOrder: default lists folders first, mixed interleaves, filesFirst lists files first", () => {
+  const entries = [{ name: "b.txt", dir: false }, { name: "src", dir: true }, { name: "a.txt", dir: false }, { name: "lib", dir: true }, { name: "10.md", dir: false }, { name: "2.md", dir: false }];
+  const names = (order) => sortTreeEntries(entries, order).map((entry) => entry.name);
+  assert.deepEqual(names("default"), ["lib", "src", "2.md", "10.md", "a.txt", "b.txt"]);
+  assert.deepEqual(names("mixed"), ["2.md", "10.md", "a.txt", "b.txt", "lib", "src"]);
+  assert.deepEqual(names("filesFirst"), ["2.md", "10.md", "a.txt", "b.txt", "lib", "src"]);
+  assert.deepEqual(names("unknown"), names("default"));
+  assert.equal(entries[0].name, "b.txt", "the input array is not reordered");
+});
+
+test("explorer.sortOrder mixed puts folders among files by name", () => {
+  const entries = [{ name: "zeta", dir: true }, { name: "alpha.txt", dir: false }, { name: "mid", dir: true }];
+  assert.deepEqual(sortTreeEntries(entries, "mixed").map((entry) => entry.name), ["alpha.txt", "mid", "zeta"]);
+  assert.deepEqual(sortTreeEntries(entries, "filesFirst").map((entry) => entry.name), ["alpha.txt", "mid", "zeta"]);
+});
 
 test("native tree drags preserve the source machine and raw absolute paths", () => {
   const paths = [treeTransferPath("/work tree/", "file name.txt"), treeTransferPath("/", "second.txt")];

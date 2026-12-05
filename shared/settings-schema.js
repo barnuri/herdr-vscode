@@ -88,6 +88,7 @@ export const SETTINGS = Object.freeze([
   { section: "files", key: "exclude", type: "object", default: {}, docDefault: "`{}`", description: "Folder-aware glob patterns hidden from Explorer, Files and Quick Open, inherited by Search" },
   { section: "files", key: "associations", type: "object", default: {}, docDefault: "`{}`", description: "File patterns mapped to the language (an extension, such as `\"html\"`) whose formatter and comment style they use, e.g. `{\"*.tpl\": \"html\"}`. `*` and `?` match within a name; a pattern with `/` matches the path" },
   { section: "explorer", key: "showHidden", type: "boolean", default: true, description: "Show hidden (dot) files in the Explorer and Files trees" },
+  { section: "explorer", key: "sortOrder", type: "enum", enum: ["default", "mixed", "filesFirst"], default: "default", description: "Explorer order: `\"default\"` (folders first), `\"mixed\"` (folders and files together) or `\"filesFirst\"`. Applies to folders loaded after the change" },
   { section: "explorer", key: "excludeGitIgnore", type: "boolean", default: false, description: "Hide the files and folders git ignores in the Explorer (off: dimmed)" },
   { section: "explorer", key: "indent", type: "number", default: 16, min: 0, max: 40, description: "Tree indent per level in px (0–40), Explorer, Files and Source Control trees" },
   { section: "explorer", key: "restoreWorkspace", type: "boolean", default: false, description: "Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo)" },
