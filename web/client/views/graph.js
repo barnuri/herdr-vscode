@@ -33,7 +33,7 @@ export default {
       for (const commit of model.commits) {
         const row = element("button", `graph-row${model.selected?.commit.hash === commit.hash ? " active" : ""}`);
         row.onclick = () => void vm.actions.select(commit.hash);
-        row.append(element("span", "graph-lane", "●"), element("span", "graph-subject", commit.subject), element("span", "graph-author", commit.author), element("span", "graph-age", commit.age), element("code", "graph-sha", commit.short));
+        row.append(element("span", "graph-lane", "●"), element("span", "graph-subject", commit.subject), ...commit.labels.map((label) => element("span", `graph-label graph-label-${label.kind}`, label.name)), element("span", "graph-author", commit.author), element("span", "graph-age", commit.age), element("code", "graph-sha", commit.short));
         list.append(row);
       }
       if (!model.busy && !model.commits.length) list.append(element("div", "view-empty", "No commits match the search."));
