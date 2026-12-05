@@ -206,6 +206,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `polling.linksMs` | `300` | File-link existence check interval in milliseconds |
 | `browser.enabled` | `true` | Web Browser: stream a Chromium browser in the web workbench. Off closes active browser sessions |
 | `browser.favPages` | 3 starter favorites | Browser favorites `{id, name, url}`. Edited in the Browser view, not in the Settings editor; a direct edit of settings.json counts as an external change |
+| `browser.tailnetPeers` | `[]` (every peer on the tailnet) | Web Browser: Tailscale IPs or MagicDNS names allowed to open the Browser over the tailnet. Empty allows every peer. Edited in settings.json only |
 | `diffEditor.ignoreTrimWhitespace` | `false` | Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on |
 | `window.title` | `""` | Native window title template. Use VS Code variables like `${activeEditorShort}`, `${separator}`, and `${rootName}`. Empty uses the Herdr default. |
 | `window.titleSeparator` | `" — "` on macOS, `" - "` elsewhere | Text for `${separator}` between nonempty parts of the window title |

@@ -44,6 +44,7 @@ const readers = (/** @type {{section: string, key: string}} */ spec) => SOURCES.
 // Settings the web server reads straight from the settings.json snapshot, not through host.settings.get.
 const SERVER_READERS = new Map([
   ["browser.enabled", { file: "web/server/browser-favorites.js", pattern: /settings\?\.\[FAVORITES_SECTION\]\?\.enabled/u }],
+  ["browser.tailnetPeers", { file: "web/server/server.js", pattern: /settings\?\.\[FAVORITES_SECTION\]\?\.tailnetPeers/u }],
   ["browser.favPages", { file: "web/server/browser-favorites.js", pattern: /host\.settings\.update\(FAVORITES_SECTION, FAVORITES_KEY/u }],
 ]);
 
