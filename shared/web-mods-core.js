@@ -1,6 +1,7 @@
 import { workspaceProblems, countProblems, parsePorts } from "./panel-core.js";
 import { portVisible } from "./ports-core.js";
 import { channelLines, outputPath, OUTPUT_MAX_LINES } from "./output-core.js";
+import { mergeLspChecks } from "./lsp-core.js";
 
 export const ACTIVITY_ITEMS = Object.freeze([
   { id: "explorer", icon: "files", title: "Explorer (⌘⇧E)", name: "Explorer" },
@@ -94,7 +95,7 @@ export function statusModel(host, live = null) {
   const roots = /** @type {Array<{ name?: string, path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, any>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
   const ci = /** @type {Record<string, any>} */ (host.shared.get(CI_KEY) ?? {});
-  const checks = /** @type {Record<string, any>} */ ({ ...host.shared.get(CHECKS_KEY), ...host.shared.get(LSP_KEY) });
+  const checks = mergeLspChecks(/** @type {Record<string, any>} */ (host.shared.get(CHECKS_KEY) ?? {}), /** @type {Record<string, any>} */ (host.shared.get(LSP_KEY) ?? {}));
   const problems = countProblems(workspaceProblems(roots, git, ci), checks);
   const root = roots[0];
   const repo = root ? (git[root.path] ?? live) : null;
@@ -126,7 +127,7 @@ export async function panelModel(host) {
   const roots = /** @type {Array<{ name: string, path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, any>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
   const ci = /** @type {Record<string, any>} */ (host.shared.get(CI_KEY) ?? {});
-  const checks = /** @type {Record<string, any>} */ (host.shared.get(CHECKS_KEY) ?? {});
+  const checks = mergeLspChecks(/** @type {Record<string, any>} */ (host.shared.get(CHECKS_KEY) ?? {}), /** @type {Record<string, any>} */ (host.shared.get(LSP_KEY) ?? {}));
   const problems = workspaceProblems(roots, git, ci);
   for (const [root, entry] of Object.entries(checks)) {
     for (const item of /** @type {{ rel: string, line?: number, level?: string, message?: string }[]} */ (entry?.items ?? [])) {

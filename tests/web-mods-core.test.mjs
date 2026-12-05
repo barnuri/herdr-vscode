@@ -82,6 +82,20 @@ test("panel model combines shared problems and filtered listening ports", async 
   assert.deepEqual(model.ports.map((port) => port.port), [3000]);
 });
 
+test("panel and status models merge LSP diagnostics with task checks on the same root", async () => {
+  const host = createFakeHost({
+    shared: {
+      "herdr-vscode.workspace": { roots: [{ name: "repo", path: "/r" }] },
+      "herdr-vscode.checks": { "/r": { items: [{ rel: "a.js", line: 4, level: "error", message: "bad" }] } },
+      "herdr-vscode.lsp.diagnostics": { "/r": { "b.ts": [{ rel: "b.ts", line: 2, level: "warning", message: "lsp warn" }] } },
+    },
+    exec: () => ({ stdout: "" }),
+  });
+  const model = await panelModel(host);
+  assert.deepEqual(model.problems.map((problem) => problem.text).toSorted(), ["a.js:4 bad", "b.ts:2 lsp warn"]);
+  assert.deepEqual(statusModel(host), { folder: "repo", branch: null, ahead: 0, behind: 0, changed: null, errors: 1, warnings: 1, ports: 0 });
+});
+
 test("shared action model and static presentation data stay host-testable", async () => {
   const host = createFakeHost({ pickedFolder: "/picked" });
   await runWebAction(host, { panel: "ports" });
