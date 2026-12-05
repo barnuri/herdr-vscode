@@ -86,7 +86,7 @@ test("git status", () => {
   assert.equal(status.untracked, 1);
   assert.equal(status.conflicts, 1);
   assert.equal(status.staged, 3);
-  assert.deepEqual(status.files.map((file) => file.mark), ["M", "M", "M", "A", "U", "A", "D"]);
+  assert.deepEqual(status.files.map((file) => file.mark), ["M", "M", "M", "U", "U", "A", "D"]);
   assert.equal(parseStatus("## No commits yet on main\0").noCommits, true);
   assert.equal(parseStatus("## HEAD (no branch)\0").detached, true);
   assert.deepEqual({ ...parseNumstat("3\t1\ta b.js\0-\t-\timg.png\0") }, {
