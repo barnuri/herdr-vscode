@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, fileEditorText, fileViewKey } from "../shared/web-views-core.js";
+import { createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey } from "../shared/web-views-core.js";
 import { createFakeHost } from "./fake-host.mjs";
 
 const root = { name: "repo", path: "/repo", on: null };
@@ -143,4 +143,21 @@ test("tabs vm drops the draft when the tab closes and ignores drafts of closed t
   tabs.setDraft(a.id, { text: "x", savedText: "y" });
   assert.equal(tabs.isDirty(a.id), false);
   assert.equal(tabs.draft(a.id), null);
+});
+
+test("a diff open adds one diff tab per repo, path and side, and keeps file tabs", () => {
+  const vm = createTabsVm(createFakeHost());
+  const file = vm.open({ root, rel: "src/a.js" });
+  const work = vm.open(diffTab({ repo: "/repo", path: "src/util.js", staged: false }));
+  assert.equal(work.kind, "diff");
+  assert.equal(work.title, "util.js (Working Tree)");
+  assert.equal(work.repo, "/repo");
+  assert.equal(work.rel, "src/util.js");
+  assert.equal(vm.state.active, work.id);
+  const index = vm.open(diffTab({ repo: "/repo", path: "src/util.js", staged: true }));
+  assert.equal(index.title, "util.js (Index)");
+  assert.notEqual(index.id, work.id);
+  vm.open(diffTab({ repo: "/repo", path: "src/util.js" }));
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [file.id, index.id, work.id]);
+  assert.equal(vm.state.active, work.id);
 });

@@ -1,10 +1,11 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { clickActivity, commandForKey, initialShell, restoreActivity, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
-import { createTabsVm } from "/shared/web-views-core.js";
+import { createTabsVm, diffTab } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon } from "./icons.js";
 import { viewById } from "./views/index.js";
+import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
@@ -140,6 +141,8 @@ function openFile(file) {
   void renderEditor(tab);
 }
 
+element("sidebar-body").addEventListener(OPEN_DIFF_EVENT, (event) => openFile(diffTab(/** @type {CustomEvent} */ (event).detail)));
+
 function context(extra = {}) {
   return {
     host,
@@ -256,6 +259,10 @@ async function renderEditor(tab = tabs.state.tabs.find((entry) => entry.id === t
   tabsDispose = dispose(tabsDispose);
   element("tabs").replaceChildren();
   tabsDispose = await mountView("tabs", element("tabs"));
+  if (tab?.kind === "diff") {
+    editorDispose = await mountDiffTab(editorBody, { host, repo: tab.repo, path: tab.rel, staged: tab.staged, onClose: () => { tabs.close(tab.id); void renderEditor(); } });
+    return;
+  }
   if (tab) {
     const view = viewById(tab.view || "files");
     editorDispose = view ? await mountView(view.id, editorBody, { onTitle: (title) => { tab.title = title; } }) : null;

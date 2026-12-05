@@ -221,6 +221,19 @@ export function createQuickOpenVm(host) {
   return Object.assign(model, { load, search });
 }
 
+// Editor tab for the diff of one Source Control change. One tab per repo, path and side.
+export function diffTab({ repo, path, staged = false }) {
+  return {
+    id: `diff:${repo}:${staged ? "index" : "worktree"}:${path}`,
+    kind: "diff",
+    repo,
+    rel: path,
+    path: joinPath(repo, path),
+    staged,
+    title: `${path.split("/").pop()} (${staged ? "Index" : "Working Tree"})`,
+  };
+}
+
 export function createTabsVm(host, key = TABS_KEY) {
   const stored = host.shared.get(key);
   const model = createModel({ tabs: Array.isArray(stored?.tabs) ? stored.tabs : [], active: stored?.active || null, dirty: {} });
