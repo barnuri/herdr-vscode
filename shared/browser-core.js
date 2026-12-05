@@ -13,6 +13,7 @@ export function normalizeBrowserUrl(input, fallback = DEFAULT_BROWSER_URL) {
   return parsed.href;
 }
 
+/** @param {string} value */
 function encodeUtf8Base64Url(value) {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
@@ -22,6 +23,7 @@ function encodeUtf8Base64Url(value) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
+/** @param {string} value */
 function decodeUtf8Base64Url(value) {
   const base64 = String(value).replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
@@ -75,6 +77,7 @@ export function createBrowserViewModel(host, { initialUrl = DEFAULT_BROWSER_URL 
 
   return {
     snapshot,
+    /** @param {unknown} input */
     async navigate(input) {
       busy = true;
       error = "";

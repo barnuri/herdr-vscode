@@ -1,5 +1,5 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { h_flex } from "gpui-base";
 import { theme, run } from "herdr";
 import { TEXT, viewRoot } from "./ui.js";
 import { EMPTY_SHORTCUTS } from "./web-mods-core.js";

@@ -17,6 +17,9 @@ export const MAX_FAVORITE_URL = 2048;
 export const MAX_FAVORITE_ID = 64;
 export const MAX_FAVORITES_BODY_BYTES = 64 * 1024;
 
+// The mod runtime's type lib declares neither URL nor TextEncoder: read them from globalThis, as encoding-core.js does.
+const { URL, TextEncoder } = /** @type {any} */ (globalThis);
+
 const ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
 const CONTROL_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 

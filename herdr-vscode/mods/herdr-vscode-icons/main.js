@@ -1,5 +1,5 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { h_flex } from "gpui-base";
 import { theme, appHome, readTextFile } from "herdr";
 import { FileIcon, TEXT, viewRoot } from "./ui.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
