@@ -5,7 +5,8 @@ import { TERMINAL_ACTION_KEY, requestEditorSelection } from "./terminal-core.js"
 import { toast } from "./log.js";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands, withoutMissingRecent } from "./quickopen-core.js";
+import { spaceFor } from "./projects-web-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands, withoutMissingRecent, mergeRecent, withRecentFolder, RECENT_FOLDERS_KEY } from "./quickopen-core.js";
 import { paletteAction, parseManifests } from "./keybindings-core.js";
 import { grepArgs, parseGrep, matchSnippet, searchExcludeMap } from "./search-core.js";
 import { CHECK_SIBLINGS_SCRIPT, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
@@ -169,6 +170,7 @@ const withoutFile = (/** @type {any} */ list, /** @type {any} */ file) => list.f
 export const quickMethods = {
   initQuick(/** @type {any} */ options, /** @type {any} */ cx) {
     this.quick = true;
+    this.recentOnly = Boolean(options.goto?.recent);
     this.editorTarget = options.goto?.pane ?? null;
     const panel = /** @type {{shown?:string|null}|null} */ (shared("herdr-vscode.panel"));
     this.terminalTarget = options.goto?.terminal ?? panel?.shown ?? null;
@@ -555,7 +557,7 @@ export const quickMethods = {
   recentFiles() {
     const live = new Map(this.roots().map((/** @type {any} */ root) => [root.path, root]));
     return /** @type {any[]} */ (shared(RECENT_KEY) ?? []).filter((/** @type {any} */ entry) => entry?.root?.path && entry.rel && (live.size === 0 || live.has(entry.root.path)))
-      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? live.get(entry.root.path) ?? entry.root, rel: entry.rel, on: live.get(entry.root.path)?.on ?? entry.on ?? null }));
+      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? live.get(entry.root.path) ?? entry.root, rel: entry.rel, on: live.get(entry.root.path)?.on ?? entry.on ?? null, at: entry.at ?? 0 }));
   },
 
   // The rows for the current query: { kind, group?, label runs, description runs, icon, … }.
@@ -699,6 +701,21 @@ export const quickMethods = {
     });
   },
 
+  // File: Open Recent: the last 10 files and folders together, newest first.
+  recentRows(/** @type {QuickFile[]} */ files, /** @type {any} */ query) {
+    const rows = mergeRecent(files, shared(RECENT_FOLDERS_KEY) ?? []);
+    if (!rows.length) {
+      return note("No recently opened files or folders.");
+    }
+    return rows.map((/** @type {any} */ row, /** @type {number} */ index) => {
+      const group = index === 0 ? "recently opened" : null;
+      if (row.kind === "folder") {
+        return { kind: "folder", key: row.key, folder: row.entry, group, icon: { ui: "folder" }, label: plain(row.entry.name ?? baseName(row.entry.path)), desc: plain(row.entry.path), recent: true };
+      }
+      return { ...this.fileRow(row.entry, group, [], query), recent: true };
+    });
+  },
+
   fileRows(/** @type {any} */ query) {
     const recent = this.recentFiles().filter((/** @type {QuickFile} */ file) => {
       const rule = this.discoveryRules.get(JSON.stringify([file.root.path, file.on ?? null]));
@@ -706,6 +723,9 @@ export const quickMethods = {
       return !excludedPath(matches, file.rel, true, rule?.hasSibling ?? (() => false));
     });
     if (!query.text) {
+      if (this.recentOnly) {
+        return this.recentRows(recent, query);
+      }
       if (!recent.length) {
         return note("No recently opened files. Type to search every repo, or ? for help.");
       }
@@ -735,12 +755,23 @@ export const quickMethods = {
 
   remember(/** @type {any} */ file) {
     const rest = withoutFile(shared(RECENT_KEY) ?? [], file);
-    setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel, on: file.on ?? null }, ...rest].slice(0, MAX_RECENT_FILES));
+    setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel, on: file.on ?? null, at: Date.now() }, ...rest].slice(0, MAX_RECENT_FILES));
   },
 
   forget(/** @type {any} */ file, /** @type {any} */ cx) {
     setShared(RECENT_KEY, withoutFile(shared(RECENT_KEY) ?? [], file));
     this.refresh(cx);
+  },
+
+  // The same action as Projects: the space already working in the folder, else a new space.
+  openFolder(/** @type {any} */ folder) {
+    setShared(RECENT_FOLDERS_KEY, withRecentFolder(shared(RECENT_FOLDERS_KEY) ?? [], { path: folder.path, name: folder.name ?? baseName(folder.path) }, Date.now()));
+    const space = spaceFor(folder, spaces());
+    if (space) {
+      run("space.select", { id: space.id });
+      return;
+    }
+    run("space.new", { folder: folder.path, name: folder.name ?? baseName(folder.path) });
   },
 
   openFile(/** @type {any} */ file, /** @type {any} */ line, /** @type {any} */ col, /** @type {any} */ side) {
@@ -765,6 +796,9 @@ export const quickMethods = {
     this.close();
     if (row.kind === "file" || row.kind === "line") {
       return this.openFile(row.file, row.line, row.col, side);
+    }
+    if (row.kind === "folder") {
+      return this.openFolder(row.folder);
     }
     if (row.kind !== "command") {
       return;

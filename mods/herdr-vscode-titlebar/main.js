@@ -79,6 +79,10 @@ class HerdrVscodeTitlebar extends View {
       setShared(SAVE_ALL_KEY, Number(shared(SAVE_ALL_KEY) ?? 0) + 1);
       return;
     }
+    if (command === "openRecent") {
+      this.openGoto("", true);
+      return;
+    }
     if (Object.hasOwn(HerdrVscodeTitlebar.GOTO_PREFIXES, command)) {
       this.openGoto(/** @type {Record<string, string>} */ (HerdrVscodeTitlebar.GOTO_PREFIXES)[command]);
     }
@@ -108,14 +112,14 @@ class HerdrVscodeTitlebar extends View {
   }
 
   // Quick Open sits over the command center, like VS Code's.
-  openGoto(query = "") {
+  openGoto(query = "", recent = false) {
     const width = Math.round(Math.min(HerdrVscodeTitlebar.QUICK_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.QUICK_MIN_WIDTH, /** @type {any} */ (this).width * HerdrVscodeTitlebar.QUICK_WIDTH_RATIO)));
     const height = QO_HEAD + QO_ROWS * QO_ROW + HerdrVscodeTitlebar.QUICK_PADDING;
     const center = getSetting("quickOpen", "position", "top") === "center";
     const focus = focused();
     openOverlay({
       mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height,
-      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query, pane: focus?.pane ?? null, terminal: focus?.shown ?? focus?.terminal ?? null } },
+      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query, recent, pane: focus?.pane ?? null, terminal: focus?.shown ?? focus?.terminal ?? null } },
     });
   }
 

@@ -471,3 +471,30 @@ export function withoutMissingRecent(recent, missing) {
   const gone = new Set(missing.map(recentKey));
   return recent.filter((entry) => !gone.has(recentKey(entry)));
 }
+
+export const RECENT_FOLDERS_KEY = "herdr-vscode.goto.recentFolders";
+export const MAX_RECENT_ROWS = 10;
+
+// Folders opened as a space: the folder first, no repeats, at most `max`. Entries: { path, name, at }.
+/** @param {{path: string, name?: string, at?: number}[]} recent @param {{path: string, name?: string}} folder @param {number} now @param {number} [max] */
+export function withRecentFolder(recent, folder, now, max = MAX_RECENT_ROWS) {
+  return [{ path: folder.path, name: folder.name, at: now }, ...recent.filter((entry) => entry.path !== folder.path)].slice(0, max);
+}
+
+// Open Recent: files and folders in one list, newest first (`at` in ms; an entry without it is oldest),
+// no repeats, at most `max` rows. Each row: { kind: "file" | "folder", entry, at, key }.
+/** @param {any[]} files @param {any[]} folders @param {number} [max] */
+export function mergeRecent(files, folders, max = MAX_RECENT_ROWS) {
+  const rows = [
+    ...files.map((entry) => ({ kind: "file", entry, at: entry?.at ?? 0, key: recentKey(entry) })),
+    ...folders.map((entry) => ({ kind: "folder", entry, at: entry?.at ?? 0, key: JSON.stringify(["folder", entry?.path ?? null]) })),
+  ];
+  const seen = new Set();
+  return rows.sort((a, b) => b.at - a.at).filter((row) => {
+    if (seen.has(row.key)) {
+      return false;
+    }
+    seen.add(row.key);
+    return true;
+  }).slice(0, max);
+}
