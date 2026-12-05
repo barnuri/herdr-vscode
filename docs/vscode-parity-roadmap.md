@@ -11,15 +11,16 @@ before you start an item, so that names, keys and settings match VS Code.
 
 ## 1. Status
 
-**303 features: Done 204, Partial 12, Missing (feasible) 0, Blocked by API 87.**
-**Must (110): Done 73 (66%), Partial 16, Missing 0, Blocked 21. Done or Partial: 89 (81%).
-Highest Must coverage the current API allows: 89 of 110 (81%).** (2026-12-01, re-rated against master.)
+**303 features: Done 202, Partial 14, Not Done 1, Blocked by API 86.**
+**Must (110): Done 83 (75%), Partial 4, Not Done 0, Blocked 23. Done or Partial: 87 (79%).
+Highest Must coverage the current API allows: 87 of 110 (79%).** (2026-12-05, recounted from the rows in section 2: `tests/roadmap-status.test.mjs` fails when the numbers drift.)
 
 Status values:
 
 - **Done**: works like VS Code for daily use.
 - **Partial**: a part works. The evidence column says what is missing.
 - **Missing**: not there, and the current Herdr API is enough to build it.
+- **Not Done**: not there, and no Herdr API makes it possible or useful. The evidence column says why.
 - **Blocked**: needs a Herdr API that does not exist yet. Section 5 names the upstream PR or issue.
 
 Phase values: `P0`..`P5` (section 3), `Later` (feasible, low value, no phase yet), `-` (done).
@@ -45,7 +46,7 @@ gives the feature, not our mods.
 | ED-10 | Auto-closing pairs | Must | Done | matching brackets and braces close from the editor change event; live toggle: `features.autoClosingPairs`; evidence: `shared/edit-core.js:442` | - |
 | ED-11 | Bracket matching and jump | Must | Blocked | no decorations, no caret event; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js`; wired: mods/herdr-vscode-files/ | P4 (#1239, #1411) |
 | ED-12 | Bracket pair colours and guides | Should | Blocked | no decorations; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js`; wired: mods/herdr-vscode-files/ | P4 (#1239) |
-| ED-13 | Indent guides | Should | Blocked | no editor drawing hook; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js`; wired: mods/herdr-vscode-files/ | P4 (#1239) |
+| ED-13 | Indent guides | Should | Blocked | `EditorState` in `gpui-kit.d.ts` has no decoration or drawing method and no host provides `setEditorDecorations` (`shared/caps-editor-decorations.js:8`), so the guides cannot draw; `indentGuides` is wired to start when the capability appears (`mods/herdr-vscode-files/preview.js:1152`, `shared/editor-wiring-core.js:159`); not verified visually: it needs the upstream API first; prepared: `shared/editor-capabilities-core.js` | P4 (#1239) |
 | ED-14 | Sticky Scroll | Should | Blocked | no scroll / visible range; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js`; wired: mods/herdr-vscode-files/ | P4 (#1315, #1239) |
 | ED-15 | Code folding | Must | Done | native brace folding is enabled in the editor and applies live through `features.editorFolding`; evidence: `mods/herdr-vscode-files/preview.js:769` | - |
 | ED-16 | Minimap | Nice | Blocked | no editor API; `editor.minimap` stored, not applied; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: `shared/editor-capabilities-core.js`; wired: mods/herdr-vscode-files/ | P4 |
@@ -238,7 +239,7 @@ glue (#1411). The P4 LSP spike tests a workaround first.
 | TM-06 | Persistent sessions | Should | Done | Herdr keeps terminals across restarts; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
 | TM-07 | Link detection | Must | Done | Native Cmd-click opens verified local text files at the reported line and column via `mods/herdr-vscode-files/link.js`. Unsupported paths pass to Herdr. Custom links and `tools/hv` forward file coordinates. | Exact rendered Markdown anchor scrolling needs a Herdr API. |
 | TM-08 | Copy, paste, select all | Must | Done | Herdr; evidence: `mods/herdr-vscode-panel/main.js:27` | - |
-| TM-09 | Find in terminal | Must | Done | Herdr `terminal.search`; evidence: `mods/herdr-vscode-panel/main.js:3` | - |
+| TM-09 | Find in terminal | Must | Done | the panel's find bar reads the scrollback with `terminalRows` and selects the current match with `terminal.select` `at`/`to`/`mode`; evidence: `mods/herdr-vscode-panel/main.js:966-991`, `shared/terminal-find-core.js:152`, `tests/terminal-find-core.test.mjs` | - |
 | TM-10 | Run selected text / file | Should | Done | Run Active File and Run Selected Text submit to the targeted terminal through `hc send`. Run Selected Text reads only the invoking editor's selection on request. Both wait for protected drafts. | - |
 | TM-11 | Shell integration marks | Should | Blocked | no output events (#1597); evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-terminal-core.js; wired: mods/herdr-vscode-panel/main.js | P4 (#1597) |
 | TM-12 | Run recent command / directory | Should | Done | Run Recent Terminal Command reads shell history and sends the selected command; evidence: `shared/terminal-core.js:35` | - |
@@ -336,7 +337,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | RM-02 | Port settings | Nice | Done | `ports.visible` filters the Ports view by port, range or process name; evidence: `shared/ports-core.js:1` | - |
 | RM-03 | Remote - SSH | Should | Done | remote machines are available in Explorer, file operations and repository targeting; evidence: `shared/ws.js:2` | - |
 | RM-04 | Dev Containers | Should | Blocked | Docker discovery cannot attach or target an existing terminal because Herdr exposes no Docker or remote command-target lifecycle API; a local `docker` CLI can list containers only, not reopen the workspace through that target; exact missing API: remote workspace target plus terminal attach/session creation; evidence: `shared/parity-workarounds.js:47` | Later |
-| RM-05 | WSL | Nice | Blocked | Herdr exposes no Windows/WSL machine target or interop command on this macOS host; exact missing API: remote machine selection and command/terminal attach for `wsl.exe`; evidence: `shared/parity-workarounds.js:52` | Later |
+| RM-05 | WSL | Nice | Blocked | Herdr 0.1.19 runs terminals, agents and file operations in the selected WSL distro on Windows hosts (see `docs/upstream-watch.md`). This macOS host has no WSL, so nothing can be tested here, and Herdr exposes no API for a mod to target a distro from another host; exact missing API: remote machine selection and command/terminal attach for `wsl.exe`; evidence: `shared/parity-workarounds.js:52` | Later |
 | RM-06 | Remote tunnels and web | Nice | Done | SSH forwarding command support plus the authenticated tokenized web workbench, terminal host, and WebSocket RPC server cover remote web use; evidence: `mods/herdr-vscode-panel/main.js:1051`, `web/server/server.js:31`, `web/client/shell.js:13` | - |
 | RM-07 | Remote indicator | Nice | Done | machine name in status/main.js; evidence: `mods/herdr-vscode-panel/main.js:23` | - |
 
@@ -366,7 +367,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | TH-04 | File icon themes | Should | Done | herdr-vscode-icons; evidence: `shared/theme-core.js:4` | - |
 | TH-05 | Product icon themes | Nice | Blocked | Herdr UI icons; evidence: `~/.config/herdr-app/herdr.d.ts:1`; prepared: shared/blocked-icons-core.js; wired: mods/herdr-vscode-icons/main.js | Later |
 | TH-06 | Fonts | Must | Done | `editor.font*`, Herdr font settings; evidence: `shared/theme-core.js:4` | - |
-| TH-07 | Window zoom | Must | Done | Herdr `app.zoom_in/out`; evidence: `shared/theme-core.js:1` | - |
+| TH-07 | Window zoom | Must | Done | Herdr's own `app.zoom_in`, `app.zoom_out` and `app.zoom_reset` commands; the palette lists them as View: Zoom In / Zoom Out / Reset Zoom; evidence: `mods/herdr-vscode-titlebar/quickopen.js:119-121` | - |
 
 ### WB - Workbench layout
 
@@ -452,7 +453,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 
 | ID | Feature | Imp | Status | Evidence | Phase |
 | --- | --- | --- | --- | --- | --- |
-| AI-01 | Chat view | Should | Done | web Chat lists terminal-backed agent sessions and displays live transcript history; no native hosted-chat transcript API is required | - |
+| AI-01 | Chat view | Should | Done | desktop: an agent runs in a terminal, and Running lists the sessions and Quick Chat opens or focuses one (AI-06, AI-07); web: the Chat view in the activity bar lists terminal-backed agent sessions and shows the live transcript; no native hosted-chat transcript API is required; evidence: `web/client/shell.js:20,469`, `shared/web-shell-core.js:28` | - |
 | AI-02 | Inline chat | Should | Blocked | no inline widget at the caret; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-files/main.js | P4 (#1411) |
 | AI-03 | Next edit suggestions | Nice | Blocked | no ghost text (#1583); evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-files/main.js | P4 (#1583) |
 | AI-04 | Context attachment | Should | Partial | Files offers **Copy @file reference** for manual paste. Herdr's paste command targets the focused terminal, so no direct insert is offered. | Addressed paste without Enter |
