@@ -11,7 +11,7 @@ import net from "net";
 import {
   serverFor, encodeMessage, FrameDecoder, initializeRequest, request, didOpen, didChange, positionParams,
   positionAt, wordAt, diagnosticsToItems, locationRows, symbolRows, workspaceEditFiles, applyEdits,
-  lspRootFor, lspFailed, lspMayStart,
+  lspRootFor, lspFailed, lspMayConnect, LSP_OFF_MESSAGE,
 } from "./lsp-core.js";
 import { workspace, active, spaceCtx } from "./ws.js";
 import { TEXT } from "./ui.js";
@@ -55,7 +55,7 @@ function publishDiagnostics(root, key, files) {
 /** @param {string} key @param {string} root @param {any} server @param {any} cx */
 async function bridgePort(key, root, server, cx) {
   if (!featureEnabled("lsp")) {
-    throw new Error("Language-server integration is disabled in Settings");
+    throw new Error(LSP_OFF_MESSAGE);
   }
   const known = /** @type {Record<string, number>} */ (shared(PORTS_KEY) ?? {})[key];
   if (known) {
@@ -116,7 +116,7 @@ export const lspMethods = {
     }
     const key = `${server.id}:${file.root}`;
     if (!this.lsp || this.lsp.key !== key) {
-      if (!lspMayStart(failures, key)) {
+      if (!lspMayConnect(featureEnabled("lsp"), failures, key)) {
         return;
       }
       this.lspConnect(key, file.root, server, cx);
@@ -234,7 +234,7 @@ export const lspMethods = {
   /** @param {string} command @param {any} cx */
   lspCommand(command, cx) {
     if (!this.lsp?.ready || !this.lsp.doc) {
-      toast(MOD, /** @type {any} */ ({ title: "Language server", body: this.file && serverFor(this.file.rel) ? "The language server is still starting." : "No language server for this file (TypeScript, JavaScript and Python only)." }));
+      toast(MOD, /** @type {any} */ ({ title: "Language server", body: !featureEnabled("lsp") ? LSP_OFF_MESSAGE : this.file && serverFor(this.file.rel) ? "The language server is still starting." : "No language server for this file (TypeScript, JavaScript and Python only)." }));
       return;
     }
     const text = this.editor ? this.editor.value() : this.text;

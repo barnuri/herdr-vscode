@@ -56,6 +56,12 @@ export function lspFailed(state, key, max = LSP_MAX_FAILURES) {
 /** @param {Map<string, number>} state @param {string} key @param {number} [max] @returns {boolean} */
 export const lspMayStart = (state, key, max = LSP_MAX_FAILURES) => (state.get(key) ?? 0) < max;
 
+// features.lsp off: no new bridge start. A connection that is already up keeps running.
+export const LSP_OFF_MESSAGE = "Language server is off: turn on features.lsp in Settings (⌘,).";
+
+/** @param {boolean} enabled @param {Map<string, number>} state @param {string} key @param {number} [max] @returns {boolean} */
+export const lspMayConnect = (enabled, state, key, max = LSP_MAX_FAILURES) => enabled && lspMayStart(state, key, max);
+
 /** @param {string} rel @returns {LspServer | null} */
 export function serverFor(rel) {
   const ext = String(rel ?? "").split(".").pop()?.toLowerCase() ?? "";

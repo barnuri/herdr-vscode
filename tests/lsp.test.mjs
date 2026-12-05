@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   encodeMessage, FrameDecoder, positionAt, offsetAt, wordAt, serverFor, diagnosticsToItems, mergeLspChecks,
   locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest, normalizeTextEdits,
-  lspRootFor, lspFailed, lspMayStart,
+  lspRootFor, lspFailed, lspMayStart, lspMayConnect, LSP_OFF_MESSAGE,
 } from "../shared/lsp-core.js";
 
 test("encodeMessage counts bytes, not characters", () => {
@@ -140,4 +140,12 @@ test("lspFailed toasts once and stops retrying after 3 failures", () => {
   assert.deepEqual(lspFailed(state, "k"), { toast: false, retry: false });
   assert.equal(lspMayStart(state, "k"), false);
   assert.equal(lspMayStart(state, "other"), true);
+});
+
+test("features.lsp off blocks new bridge starts and names the setting", () => {
+  const state = new Map();
+  assert.equal(lspMayConnect(false, state, "k"), false);
+  assert.equal(state.has("k"), false);
+  assert.equal(lspMayConnect(true, state, "k"), true);
+  assert.match(LSP_OFF_MESSAGE, /features\.lsp/);
 });
