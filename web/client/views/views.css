@@ -33,12 +33,17 @@
 .file-save { min-width: 56px; min-height: 32px; }
 .file-save:disabled { opacity: .45; cursor: default; }
 .code-scroll { display: grid; grid-template-columns: auto minmax(0, 1fr); height: calc(100% - 44px); overflow: hidden; background: var(--bg); }
-.code-scroll pre, .file-editor { margin: 0; padding: 10px 0; line-height: 20px; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.code-scroll pre, .file-editor { margin: 0; padding: 10px 0; font: var(--code-size, 14px)/var(--code-line, 21.7px) var(--code-font, "JetBrains Mono", ui-monospace, Menlo, monospace); }
 .line-numbers { position: relative; min-width: 48px; padding-right: 10px !important; text-align: right; color: var(--muted); background: var(--bg); user-select: none; overflow: hidden; }
-.file-editor { position: relative; width: 100%; height: 100%; resize: none; border: 0; outline: 0; padding-left: 12px !important; padding-right: 18px !important; color: transparent; caret-color: var(--fg); background: transparent; white-space: pre; overflow: auto; tab-size: 4; }
+.file-editor { position: relative; width: 100%; height: 100%; resize: none; border: 0; outline: 0; padding-left: 12px !important; padding-right: 18px !important; color: transparent; caret-color: var(--fg); background: transparent; white-space: pre; overflow: auto; tab-size: var(--tab-size, 4); }
 .file-editor::selection { background: #264f78cc; color: transparent; }
 .editor-stack { position: relative; min-width: 0; height: 100%; background: var(--bg); }
-.file-highlight { position: absolute; inset: 0; margin: 0; padding-left: 12px !important; padding-right: 18px !important; color: var(--fg); white-space: pre; overflow: hidden; pointer-events: none; tab-size: 4; }
+.file-highlight { position: absolute; inset: 0; margin: 0; padding-left: 12px !important; padding-right: 18px !important; color: var(--fg); white-space: pre; overflow: hidden; pointer-events: none; tab-size: var(--tab-size, 4); }
+.code-scroll.code-wrap .file-editor, .code-scroll.code-wrap .file-highlight { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-scroll.code-wrap .file-highlight { padding-right: calc(18px + var(--scrollbar-width, 0px)) !important; }
+.code-scroll.no-line-numbers { grid-template-columns: minmax(0, 1fr); }
+.code-scroll.no-line-numbers .line-numbers { display: none; }
+.code-scroll.no-line-numbers.with-blame { grid-template-columns: auto minmax(0, 1fr); }
 .tok-comment { color: var(--tok-comment); } .tok-string { color: var(--tok-string); } .tok-number { color: var(--tok-number); } .tok-keyword { color: var(--tok-keyword); }
 .tok-type { color: var(--tok-type); } .tok-fn { color: var(--tok-fn); } .tok-constant { color: var(--tok-constant); } .tok-key { color: var(--tok-key); } .tok-tag { color: var(--tok-tag); }
 .tok-control { color: var(--tok-control); } .tok-variable { color: var(--tok-variable); } .tok-constvar { color: var(--tok-constvar); } .tok-regexp { color: var(--tok-regexp); } .tok-escape { color: var(--tok-escape); }
@@ -51,7 +56,7 @@
 .code-scroll[hidden], .markdown-preview[hidden], .find-bar[hidden], .blame-gutter[hidden] { display: none; }
 .code-scroll.with-blame { grid-template-columns: auto auto minmax(0, 1fr); }
 .blame-gutter { width: 170px; padding: 10px 0; overflow: hidden; background: var(--bg); border-right: 1px solid var(--border); user-select: none; }
-.blame-row { height: 20px; padding: 0 8px; border-left: 2px solid transparent; font: 11px/20px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blame-row { height: var(--code-line, 21.7px); padding: 0 8px; border-left: 2px solid transparent; font: 11px/var(--code-line, 21.7px) var(--code-font, "JetBrains Mono", ui-monospace, Menlo, monospace); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blame-note { border-left-color: transparent; }
 .file-preview { position: relative; }
 .file-tool { min-width: 48px; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }

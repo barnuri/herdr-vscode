@@ -4,6 +4,7 @@ import { resolveSaveAs } from "/shared/untitled-core.js";
 import { buildPattern, findHighlights, findMatches, matchIndexAt, nextMatchIndex } from "/shared/find-core.js";
 import { parseBlame } from "/shared/blame-core.js";
 import { blameRows, findStatus, highlightHtml, isMarkdownPath, renderMarkdown, tokenColorCss } from "/shared/web-editor-core.js";
+import { editorStyle, lineAtOffset, styleVars, tabInsertion } from "/shared/web-editor-settings-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -28,6 +29,8 @@ export function mountFiles(element, context) {
   root.className = "file-preview";
   element.append(root);
   let editor = null;
+  // The editor.* look of the open file (font, tab size, indentation, row height). apply() redraws it.
+  let look = editorStyle(context.host.settings.get);
 
   // An image file shows an <img> from its base64 bytes. SVG goes through <img> too, never inline markup.
   const loadImage = async (image, error, file) => {
@@ -78,7 +81,7 @@ export function mountFiles(element, context) {
     }
   };
 
-  const save = async ({ quiet = false, encoding = null } = {}) => {
+  const save = async ({ quiet = false, encoding = null, activeLine = undefined } = {}) => {
     if (vm.state.file?.untitled) {
       if (!quiet) {
         await promptSaveAs();
@@ -86,7 +89,7 @@ export function mountFiles(element, context) {
       return;
     }
     cancelAutoSave();
-    const saved = await vm.save({ encoding });
+    const saved = await vm.save({ encoding, activeLine });
     if (saved) {
       void loadBlame();
     }
@@ -112,7 +115,9 @@ export function mountFiles(element, context) {
         if (vm.state.saving) {
           autoSaveLater();
         } else if (vm.state.dirty) {
-          void save({ quiet: true });
+          // The cursor line keeps its trailing whitespace while the editor has the focus.
+          const focused = editor && document.activeElement === editor;
+          void save({ quiet: true, activeLine: focused ? lineAtOffset(editor.value, editor.selectionEnd) : undefined });
         }
       }, delay);
     }
@@ -176,6 +181,20 @@ export function mountFiles(element, context) {
     }
     parts.refresh();
   };
+
+  // editor.* settings: CSS variables on the view root, the wrap class and the line number gutter.
+  const applyLook = (text) => {
+    look = editorStyle(context.host.settings.get, text);
+    for (const [name, value] of styleVars(look)) {
+      root.style.setProperty(name, value);
+    }
+    parts?.drawLook?.();
+  };
+  const unsubscribeSettings = context.host.settings.on?.(() => {
+    if (editor) {
+      applyLook(vm.state.savedText);
+    }
+  });
 
   const build = (state) => {
     root.replaceChildren();
@@ -249,6 +268,7 @@ export function mountFiles(element, context) {
     }
     const code = document.createElement("div");
     code.className = "code-scroll";
+    applyLook(state.text);
     const lines = document.createElement("pre");
     lines.className = "line-numbers";
     const blameGutter = document.createElement("div");
@@ -299,6 +319,17 @@ export function mountFiles(element, context) {
       find.matches = find.open ? findMatches(textarea.value, built.pattern) : [];
       find.active = matchIndexAt(find.matches, textarea.selectionStart, textarea.selectionEnd);
     };
+    // Wrap and the gutter follow the settings. With wrap on, the overlay needs the textarea's scrollbar width to wrap at the same column.
+    const drawLook = () => {
+      code.classList.toggle("code-wrap", look.wrap);
+      code.classList.toggle("no-line-numbers", look.lineNumbers === "off");
+      textarea.wrap = look.wrap ? "soft" : "off";
+      if (look.wrap) {
+        code.style.setProperty("--scrollbar-width", `${textarea.offsetWidth - textarea.clientWidth}px`);
+      } else {
+        code.style.removeProperty("--scrollbar-width");
+      }
+    };
     let lastHtml = "";
     let lastLines = 0;
     let lastBlame = null;
@@ -316,6 +347,7 @@ export function mountFiles(element, context) {
         highlight.scrollTop = textarea.scrollTop;
         highlight.scrollLeft = textarea.scrollLeft;
       }
+      drawLook();
       code.classList.toggle("with-blame", tools.blame);
       blameGutter.hidden = !tools.blame;
       if (tools.blame) {
@@ -373,8 +405,9 @@ export function mountFiles(element, context) {
       if (index !== -1) {
         const match = find.matches[index];
         textarea.setSelectionRange(match.start, match.end);
-        const top = textarea.value.slice(0, match.start).split("\n").length * 20 - 20;
-        if (top < textarea.scrollTop + 20 || top > textarea.scrollTop + textarea.clientHeight - 40) {
+        const row = look.linePx;
+        const top = (textarea.value.slice(0, match.start).split("\n").length - 1) * row;
+        if (top < textarea.scrollTop + row || top > textarea.scrollTop + textarea.clientHeight - 2 * row) {
           textarea.scrollTop = Math.max(0, top - Math.floor(textarea.clientHeight / 2));
         }
         find.active = index;
@@ -445,6 +478,13 @@ export function mountFiles(element, context) {
       }
     }
 
+    // Replaces the selection with `text` through the browser's edit command, so undo keeps working.
+    const insertAtSelection = (text) => {
+      if (!document.execCommand("insertText", false, text)) {
+        textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
+        textarea.dispatchEvent(new Event("input"));
+      }
+    };
     editor.addEventListener("input", () => {
       vm.edit(textarea.value);
       autoSaveLater();
@@ -471,6 +511,10 @@ export function mountFiles(element, context) {
       } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
         openFind();
+      } else if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        // Tab indents like the app: spaces up to the next tab stop, or a tab character.
+        event.preventDefault();
+        insertAtSelection(tabInsertion(textarea.value, textarea.selectionStart, look.indent));
       } else if (event.key === "Escape" && find.open) {
         event.preventDefault();
         closeFind();
@@ -483,6 +527,7 @@ export function mountFiles(element, context) {
     code.append(lines, blameGutter, stack);
     root.append(code, preview, findBar);
     parts.lines = lines;
+    parts.drawLook = drawLook;
     parts.refresh = () => {
       if (find.open) {
         computeMatches();
@@ -496,7 +541,7 @@ export function mountFiles(element, context) {
     if ((state.line > 1 || state.column > 1) && !state.loading) {
       const target = editor;
       requestAnimationFrame(() => {
-        const offset = (state.line - 1) * 20;
+        const offset = (state.line - 1) * look.linePx;
         target.scrollTop = offset;
         lines.scrollTop = offset;
         target.focus();
@@ -531,6 +576,7 @@ export function mountFiles(element, context) {
   context.files.mount = (file) => vm.open(file, context.tabs.draft(file.id));
   return () => {
     unsubscribe();
+    unsubscribeSettings?.();
     cancelAutoSave();
     delete context.files.mount;
   };
