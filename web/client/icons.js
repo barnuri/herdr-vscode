@@ -1,4 +1,4 @@
-import { iconFor } from "/shared/icons-core.js";
+import { iconFor, resolveIconTheme } from "/shared/icons-core.js";
 
 const paths = Object.freeze({
   explorer: "M2.5 2.5h4l1.2 1.5h5.8v8.5h-11z M2.5 5.5h11",
@@ -14,6 +14,8 @@ const paths = Object.freeze({
   activity: "M2 12.5h2.5L6.2 5l3 7 2.2-4 1.4 4.5H14",
   "chevron-right": "M6 3.5 10.5 8 6 12.5",
   "chevron-down": "M3.5 6 8 10.5 12.5 6",
+  file: "M4 1.8h5l3 3v9.4H4z M9 1.8v3h3",
+  folder: "M2.5 3.5h4l1.2 1.5h5.8v7.5h-11z",
   plus: "M8 3v10 M3 8h10",
   close: "M4 4l8 8 M12 4l-8 8",
   split: "M2.5 2.5h11v11h-11z M8 2.5v11",
@@ -77,6 +79,12 @@ export function iconButton(name, label, options = {}) {
 }
 
 let fileIconTablePromise;
+let iconThemeSource = () => "vscode-icons";
+
+// shell.js passes the live icons.theme setting; a plain theme draws the outline glyph instead of the table icon.
+export function setIconThemeSource(read) {
+  iconThemeSource = read;
+}
 
 function loadFileIconTable() {
   fileIconTablePromise ??= fetch("/mods/herdr-vscode-icons/icons.json")
@@ -86,6 +94,9 @@ function loadFileIconTable() {
 }
 
 export function fileIcon(path, options = {}) {
+  if (resolveIconTheme(iconThemeSource()) === "plain") {
+    return icon(options.dir ? "folder" : "file", { size: 16, className: "file-icon" });
+  }
   const image = document.createElement("img");
   image.className = "file-icon";
   image.alt = "";

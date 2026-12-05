@@ -5,7 +5,7 @@ import { activityModel } from "/shared/web-mods-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm, diffTab } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
-import { icon } from "./icons.js";
+import { icon, setIconThemeSource } from "./icons.js";
 import { viewById as indexedViewById } from "./views/index.js";
 import { mountKeyboardShortcuts } from "./views/quick-open.js";
 import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
@@ -78,6 +78,7 @@ const terminalResizeObserver = new ResizeObserver(fitTerminal);
 terminalResizeObserver.observe(terminalElement);
 
 const tabs = createTabsVm(host);
+setIconThemeSource(() => host.settings.get("icons", "theme", "vscode-icons"));
 const files = {};
 
 function createElement(tag, className = "", text = "") {

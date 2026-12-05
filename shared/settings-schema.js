@@ -52,6 +52,7 @@ export const SECTION_TITLES = Object.freeze({
   polling: "Background Polling",
   window: "Window",
   diffEditor: "Diff Editor",
+  icons: "Icons",
 });
 
 const IMPORTED = "Imported from VS Code; not applied (gpui's editor has no such options)";
@@ -90,6 +91,7 @@ export const SETTINGS = Object.freeze([
   { section: "explorer", key: "indent", type: "number", default: 16, min: 0, max: 40, description: "Tree indent per level in px (0–40), Explorer, Files and Source Control trees" },
   { section: "explorer", key: "restoreWorkspace", type: "boolean", default: false, description: "Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo)" },
   { section: "explorer", key: "indentGuides", type: "enum", enum: ["always", "onHover", "none"], default: "always", description: "Tree indent guides: `\"always\"`, `\"onHover\"` or `\"none\"`" },
+  { section: "icons", key: "theme", type: "enum", enum: ["vscode-icons", "plain"], default: "vscode-icons", description: "File and folder icons: `\"vscode-icons\"` (colored) or `\"plain\"` (the mods' outline glyphs). Mods read it when a view loads, so a reopened view shows the new theme" },
   { section: "editor", key: "fontFamily", type: "string", default: null, docDefault: "Herdr's font", description: "Code view font (preview, editor, diff, blame, hashes)" },
   { section: "editor", key: "fontSize", type: "number", default: null, min: 6, max: 100, docDefault: "Herdr's size", description: "Code view font size" },
   { section: "editor", key: "lineHeight", type: "number", default: 1.55, min: 1, max: 3, step: 0.05, description: "Code row height as a multiple of the font size" },

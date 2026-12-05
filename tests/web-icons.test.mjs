@@ -26,7 +26,7 @@ test("every SVG icon uses a 16 by 16 codicon-style viewBox", async () => {
 
 test("file icon helper is wired to the shared iconFor resolver", async () => {
   const source = await readFile(new URL("../web/client/icons.js", import.meta.url), "utf8");
-  assert.match(source, /import \{ iconFor \} from "\/shared\/icons-core\.js"/u);
+  assert.match(source, /import \{ iconFor(, resolveIconTheme)? \} from "\/shared\/icons-core\.js"/u);
   assert.match(source, /iconFor\(table, path/u);
   for (const view of ["workspace", "files", "search", "quick-open", "tabs"]) {
     const viewSource = await readFile(new URL(`../web/client/views/${view}.js`, import.meta.url), "utf8");
