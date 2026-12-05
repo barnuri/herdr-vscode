@@ -23,6 +23,8 @@ export const LAYOUT_CARDS = {
         "cmd-shift-f": "herdr-vscode-activity.search",
         "cmd-shift-e": "herdr-vscode-activity.explorer",
         "cmd-shift-g": "herdr-vscode-activity.scm",
+        "ctrl-shift-g": "herdr-vscode-activity.scm",
+        "cmd-shift-p": "herdr-vscode-titlebar.commands",
         "cmd-shift-r": "herdr-vscode-activity.running",
         "cmd-j": "herdr-vscode-activity.panel",
         "ctrl-`": "herdr-vscode-activity.panel",
