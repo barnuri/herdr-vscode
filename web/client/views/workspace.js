@@ -49,7 +49,13 @@ export function mountWorkspace(element, context) {
         if (entry.dir) {
           await vm.toggle(root, childRel);
         } else {
-          context.openFile({ root, rel: childRel });
+          context.openFile({ root, rel: childRel, preview: true });
+        }
+      });
+      // A double click keeps the file open: it stops being a preview tab.
+      button.addEventListener("dblclick", () => {
+        if (!entry.dir) {
+          context.openFile({ root, rel: childRel, preview: false });
         }
       });
       parent.append(button);

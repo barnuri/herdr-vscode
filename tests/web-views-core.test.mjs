@@ -300,7 +300,7 @@ test("a diff open adds one diff tab per repo, path and side, and keeps file tabs
   assert.equal(index.title, "util.js (Index)");
   assert.notEqual(index.id, work.id);
   vm.open(diffTab({ repo: "/repo", path: "src/util.js" }));
-  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [file.id, index.id, work.id]);
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [file.id, work.id, index.id]);
   assert.equal(vm.state.active, work.id);
 });
 
@@ -315,4 +315,51 @@ test("web auto save writes after files.autoSaveDelay for afterDelay only (X-ed-2
   assert.equal(autoSaveOnBlur("onFocusChange"), true);
   assert.equal(autoSaveOnBlur("afterDelay"), false);
   assert.equal(autoSaveOnBlur("off"), false);
+});
+
+test("tabs vm: a preview tab reuses the preview slot; edit, keepOpen or pin make it permanent (G22)", () => {
+  const vm = createTabsVm(createFakeHost(seed));
+  const kept = vm.open({ root, rel: "src/b.md" });
+  const first = vm.open({ root, rel: "src/a.js", preview: true });
+  assert.equal(first.preview, true);
+  const second = vm.open({ root, rel: "src/c.js", preview: true });
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.rel), ["src/b.md", "src/c.js"]);
+  assert.equal(vm.state.active, second.id);
+  // Reopening the preview tab keeps it a preview; preview:false makes it permanent.
+  vm.open({ root, rel: "src/c.js", preview: true });
+  assert.equal(vm.state.tabs[1].preview, true);
+  vm.open({ root, rel: "src/c.js", preview: false });
+  assert.equal(vm.state.tabs[1].preview, undefined);
+  // A dirty or pinned preview tab is not reused.
+  const third = vm.open({ root, rel: "src/d.js", preview: true });
+  vm.setDraft(third.id, { text: "x", savedText: "y" });
+  assert.equal(vm.state.tabs.find((tab) => tab.id === third.id).preview, undefined);
+  vm.open({ root, rel: "src/e.js", preview: true });
+  vm.setPinned(vm.state.tabs.at(-1).id, true);
+  vm.open({ root, rel: "src/f.js", preview: true });
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.rel), ["src/e.js", "src/b.md", "src/c.js", "src/d.js", "src/f.js"]);
+  vm.keepOpen(vm.state.tabs.at(-1).id);
+  assert.equal(vm.state.tabs.at(-1).preview, undefined);
+  assert.equal(kept.preview, undefined);
+});
+
+test("tabs vm: pinned tabs lead the strip and move() reorders inside a group (G22)", () => {
+  const vm = createTabsVm(createFakeHost(seed));
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((name) => vm.open({ root, rel: `src/${name}.js` }));
+  // Reopening a tab keeps its slot.
+  vm.open({ id: a.id, root, rel: "src/a.js" });
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [a.id, b.id, c.id, d.id]);
+  vm.setPinned(c.id, true);
+  vm.setPinned(d.id, true);
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [c.id, d.id, a.id, b.id]);
+  assert.equal(vm.move(b.id, 0), true);
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [c.id, d.id, b.id, a.id]);
+  assert.equal(vm.move(c.id, 3), true);
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [d.id, c.id, b.id, a.id]);
+  assert.equal(vm.move(a.id, 99), false);
+  vm.setPinned(d.id, false);
+  assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [c.id, d.id, b.id, a.id]);
+  assert.equal(vm.state.tabs[1].pinned, undefined);
+  assert.deepEqual(vm.state.tabs[0].pinned, true);
+  assert.deepEqual(createTabsVm(createFakeHost({ shared: { "herdr-vscode.web.tabs": { tabs: vm.state.tabs, active: c.id } } })).state.tabs[0].pinned, true);
 });

@@ -1,12 +1,98 @@
 import { fileIcon, icon } from "../icons.js";
 
+const DRAG_TYPE = "application/x-herdr-tab";
+
 export function mountTabs(element, context) {
+  let menu = null;
+  const closeMenu = () => {
+    menu?.remove();
+    menu = null;
+  };
+  // Closes `targets` (tabs). One confirm covers every tab with unsaved changes. Pinned tabs are never in a bulk close.
+  const closeMany = (targets) => {
+    const dirty = targets.filter((tab) => context.tabs.isDirty(tab.id));
+    if (dirty.length && !window.confirm(`${dirty.length} tab(s) have unsaved changes. Close them and discard the changes?`)) {
+      return;
+    }
+    for (const tab of targets) {
+      context.closeTab(tab.id);
+    }
+  };
+  const openMenu = (event, tab, state) => {
+    event.preventDefault();
+    closeMenu();
+    const index = state.tabs.findIndex((candidate) => candidate.id === tab.id);
+    const unpinned = state.tabs.filter((candidate) => !candidate.pinned);
+    const items = [
+      ["Close", () => closeMany([tab])],
+      ["Close Others", () => closeMany(unpinned.filter((candidate) => candidate.id !== tab.id))],
+      ["Close to the Right", () => closeMany(state.tabs.slice(index + 1).filter((candidate) => !candidate.pinned))],
+      ["Close All", () => closeMany(unpinned)],
+      [tab.pinned ? "Unpin" : "Pin", () => context.tabs.setPinned(tab.id, !tab.pinned)],
+    ];
+    if (tab.preview) {
+      items.push(["Keep Open", () => context.tabs.keepOpen(tab.id)]);
+    }
+    menu = document.createElement("div");
+    menu.className = "tab-menu";
+    menu.setAttribute("role", "menu");
+    menu.style.cssText = `position:fixed;left:${event.clientX}px;top:${event.clientY}px;z-index:1000;display:flex;flex-direction:column;min-width:160px;padding:4px 0;background:var(--tab-active);border:1px solid var(--border);box-shadow:0 2px 8px rgba(0,0,0,.4)`;
+    for (const [label, run] of items) {
+      const entry = document.createElement("button");
+      entry.setAttribute("role", "menuitem");
+      entry.textContent = label;
+      entry.style.cssText = "text-align:left;padding:6px 14px;min-height:28px";
+      entry.addEventListener("click", () => {
+        closeMenu();
+        run();
+      });
+      menu.append(entry);
+    }
+    document.body.append(menu);
+  };
+  const onOutside = (event) => {
+    if (menu && !menu.contains(event.target)) {
+      closeMenu();
+    }
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") {
+      closeMenu();
+    }
+  };
+  document.addEventListener("pointerdown", onOutside);
+  document.addEventListener("keydown", onKey);
+
   const render = (state) => {
     element.replaceChildren();
     for (const tab of state.tabs) {
       const item = document.createElement("div");
       const dirty = Boolean(state.dirty?.[tab.id]);
-      item.className = `tab${tab.id === state.active ? " active" : ""}${dirty ? " dirty" : ""}`;
+      item.className = `tab${tab.id === state.active ? " active" : ""}${dirty ? " dirty" : ""}${tab.pinned ? " pinned" : ""}${tab.preview ? " preview" : ""}`;
+      item.setAttribute("role", "tab");
+      if (tab.preview) {
+        item.style.fontStyle = "italic";
+      }
+      item.draggable = true;
+      item.addEventListener("contextmenu", (event) => openMenu(event, tab, context.tabs.state));
+      item.addEventListener("dragstart", (event) => {
+        event.dataTransfer?.setData(DRAG_TYPE, tab.id);
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = "move";
+        }
+      });
+      item.addEventListener("dragover", (event) => {
+        if (event.dataTransfer?.types.includes(DRAG_TYPE)) {
+          event.preventDefault();
+        }
+      });
+      item.addEventListener("drop", (event) => {
+        const id = event.dataTransfer?.getData(DRAG_TYPE);
+        if (id) {
+          event.preventDefault();
+          context.tabs.move(id, context.tabs.state.tabs.findIndex((candidate) => candidate.id === tab.id));
+        }
+      });
       const select = document.createElement("button");
       select.className = "tab-select";
       const label = document.createElement("span");
@@ -15,6 +101,13 @@ export function mountTabs(element, context) {
         select.append(fileIcon(tab.rel || tab.path));
       }
       select.append(label);
+      if (tab.pinned) {
+        const pin = document.createElement("span");
+        pin.className = "tab-pin";
+        pin.textContent = "📌";
+        pin.title = "Pinned";
+        select.prepend(pin);
+      }
       if (dirty) {
         const mark = document.createElement("span");
         mark.className = "tab-dirty";
@@ -24,6 +117,7 @@ export function mountTabs(element, context) {
         select.append(mark);
       }
       select.title = tab.rel || tab.path;
+      select.addEventListener("dblclick", () => context.tabs.keepOpen(tab.id));
       select.addEventListener("click", () => {
         context.tabs.activate(tab.id);
         context.openFile(tab);
@@ -40,9 +134,19 @@ export function mountTabs(element, context) {
         }
         context.closeTab(tab.id);
       });
-      item.append(select, close);
+      // A pinned tab has no close button: unpin it from the menu first.
+      item.append(select);
+      if (!tab.pinned) {
+        item.append(close);
+      }
       element.append(item);
     }
   };
-  return context.tabs.subscribe(render);
+  const unsubscribe = context.tabs.subscribe(render);
+  return () => {
+    closeMenu();
+    document.removeEventListener("pointerdown", onOutside);
+    document.removeEventListener("keydown", onKey);
+    unsubscribe?.();
+  };
 }

@@ -373,6 +373,8 @@ export function createTabsVm(host, key = TABS_KEY) {
     host.shared.set(key, { tabs: model.state.tabs, active: model.state.active });
   }
 
+  // `file.preview === true` opens a preview tab: it reuses the slot of the current preview tab (the one that is not
+  // pinned or dirty). An open tab keeps its slot, and `preview: false` makes it permanent.
   function open(file) {
     const id = file.id || `${file.root?.path || ""}:${file.rel || file.path}`;
     const previous = model.state.tabs.find((candidate) => candidate.id === id);
@@ -384,9 +386,66 @@ export function createTabsVm(host, key = TABS_KEY) {
       title: file.title || previous?.title || file.rel?.split("/").pop() || rootName(file.path || ""),
       line: file.line || previous?.line || 1,
       column: file.column || previous?.column || 1,
+      preview: previous ? Boolean(previous.preview) && file.preview !== false : file.preview === true,
     };
-    persist({ tabs: [...model.state.tabs.filter((candidate) => candidate.id !== id), tab], active: id });
+    if (!tab.preview) {
+      delete tab.preview;
+    }
+    if (previous) {
+      persist({ tabs: model.state.tabs.map((candidate) => (candidate.id === id ? tab : candidate)), active: id });
+      return tab;
+    }
+    const slot = tab.preview ? model.state.tabs.findIndex((candidate) => candidate.preview && !candidate.pinned && !drafts.has(candidate.id)) : -1;
+    const tabs = [...model.state.tabs];
+    if (slot >= 0) {
+      tabs[slot] = tab;
+    } else {
+      tabs.push(tab);
+    }
+    persist({ tabs, active: id });
     return tab;
+  }
+
+  // Makes a preview tab permanent.
+  function keepOpen(id) {
+    const tab = model.state.tabs.find((candidate) => candidate.id === id);
+    if (tab?.preview) {
+      const { preview: _preview, ...kept } = tab;
+      persist({ tabs: model.state.tabs.map((candidate) => (candidate.id === id ? kept : candidate)) });
+    }
+  }
+
+  // Pinned tabs form the first group of the strip. Pinning also makes a preview tab permanent.
+  function setPinned(id, pinned) {
+    const tab = model.state.tabs.find((candidate) => candidate.id === id);
+    if (!tab || Boolean(tab.pinned) === pinned) {
+      return;
+    }
+    const { preview: _preview, pinned: _pinned, ...rest } = tab;
+    const next = pinned ? { ...rest, pinned: true } : rest;
+    const others = model.state.tabs.filter((candidate) => candidate.id !== id);
+    const count = others.filter((candidate) => candidate.pinned).length;
+    others.splice(count, 0, next);
+    persist({ tabs: others });
+  }
+
+  // Moves a tab to `index` inside its own group (pinned or not). Returns false when nothing moved.
+  function move(id, index) {
+    const from = model.state.tabs.findIndex((candidate) => candidate.id === id);
+    if (from < 0 || !Number.isInteger(index)) {
+      return false;
+    }
+    const count = model.state.tabs.filter((candidate) => candidate.pinned).length;
+    const [low, high] = model.state.tabs[from].pinned ? [0, count - 1] : [count, model.state.tabs.length - 1];
+    const to = Math.min(Math.max(index, low), high);
+    if (to === from) {
+      return false;
+    }
+    const tabs = [...model.state.tabs];
+    const [tab] = tabs.splice(from, 1);
+    tabs.splice(to, 0, tab);
+    persist({ tabs });
+    return true;
   }
 
   function setDraft(id, buffer) {
@@ -395,6 +454,9 @@ export function createTabsVm(host, key = TABS_KEY) {
       drafts.set(id, { text: buffer.text, savedText: buffer.savedText });
     } else {
       drafts.delete(id);
+    }
+    if (drafts.has(id)) {
+      keepOpen(id);
     }
     if (Boolean(model.state.dirty[id]) !== drafts.has(id)) {
       const next = { ...model.state.dirty };
@@ -430,7 +492,7 @@ export function createTabsVm(host, key = TABS_KEY) {
     }
   }
 
-  return Object.assign(model, { open, close, activate, setDraft, draft, isDirty });
+  return Object.assign(model, { open, keepOpen, setPinned, move, close, activate, setDraft, draft, isDirty });
 }
 
 export function fileViewValue(host, spaceId = "web") {
