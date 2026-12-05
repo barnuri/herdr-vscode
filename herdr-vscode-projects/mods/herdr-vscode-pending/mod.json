@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Pending Repos",
+  "focusable": true,
+  "settings": {
+    "auditScript": "",
+    "root": "~/code"
+  },
+  "palette": [
+    { "title": "Pending Repos: Open", "command": "mod.open", "args": { "name": "herdr-vscode-pending" }, "words": "repos git pending dirty audit open" },
+    { "title": "Pending Repos: Refresh", "command": "herdr-vscode-pending.refresh", "args": {}, "words": "repos git pending dirty audit refresh" }
+  ]
+}

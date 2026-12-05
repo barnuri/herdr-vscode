@@ -2,11 +2,11 @@ export const CARDS = {
   "herdr-vscode-workspace": ["herdr-vscode-workspace", "herdr-vscode-files"],
   "herdr-vscode-changes": ["herdr-vscode-changes", "herdr-vscode-graph"],
   "herdr-vscode-ci": ["herdr-vscode-ci"],
-  "herdr-vscode-tabs": ["herdr-vscode-tabs", "herdr-vscode-scripts"],
+  "herdr-vscode-tabs": ["herdr-vscode-tabs", "herdr-vscode-scripts", "herdr-vscode-empty"],
   "herdr-vscode-status": ["herdr-vscode-status"],
   "herdr-vscode-icons": ["herdr-vscode-icons"],
   "herdr-vscode-running": ["herdr-vscode-running"],
-  "herdr-vscode-projects": ["herdr-vscode-projects"],
+  "herdr-vscode-projects": ["herdr-vscode-projects", "herdr-vscode-pending"],
 };
 
 export const LAYOUT_CARDS = {

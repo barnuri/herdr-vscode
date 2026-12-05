@@ -86,3 +86,17 @@ test("layoutMods: the herdr-vscode mods a layout names, plus herdr-vscode-icons"
   const { layoutMods } = await import("../tools/cards.mjs");
   assert.deepEqual(layoutMods({ children: [{ content: { mod: "herdr-vscode-tabs" } }, { content: { mod: "spaces" } }, { children: [{ content: { mod: "herdr-vscode-panel", props: {} } }] }] }), ["herdr-vscode-icons", "herdr-vscode-panel", "herdr-vscode-tabs"]);
 });
+
+test("every herdr-vscode mod ships in a gallery card or a layout card", async () => {
+  const { CARDS, LAYOUT_CARDS, layoutMods } = await import("../tools/cards.mjs");
+  const shipped = new Set(Object.values(CARDS).flat());
+  for (const spec of Object.values(LAYOUT_CARDS)) {
+    const tree = JSON.parse(fs.readFileSync(`${repoRoot}layouts/${spec.layout}.json`, "utf8"));
+    for (const mod of layoutMods(tree, spec.extra)) {
+      shipped.add(mod);
+    }
+  }
+  for (const mod of modNames()) {
+    assert.ok(shipped.has(mod), `${mod} ships in no gallery card`);
+  }
+});
