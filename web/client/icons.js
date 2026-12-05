@@ -1,4 +1,17 @@
 import { iconFor, resolveIconTheme } from "/shared/icons-core.js";
+import { UI_ICONS } from "./ui-icons.js";
+
+// App and registry names that have no svg of their own, mapped to the svg file the app uses for them.
+const ICON_ALIASES = Object.freeze({
+  explorer: "files",
+  "git-history": "history",
+  running: "play",
+  projects: "folder",
+  "npm-scripts": "terminal",
+  pending: "git-commit",
+  updates: "download",
+  settings: "gear",
+});
 
 const paths = Object.freeze({
   explorer: "M2.5 2.5h4l1.2 1.5h5.8v8.5h-11z M2.5 5.5h11",
@@ -39,7 +52,35 @@ const paths = Object.freeze({
   "key-camera": "M2.5 5h3l1-1.5h3l1 1.5h3v8.5h-11z M10.5 9.2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
 });
 
-export function icon(name, { size = 16, className = "icon", label = "" } = {}) {
+export function icon(name, options = {}) {
+  const uiName = uiIconName(name);
+  return uiName ? uiIcon(uiName, options) : pathIcon(name, options);
+}
+
+// The svg file from mods/herdr-vscode-icons/ui, the same drawing the app uses. Null when no file matches.
+export function uiIconName(name) {
+  if (Object.hasOwn(UI_ICONS, name)) return name;
+  const alias = Object.hasOwn(ICON_ALIASES, name) ? ICON_ALIASES[name] : null;
+  return alias && Object.hasOwn(UI_ICONS, alias) ? alias : null;
+}
+
+function uiIcon(name, { size = 16, className = "icon", label = "" } = {}) {
+  const template = document.createElement("template");
+  template.innerHTML = UI_ICONS[name];
+  const svg = template.content.firstElementChild;
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("class", className);
+  if (label) {
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", label);
+  } else {
+    svg.setAttribute("aria-hidden", "true");
+  }
+  return svg;
+}
+
+function pathIcon(name, { size = 16, className = "icon", label = "" } = {}) {
   const path = paths[name];
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
