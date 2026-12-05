@@ -1,4 +1,7 @@
 import { createVm } from "/shared/vm-graph.js";
+import { commitFileDiff, commitFileDiffArgs } from "/shared/graph-core.js";
+import { inlineDiff } from "../scm/view-core.js";
+import { toDom } from "../scm/dom.js";
 
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -10,6 +13,32 @@ const element = (tag, className, text) => {
 export default {
   async mount(root, { host, repo }) {
     const vm = createVm(host, { repo });
+    // The file of the selected commit whose diff is open: { hash, path, rows, binary, error } (rows null while it loads).
+    /** @type {any} */
+    let openFile = null;
+    const toggleFile = async (hash, filePath) => {
+      if (openFile?.hash === hash && openFile.path === filePath) {
+        openFile = null;
+        render();
+        return;
+      }
+      const entry = { hash, path: filePath, rows: null, binary: false, error: "" };
+      openFile = entry;
+      render();
+      try {
+        const result = await host.exec("git", commitFileDiffArgs(hash, filePath), { cwd: vm.state.repo });
+        if (result.code !== 0) {
+          throw new Error((result.stderr || result.stdout || "git show failed").trim());
+        }
+        Object.assign(entry, commitFileDiff(result.stdout));
+      } catch (error) {
+        entry.error = error instanceof Error ? error.message : String(error);
+        entry.rows = [];
+      }
+      if (openFile === entry) {
+        render();
+      }
+    };
     const render = () => {
       const model = vm.rows(vm.state);
       const view = element("div", "graph-view");
@@ -97,7 +126,27 @@ export default {
           }
           detail.append(compare);
         }
-        for (const file of model.selected.files) detail.append(element("div", "detail-file", `${file.status}  ${file.path}`));
+        const hash = model.selected.commit.hash;
+        if (openFile && openFile.hash !== hash) openFile = null;
+        for (const file of model.selected.files) {
+          const open = openFile?.path === file.path;
+          const row = element("button", `detail-file detail-file-open${open ? " active" : ""}`, `${file.status}  ${file.path}`);
+          row.title = `Show the changes of ${file.path}`;
+          row.setAttribute("aria-expanded", String(open));
+          row.onclick = () => void toggleFile(hash, file.path);
+          detail.append(row);
+          if (open) {
+            if (!openFile.rows) detail.append(element("div", "view-empty", "Loading diff…"));
+            else if (openFile.error) detail.append(element("div", "view-error", openFile.error));
+            else if (openFile.binary) detail.append(element("div", "detail-meta", "Binary file not shown."));
+            else if (!openFile.rows.length) detail.append(element("div", "detail-meta", "No textual changes."));
+            else {
+              const diff = element("div", "detail-diff");
+              diff.append(toDom(inlineDiff(openFile.rows, [], file.path)));
+              detail.append(diff);
+            }
+          }
+        }
         if (model.selected.loading) detail.append(element("div", "view-empty", "Loading commit…"));
         body.append(detail);
       }

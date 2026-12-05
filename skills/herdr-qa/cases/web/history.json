@@ -61,7 +61,7 @@
       "steps": [
         "scripts/web-do.sh click '.graph-row:has-text(\"qa: add sub\")'",
         "sleep 1.5",
-        "scripts/web-do.sh text '#editor-body' web-his-04",
+        "scripts/web-do.sh text '#sidebar-body' web-his-04",
         "scripts/web-shot.sh web-his-04"
       ],
       "expect": "The commit details show src/util.js.",

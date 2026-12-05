@@ -1,6 +1,6 @@
 // Commit-graph lanes, like `git log --graph`, from commits newest first ({ hash, parents }).
 // Per row: col, top/bottom (cols with a line above/below), span (the joint's [min, max]), joined, forks.
-import { splitRecords } from "./git-core.js";
+import { NO_HELPERS, READ, diffRows, splitRecords } from "./git-core.js";
 
 export const GRAPH_FORMAT = "--format=%H%x00%P%x00%D%x00%an%x00%at%x00%s%x1e";
 
@@ -96,4 +96,18 @@ export function layoutGraph(commits) {
     rows.push({ col, top, bottom, span, joined, forks });
   }
   return { rows, width };
+}
+
+// The changes of one file in one commit: the git arguments (a merge shows its diff against the first parent,
+// like the file list) and the rows `inlineDiff` draws. Output past the first hunk header is the diff body.
+/** @param {string} hash @param {string} filePath @returns {string[]} */
+export function commitFileDiffArgs(hash, filePath) {
+  return [...READ, "show", ...NO_HELPERS, "--format=", "-m", "--first-parent", "--no-renames", hash, "--", filePath];
+}
+
+/** @param {string} stdout @returns {{ binary: boolean, rows: ReturnType<typeof diffRows> }} */
+export function commitFileDiff(stdout) {
+  const lines = String(stdout ?? "").split("\n");
+  const first = lines.findIndex((line) => line.startsWith("@@"));
+  return { binary: /^Binary files /mu.test(stdout) || /^GIT binary patch/mu.test(stdout), rows: first < 0 ? [] : diffRows(lines.slice(first)) };
 }

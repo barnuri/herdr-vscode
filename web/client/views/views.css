@@ -105,6 +105,9 @@
 .detail-message { white-space: pre-wrap; }
 .detail-meta, .run-meta { color: var(--muted); font-size: 12px; }
 .detail-file { min-height: 36px; padding: 8px 0; overflow-wrap: anywhere; }
+.detail-file-open { display: block; width: 100%; text-align: left; border-radius: 0; }
+.detail-file-open.active { background: var(--border); }
+.detail-diff { overflow-x: auto; max-height: 50vh; overflow-y: auto; }
 .ci-runs { flex: 1; }
 .ci-run { display: grid; grid-template-columns: 24px minmax(120px, 1fr); gap: 2px 8px; width: 100%; min-height: 52px; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); border-radius: 0; }
 .run-glyph { grid-row: 1 / 3; align-self: center; font-size: 18px; }
