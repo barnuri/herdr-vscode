@@ -35,3 +35,11 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .diff tr.del, .diff td.del { background: var(--del); }
 .diff td.empty { background: #2a2a2a; }
 .diff tr.hunk td { color: var(--dim); background: #262b33; padding: 2px 6px; }
+.diff tr.hunk .inline-actions { display: inline-flex; margin-left: 12px; }
+.tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 6px; }
+.tools .action { border: 1px solid var(--line); padding: 1px 8px; }
+.confirm { padding: 0 12px; }
+.confirm .primary { width: 100%; margin: 4px 0; }
+.branch-create { display: flex; gap: 4px; padding: 2px 12px; }
+.branch-name { flex: 1; min-width: 0; background: #3c3c3c; color: var(--fg); border: 1px solid var(--line); padding: 2px 6px; font: inherit; }
+.file .inline-actions .action { display: inline-block; }

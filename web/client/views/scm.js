@@ -1,8 +1,10 @@
 import { createVm } from "/shared/vm-scm-web.js";
 import { mountScm, toDom } from "../scm/dom.js";
-import { actionButton, diffView, h } from "../scm/view-core.js";
+import { actionButton, confirmView, diffView, h } from "../scm/view-core.js";
 
 export const OPEN_DIFF_EVENT = "scm-open-diff";
+// A diff tab changed the index or working tree: the sidebar list reloads.
+export const SCM_CHANGED_EVENT = "scm-changed";
 
 // The shell draws the sidebar title "SOURCE CONTROL"; these actions sit in that title bar.
 const TITLE_ACTIONS = [
@@ -36,9 +38,12 @@ export default {
     actions.style.gap = "2px";
     actions.addEventListener("click", onClick);
     const unmount = mountScm(root, vm, [], { title: false });
+    const onChanged = () => void vm.refresh();
+    root.ownerDocument.addEventListener(SCM_CHANGED_EVENT, onChanged);
     await vm.refresh();
     return () => {
       unmount();
+      root.ownerDocument.removeEventListener(SCM_CHANGED_EVENT, onChanged);
       actions.removeEventListener("click", onClick);
       actions.remove();
       if (titleStyle === null) { titleBar.removeAttribute("style"); } else { titleBar.setAttribute("style", titleStyle); }
@@ -50,15 +55,21 @@ export default {
 export async function mountDiffTab(root, { host, repo, path, staged, onClose }) {
   const vm = createVm(host, { repo });
   const render = () => {
-    const { diff, error } = vm.rows(vm.state);
-    root.replaceChildren(toDom(diff ? diffView(diff) : h("div", { class: "diff-view empty" }, [error ?? "No changes."])));
+    const { diff, error, confirm } = vm.rows(vm.state);
+    root.replaceChildren(toDom(h("div", { class: "diff-tab" }, [
+      confirm ? confirmView(confirm) : null,
+      diff ? diffView(diff) : h("div", { class: "diff-view empty" }, [error ?? "No changes."]),
+    ])));
   };
   const onClick = (event) => {
     const target = /** @type {HTMLElement} */ (event.target).closest("[data-action]");
     if (!target || !root.contains(target)) { return; }
     const id = String(target.getAttribute("data-action"));
     if (id === "closeDiff") { onClose?.(); return; }
-    if (id === "setDiffLayout") { vm.actions.setDiffLayout(JSON.parse(target.getAttribute("data-args") || "[]")[0]); }
+    const args = JSON.parse(target.getAttribute("data-args") || "[]");
+    if (id === "setDiffLayout") { vm.actions.setDiffLayout(args[0]); return; }
+    // Hunk actions and the discard question: run them, then tell the sidebar list to reload.
+    void Promise.resolve(vm.actions[id]?.(...args)).then(() => root.ownerDocument.dispatchEvent(new CustomEvent(SCM_CHANGED_EVENT)));
   };
   root.addEventListener("click", onClick);
   const unsubscribe = vm.subscribe(render);

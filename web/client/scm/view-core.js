@@ -51,14 +51,28 @@ function lineNumber(row, side) {
   return h("td", { class: "ln" }, [row && row[side] !== undefined ? String(row[side]) : ""]);
 }
 
+// A hunk header row with its actions (stage, unstage, discard). Each action gets the file path and the hunk index.
+/** @param {{ text: string }} row @param {Action[]} hunkActions @param {string} path @param {number} index @param {number} colspan */
+function hunkRow(row, hunkActions, path, index, colspan) {
+  return h("tr", { class: "hunk" }, [h("td", { colspan }, [
+    row.text,
+    hunkActions.length ? h("span", { class: "inline-actions" }, hunkActions.map((action) => actionButton({ ...action, args: [path, index] }))) : null,
+  ])]);
+}
+
 /** @param {any} row */
 const kindClass = (row) => ({ "+": "add", "-": "del", " ": "ctx" })[/** @type {"+" | "-" | " "} */ (row?.kind)] ?? "";
 
 // Inline: one table, old and new line numbers, rows from git-core diffRows.
-/** @param {any[]} rows */
-export function inlineDiff(rows) {
+/** @param {any[]} rows @param {Action[]} [hunkActions] @param {string} [path] */
+export function inlineDiff(rows, hunkActions = [], path = "") {
+  let hunk = -1;
   return h("table", { class: "diff inline" }, rows.map((row) => {
-    if (row.kind === "@" || row.kind === "") {
+    if (row.kind === "@") {
+      hunk += 1;
+      return hunkRow(row, hunkActions, path, hunk, 3);
+    }
+    if (row.kind === "") {
       return h("tr", { class: "hunk" }, [h("td", { colspan: 3 }, [row.text])]);
     }
     return h("tr", { class: kindClass(row) }, [lineNumber(row, "old"), lineNumber(row, "next"), h("td", { class: "code" }, [row.text])]);
@@ -66,10 +80,15 @@ export function inlineDiff(rows) {
 }
 
 // Side by side: rows from git-core splitRows ({ kind: "pair", left, right } or hunk headers).
-/** @param {any[]} pairs */
-export function splitDiff(pairs) {
+/** @param {any[]} pairs @param {Action[]} [hunkActions] @param {string} [path] */
+export function splitDiff(pairs, hunkActions = [], path = "") {
+  let hunk = -1;
   return h("table", { class: "diff split" }, pairs.map((pair) => {
     if (pair.kind !== "pair") {
+      if ((pair.text ?? "").startsWith("@@")) {
+        hunk += 1;
+        return hunkRow(pair, hunkActions, path, hunk, 4);
+      }
       return h("tr", { class: "hunk" }, [h("td", { colspan: 4 }, [pair.text])]);
     }
     const left = pair.left;
@@ -93,7 +112,33 @@ export function diffView(diff) {
       actionButton({ id: "setDiffLayout", title: other === "split" ? "Toggle Inline View" : "Toggle Side by Side View", icon: other === "split" ? "Side by Side" : "Inline", args: [other] }),
       actionButton({ id: "closeDiff", title: "Close", icon: "×" }),
     ]),
-    diff.binary ? h("div", { class: "empty" }, ["Binary file not shown."]) : layout === "split" ? splitDiff(diff.pairs ?? []) : inlineDiff(diff.rows ?? []),
+    diff.binary ? h("div", { class: "empty" }, ["Binary file not shown."]) : layout === "split" ? splitDiff(diff.pairs ?? [], diff.hunkActions ?? [], diff.path) : inlineDiff(diff.rows ?? [], diff.hunkActions ?? [], diff.path),
+  ]);
+}
+
+// The question that guards a discard or a commit with nothing staged.
+/** @param {{ text: string, ok: { action: string, label: string }, cancel: { action: string, label: string } }} confirm */
+export function confirmView(confirm) {
+  return h("div", { class: "confirm" }, [
+    h("div", { class: "error" }, [confirm.text]),
+    actionButton({ id: confirm.ok.action, title: confirm.ok.label, icon: confirm.ok.label }, "primary"),
+    actionButton({ id: confirm.cancel.action, title: confirm.cancel.label, icon: confirm.cancel.label }),
+  ]);
+}
+
+// The branch list: switch to a branch, or type a name and create one from HEAD.
+/** @param {any} branches @param {string} name */
+function branchesView(branches, name) {
+  return h("section", { class: "group", "data-group": "branches" }, [
+    h("header", {}, [h("span", { class: "label" }, ["Branches"]), h("span", { class: "count" }, [String(branches.length)])]),
+    h("div", { class: "branch-create" }, [
+      h("input", { class: "branch-name", placeholder: "New branch name", "data-input": "setBranchName", value: name }),
+      actionButton({ id: "createBranch", title: "Create and switch to the new branch", icon: "Create" }),
+    ]),
+    ...branches.map((/** @type {any} */ branch) => h("div", { class: "file", title: branch.sub ?? branch.name }, [
+      h("span", { class: "name" }, [`${branch.current ? "● " : ""}${branch.name}`]),
+      h("span", { class: "inline-actions" }, (branch.actions ?? []).map((/** @type {Action} */ action) => actionButton(action))),
+    ])),
   ]);
 }
 
@@ -111,12 +156,10 @@ export function scmView(rows, toolbar = [], { title = true } = {}) {
       h("div", { class: "repo" }, [`${rows.repo ?? ""} · ${rows.branch ?? "(no branch)"}${rows.ahead ? ` ↑${rows.ahead}` : ""}${rows.behind ? ` ↓${rows.behind}` : ""}`]),
       h("textarea", { class: "message", placeholder: `Message (⌘Enter to commit on "${rows.branch ?? ""}")`, "data-input": "setMessage", value: rows.message ?? "" }),
       primary ? actionButton({ id: primary.action, title: primary.label, icon: primary.label, args: primary.args }, "primary") : null,
-      rows.confirm ? h("div", { class: "confirm" }, [
-        h("div", { class: "error" }, [rows.confirm.text]),
-        actionButton({ id: rows.confirm.ok.action, title: rows.confirm.ok.label, icon: rows.confirm.ok.label }, "primary"),
-        actionButton({ id: rows.confirm.cancel.action, title: rows.confirm.cancel.label, icon: rows.confirm.cancel.label }),
-      ]) : null,
+      rows.tools?.length ? h("div", { class: "tools" }, rows.tools.map((/** @type {Action} */ action) => actionButton(action))) : null,
+      rows.confirm ? confirmView(rows.confirm) : null,
       rows.error ? h("div", { class: "error" }, [rows.error]) : null,
+      rows.branches ? branchesView(rows.branches, rows.branchName ?? "") : null,
       ...rows.groups.filter((/** @type {any} */ group) => group.files.length).map(groupView),
     ]),
     rows.diff ? diffView(rows.diff) : h("div", { class: "diff-view empty" }, ["Select a file to see its changes."]),

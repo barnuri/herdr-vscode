@@ -59,3 +59,12 @@ test("diffView toggles to the other layout and can close", () => {
   assert.deepEqual([...actionIds(view)].sort(), ["closeDiff", "setDiffLayout"]);
   assert.match(JSON.stringify(view), /"data-args":"\[\\"split\\"\]"/);
 });
+
+test("hunk headers carry the hunk actions with the file path and hunk index, inline and split", () => {
+  const actions = [{ id: "stageHunk", title: "Stage Hunk", icon: "+" }];
+  const lines = ["@@ -1,1 +1,1 @@", "-a", "+b", "@@ -9,1 +9,1 @@", "-c", "+d"];
+  for (const table of [inlineDiff(diffRows(lines), actions, "x.js"), splitDiff(splitRows(diffRows(lines)), actions, "x.js")]) {
+    const buttons = JSON.stringify(table).match(/"data-args":"\[\\"x\.js\\",\d\]"/g);
+    assert.deepEqual(buttons, ['"data-args":"[\\"x.js\\",0]"', '"data-args":"[\\"x.js\\",1]"']);
+  }
+});
