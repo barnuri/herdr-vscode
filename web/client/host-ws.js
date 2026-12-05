@@ -238,7 +238,7 @@ export async function connectWsHost(url, hooks = {}) {
     exec: (command, args = [], options = {}) => call("exec", command, args, options),
     fs: {
       read: (path, options = {}) => call("fs.read", path, options),
-      write: (path, text, expected) => call("fs.write", path, text, expected),
+      write: (path, text, expected, options = {}) => call("fs.write", path, text, expected, options),
       list: (path, options = {}) => call("fs.list", path, options),
       watch,
     },

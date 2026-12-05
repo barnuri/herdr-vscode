@@ -40,7 +40,7 @@ const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../.."
 const handlers = (host) => ({
   exec: (command, args, options) => host.exec(String(command), Array.isArray(args) ? args.map(String) : [], options ?? {}),
   "fs.read": (file, options) => host.fs.read(String(file), options ?? {}),
-  "fs.write": (file, text, expected) => host.fs.write(String(file), String(text), expected ?? null),
+  "fs.write": (file, text, expected, options) => host.fs.write(String(file), String(text), expected ?? null, options ?? {}),
   "fs.list": (folder, options) => host.fs.list(String(folder), options ?? {}),
   "shared.set": (key, value) => host.shared.set(String(key), value),
   "settings.set": (section, key, value) => host.settings.set(String(section), String(key), value),

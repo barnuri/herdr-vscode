@@ -177,6 +177,20 @@ test("a cross-origin WebSocket from a mapped origin cannot open the RPC endpoint
   }), /origin rejected/u);
 });
 
+test("fs.write passes its options (on) through the socket, so a remote write does not land locally", async () => {
+  const url = `ws://127.0.0.1:${server.port}/rpc?token=${encodeURIComponent(server.token)}`;
+  const host = await connectWsHost(url);
+  const file = path.join(repo, "remote-target.txt");
+  writeFileSync(file, "local\n");
+  try {
+    // The machine name is fake: a dropped `on` would write the local file, a passed one asks hc and fails.
+    await assert.rejects(host.fs.write(file, "remote\n", "local\n", { on: "no-such-machine-k60b" }));
+    assert.equal(readFileSync(file, "utf8"), "local\n");
+  } finally {
+    host.close();
+  }
+});
+
 test("shared values reach other clients, and a folder watch reports a change", async () => {
   const url = `ws://127.0.0.1:${server.port}/rpc?token=${encodeURIComponent(server.token)}`;
   const [first, second] = await Promise.all([connectWsHost(url), connectWsHost(url)]);
