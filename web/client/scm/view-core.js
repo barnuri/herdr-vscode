@@ -97,15 +97,17 @@ export function diffView(diff) {
   ]);
 }
 
-/** @param {any} rows @param {Action[]} [toolbar] */
-export function scmView(rows, toolbar = []) {
+/** @param {any} rows @param {Action[]} [toolbar] @param {{ title?: boolean }} [options] `title: false` when the shell draws the title and its actions */
+export function scmView(rows, toolbar = [], { title = true } = {}) {
   const primary = rows.primary;
   return h("div", { class: `scm${rows.busy ? " busy" : ""}` }, [
     h("div", { class: "scm-side" }, [
-      h("header", { class: "title" }, [
-        h("span", {}, ["SOURCE CONTROL"]),
-        h("span", { class: "inline-actions" }, toolbar.map((action) => actionButton(action))),
-      ]),
+      title
+        ? h("header", { class: "title" }, [
+          h("span", {}, ["SOURCE CONTROL"]),
+          h("span", { class: "inline-actions" }, toolbar.map((action) => actionButton(action))),
+        ])
+        : null,
       h("div", { class: "repo" }, [`${rows.repo ?? ""} · ${rows.branch ?? "(no branch)"}${rows.ahead ? ` ↑${rows.ahead}` : ""}${rows.behind ? ` ↓${rows.behind}` : ""}`]),
       h("textarea", { class: "message", placeholder: `Message (⌘Enter to commit on "${rows.branch ?? ""}")`, "data-input": "setMessage", value: rows.message ?? "" }),
       primary ? actionButton({ id: primary.action, title: primary.label, icon: primary.label, args: primary.args }, "primary") : null,

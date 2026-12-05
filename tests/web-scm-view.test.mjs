@@ -30,6 +30,13 @@ test("actionIds lists every wired vm action, including the commit box and primar
   assert.deepEqual([...ids].sort(), ["commit", "openDiff", "refresh", "setMessage", "unstage", "unstageAll"]);
 });
 
+test("scmView with title false draws no inner header, so the shell sidebar title is the only one", () => {
+  const embedded = JSON.stringify(scmView(ROWS, [{ id: "refresh", title: "Refresh" }], { title: false }));
+  assert.doesNotMatch(embedded, /SOURCE CONTROL/);
+  assert.doesNotMatch(embedded, /"class":"title"/);
+  assert.match(JSON.stringify(scmView(ROWS, [{ id: "refresh", title: "Refresh" }])), /SOURCE CONTROL/);
+});
+
 const DIFF = ["@@ -1,2 +1,2 @@", " keep", "-old", "+new", "+more"];
 
 test("inlineDiff numbers old and new lines", () => {

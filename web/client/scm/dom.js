@@ -40,13 +40,14 @@ async function run(vm, id, args) {
  * @param {HTMLElement} root
  * @param {any} vm createVm(host) result: { state, actions, rows(state), subscribe(fn) }
  * @param {import("./view-core.js").Action[]} [toolbar]
+ * @param {{ title?: boolean }} [options] passed to scmView
  */
-export function mountScm(root, vm, toolbar = []) {
+export function mountScm(root, vm, toolbar = [], options = {}) {
   function render() {
     const focused = document.activeElement;
     const editing = focused instanceof HTMLTextAreaElement && root.contains(focused);
     const selection = editing ? [focused.selectionStart, focused.selectionEnd] : null;
-    root.replaceChildren(toDom(scmView(vm.rows(vm.state), toolbar)));
+    root.replaceChildren(toDom(scmView(vm.rows(vm.state), toolbar, options)));
     if (selection) {
       const box = /** @type {HTMLTextAreaElement | null} */ (root.querySelector("textarea.message"));
       box?.focus();
