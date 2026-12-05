@@ -1,4 +1,5 @@
 import { createPendingVm } from "/shared/web-view-models.js";
+import { emptyTextOf } from "/shared/pending-web-core.js";
 import { button, mountView, text } from "./shared-dom.js";
 
 export const id = "pending";
@@ -27,7 +28,8 @@ export function mount(root, host) {
       if (repo.sync) row.append(button(repo.sync === "pull" ? "Pull + Push" : "Push", () => model.sync(repo)));
       list.append(row);
     }
-    if (!model.state.result.repos?.length) list.append(text("p", model.state.busy ? "Auditing repositories…" : "Every repo is committed and pushed.", "view-empty"));
+    const empty = emptyTextOf({ busy: model.state.busy, error: model.state.error, ran: model.state.updatedAt > 0, repoCount: model.state.result.repos?.length ?? 0 });
+    if (empty) list.append(text("p", empty, "view-empty"));
     target.append(list);
   });
 }

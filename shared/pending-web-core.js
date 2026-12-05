@@ -73,6 +73,16 @@ export function parseAudit(stdout) {
   return { root: data.root ?? null, scanned: Number(data.scanned) || 0, repos };
 }
 
+// The text under an empty repo list. "All committed" is a claim only an audit that ran can make,
+// so before the first audit it says "Not scanned yet", and an error shows alone (null).
+/** @param {{busy: boolean, error: string|null|undefined, ran: boolean, repoCount: number}} state @returns {string|null} */
+export function emptyTextOf({ busy, error, ran, repoCount }) {
+  if (repoCount > 0) return null;
+  if (busy) return "Auditing repositories…";
+  if (error) return null;
+  return ran ? "Every repo is committed and pushed." : "Not scanned yet";
+}
+
 // "3 of 70 repos pending".
 /** @param {{repos: any[], scanned: number}} result @returns {string} */
 export function summaryText(result) {

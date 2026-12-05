@@ -1,8 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
+import { emptyTextOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
 
 const status = (overrides) => ({ branch: "master", upstream: true, behind: 0, ahead: 0, new: 0, untracked: 0, modify: 0, deleted: 0, merges: 0, ...overrides });
+
+test("emptyTextOf claims all committed only after an audit ran and found nothing", () => {
+  const idle = { busy: false, error: null, ran: false, repoCount: 0 };
+  assert.equal(emptyTextOf({ ...idle }), "Not scanned yet");
+  assert.equal(emptyTextOf({ ...idle, error: "Set pending.auditScript to the repo audit script." }), null);
+  assert.equal(emptyTextOf({ ...idle, busy: true }), "Auditing repositories…");
+  assert.equal(emptyTextOf({ ...idle, ran: true }), "Every repo is committed and pushed.");
+  assert.equal(emptyTextOf({ ...idle, ran: true, repoCount: 2 }), null);
+});
 
 test("markersOf prints the skill's markers in its order, never behind", () => {
   const markers = markersOf(status({ behind: 145, ahead: 8, new: 1, untracked: 27, modify: 78, deleted: 2, merges: 3 }), false);
