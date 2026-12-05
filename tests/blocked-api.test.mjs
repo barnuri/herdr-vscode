@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { conflictDecorations, decorationRange, lineRanges } from "../shared/blocked-editor-core.js";
-import { editMergeDocument, mergeDocument, mergeLayout, syncMergeScroll } from "../shared/blocked-merge-core.js";
-import { parseTerminalEvent, reduceTerminalEvent, terminalQuickFixes } from "../shared/blocked-terminal-core.js";
+import { editMergeDocument, mergeDocument, mergeLayout, syncMergeScroll } from "../shared/prepared/blocked-merge-core.js";
+import { parseTerminalEvent, reduceTerminalEvent, terminalQuickFixes } from "../shared/prepared/blocked-terminal-core.js";
 import { extensionCommand, extensionState, mapGalleryResponse, packageImportSpec } from "../shared/blocked-extension-core.js";
 import { layoutChoices, floatingEditorOverlay, floatingWindowSpec, machineMenuItems, moveTabToGroup, splitGroupRequest, withLockedGroup } from "../shared/blocked-workbench-core.js";
 import { accessibilityMode, accessibleViewText, unfocusedOpacity } from "../shared/blocked-accessibility-core.js";

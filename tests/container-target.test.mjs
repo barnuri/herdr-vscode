@@ -14,7 +14,7 @@ const STUBS = { herdr: new URL("./fixtures/herdr-stub.mjs", import.meta.url).hre
 registerHooks({
   resolve: (specifier, context, nextResolve) => (Object.hasOwn(STUBS, specifier) ? { url: STUBS[specifier], shortCircuit: true } : nextResolve(specifier, context)),
 });
-const { createHerdrHost } = await import("../shared/host-herdr.js");
+const { createHerdrHost } = await import("../shared/prepared/host-herdr.js");
 const { execOn, readEncoded } = await import("../shared/encoding-io.js");
 
 const dir = mkdtempSync(path.join(tmpdir(), "herdr-container-"));

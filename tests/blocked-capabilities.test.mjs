@@ -4,7 +4,7 @@ import { DapDecoder, createDebugSession, dapRequest, encodeDapMessage, evaluateR
 import { debugAdapterCapability } from "../shared/caps-debug.js";
 import { coverageMarks, failurePeek, toggleBreakpoint } from "../shared/editor-capability-core.js";
 import { editorIntegrationsCapability } from "../shared/caps-editor-integrations.js";
-import { kernelVariablesRequest, mapNotebookOutput, notebookDiff, notebookOutline, parseNotebook } from "../shared/notebook-core.js";
+import { kernelVariablesRequest, mapNotebookOutput, notebookDiff, notebookOutline, parseNotebook } from "../shared/prepared/notebook-core.js";
 import { notebookCapability } from "../shared/caps-notebooks.js";
 
 test("DAP frames, requests and session state", () => {

@@ -11,7 +11,7 @@ registerHooks({
   resolve: (specifier, context, nextResolve) => (Object.hasOwn(STUBS, specifier) ? { url: STUBS[specifier], shortCircuit: true } : nextResolve(specifier, context)),
 });
 const { stub } = await import(STUB_URL);
-const { createHerdrHost } = await import("../shared/host-herdr.js");
+const { createHerdrHost } = await import("../shared/prepared/host-herdr.js");
 
 beforeEach(() => {
   stub.calls.length = 0;

@@ -1,4 +1,4 @@
-// Stands in for the `herdr` module so shared/host-herdr.js loads in node tests. `exec` runs real
+// Stands in for the `herdr` module so shared/prepared/host-herdr.js loads in node tests. `exec` runs real
 // programs; every other call is recorded in `stub.calls` and answered from `stub`.
 import { execFile } from "node:child_process";
 

@@ -620,7 +620,7 @@ imports `herdr` or `gpui-kit`.
 | `notify(text, action)` | `notify` | toast in the page |
 | `openFile`, `openUrl`, `clipboard` | `mod.open`, `cx.open_url`, kit clipboard | router, `window.open`, `navigator.clipboard` |
 
-Files: `shared/host.js` (the type, JSDoc), `shared/host-herdr.js` (desktop), `web/server/host-node.js`
+Files: `shared/host.js` (the type, JSDoc), `shared/prepared/host-herdr.js` (desktop), `web/server/host-node.js`
 (server side), `web/client/host-ws.js` (client proxy: each call is a JSON-RPC message).
 
 ### 4.2 View models in shared/

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { featureEnabled, settingInterval, gateTimer } from "../shared/settings-runtime-core.js";
+import { featureEnabled, settingInterval, gateTimer } from "../shared/prepared/settings-runtime-core.js";
 
 test("featureEnabled reads live values and preserves the default", () => {
   assert.equal(featureEnabled(() => undefined, "features", "ci"), true);
