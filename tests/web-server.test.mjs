@@ -98,6 +98,8 @@ test("a client lists git status, reads and writes files, and sets settings over 
     const failed = await host.exec("git", ["no-such-command"], { cwd: repo });
     assert.notEqual(failed.code, 0);
     await assert.rejects(host.exec("no-such-program-xyz"), /ENOENT/);
+    // A deleted root (the active folder removed on disk) names the folder, not "spawn git ENOENT".
+    await assert.rejects(host.exec("git", ["status"], { cwd: path.join(repo, "deleted-root") }), /folder not found: .*deleted-root/);
 
     assert.equal(await host.fs.read(path.join(repo, "new.txt")), "hello\n");
     assert.equal(await host.fs.read(path.join(repo, "absent.txt")), null);

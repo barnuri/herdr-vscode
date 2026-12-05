@@ -2,7 +2,7 @@
 // settings file and `hc`. UI members (notify, openFile, openUrl) go to the `emit` callback, which the
 // server pushes to the browser; clipboard and pickFolder live in the browser, so `can` says no.
 import { execFile } from "node:child_process";
-import { watch as watchFs } from "node:fs";
+import { statSync, watch as watchFs } from "node:fs";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -27,8 +27,21 @@ function localOnly(what, on) {
   }
 }
 
+/** @param {string} folder */
+function isFolder(folder) {
+  try {
+    return statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} options @returns {Promise<ExecResult>} */
 function run(command, args, { cwd, timeout } = {}) {
+  // A deleted root makes spawn fail with "spawn git ENOENT"; name the folder instead.
+  if (cwd && !isFolder(cwd)) {
+    return Promise.reject(new Error(`folder not found: ${cwd}`));
+  }
   return new Promise((resolve, reject) => {
     execFile(command, args, { cwd, timeout: Math.min(timeout ?? MAX_TIMEOUT, MAX_TIMEOUT), maxBuffer: MAX_BUFFER, encoding: "utf8" }, (error, stdout, stderr) => {
       const code = /** @type {any} */ (error)?.code;
