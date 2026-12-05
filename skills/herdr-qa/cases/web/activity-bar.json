@@ -3,7 +3,7 @@
   "cases": [
     {
       "id": "web-act-01",
-      "title": "Activity bar shows the 10 view buttons",
+      "title": "Activity bar shows the 13 view buttons",
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view explorer"
@@ -13,8 +13,8 @@
         "scripts/web-do.sh count '#activitybar button[aria-label]' web-act-01-labels",
         "scripts/web-shot.sh web-act-01"
       ],
-      "expect": "The activity bar has 10 buttons (Explorer, Search, Source Control, Git History, CI, Running, NPM Scripts, Projects, Pending, Updates), each with an aria-label.",
-      "judge": "pass if both counts are 10, else fail",
+      "expect": "The activity bar has 13 buttons with these aria-labels, in order: Explorer, Search, Source Control, Git History, CI / CD, Browser, Chat, Running, NPM Scripts, Projects, Pending Repos, Updates, Settings.",
+      "judge": "pass if both counts are 13 (every button has an aria-label) and the screenshot shows the 13 buttons, else fail",
       "cleanup": []
     },
     {

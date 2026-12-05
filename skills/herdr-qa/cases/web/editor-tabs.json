@@ -19,7 +19,7 @@
     },
     {
       "id": "web-tab-02",
-      "title": "Two files make two tabs",
+      "title": "A double-click on a second file replaces the preview tab",
       "tag": "full",
       "setup": [
         "scripts/web-do.sh view explorer"
@@ -27,13 +27,17 @@
       "steps": [
         "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
         "sleep 1",
+        "scripts/web-do.sh count '#tabs .tab' web-tab-02-after-click",
         "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
         "sleep 1",
-        "scripts/web-do.sh count '#tabs .tab'",
-        "scripts/web-do.sh text '#tabs' web-tab-02"
+        "scripts/web-do.sh count '#tabs .tab' web-tab-02-after-dblclick",
+        "scripts/web-do.sh text '#tabs' web-tab-02",
+        "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "sleep 1",
+        "scripts/web-do.sh count '#tabs .tab' web-tab-02-final"
       ],
-      "expect": "Both README.md and notes.txt have tabs (the double-click pins notes.txt).",
-      "judge": "pass if web-tab-02.txt contains both names, else fail",
+      "expect": "A single click on README.md opens one preview tab. A double-click on notes.txt replaces that preview: one tab, named notes.txt, and it is pinned. A double-click on README.md then adds a second tab.",
+      "judge": "pass if web-tab-02-after-click is 1, web-tab-02-after-dblclick is 1, web-tab-02.txt names notes.txt and not README.md, and web-tab-02-final is 2, else fail",
       "cleanup": []
     },
     {
@@ -45,13 +49,16 @@
       ],
       "steps": [
         "scripts/web-do.sh click '#sidebar-body .tree-row:has-text(\"README.md\")'",
+        "sleep 1",
         "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"notes.txt\")'",
+        "sleep 1",
+        "scripts/web-do.sh dblclick '#sidebar-body .tree-row:has-text(\"README.md\")'",
         "sleep 1",
         "scripts/web-do.sh click '#tabs .tab-select[title=\"README.md\"]'",
         "sleep 1",
         "scripts/web-do.sh text '#editor-body' web-tab-03"
       ],
-      "expect": "The editor shows README.md.",
+      "expect": "After the double-click on README.md there are two tabs. Clicking the README.md tab shows README.md in the editor.",
       "judge": "pass if web-tab-03.txt contains 'QA Fixture One' or 'README.md', else fail",
       "cleanup": []
     },

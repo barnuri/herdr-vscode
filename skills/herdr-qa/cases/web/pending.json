@@ -3,7 +3,7 @@
   "cases": [
     {
       "id": "web-pen-01",
-      "title": "Pending Repos identifies missing audit configuration",
+      "title": "Pending Repos lists the repos of the configured audit",
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view pending",
@@ -13,8 +13,8 @@
         "scripts/web-do.sh text '#sidebar-body' web-pen-01",
         "scripts/web-shot.sh web-pen-01"
       ],
-      "expect": "The sandbox shows 0 of 0 repos pending and tells the operator to set pending.auditScript.",
-      "judge": "Pass if web-pen-01.txt contains 0 of 0 repos pending and Set pending.auditScript to the repo audit script (case-insensitive). Otherwise fail.",
+      "expect": "The sandbox audit is configured: the Pending Repos view shows a 'N of M repos pending' line and a row for each pending repo, including qa-pending. It does not show 'Set pending.auditScript'.",
+      "judge": "Pass if web-pen-01.txt contains 'repos pending' and 'qa-pending', and does not contain 'Set pending.auditScript' (case-insensitive). Otherwise fail.",
       "cleanup": []
     },
     {
