@@ -11,5 +11,5 @@ mountScm(/** @type {HTMLElement} */ (document.getElementById("scm")), vm, [
   { id: "refresh", title: "Refresh", icon: "⟳" },
   { id: "pull", title: "Pull", icon: "↓" },
   { id: "push", title: "Push", icon: "↑" },
-]);
+], { indent: () => host.settings.get("explorer", "indent", 16) });
 await vm.refresh();

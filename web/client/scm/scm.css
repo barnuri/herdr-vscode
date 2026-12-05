@@ -43,3 +43,42 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .branch-create { display: flex; gap: 4px; padding: 2px 12px; }
 .branch-name { flex: 1; min-width: 0; background: #3c3c3c; color: var(--fg); border: 1px solid var(--line); padding: 2px 6px; font: inherit; }
 .file .inline-actions .action { display: inline-block; }
+
+/* View as Tree: --depth is set per row, --indent (px per level) from the explorer.indent setting. */
+.tree-dir { display: flex; align-items: center; gap: 6px; padding: 2px 12px 2px calc(12px + var(--depth, 0) * var(--indent, 16px)); color: var(--muted, var(--dim)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file.tree-file { padding-left: calc(20px + var(--depth, 0) * var(--indent, 16px)); }
+.file:hover { background: var(--hover, #2a2d2e); }
+
+/* Disabled primary button (Smart Commit off, nothing staged): the tip says why. */
+.primary:disabled { opacity: .5; cursor: not-allowed; }
+.primary-tip { margin: -2px 12px 6px; color: var(--muted, var(--dim)); font-size: 12px; }
+
+/* The title bar menu of the shell sidebar: "More Actions". */
+.scm-title-actions { position: relative; }
+.scm-title-actions .action.on, .ws-toggle.on { background: color-mix(in srgb, var(--accent) 30%, transparent); outline: 1px solid var(--accent); }
+.scm-menu { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 190px; display: flex; flex-direction: column; padding: 4px; background: var(--side); border: 1px solid var(--border, var(--line)); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); text-transform: none; letter-spacing: 0; }
+.scm-menu .menu-item { display: block; width: 100%; text-align: left; white-space: nowrap; padding: 4px 10px; border-radius: 4px; min-height: 28px; }
+.scm-menu .menu-item:hover, .scm-menu .menu-item:focus-visible { background: var(--selected, var(--hover, #2a2d2e)); }
+.scm-menu .menu-item.checked { color: var(--accent); }
+
+/* Side by side diff: fixed columns, and a draggable divider between the two sides (--split is the left share). */
+.split-wrap { position: relative; --ln: 44px; }
+.diff.split.fixed { table-layout: fixed; }
+.diff.split.fixed .col-ln { width: var(--ln); }
+.diff.split.fixed .col-code-left { width: calc(var(--split, .5) * 100%); }
+.diff.split.fixed .col-code-right { width: calc((1 - var(--split, .5)) * 100%); }
+/* The two code columns share what the line number columns leave, in the ratio of --split (percent only: Chrome ignores a calc that mixes % and px on a col). */
+.diff.split.fixed td.code { width: auto; overflow: hidden; text-overflow: clip; }
+.diff.split.fixed .ln { width: var(--ln); }
+.split-divider { position: absolute; top: 0; bottom: 0; left: calc(var(--ln) + (100% - 2 * var(--ln)) * var(--split, .5)); width: 8px; margin-left: -4px; cursor: col-resize; touch-action: none; z-index: 5; }
+.split-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--border, var(--line)); }
+.split-divider:hover::after, .split-divider:focus-visible::after, .split-divider.dragging::after { background: var(--accent); }
+.split-divider:focus-visible { outline: none; }
+.ws-toggle { padding: 0 6px; border-radius: 4px; }
+
+@media (max-width: 720px) {
+  .scm .title button, .scm .primary, .scm-title-actions button, .scm-menu .menu-item, .ws-toggle { min-width: 44px; min-height: 44px; }
+  .scm-menu .menu-item { text-align: left; }
+  .split-divider { width: 24px; margin-left: -12px; }
+  .split-divider::after { left: 11px; }
+}

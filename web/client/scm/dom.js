@@ -1,6 +1,7 @@
 // Mounts the Source Control view into the page: vnode trees from view-core.js become DOM elements,
 // and clicks and typing call the vm's actions. Re-renders on every vm change.
-import { scmView } from "./view-core.js";
+import { ratioFromPointer } from "/shared/scm-core.js";
+import { SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, scmView } from "./view-core.js";
 
 /** @typedef {import("./view-core.js").VNode} VNode */
 
@@ -36,18 +37,95 @@ async function run(vm, id, args) {
   await action(...args);
 }
 
+const KEY_STEP = 0.05;
+
+/** @param {Event} event */
+const dividerOf = (event) => /** @type {HTMLElement | null} */ (event.target instanceof Element ? event.target.closest("[data-split-divider]") : null);
+const wrapOf = (/** @type {HTMLElement} */ divider) => /** @type {HTMLElement} */ (divider.closest(".split-wrap"));
+const current = (/** @type {HTMLElement} */ wrap) => Number(wrap.style.getPropertyValue("--split")) || 0.5;
+/** @param {HTMLElement} wrap @param {number} ratio */
+const show = (wrap, ratio) => {
+  wrap.style.setProperty("--split", String(ratio));
+  wrap.querySelector("[data-split-divider]")?.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+};
+
+// Makes the side by side divider (data-split-divider) draggable inside `root`. The sides follow the pointer
+// while it moves (the wrapper's --split), and `setRatio(ratio)` runs once, when the pointer is released.
+// Arrow keys move a focused divider by 5 percent. Returns the function that removes the listeners.
+/** @param {HTMLElement} root @param {(ratio: number) => unknown} setRatio */
+export function attachSplitDivider(root, setRatio) {
+  /** @type {{ wrap: HTMLElement, ratio: number } | null} */
+  let drag = null;
+
+  const onDown = (/** @type {PointerEvent} */ event) => {
+    const divider = dividerOf(event);
+    if (!divider || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      divider.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer the browser no longer tracks cannot be captured. The drag still follows the root's pointermove.
+    }
+    drag = { wrap: wrapOf(divider), ratio: current(wrapOf(divider)) };
+    divider.classList.add("dragging");
+  };
+  const onMove = (/** @type {PointerEvent} */ event) => {
+    if (!drag) {
+      return;
+    }
+    const box = drag.wrap.getBoundingClientRect();
+    const ratio = ratioFromPointer(event.clientX - box.left, box.width, SPLIT_RATIO_MIN, SPLIT_RATIO_MAX);
+    if (ratio !== null) {
+      drag.ratio = ratio;
+      show(drag.wrap, ratio);
+    }
+  };
+  const onUp = () => {
+    if (!drag) {
+      return;
+    }
+    const { ratio } = drag;
+    drag = null;
+    void setRatio(ratio);
+  };
+  const onKey = (/** @type {KeyboardEvent} */ event) => {
+    const divider = dividerOf(event);
+    if (!divider || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) {
+      return;
+    }
+    event.preventDefault();
+    const next = Math.min(SPLIT_RATIO_MAX, Math.max(SPLIT_RATIO_MIN, current(wrapOf(divider)) + (event.key === "ArrowRight" ? KEY_STEP : -KEY_STEP)));
+    void setRatio(next);
+  };
+  root.addEventListener("pointerdown", /** @type {EventListener} */ (onDown));
+  root.addEventListener("pointermove", /** @type {EventListener} */ (onMove));
+  root.addEventListener("pointerup", onUp);
+  root.addEventListener("pointercancel", onUp);
+  root.addEventListener("keydown", /** @type {EventListener} */ (onKey));
+  return () => {
+    root.removeEventListener("pointerdown", /** @type {EventListener} */ (onDown));
+    root.removeEventListener("pointermove", /** @type {EventListener} */ (onMove));
+    root.removeEventListener("pointerup", onUp);
+    root.removeEventListener("pointercancel", onUp);
+    root.removeEventListener("keydown", /** @type {EventListener} */ (onKey));
+  };
+}
+
 /**
  * @param {HTMLElement} root
  * @param {any} vm createVm(host) result: { state, actions, rows(state), subscribe(fn) }
  * @param {import("./view-core.js").Action[]} [toolbar]
- * @param {{ title?: boolean }} [options] passed to scmView
+ * @param {{ title?: boolean, indent?: number | (() => number) }} [options] passed to scmView. `indent` may be a function, read on every render
  */
 export function mountScm(root, vm, toolbar = [], options = {}) {
   function render() {
     const focused = document.activeElement;
     const editing = focused instanceof HTMLTextAreaElement && root.contains(focused);
     const selection = editing ? [focused.selectionStart, focused.selectionEnd] : null;
-    root.replaceChildren(toDom(scmView(vm.rows(vm.state), toolbar, options)));
+    const indent = typeof options.indent === "function" ? options.indent() : options.indent;
+    root.replaceChildren(toDom(scmView(vm.rows(vm.state), toolbar, { ...options, indent })));
     if (selection) {
       const box = /** @type {HTMLTextAreaElement | null} */ (root.querySelector("textarea.message"));
       box?.focus();
@@ -75,13 +153,17 @@ export function mountScm(root, vm, toolbar = [], options = {}) {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && /** @type {HTMLElement} */ (event.target).matches("textarea.message")) {
       event.preventDefault();
       const primary = vm.rows(vm.state).primary;
-      if (primary) {
+      if (primary && !primary.disabled) {
         void run(vm, primary.action, primary.args ?? []);
       }
     }
   });
 
+  const detachSplit = attachSplitDivider(root, (ratio) => run(vm, "setSplitRatio", [ratio]));
   const unsubscribe = vm.subscribe(render);
   render();
-  return unsubscribe;
+  return () => {
+    unsubscribe();
+    detachSplit();
+  };
 }
