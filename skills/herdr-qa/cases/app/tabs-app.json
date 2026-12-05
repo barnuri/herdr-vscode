@@ -1,0 +1,52 @@
+{
+  "area": "Editor tabs (app)",
+  "cases": [
+    {
+      "id": "app-tab-01",
+      "title": "Two opened files show two tabs",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type notes.txt",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type data.json",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-tab-01"
+      ],
+      "expect": "The tab bar shows notes.txt and data.json. data.json is the active tab and its text shows.",
+      "judge": "pass if both tabs show and data.json is active, else fail. A preview tab that replaced notes.txt is a fail only if tabs.preview is off",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-tab-02",
+      "title": "Cmd+W closes the active tab",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type README.md",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-shot.sh app-tab-02-a",
+        "scripts/app-key.sh cmd-w",
+        "sleep 1",
+        "scripts/app-shot.sh app-tab-02"
+      ],
+      "expect": "README.md shows in app-tab-02-a.png and its tab is gone in app-tab-02.png.",
+      "judge": "pass if the README.md tab is gone after Cmd+W, else fail",
+      "cleanup": []
+    }
+  ]
+}

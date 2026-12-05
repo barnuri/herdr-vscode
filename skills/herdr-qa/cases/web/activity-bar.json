@@ -1,0 +1,58 @@
+{
+  "area": "Activity bar",
+  "cases": [
+    {
+      "id": "web-act-01",
+      "title": "Activity bar shows the 10 view buttons",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#activitybar button' web-act-01",
+        "scripts/web-do.sh count '#activitybar button[aria-label]' web-act-01-labels",
+        "scripts/web-shot.sh web-act-01"
+      ],
+      "expect": "The activity bar has 10 buttons (Explorer, Search, Source Control, Git History, CI, Running, NPM Scripts, Projects, Pending, Updates), each with an aria-label.",
+      "judge": "pass if both counts are 10, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-act-02",
+      "title": "Clicking an activity button shows its view and marks it pressed",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#activitybar button:nth-child(2)'",
+        "sleep 1",
+        "scripts/web-do.sh count '#activitybar button:nth-child(2)[aria-pressed=\"true\"]' web-act-02",
+        "scripts/web-do.sh count '#activitybar button[aria-pressed=\"true\"]' web-act-02-all",
+        "scripts/web-do.sh text '#sidebar-title' web-act-02-title"
+      ],
+      "expect": "The second button (Search) is the only pressed button and the sidebar title reads Search.",
+      "judge": "pass if web-act-02 count is 1, web-act-02-all count is 1 and web-act-02-title.txt contains 'search' in any case, else fail",
+      "cleanup": [
+        "scripts/web-do.sh view explorer"
+      ]
+    },
+    {
+      "id": "web-act-03",
+      "title": "Explorer button is pressed on the Explorer view",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view search"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#activitybar button:nth-child(1)'",
+        "sleep 1",
+        "scripts/web-do.sh count '#activitybar button:nth-child(1)[aria-pressed=\"true\"]' web-act-03",
+        "scripts/web-do.sh text '#sidebar-title' web-act-03-title"
+      ],
+      "expect": "The first button is pressed and the sidebar title reads Explorer.",
+      "judge": "pass if the count is 1 and web-act-03-title.txt contains 'explorer' in any case, else fail",
+      "cleanup": []
+    }
+  ]
+}

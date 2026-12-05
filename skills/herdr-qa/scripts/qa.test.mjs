@@ -88,6 +88,26 @@ test("enforces the clock and allows a blocked result after timeout", () => {
   assert.match(run(["record", "st-pass", "blocked", "--note", "timed out"], { now }), /OK st-pass blocked/u);
 });
 
+test("a later show does not reset the clock", () => {
+  const { run, start, pass } = fixture();
+  start();
+  run(["show", "st-pass"]);
+  assert.match(run(["show", "st-pass"], { now: clock + 60000 }), /120 s left/u);
+  assert.match(run(["show", "st-pass"], { now: clock + 180001 }), /expired/u);
+  assert.match(pass("st-pass", { now: clock + 180001, status: 1 }), /limit 180 s/u);
+});
+
+test("--evidence repeats and takes several files", () => {
+  const { out, run, start } = fixture();
+  start();
+  run(["show", "st-pass"]);
+  for (const name of ["a.txt", "b.txt", "c.txt"]) fs.writeFileSync(path.join(out, "evidence", name), "seen\n");
+  run(["record", "st-pass", "pass", "--note", "seen", "--evidence", "evidence/a.txt", "evidence/b.txt", "--evidence", "evidence/c.txt"]);
+  const row = JSON.parse(fs.readFileSync(path.join(out, "results.jsonl"), "utf8").trim().split("\n").pop());
+  assert.equal(JSON.stringify(row.evidence).match(/[abc]\.txt/gu).length, 3);
+  assert.match(run(["record", "st-blocked", "blocked", "--note", "x", "--note", "y"], { status: 1 }), /duplicate --note/u);
+});
+
 test("same error text is not a duplicate without an explicit link", () => {
   const { run, start, fail } = fixture();
   start();

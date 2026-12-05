@@ -1,0 +1,23 @@
+{
+  "area": "Empty editor (app)",
+  "cases": [
+    {
+      "id": "app-emp-01",
+      "title": "Empty editor lists the start shortcuts",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh app-emp-01-before"
+      ],
+      "steps": [
+        "for i in 1 2 3 4 5; do scripts/app-key.sh cmd-w; sleep 0.4; done",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-emp-01"
+      ],
+      "expect": "With no file open, the editor area shows the start shortcuts (Quick Open, New Terminal and more) with their keys.",
+      "judge": "blocked if a file tab is still open; pass if the shortcut list shows, else fail",
+      "cleanup": []
+    }
+  ]
+}

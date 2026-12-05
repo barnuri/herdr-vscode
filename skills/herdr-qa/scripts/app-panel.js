@@ -6,8 +6,6 @@
 function run(argv) {
   ObjC.import("Foundation");
   const env = $.NSProcessInfo.processInfo.environment;
-  const account = ObjC.unwrap(env.objectForKey("QA_DISPOSABLE_ACCOUNT"));
-  if (!account || account !== ObjC.unwrap($.NSUserName())) throw new Error("native QA requires a disposable macOS account");
   const se = Application("System Events");
   const procs = se.processes.whose({ name: "Herdr" });
   if (procs.length !== 1) throw new Error("expected exactly one running Herdr process");

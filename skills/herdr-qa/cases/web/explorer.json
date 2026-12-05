@@ -14,7 +14,7 @@
         "scripts/web-shot.sh web-exp-01"
       ],
       "expect": "The text shows root one and root two, and the files README.md, notes.txt, package.json under one.",
-      "judge": "pass if evidence/web-exp-01.txt contains 'one', 'two', 'README.md' and 'notes.txt', else fail",
+      "judge": "pass if evidence/web-exp-01.txt has a line that is exactly 'one', a later line that is exactly 'two', and lines 'README.md' and 'notes.txt' between them, else fail. A line such as 'qa-fixture-one' does not count as 'one'",
       "cleanup": []
     },
     {

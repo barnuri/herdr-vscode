@@ -1,0 +1,44 @@
+{
+  "area": "Pending repos (app)",
+  "cases": [
+    {
+      "id": "app-pen-01",
+      "title": "Pending Repos view renders",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child ext-pending",
+        "sleep 2",
+        "scripts/app-shot.sh app-pen-01"
+      ],
+      "expect": "The Pending Repos view shows repo rows or a 'nothing pending' message. No error text shows. Read only: do not click a repo.",
+      "judge": "pass if rows or the empty message show with no error, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-pen-02",
+      "title": "Pending Repos: Refresh runs from the palette",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child ext-pending",
+        "scripts/app-do.sh herdr-vscode-pending.refresh",
+        "sleep 4",
+        "scripts/app-shot.sh app-pen-02"
+      ],
+      "expect": "The view shows the audit result again, with no error toast.",
+      "judge": "pass if the view shows rows or the empty message and no error toast, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

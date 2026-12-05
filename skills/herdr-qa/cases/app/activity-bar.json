@@ -1,0 +1,41 @@
+{
+  "area": "Activity bar (app)",
+  "cases": [
+    {
+      "id": "app-act-01",
+      "title": "Activity bar shows the view icons",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-act-01"
+      ],
+      "expect": "A vertical activity bar on the far left shows one icon per view (Explorer, Running, Search, Source Control, Projects, Git History and more). The Explorer icon is marked active.",
+      "judge": "pass if at least 6 icons show in the activity bar and Explorer is marked active, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "app-act-02",
+      "title": "Selecting a view moves the active mark",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child search",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-act-02"
+      ],
+      "expect": "The sidebar shows Search and the Search icon, not Explorer, is marked active.",
+      "judge": "pass if the active mark sits on the Search icon, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

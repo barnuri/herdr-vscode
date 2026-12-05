@@ -14,7 +14,7 @@
         "scripts/web-do.sh text '#editor-body .line-numbers' web-ed-01"
       ],
       "expect": "The gutter shows numbers 1 to 5 (notes.txt has 4 lines and a final newline).",
-      "judge": "pass if web-ed-01.txt contains '1' and '4', else fail",
+      "judge": "pass if the lines of web-ed-01.txt are exactly 1, 2, 3, 4, 5 in that order, one number per line (a final empty line is allowed), else fail",
       "cleanup": []
     },
     {

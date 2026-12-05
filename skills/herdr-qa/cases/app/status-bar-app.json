@@ -1,0 +1,47 @@
+{
+  "area": "Status bar (app)",
+  "cases": [
+    {
+      "id": "app-sb-01",
+      "title": "Status bar shows branch and cursor position",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type notes.txt",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-sb-01"
+      ],
+      "expect": "The status bar at the bottom shows branch main and a cursor position such as 'Ln 1, Col 1'.",
+      "judge": "pass if 'main' and 'Ln' show in the status bar, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    },
+    {
+      "id": "app-sb-02",
+      "title": "Status bar shows the indentation and language",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh cmd-p",
+        "scripts/app-key.sh type util.js",
+        "scripts/app-key.sh enter",
+        "sleep 1.2",
+        "scripts/app-shot.sh app-sb-02"
+      ],
+      "expect": "The status bar shows 'Spaces: 2' (or 'Tab Size') and the language JavaScript.",
+      "judge": "pass if an indentation item and JavaScript show, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

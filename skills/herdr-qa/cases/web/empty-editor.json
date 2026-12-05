@@ -1,0 +1,41 @@
+{
+  "area": "Empty editor",
+  "cases": [
+    {
+      "id": "web-emp-01",
+      "title": "Empty editor lists the start shortcuts",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "for i in 1 2 3 4 5 6 7 8 9 10; do scripts/web-do.sh count '#tabs .tab' | grep -q '= 0$' && break; scripts/web-do.sh click '#tabs .tab-close'; sleep 0.3; done",
+        "scripts/web-do.sh count '#tabs .tab' web-emp-01-tabs"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#editor-body' web-emp-01",
+        "scripts/web-shot.sh web-emp-01"
+      ],
+      "expect": "With no tab open, the editor shows Quick Open, New Terminal, New Untitled File and Open Project with their keys.",
+      "judge": "blocked if web-emp-01-tabs count is not 0; pass if web-emp-01.txt contains all four labels, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-emp-02",
+      "title": "Quick Open shortcut on the empty editor opens Quick Open",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer",
+        "for i in 1 2 3 4 5 6 7 8 9 10; do scripts/web-do.sh count '#tabs .tab' | grep -q '= 0$' && break; scripts/web-do.sh click '#tabs .tab-close'; sleep 0.3; done"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-body .empty-shortcut:has-text(\"Quick Open\")'",
+        "sleep 1",
+        "scripts/web-shot.sh web-emp-02"
+      ],
+      "expect": "A Quick Open input appears with focus.",
+      "judge": "pass if the screenshot shows the Quick Open input, else fail",
+      "cleanup": [
+        "scripts/web-do.sh press Escape"
+      ]
+    }
+  ]
+}

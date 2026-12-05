@@ -1,0 +1,64 @@
+{
+  "area": "Title bar",
+  "cases": [
+    {
+      "id": "web-tb-01",
+      "title": "Toggle sidebar button hides and shows the sidebar",
+      "tag": "smoke",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-titlebar button[aria-label=\"Toggle sidebar\"]'",
+        "sleep 0.5",
+        "scripts/web-do.sh count '#sidebar.hidden' web-tb-01-a",
+        "scripts/web-do.sh click '#editor-titlebar button[aria-label=\"Toggle sidebar\"]'",
+        "sleep 0.5",
+        "scripts/web-do.sh count '#sidebar.hidden' web-tb-01"
+      ],
+      "expect": "The first click hides the sidebar (count 1). The second click shows it again (count 0).",
+      "judge": "pass if web-tb-01-a count is 1 and web-tb-01 count is 0, else fail",
+      "cleanup": [
+        "scripts/web-do.sh view explorer"
+      ]
+    },
+    {
+      "id": "web-tb-02",
+      "title": "Toggle panel button hides and shows the panel",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh count '#panel.hidden' web-tb-02-before",
+        "scripts/web-do.sh click '#editor-titlebar button[aria-label=\"Toggle panel\"]'",
+        "sleep 0.5",
+        "scripts/web-do.sh count '#panel.hidden' web-tb-02-a",
+        "scripts/web-do.sh click '#editor-titlebar button[aria-label=\"Toggle panel\"]'",
+        "sleep 0.5",
+        "scripts/web-do.sh count '#panel.hidden' web-tb-02"
+      ],
+      "expect": "Each click flips the panel: web-tb-02-a differs from web-tb-02-before, and web-tb-02 equals web-tb-02-before.",
+      "judge": "pass if the three counts alternate (before = final, middle differs), else fail",
+      "cleanup": []
+    },
+    {
+      "id": "web-tb-03",
+      "title": "Title bar search box opens the Search view",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view explorer"
+      ],
+      "steps": [
+        "scripts/web-do.sh click '#editor-titlebar .titlebar-search'",
+        "sleep 1",
+        "scripts/web-do.sh text '#sidebar-title' web-tb-03"
+      ],
+      "expect": "The sidebar shows the Search view.",
+      "judge": "pass if web-tb-03.txt contains 'search' in any case, else fail",
+      "cleanup": [
+        "scripts/web-do.sh view explorer"
+      ]
+    }
+  ]
+}

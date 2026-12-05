@@ -48,14 +48,14 @@ function parseArgs(argv) {
       continue;
     }
     const key = arg.slice(2);
-    if (Object.hasOwn(flags, key)) die(`duplicate --${key}`);
+    if (Object.hasOwn(flags, key) && key !== "evidence") die(`duplicate --${key}`);
     const values = [];
     while (i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
       values.push(argv[i + 1]);
       i += 1;
     }
     if (!values.length || (key !== "evidence" && values.length !== 1)) die(`--${key} needs ${key === "evidence" ? "at least one value" : "one value"}`);
-    flags[key] = values;
+    flags[key] = [...(flags[key] || []), ...values];
   }
   const one = (key) => (flags[key] ? flags[key].join(" ") : undefined);
   return { positional, flags, one };
@@ -211,6 +211,10 @@ function cmdList(args) {
   for (const item of cases) {
     console.log(`${item.id}  ${item.tag}  ${item.area}  ${item.title}`);
   }
+  for (const name of SURFACES) {
+    const rows = cases.filter((item) => item.surface === name);
+    if (rows.length) console.log(`${name}: ${rows.filter((item) => item.tag === "smoke").length} smoke, ${rows.length} total (smoke + full)`);
+  }
   console.log(`${cases.length} cases`);
 }
 
@@ -264,9 +268,16 @@ function cmdShow(args) {
   list("cleanup", item.cleanup);
   console.log(`severity if it fails: ${item.severity || "medium"}`);
   if (state) {
-    state.session.shown[id] = now();
-    state.save();
-    console.log(`clock started: record this case within ${LIMIT_S} s, else record it blocked`);
+    // The clock starts at the first show. A later show prints the time left and does not reset it.
+    const first = state.session.shown[id];
+    if (!first) {
+      state.session.shown[id] = now();
+      state.save();
+      console.log(`clock started: record this case within ${LIMIT_S} s, else record it blocked`);
+    } else {
+      const left = Math.round(LIMIT_S - (now() - first) / 1000);
+      console.log(left > 0 ? `clock running since the first show: ${left} s left` : `clock expired at the first show + ${LIMIT_S} s: record this case blocked`);
+    }
   }
 }
 

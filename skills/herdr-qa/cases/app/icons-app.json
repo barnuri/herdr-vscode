@@ -1,0 +1,22 @@
+{
+  "area": "Icons (app)",
+  "cases": [
+    {
+      "id": "app-ico-01",
+      "title": "Explorer rows show file type icons",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-ico-01"
+      ],
+      "expect": "Explorer rows for package.json, README.md, page.html and image.svg each show an icon, and the icons differ by file type.",
+      "judge": "pass if those rows have icons and at least 2 icons differ, else fail",
+      "cleanup": []
+    }
+  ]
+}

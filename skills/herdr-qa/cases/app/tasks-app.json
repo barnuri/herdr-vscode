@@ -1,0 +1,24 @@
+{
+  "area": "Tasks (app)",
+  "cases": [
+    {
+      "id": "app-tsk-01",
+      "title": "Run Task lists the fixture npm scripts",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-key.sh f1", "sleep 0.6", "scripts/app-key.sh type 'Tasks: Run Task'", "sleep 0.6", "scripts/app-key.sh enter",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-tsk-01"
+      ],
+      "expect": "A task picker lists qa-echo and qa-fail from the fixture package.json. Do not run a task.",
+      "judge": "pass if qa-echo and qa-fail are listed, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

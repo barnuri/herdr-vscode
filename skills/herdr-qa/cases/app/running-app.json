@@ -1,0 +1,43 @@
+{
+  "area": "Running (app)",
+  "cases": [
+    {
+      "id": "app-run-01",
+      "title": "Running view lists the QA space",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child running",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-run-01"
+      ],
+      "expect": "The Running view lists spaces. One row is this run's space: the view names it by its folder, one, with its shell terminal under it. The view shows only names: read, do not click other spaces.",
+      "judge": "pass if a row named one with a terminal under it shows, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-run-02",
+      "title": "Running view marks the active space",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child running",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-run-02"
+      ],
+      "expect": "The row named one (this run's space) is highlighted as the active space.",
+      "judge": "pass if the highlighted row is one, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "area": "Projects (app)",
+  "cases": [
+    {
+      "id": "app-prj-01",
+      "title": "Projects view renders",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child projects",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-prj-01"
+      ],
+      "expect": "The Projects view shows a list of project folders or an empty-state message. No error text shows. Do not click a project: that opens a user space.",
+      "judge": "pass if a list or an empty-state message shows with no error, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    },
+    {
+      "id": "app-prj-02",
+      "title": "Projects view has a header with actions",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child projects",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-prj-02"
+      ],
+      "expect": "The sidebar title reads PROJECTS and shows at least one action icon.",
+      "judge": "pass if the title and an action icon show, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

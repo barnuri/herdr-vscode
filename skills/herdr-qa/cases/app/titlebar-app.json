@@ -1,0 +1,40 @@
+{
+  "area": "Title bar (app)",
+  "cases": [
+    {
+      "id": "app-tb-01",
+      "title": "Title bar shows the search box and layout controls",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-tb-01"
+      ],
+      "expect": "The top bar shows a centered search box with the folder or workspace name and, on the right, layout toggle icons (sidebar, panel).",
+      "judge": "pass if the search box and at least 2 layout icons show, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "app-tb-02",
+      "title": "Title bar search box opens Quick Open",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh app-tb-02-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh X Y  # X Y: the center of the title bar search box in app-tb-02-before.png",
+        "sleep 0.8",
+        "scripts/app-shot.sh app-tb-02"
+      ],
+      "expect": "Quick Open opens with its input focused.",
+      "judge": "pass if the Quick Open input shows, else fail",
+      "cleanup": [
+        "scripts/app-key.sh escape"
+      ]
+    }
+  ]
+}

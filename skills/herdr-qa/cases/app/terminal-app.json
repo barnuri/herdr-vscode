@@ -1,0 +1,44 @@
+{
+  "area": "Terminal panel (app)",
+  "cases": [
+    {
+      "id": "app-ter-01",
+      "title": "Terminal tab shows the QA space shell",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 407 318  # the Terminal panel tab; read X Y off panel-before.png if it sits elsewhere",
+        "sleep 1",
+        "scripts/app-shot.sh app-ter-01"
+      ],
+      "expect": "The panel shows the Terminal tab with this run's shell prompt (sh in the fixture folder one).",
+      "judge": "pass if the Terminal tab is active and a shell prompt shows, else fail",
+      "cleanup": []
+    },
+    {
+      "id": "app-ter-02",
+      "title": "Typing in the run's terminal echoes output",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh panel-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 407 318  # the Terminal panel tab",
+        "scripts/app-click.sh 860 500  # inside the terminal of this run's space; check the shot shows the qa- space",
+        "scripts/app-key.sh type echo qa-term-ok",
+        "scripts/app-key.sh enter",
+        "sleep 1",
+        "scripts/app-shot.sh app-ter-02"
+      ],
+      "expect": "The terminal prints qa-term-ok on its own line.",
+      "judge": "pass if qa-term-ok shows as output, else fail",
+      "cleanup": []
+    }
+  ]
+}

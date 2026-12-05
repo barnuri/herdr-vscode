@@ -1,0 +1,25 @@
+{
+  "area": "Updates (app)",
+  "cases": [
+    {
+      "id": "app-upd-01",
+      "title": "Updates view lists App and Core",
+      "tag": "smoke",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-shot.sh app-upd-01-before"
+      ],
+      "steps": [
+        "scripts/app-click.sh 17 351  # the Updates (download) icon, last of the top group in the activity bar; read X Y off app-upd-01-before.png if it sits elsewhere; record blocked if it is not shown",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-upd-01"
+      ],
+      "expect": "The Updates view shows an App row and a Core row with versions and a Check now button. Do not press Update.",
+      "judge": "pass if App and Core rows show, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
+    }
+  ]
+}

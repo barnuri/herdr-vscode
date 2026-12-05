@@ -1,6 +1,6 @@
 ---
 name: herdr-qa
-description: Run evidence-based QA on the Herdr VS Code mods in an isolated browser or a disposable macOS account. Record bugs and recheck them. Triggers include "qa the web version", "qa the app", "smoke test herdr", "recheck the qa bugs", and "herdr-qa".
+description: Run evidence-based QA on the Herdr VS Code mods in an isolated browser, or in one run-owned space of the user's running Herdr app. Record bugs and recheck them. Triggers include "qa the web version", "qa the app", "smoke test herdr", "recheck the qa bugs", and "herdr-qa".
 compatibility: macOS, Node 22.4+, Git, GNU timeout, trash, installed repository dependencies; playwright-cli and Chromium for web; running Herdr and Accessibility permission for native.
 ---
 
@@ -11,7 +11,7 @@ Run cases and record results. Do not fix product bugs or edit source files durin
 | Request | Runbook |
 | --- | --- |
 | Web, browser, port 3333 | [Web](runbooks/web.md). Test a local copy, not the service on port 3333. |
-| Native, app, Herdr window | [Native](runbooks/app.md). Do not use your normal account. |
+| Native, app, Herdr window | [Native](runbooks/app.md). Drive only the run's own space. |
 | Recheck an earlier `bugs.json` | Use **Recheck** below. |
 
 If no surface is named, run web first, then native. Use smoke by default. Full runs include smoke cases.
@@ -20,7 +20,7 @@ If no surface is named, run web first, then native. Use smoke by default. Full r
 
 1. Change to `skills/herdr-qa` in the checkout. Check `pwd` ends in `/skills/herdr-qa`.
 2. Run `node scripts/qa.mjs selftest`. Check `21/21` and zero failed Node tests.
-3. Run `node scripts/qa.mjs start --surface web --tag smoke --by '<model name>'`. Check `OK session web at` and the case count. Replace `web` with `app` for native. Omit `--tag smoke` for all cases.
+3. Run `node scripts/qa.mjs start --surface web --tag smoke --by '<model name>'`. Check `OK session web at` and the case count. Replace `web` with `app` for native. Omit `--tag smoke` for all cases. Add `--area NAME` to run one area only (`node scripts/qa.mjs areas --surface web` prints the names).
 4. Export `QA_OUT` as the absolute path after `at` on the first output line. Check `test -f "$QA_OUT/session.json"`.
 5. Export `QA_FIXTURE="$QA_OUT/fixture"`. Check `printf '%s\n' "$QA_FIXTURE"` ends in `/fixture` and starts with `QA_OUT`.
 6. Follow the surface runbook from **Set up**.
@@ -31,13 +31,13 @@ Use `--out PATH` for a new output directory outside the source tree. The default
 ## Run cases
 
 1. Run `node scripts/qa.mjs todo`. Use the first listed ID. Stop the loop when it prints `0 of N cases not recorded`.
-2. Run `node scripts/qa.mjs show ID`. Check the printed ID. This starts the 180-second clock.
+2. Run `node scripts/qa.mjs show ID`. Check the printed ID. The first `show` of an ID starts its 180-second clock. A later `show` prints the seconds left or that the clock expired. It does not reset the clock.
 3. Check the runbook's blocked conditions for this ID before running any commands. If one applies, record `blocked` and skip to the next ID.
 4. Run each `setup` line in order. Check the `OK` line after each helper. Follow prose lines as instructions, not shell commands.
 5. Run each `steps` line in order. Check each helper result and open the saved evidence, not just its preview.
 6. Apply `judge` to the evidence. Use `blocked` for missing prerequisites, missing evidence or the time limit. Use `fail` only when evidence shows an unmet expectation.
 
-Record the result with one of these commands. Substitute the actual case ID and file name. Add all relevant files after `--evidence`.
+Record the result with one of these commands. Substitute the actual case ID and file name. Add all relevant files after `--evidence`. Repeat the flag or list several files after it: `--evidence evidence/ID.txt evidence/ID.png`.
 
 ```sh
 node scripts/qa.mjs record ID pass --note 'what the evidence shows' --evidence evidence/ID.txt

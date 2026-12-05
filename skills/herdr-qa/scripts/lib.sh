@@ -46,8 +46,6 @@ require_web() {
 require_app() {
   require_session app
   require_fixture_path
-  [ "${QA_DISPOSABLE_ACCOUNT:-}" = "$(id -un)" ] || fail "native QA requires a disposable macOS account; see runbooks/app.md"
-  [ "$(stat -f %Su /dev/console)" = "$QA_DISPOSABLE_ACCOUNT" ] || fail "the disposable account is not the console user"
   QA_CACHE="$QA_OUT/native"
   mkdir -p "$QA_CACHE" || fail "cannot create native QA state"
   [ -f "$QA_FIXTURE/.herdr-qa-fixture" ] || fail "run fixture-create.sh first"
