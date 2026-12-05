@@ -55,7 +55,14 @@ test("branchOf: a detached HEAD has no branch", () => {
   assert.equal(branchOf(undefined), null);
 });
 
-import { headStatus, headPollDue, HEAD_POLL_MS, PUSH_WAIT_MS } from "../shared/ci-core.js";
+import { headStatus, headPollDue, HEAD_POLL_MS, PUSH_WAIT_MS, isSetupNotice } from "../shared/ci-core.js";
+
+test("setup notices (no git repo, no origin remote) are muted, real errors stay red", () => {
+  assert.equal(isSetupNotice("Not a git repository. Pick a repo in Workspace."), true);
+  assert.equal(isSetupNotice("This repo has no origin remote."), true);
+  assert.equal(isSetupNotice("github.example.com is neither GitLab nor GitHub."), false);
+  assert.equal(isSetupNotice("HTTP 401 from api.github.com"), false);
+});
 
 test("headStatus: worst kind of HEAD's runs, null without runs (S-G13)", () => {
   const runs = [

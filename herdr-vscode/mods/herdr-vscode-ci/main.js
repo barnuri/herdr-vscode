@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, closeOverlay, layout, run, checking, setShared, shared, readTextFile, exec, home, window } from "herdr";
 import { ctx, contextKey, repoTop, changedAt, workspace, baseName, git } from "./ws.js";
 import { parseLog, LOG_FORMAT } from "./git-core.js";
-import { duration, since, isDone, gitlabVariables, headStatus, headPollDue, branchOf } from "./ci-core.js";
+import { duration, since, isDone, gitlabVariables, headStatus, headPollDue, branchOf, isSetupNotice } from "./ci-core.js";
 import { elapsedCiSeconds, groupCiJobs, matchesCiFilter } from "./vm-ci.js";
 import { ciListDue } from "./perf-core.js";
 import { findNode } from "./layout-core.js";
@@ -746,7 +746,7 @@ export default class HerdrVscodeCi extends View {
   /** @param {any} t @param {any} body @param {CiProject|null} project */
   fillBody(t, body, project) {
     if (this.error) {
-      body.child(Message(this.error, !this.error.startsWith("Not a git")));
+      body.child(Message(this.error, !isSetupNotice(this.error)));
     } else if (!project) {
       body.child(Message("Finding this repo's CI…"));
     } else if (this.tab === "start" && this.form) {
