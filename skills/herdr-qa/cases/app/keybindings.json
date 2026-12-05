@@ -53,7 +53,7 @@
         "scripts/app-do.sh herdr-vscode-activity.keybindings",
         "sleep 1.2",
         "scripts/app-shot.sh app-key-03-search",
-        "scripts/app-click.sh X Y  # X Y: center of the Keyboard Shortcuts search box in app-key-03-search.png",
+        "scripts/app-click.sh label 'Type to search in keybindings'",
         "sleep 0.5",
         "scripts/app-key.sh type 'quick open'",
         "sleep 1",

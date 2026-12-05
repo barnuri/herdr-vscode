@@ -51,7 +51,7 @@
         "scripts/app-do.sh herdr-vscode-activity.settings",
         "sleep 1.2",
         "scripts/app-shot.sh app-set-03-search",
-        "scripts/app-click.sh X Y  # X Y: center of the Settings search box in app-set-03-search.png",
+        "scripts/app-click.sh label 'Search settings'",
         "sleep 0.5",
         "scripts/app-key.sh type 'tab size'",
         "sleep 1",
@@ -60,6 +60,10 @@
       "expect": "'Editor: Tab Size' shows.",
       "judge": "pass if Tab Size shows, else fail",
       "cleanup": [
+        "scripts/app-click.sh label 'tab size' 1  # the search box at the top of the Settings tab, not the Tab Size row",
+        "scripts/app-key.sh cmd-a",
+        "scripts/app-key.sh delete",
+        "sleep 0.5",
         "scripts/app-key.sh escape"
       ]
     },
@@ -116,19 +120,19 @@
         "scripts/app-do.sh herdr-vscode-activity.settings",
         "sleep 1.2",
         "scripts/app-shot.sh app-set-06-search",
-        "scripts/app-click.sh X Y  # X Y: center of the Settings search box in app-set-06-search.png",
+        "scripts/app-click.sh label 'Search settings'",
         "sleep 0.5",
         "scripts/app-key.sh type 'word wrap'",
         "sleep 1",
         "scripts/app-shot.sh app-set-06-a",
-        "Read the checkbox X Y off app-set-06-a.png, then: scripts/app-click.sh X Y",
+        "Read the Word Wrap checkbox X Y off app-set-06-a.png (the box left of the 'Word Wrap' label), then: scripts/app-click.sh click X Y",
         "sleep 1",
         "node -e 'console.log(JSON.stringify(require(process.env.HOME+\"/.config/herdr-vscode/settings.json\").editor||{}))' > \"$QA_OUT/evidence/app-set-06.txt\"; cat \"$QA_OUT/evidence/app-set-06.txt\""
       ],
       "expect": "editor.wordWrap in settings.json flips.",
       "judge": "pass if app-set-06.txt shows wordWrap changed, else fail",
       "cleanup": [
-        "Click the same checkbox again to undo the toggle",
+        "Click the same checkbox X Y again to undo the toggle",
         "scripts/app-guard.sh restore app-set-06  # puts every user-scope file back byte for byte (SHA-256 checked); FAIL means record the case blocked"
       ]
     },
@@ -144,7 +148,7 @@
         "scripts/app-do.sh herdr-vscode-activity.settings",
         "sleep 1.2",
         "scripts/app-shot.sh app-set-07-search",
-        "scripts/app-click.sh X Y  # X Y: center of the Settings search box in app-set-07-search.png",
+        "scripts/app-click.sh label 'Search settings'",
         "sleep 0.5",
         "scripts/app-key.sh type zzqq_none",
         "sleep 1",

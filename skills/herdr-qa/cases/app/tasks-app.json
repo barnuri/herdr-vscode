@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "app-tsk-01",
+      "needs": "sync",
       "title": "Run Task lists the fixture npm scripts",
       "tag": "smoke",
       "setup": [
@@ -10,7 +11,7 @@
         "scripts/app-key.sh escape"
       ],
       "steps": [
-        "scripts/app-key.sh f1", "sleep 0.6", "scripts/app-key.sh type 'Tasks: Run Task'", "sleep 0.6", "scripts/app-key.sh enter",
+        "scripts/app-do.sh herdr-vscode-scripts.runTask",
         "sleep 1.5",
         "scripts/app-shot.sh app-tsk-01"
       ],

@@ -11,14 +11,14 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 358 318",
+        "scripts/app-click.sh label Problems last",
         "sleep 1.2",
         "scripts/app-shot.sh app-prb-01"
       ],
-      "expect": "The Problems tab shows a list or 'No problems'. The panel tab X Y here are for the default layout (Problems 358,318; Terminal 407,318; Ports 448,318; Output 504,318). If the shot shows them elsewhere, read X Y off it.",
+      "expect": "The Problems tab shows a list or 'No problems'.",
       "judge": "pass if it shows with no error, else fail",
       "cleanup": [
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     },
     {
@@ -31,14 +31,14 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 358 318",
+        "scripts/app-click.sh label Problems last",
         "sleep 1",
         "scripts/app-shot.sh app-prb-02"
       ],
       "expect": "The ✕ and ⚠ counts in the status bar equal the Problems list.",
       "judge": "pass if equal, else fail",
       "cleanup": [
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     },
     {
@@ -51,14 +51,14 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 208 712",
+        "scripts/app-click.sh label Web last -45 0",
         "sleep 1",
         "scripts/app-shot.sh app-prb-03"
       ],
       "expect": "The Problems tab shows.",
       "judge": "pass if so, else fail",
       "cleanup": [
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     },
     {
@@ -76,7 +76,7 @@
         "scripts/app-key.sh type bad.json",
         "scripts/app-key.sh enter",
         "sleep 2",
-        "scripts/app-click.sh 358 318",
+        "scripts/app-click.sh label Problems last",
         "sleep 1",
         "scripts/app-shot.sh app-prb-04"
       ],
@@ -84,7 +84,7 @@
       "judge": "pass if bad.json shows in Problems, else fail",
       "cleanup": [
         "trash \"$QA_FIXTURE/one/bad.json\"",
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     },
     {
@@ -102,7 +102,7 @@
         "scripts/app-key.sh type bad.json",
         "scripts/app-key.sh enter",
         "sleep 2",
-        "scripts/app-click.sh 358 318",
+        "scripts/app-click.sh label Problems last",
         "scripts/app-shot.sh app-prb-05-a",
         "Read the bad.json problem row X Y off app-prb-05-a.png and click it",
         "sleep 1",
@@ -112,7 +112,7 @@
       "judge": "pass if so, else fail",
       "cleanup": [
         "trash \"$QA_FIXTURE/one/bad.json\"",
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     },
     {
@@ -127,7 +127,7 @@
       "steps": [
         "printf '{ \"a\": 1 }\\n' > \"$QA_FIXTURE/one/bad.json\"",
         "sleep 3",
-        "scripts/app-click.sh 358 318",
+        "scripts/app-click.sh label Problems last",
         "sleep 1",
         "scripts/app-shot.sh app-prb-06"
       ],
@@ -135,7 +135,7 @@
       "judge": "pass if no bad.json row, else fail",
       "cleanup": [
         "trash \"$QA_FIXTURE/one/bad.json\"",
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     },
     {
@@ -165,14 +165,14 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 358 318",
+        "scripts/app-click.sh label Problems last",
         "sleep 1",
         "scripts/app-shot.sh app-prb-08"
       ],
       "expect": "With no problems, a 'No problems' message shows (not a blank area).",
       "judge": "pass if a message shows, else fail",
       "cleanup": [
-        "scripts/app-click.sh 407 318"
+        "scripts/app-click.sh label Terminal last"
       ]
     }
   ]

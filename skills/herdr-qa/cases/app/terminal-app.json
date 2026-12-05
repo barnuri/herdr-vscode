@@ -11,7 +11,7 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 407 318  # the Terminal panel tab; read X Y off panel-before.png if it sits elsewhere",
+        "scripts/app-click.sh label Terminal last",
         "sleep 1",
         "scripts/app-shot.sh app-ter-01"
       ],
@@ -28,8 +28,8 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 407 318  # the Terminal panel tab",
-        "scripts/app-click.sh 860 500  # inside the terminal of this run's space; check the shot shows the qa- space",
+        "scripts/app-click.sh label Terminal last",
+        "scripts/app-click.sh label Terminal last 300 100  # inside the terminal panel body; check the shot shows the qa- space",
         "scripts/app-key.sh type echo qa-term-ok",
         "scripts/app-key.sh enter",
         "sleep 1",

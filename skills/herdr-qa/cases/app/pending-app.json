@@ -12,7 +12,12 @@
         "scripts/app-sources.sh install app-pen-01"
       ],
       "steps": [
-        "scripts/app-do.sh layout.select --stack sidebar-views --child ext-pending",
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Pending Repos: Open'",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
+        "sleep 1.5",
         "scripts/app-do.sh herdr-vscode-pending.refresh",
         "sleep 4",
         "scripts/app-shot.sh app-pen-01"
@@ -36,8 +41,11 @@
         "scripts/app-sources.sh install app-pen-02"
       ],
       "steps": [
-        "scripts/app-do.sh layout.select --stack sidebar-views --child ext-pending",
-        "scripts/app-do.sh herdr-vscode-pending.refresh",
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Pending Repos: Refresh'",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
         "sleep 4",
         "scripts/app-shot.sh app-pen-02"
       ],

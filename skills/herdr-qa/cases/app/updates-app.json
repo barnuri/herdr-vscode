@@ -11,7 +11,7 @@
         "scripts/app-shot.sh app-upd-01-before"
       ],
       "steps": [
-        "scripts/app-click.sh 17 351  # the Updates (download) icon, last of the top group in the activity bar; read X Y off app-upd-01-before.png if it sits elsewhere; record blocked if it is not shown",
+        "Find the Updates download arrow in app-upd-01-before.png. Click the matching text label or icon. Record blocked if the icon is not shown.",
         "sleep 1.5",
         "scripts/app-shot.sh app-upd-01"
       ],

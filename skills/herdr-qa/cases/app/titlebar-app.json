@@ -26,7 +26,7 @@
         "scripts/app-shot.sh app-tb-02-before"
       ],
       "steps": [
-        "scripts/app-click.sh X Y  # X Y: the center of the title bar search box in app-tb-02-before.png",
+        "scripts/app-click.sh label 'qa (Workspace)'  # the title bar search box",
         "sleep 0.8",
         "scripts/app-shot.sh app-tb-02"
       ],

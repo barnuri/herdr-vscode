@@ -4,10 +4,12 @@
 //   herdr-qa-input scroll X Y DY SW SH                    DY lines, negative scrolls up
 //   herdr-qa-input frame                                  prints the Herdr window frame "x y w h"
 //   herdr-qa-input bright FILE.png                        prints "mean=<0..255> lit=<0..1>"
+//   herdr-qa-input find FILE.png TEXT [NTH|last]          prints "X Y": center of the NTH (default 1, top to bottom) text line containing TEXT, in image pixels
 //   herdr-qa-input region FILE.png X Y W H                prints "max=<0..255>" for that pixel box
 // Pointer commands need Herdr frontmost and the Accessibility permission for the terminal.
 import AppKit
 import CoreGraphics
+import Vision
 
 let args = Array(CommandLine.arguments.dropFirst())
 func die(_ message: String) -> Never { print("FAIL \(message)"); exit(1) }
@@ -40,6 +42,34 @@ if args.first == "bright" {
     }
     guard count > 0 else { die("empty image") }
     print(String(format: "mean=%.1f lit=%.3f", total / Double(count), Double(lit) / Double(count)))
+    exit(0)
+}
+
+if args.first == "find" {
+    guard args.count > 2, let image = NSImage(contentsOfFile: args[1]), let tiff = image.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff), let cg = rep.cgImage else { die("usage: find FILE TEXT [NTH]") }
+    let want = args[2].lowercased(), last = args.count > 3 && args[3] == "last", nth = (args.count > 3 && !last) ? max(1, Int(num(3))) : 1
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = false
+    do { try VNImageRequestHandler(cgImage: cg, options: [:]).perform([request]) } catch { die("OCR failed: \(error)") }
+    var hits: [(Double, Double)] = [], exact: [(Double, Double)] = []
+    for item in request.results ?? [] {
+        guard let top = item.topCandidates(1).first, top.string.lowercased().contains(want) else { continue }
+        let whole = top.string.lowercased().trimmingCharacters(in: .whitespaces).hasPrefix(want) && top.string.split(separator: " ").first.map { $0.lowercased() == want } == true
+        let box = item.boundingBox
+        var cx = (box.midX) * Double(rep.pixelsWide)
+        if let range = top.string.lowercased().range(of: want), let part = try? top.boundingBox(for: range) {
+            cx = part.boundingBox.midX * Double(rep.pixelsWide)
+        }
+        if whole { exact.append((cx, (1 - box.midY) * Double(rep.pixelsHigh))) }
+        hits.append((cx, (1 - box.midY) * Double(rep.pixelsHigh)))
+    }
+    if !exact.isEmpty { hits = exact }
+    hits.sort { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0 < $1.0) }
+    if last { guard let end = hits.last else { die("text '\(args[2])' not found in \(args[1])") }; print("\(Int(end.0)) \(Int(end.1))"); exit(0) }
+    guard hits.count >= nth else { die("text '\(args[2])' not found (\(hits.count) match(es)) in \(args[1])") }
+    print("\(Int(hits[nth - 1].0)) \(Int(hits[nth - 1].1))")
     exit(0)
 }
 

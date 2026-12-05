@@ -48,13 +48,14 @@
       "steps": [
         "scripts/app-workspace.sh open",
         "scripts/app-shot.sh app-wsf-03-pre",
-        "If root one is collapsed in app-wsf-03-pre.png (no docs row), click its chevron off that image (not the header row: it toggles root one), then sleep 0.8. If it is already expanded, do nothing",
+        "If root one is collapsed in app-wsf-03-pre.png (no docs row), run scripts/app-click.sh label one 1 -42 0, then sleep 0.8. If it is already expanded, do nothing.",
         "scripts/app-shot.sh app-wsf-03"
       ],
       "expect": "Root one expands and shows docs, src, README.md, notes.txt.",
       "judge": "pass if these show, else fail",
       "cleanup": [
-        "scripts/app-click.sh 50 121"
+        "scripts/app-shot.sh app-wsf-03-root",
+        "If docs is listed under root one in app-wsf-03-root.png, run scripts/app-click.sh label one 1 -42 0 (the root toggle to the left of root one's label) to collapse it again, then sleep 0.8. If docs is not listed, do nothing"
       ]
     },
     {
@@ -67,7 +68,7 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 178 100",
+        "scripts/app-click.sh label 'Filter files'",
         "scripts/app-key.sh type notes",
         "sleep 1",
         "scripts/app-shot.sh app-wsf-04"
@@ -75,7 +76,7 @@
       "expect": "Only notes.txt shows under one.",
       "judge": "pass if notes.txt shows and other files do not, else fail",
       "cleanup": [
-        "scripts/app-click.sh 178 100",
+        "scripts/app-click.sh label 'Filter files'",
         "scripts/app-key.sh cmd-a",
         "scripts/app-key.sh backspace"
       ]
@@ -108,7 +109,7 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 289 74",
+        "scripts/app-do.sh herdr-vscode-workspace.refresh",
         "sleep 1",
         "scripts/app-shot.sh app-wsf-06"
       ],
@@ -128,9 +129,10 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 50 121",
+        "scripts/app-shot.sh app-wsf-07-root",
+        "If docs is not listed under root one in app-wsf-07-root.png, run scripts/app-click.sh label one 1 -42 0 (the root toggle to the left of root one's label), then sleep 0.8. If docs is listed, do nothing",
         "sleep 0.5",
-        "scripts/app-click.sh 271 74",
+        "scripts/app-do.sh herdr-vscode-workspace.collapseFolders",
         "sleep 0.8",
         "scripts/app-shot.sh app-wsf-07"
       ],
@@ -150,7 +152,7 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 307 74",
+        "scripts/app-click.sh label 'qa (Workspace)' 1 212 0  # the Explorer menu (three dots) at the end of the workspace title row; check the shot shows the menu",
         "sleep 0.7",
         "scripts/app-shot.sh app-wsf-08"
       ],

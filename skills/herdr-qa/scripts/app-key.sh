@@ -48,6 +48,8 @@ else
   k="$key"; [ "$k" = "\"" ] && k="\\\""; [ "$k" = "\\" ] && k="\\\\"
   script="tell application \"System Events\" to keystroke \"$k\"$using"
 fi
+# Two escapes within readline's 500 ms key timeout read as ESC ESC (a completion list in a shell): wait 0.8 s first.
+[ "$code" = 53 ] && [ -z "$using" ] && sleep 0.8
 timeout 8 osascript -e "$script" >/dev/null 2>&1 || fail "key $chord failed (Accessibility permission?)"
 sleep 0.4
 ok "key $chord"

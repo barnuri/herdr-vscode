@@ -12,6 +12,9 @@
       "steps": [
         "scripts/app-do.sh herdr-vscode-activity.search",
         "sleep 0.8",
+        "scripts/app-shot.sh app-sea-01-box",
+        "scripts/app-click.sh label Search 2  # the 2nd 'Search' from the top is the input (the 1st is the view title); check the shot shows the caret in it",
+        "scripts/app-key.sh cmd-a",
         "scripts/app-key.sh type QA_NEEDLE",
         "scripts/app-key.sh enter",
         "sleep 2",

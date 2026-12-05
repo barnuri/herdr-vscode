@@ -151,11 +151,13 @@ test("empty-editor setup closes tabs with a selector that matches one element", 
   }
 });
 
-test("app-scm-05 cleanup restores scm.view to flat, and app-prb-03 clicks the status bar counts", () => {
+test("app-scm-05 cleanup restores the user scm.view, and app-prb-03 clicks the status bar counts by label", () => {
   const scm = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", "scm-app.json"), "utf8")).cases.find((item) => item.id === "app-scm-05");
-  assert.ok(scm.cleanup.some((line) => line.includes('view:"flat"')), "app-scm-05 cleanup does not set scm.view to flat");
+  assert.ok(scm.setup.some((line) => line.includes("app-guard.sh save app-scm-05")), "app-scm-05 does not save the user settings");
+  assert.ok(scm.cleanup.some((line) => line.includes("app-guard.sh restore app-scm-05")), "app-scm-05 cleanup does not restore the user scm.view");
+  assert.ok(!scm.cleanup.some((line) => line.includes('view:"flat"')), "app-scm-05 cleanup overwrites scm.view");
   const prb = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", "problems.json"), "utf8")).cases.find((item) => item.id === "app-prb-03");
-  assert.ok(prb.steps.includes("scripts/app-click.sh 208 712"), "app-prb-03 does not click the status bar counts at 208 712");
+  assert.ok(prb.steps.some((line) => line.startsWith("scripts/app-click.sh label ")), "app-prb-03 does not click by label");
 });
 
 test("app Output log: the fixture replaces the user log, restore keeps user lines and app lines", () => {
@@ -332,4 +334,53 @@ test("app fixture sources: Projects and Pending Repos read only the fixture, and
   assert.equal(fs.readFileSync(settingsFile, "utf8"), userSettings);
   assert.ok(!fs.existsSync(cacheFile), "the user had no projects cache");
   assert.match(sh("fixture-port.sh", ["stop"]).stdout, /^OK listener pid \d+ stopped/);
+});
+
+test("record accepts exploration ids with a multi-word area", () => {
+  const { run, start, out } = fixture();
+  start();
+  fs.writeFileSync(path.join(out, "evidence", "x.txt"), "x\n");
+  run(["record", "X-git-hist-3", "pass", "--title", "odd", "--note", "seen", "--evidence", "evidence/x.txt"]);
+  assert.match(fs.readFileSync(path.join(out, "results.jsonl"), "utf8"), /"area":"git-hist"/u);
+});
+
+test("web sandbox: stand-in hc lists, opens, types in, and kills a terminal; Projects and Pending are seeded", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "herdr-qa-hc-"));
+  const state = path.join(tmp, "hc-state.json");
+  const hc = (...args) => {
+    const result = spawnSync(process.execPath, [path.join(path.dirname(cli), "fake-hc.mjs"), ...args], { encoding: "utf8", env: { ...process.env, QA_HC_STATE: state, QA_HC_CWD: tmp } });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+  assert.deepEqual(JSON.parse(hc("ls", "--json")).terminals, []);
+  hc("--qa", "seed");
+  assert.equal(JSON.parse(hc("ls", "--json")).terminals[0].name, "qa-fixture");
+  const { address } = JSON.parse(hc("run", "--bg", "--no-parent", "--json", "--cwd", tmp));
+  hc("send", address, "echo QA_TERM_OK");
+  assert.equal(JSON.parse(hc("read", address, "--lines", "0", "--json")).text.match(/QA_TERM_OK/gu).length, 2);
+  hc("kill", address, "--json");
+  assert.equal(JSON.parse(hc("ls", "--json")).terminals.length, 1);
+  const sandbox = fs.readFileSync(path.join(path.dirname(cli), "web-sandbox.mjs"), "utf8");
+  assert.match(sandbox, /projects\.json/u);
+  assert.match(sandbox, /auditScript/u);
+});
+
+test("native cases name click targets by label, not literal coordinates", () => {
+  const dir = path.join(skill, "cases", "app");
+  for (const file of fs.readdirSync(dir)) {
+    for (const item of JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).cases) {
+      for (const line of [...item.setup, ...item.steps, ...item.cleanup]) {
+        assert.ok(!/^scripts\/app-click\.sh (click |double |right |move )?\d+ \d+\b/u.test(line), `${item.id} clicks literal coordinates: ${line}`);
+      }
+    }
+  }
+});
+
+test("web-emp and web-his cases use selectors that match one element", () => {
+  const web = (file, id) => JSON.parse(fs.readFileSync(path.join(skill, "cases", "web", file), "utf8")).cases.find((item) => item.id === id);
+  for (const id of ["web-emp-01", "web-emp-02"]) assert.ok(web("empty-editor.json", id).setup.join("\n").includes(".tab-close >> nth=0"), `${id} closes tabs with a multi-match selector`);
+  for (const id of ["web-his-03", "web-his-04"]) {
+    const text = web("history.json", id).steps.join("\n");
+    assert.ok(!text.includes("#sidebar-body input") && !text.includes(":text("), `${id} uses a selector that matches nothing`);
+  }
 });

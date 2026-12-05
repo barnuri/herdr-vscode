@@ -51,6 +51,12 @@ Both views scan the user's real folders by default (Projects: the globs in `proj
 - `fixture-create.sh` makes `$QA_FIXTURE/pending-root/qa-pending`: a repo with one pushed commit and one unpushed commit (`↑1`), origin `$QA_FIXTURE/pending-remote.git`. It is the only repo under `pending-root`.
 - The case setup runs `scripts/app-guard.sh save <case id>`, then `scripts/app-sources.sh install <case id>`. The script refuses when the guard is not saved. It writes `projects.json` with the one project `qa-fixture-one` (`$QA_FIXTURE/one`, no globs), the same one-project cache, and `pending.root` and `pending.auditScript` into `~/.config/herdr-vscode/settings.json` (other keys stay).
 - Case cleanup runs `scripts/app-guard.sh restore <case id>`: it copies back every file byte for byte, compares the SHA-256 and fails on a difference. Then it refreshes the view again so the view shows the user's data. A `FAIL` from the restore means record the case `blocked` and follow **User-scope files**.
+- The `app-prj` setup first switches the sidebar to Explorer, so an already-mounted Projects view does not keep the user's 73 projects in memory. If `app-prj-01.png` still lists other projects, record `blocked` and check the view instance first; the cause is not confirmed from code.
+- Pending Repos opens from the palette (`Pending Repos: Open`), not from a layout child. No layout change is needed.
+
+## Case flags
+
+- `"needs": "sync"` (app-tsk-01): the running herdr-app has an older synced copy of `herdr-vscode-scripts` without `herdr-vscode-scripts.runTask`. The orchestrator syncs the mods (`./sync.sh`) and restarts nothing; the case reruns after the sync. Record `blocked` until then.
 - Pending Repos reads the settings on each scan: `herdr-vscode-pending.refresh` applies them. The Projects view has no refresh command: click its refresh icon (the case reads the pixels off the screenshot).
 - A row for any other repo or project means the fixture source was not applied: record `blocked`, do not judge the view.
 
@@ -70,7 +76,7 @@ Complete this procedure whenever a case calls `app-workspace.sh open` or `close`
 4. For `close`, open the Explorer `…` menu. Take a new screenshot and check it shows **Close Workspace** under the fixture title.
 5. For `close`, click **Close Workspace**. Take a new screenshot and check for **No workspace open**.
 
-Use `scripts/app-shot.sh NAME` for screenshots. Use the pixels in the newest 1400-pixel-wide screenshot with `scripts/app-click.sh X Y`. When a case lists fixed coordinates, locate the named target in the latest screenshot before clicking. Apply the same rule to drag sources and destinations. If a target is not named or visible, record `blocked`. Do not guess.
+Use `scripts/app-shot.sh NAME` for screenshots. Prefer `scripts/app-click.sh label TEXT [NTH|last] [DX DY]`, which finds text with OCR in the newest shot. Use `scripts/app-click.sh drag label FROM_TEXT TO_TEXT` for text-to-text drags. Use a coordinate only for a visible unnamed control that OCR cannot identify. Inspect the latest shot before that click. If a target is not visible, record `blocked`. Do not guess.
 
 ## Resume
 

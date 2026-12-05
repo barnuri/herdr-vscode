@@ -9,6 +9,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/app-guard.sh save app-prj-01",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer",
+        "sleep 0.5",
         "scripts/app-sources.sh install app-prj-01"
       ],
       "steps": [
@@ -20,7 +22,7 @@
         "scripts/app-shot.sh app-prj-01"
       ],
       "expect": "The Projects view shows exactly one project, qa-fixture-one. No other project, no error text. Do not click a project: that opens a user space.",
-      "judge": "pass if qa-fixture-one is the only row and no error shows, else fail. A row for any other project means the fixture source was not applied: record blocked",
+      "judge": "Judge only app-prj-01.png, the shot after the refresh click. Pass if qa-fixture-one is the only row and no error shows, else fail. A row for any other project in app-prj-01.png means the refresh did not reload the config: record blocked. Ignore app-prj-01-a.png, which is taken before the refresh",
       "cleanup": [
         "scripts/app-guard.sh restore app-prj-01",
         "Read the refresh icon X Y off app-prj-01.png, then: scripts/app-click.sh click X Y",
@@ -36,6 +38,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/app-guard.sh save app-prj-02",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer",
+        "sleep 0.5",
         "scripts/app-sources.sh install app-prj-02"
       ],
       "steps": [
@@ -47,7 +51,7 @@
         "scripts/app-shot.sh app-prj-02"
       ],
       "expect": "The sidebar title reads PROJECTS and shows at least one action icon. The list holds only qa-fixture-one.",
-      "judge": "pass if the title and an action icon show and qa-fixture-one is the only row, else fail. A row for any other project: record blocked",
+      "judge": "Judge only app-prj-02.png, the shot after the refresh click. Pass if the title and an action icon show and qa-fixture-one is the only row, else fail. A row for any other project in app-prj-02.png: record blocked. Ignore app-prj-02-a.png, which is taken before the refresh",
       "cleanup": [
         "scripts/app-guard.sh restore app-prj-02",
         "Read the refresh icon X Y off app-prj-02.png, then: scripts/app-click.sh click X Y",

@@ -12,6 +12,7 @@ Surface: SURFACE. Depth: DEPTH. Model name for --by: <your model name>.
 Start with: node scripts/qa.mjs start --surface SURFACE DEPTH --by '<your model name>' --out OUT
 Run every case from `todo` until it prints 0 not recorded. Record each case within 180 seconds of its first `show`.
 Open every screenshot before you judge it. Record blocked, never pass, when the evidence is missing.
+Do not pick a browser session name: `web-sandbox.mjs start` sets it (`herdr-qa-<12 hex>`, the only form `lib.sh` accepts).
 Do not edit source files, do not fix bugs, do not restart herdr-app, do not stash, reset or checkout.
 For app: drive only the run's own space. Never click another space, terminal or project.
 Finish with `node scripts/qa.mjs report`, then the runbook Clean up. Report every clean-up line that prints FAIL.

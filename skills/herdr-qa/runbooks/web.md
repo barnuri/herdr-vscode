@@ -1,6 +1,6 @@
 # Web QA
 
-Use an authenticated loopback copy of the checkout. It has its own settings, home and browser session. It cannot reach Herdr Core through `hc`. This is a test fixture, not an operating-system sandbox.
+Use an authenticated loopback copy of the checkout. It has its own settings, home and browser session. It uses a stand-in `hc`, not Herdr Core. This is a test fixture, not an operating-system sandbox.
 
 ## Set up
 
@@ -21,14 +21,11 @@ Continue with **Run cases** in `SKILL.md`. Do not use `web-up.sh` as setup. It o
 
 | Condition | Action | Check |
 | --- | --- | --- |
-| Case needs Core terminals or agents: `web-ter-02` through `04`, `web-run-02`, `05`, `06`, `08` | Record `blocked` with note `isolated web server has no Herdr Core`. Do not run those steps. | `record` prints `OK ID blocked`. |
-| Case needs Projects rows: `web-prj-01` through `04`, `06` through `08` | Record `blocked` with note `sandbox has no project entries`. Do not run those steps. | `record` prints `OK ID blocked`. |
-| Case needs a Pending Repos audit: `web-pen-02`, `04`, `06` through `08` | Record `blocked` with note `sandbox has no fixture audit script`. Do not run those steps. | `record` prints `OK ID blocked`. |
 | Action cannot find a selector | Run `scripts/web-shot.sh ID` once. | If the screenshot proves the expected control is absent, record `fail`. Otherwise record `blocked` with the helper error. |
 | Browser stops answering | Follow **Resume** once. | If baseline still fails, record the remaining cases `blocked` and report. |
 | An action would open an external URL, start an update, or act on a non-fixture repo or process | Omit the action and record `blocked` with the reason. | `record` prints `OK ID blocked`. |
 
-The sandbox disables `hc`. The status bar can show `hc exited with code 1`; do not count that message as a product failure. Apply the case judge to the specified evidence.
+The sandbox `hc` is `$QA_OUT/fixture/bin/hc`, a stand-in (`scripts/fake-hc.mjs`) with its own terminal list in `fixture/hc-state.json`. It starts empty. It never reaches Herdr Core or a real terminal. `web-run-02`, `05`, `06` and `08` seed one `qa-fixture` row with `node scripts/fake-hc.mjs --qa seed` and clear it in cleanup. `web-ter-02` to `04` use `#term-new` on the stand-in. Projects lists `one` and `two`. Pending Repos audits the fixture with `fixture/audit.py`. Apply the case judge to the specified evidence.
 
 `web-do.sh text` and `count` use CSS selectors. `click` and `fill` also accept Playwright selectors such as `:has-text()`. A screenshot command saves evidence but does not judge it.
 

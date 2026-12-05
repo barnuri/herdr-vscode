@@ -26,7 +26,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh count '#sidebar-body input[placeholder=\"Search commits\"]'",
+        "scripts/web-do.sh count 'input.view-search[placeholder=\"Search commits\"]'",
         "scripts/web-shot.sh web-his-02"
       ],
       "expect": "A 'Search commits' box shows (count 1).",
@@ -42,7 +42,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh fill '#sidebar-body input[placeholder=\"Search commits\"]' 'add sub'",
+        "scripts/web-do.sh fill 'input.view-search[placeholder=\"Search commits\"]' 'add sub'",
         "sleep 1.5",
         "scripts/web-do.sh text '#sidebar-body' web-his-03"
       ],
@@ -59,7 +59,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh click '#sidebar-body :text(\"qa: add sub\")'",
+        "scripts/web-do.sh click '.graph-row:has-text(\"qa: add sub\")'",
         "sleep 1.5",
         "scripts/web-do.sh text '#editor-body' web-his-04",
         "scripts/web-shot.sh web-his-04"

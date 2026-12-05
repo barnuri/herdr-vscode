@@ -19,7 +19,7 @@ async function waitFor(check) {
 }
 
 async function serve(id) {
-  if (!/^[a-f0-9]{12}$/u.test(id ?? "") || process.env.HC !== "/usr/bin/false" || path.dirname(process.env.HOME ?? "") !== fixture) {
+  if (!/^[a-f0-9]{12}$/u.test(id ?? "") || process.env.HC !== path.join(fixture, "bin/hc") || path.dirname(process.env.HOME ?? "") !== fixture) {
     throw new Error("use web-sandbox.mjs start to start the sandbox");
   }
   const { startServer } = await import("../../../web/server/server.js");
@@ -48,6 +48,11 @@ function writeSandboxConfig(home) {
   fs.mkdirSync(path.dirname(projects), { recursive: true, mode: 0o700 });
   const config = { globs: [], excludes: [], projects: roots, autoOpen: false };
   fs.writeFileSync(projects, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+  // Stand-in for Herdr Core: the Running and Terminal views list and drive terminals through `hc`.
+  fs.mkdirSync(path.join(fixture, "bin"), { recursive: true, mode: 0o700 });
+  const wrapper = path.join(fixture, "bin/hc");
+  const fake = fileURLToPath(new URL("./fake-hc.mjs", import.meta.url));
+  fs.writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o700 });
   fs.writeFileSync(settings, `${JSON.stringify({ pending: { auditScript: audit, root: fixture } }, null, 2)}\n`, { mode: 0o600 });
 }
 
@@ -70,7 +75,7 @@ async function main(mode, token) {
     const fd = fs.openSync(log, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", id], {
       cwd: home, detached: true, stdio: ["ignore", fd, fd],
-      env: { HOME: home, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, QA_OUT: out, PATH: "/usr/bin:/bin", HC: "/usr/bin/false" },
+      env: { HOME: home, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, QA_OUT: out, PATH: "/usr/bin:/bin", HC: path.join(fixture, "bin/hc"), QA_HC_STATE: path.join(fixture, "hc-state.json"), QA_HC_CWD: path.join(fixture, "one") },
     });
     fs.closeSync(fd);
     child.unref();

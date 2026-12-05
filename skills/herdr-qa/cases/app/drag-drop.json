@@ -13,9 +13,9 @@
       "steps": [
         "scripts/app-workspace.sh open",
         "scripts/app-shot.sh app-dnd-01-pre",
-        "If notes.txt is not listed under root one in app-dnd-01-pre.png, click root one's chevron off that image (not the header row: it toggles root one), then sleep 0.8",
+        "If notes.txt is not listed under root one in app-dnd-01-pre.png, run scripts/app-click.sh label one 1 -42 0 (the root toggle to the left of root one's label), then sleep 0.8",
         "scripts/app-shot.sh app-dnd-01-a",
-        "Read the notes.txt row X Y off app-dnd-01-a.png, then: scripts/app-click.sh drag X Y 860 180",
+        "scripts/app-click.sh drag label notes.txt 860 180",
         "sleep 1.2",
         "scripts/app-shot.sh app-dnd-01"
       ],
@@ -37,10 +37,12 @@
       "steps": [
         "scripts/app-workspace.sh open",
         "scripts/app-shot.sh app-dnd-02-a",
-        "If root one is collapsed, click its chevron using app-dnd-02-a.png and recapture app-dnd-02-a. Check that both untracked.txt and docs are visible.",
-        "Read the untracked.txt and docs row X Y off app-dnd-02-a.png, then: scripts/app-click.sh drag X1 Y1 X2 Y2",
+        "If untracked.txt and docs are not both listed in app-dnd-02-a.png, run scripts/app-click.sh label one 1 -42 0 (the root toggle to the left of root one's label), sleep 0.8, then scripts/app-shot.sh app-dnd-02-a again",
+        "scripts/app-click.sh drag label untracked.txt docs",
+        "sleep 1.5",
         "ls -l \"$QA_FIXTURE/one/docs/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-move.txt\"",
         "scripts/app-do.sh herdr-vscode-workspace.undoDrop",
+        "sleep 1.5",
         "for i in 1 2 3 4 5 6 7 8 9 10; do ls -l \"$QA_FIXTURE/one/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-undo.txt\" 2>/dev/null && break; sleep 0.3; done; cat \"$QA_OUT/evidence/app-dnd-02-undo.txt\""
       ],
       "expect": "The move places untracked.txt in one/docs; undo puts it back in one.",
@@ -68,7 +70,7 @@
         "scripts/app-key.sh enter",
         "sleep 0.8",
         "scripts/app-shot.sh app-dnd-04-a",
-        "Read both tab X Y off app-dnd-04-a.png, then drag the 2nd tab onto the 1st: scripts/app-click.sh drag X2 Y X1 Y",
+        "scripts/app-click.sh drag label data.json README.md",
         "sleep 1",
         "scripts/app-shot.sh app-dnd-04"
       ],
@@ -96,7 +98,8 @@
       "expect": "The panel gets about 100 px shorter.",
       "judge": "pass if the panel top moved down, else fail",
       "cleanup": [
-        "Read the panel divider y off app-dnd-05.png, re-check the gap is at Y+100, then: scripts/app-click.sh drag 860 Y+100 860 Y"
+        "scripts/app-shot.sh app-dnd-05-cleanup",
+        "Read the panel divider y off app-dnd-05-cleanup.png. Re-check that the gap is still Y+100. Then run scripts/app-click.sh drag 860 Y+100 860 Y."
       ]
     },
     {
@@ -117,7 +120,8 @@
       "expect": "The sidebar gets wider.",
       "judge": "pass if the sidebar is wider, else fail",
       "cleanup": [
-        "Read the sidebar edge x off app-dnd-06.png, re-check the gap is at X+80, then: scripts/app-click.sh drag X+80 300 X 300"
+        "scripts/app-shot.sh app-dnd-06-cleanup",
+        "Read the sidebar edge x off app-dnd-06-cleanup.png. Re-check that the gap is still X+80. Then run scripts/app-click.sh drag X+80 300 X 300."
       ]
     },
     {
@@ -132,16 +136,16 @@
       "steps": [
         "scripts/app-workspace.sh open",
         "scripts/app-shot.sh app-dnd-07-pre",
-        "If notes.txt is not listed under root one in app-dnd-07-pre.png, click root one's chevron off that image (not the header row: it toggles root one), then sleep 0.8",
+        "If notes.txt is not listed under root one in app-dnd-07-pre.png, run scripts/app-click.sh label one 1 -42 0 (the root toggle to the left of root one's label), then sleep 0.8",
         "scripts/app-shot.sh app-dnd-07-a",
-        "Read the notes.txt row X Y off app-dnd-07-a.png, then: scripts/app-click.sh drag X Y 700 500",
+        "scripts/app-click.sh drag label notes.txt 700 500",
         "sleep 1",
         "scripts/app-shot.sh app-dnd-07"
       ],
       "expect": "The fixture terminal shows the path of notes.txt at the prompt. Do not press Enter.",
       "judge": "pass if the path shows in the terminal, else fail",
       "cleanup": [
-        "scripts/app-click.sh 700 500",
+        "scripts/app-click.sh label Terminal last 300 -150  # inside the terminal above the panel tabs; check the shot shows the qa- space",
         "scripts/app-key.sh ctrl-u"
       ]
     },
@@ -157,9 +161,9 @@
       "steps": [
         "scripts/app-workspace.sh open",
         "scripts/app-shot.sh app-dnd-08-pre",
-        "If notes.txt is not listed under root one in app-dnd-08-pre.png, click root one's chevron off that image (not the header row: it toggles root one), then sleep 0.8",
+        "If notes.txt is not listed under root one in app-dnd-08-pre.png, run scripts/app-click.sh label one 1 -42 0 (the root toggle to the left of root one's label), then sleep 0.8",
         "scripts/app-shot.sh app-dnd-08-a",
-        "Read the notes.txt row X Y off app-dnd-08-a.png, then: scripts/app-click.sh drag X Y X Y+2",
+        "scripts/app-click.sh drag label notes.txt +0 +2",
         "sleep 1",
         "ls \"$QA_FIXTURE/one\" > \"$QA_OUT/evidence/app-dnd-08.txt\"; cat \"$QA_OUT/evidence/app-dnd-08.txt\""
       ],

@@ -30,13 +30,13 @@
       ],
       "steps": [
         "scripts/app-key.sh f1",
-        "sleep 0.6",
+        "sleep 0.5",
         "scripts/app-key.sh type 'toggle zen'",
-        "sleep 0.8",
+        "sleep 0.5",
         "scripts/app-shot.sh app-pal-02"
       ],
       "expect": "'View: Toggle Zen Mode' is in the list.",
-      "judge": "pass if the screenshot shows 'Toggle Zen Mode', else fail",
+      "judge": "pass if the screenshot shows 'Toggle Zen Mode', else fail. Read the shot once and record: one case takes 2 s of waits plus 3 tool calls, so do not add waits or re-type; the 180 s clock is per case",
       "cleanup": [
         "scripts/app-key.sh escape"
       ]

@@ -18,8 +18,8 @@ const SURFACES = ["web", "app", "selftest"];
 const STATUSES = ["pass", "fail", "blocked"];
 const SEVERITIES = ["high", "medium", "low"];
 // Exploration ids (X-<area>-<n>) are not cases: record and show them with --title.
-const isExplore = (id) => /^X-[a-z]+-\d+$/u.test(id);
-const areaOf = (id) => id.split("-")[1];
+const isExplore = (id) => /^X-[a-z0-9]+(?:-[a-z0-9]+)*-\d+$/u.test(id);
+const areaOf = (id) => (id.startsWith("X-") ? id.split("-").slice(1, -1).join("-") : id.split("-")[1]);
 
 const HELP = `usage: node qa.mjs <command>
   start --surface web|app [--tag smoke|full] [--area A] [--by MODEL] [--out DIR]

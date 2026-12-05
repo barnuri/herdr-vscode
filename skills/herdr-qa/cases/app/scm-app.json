@@ -83,6 +83,7 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
+        "scripts/app-guard.sh save app-scm-05",
         "scripts/app-key.sh escape",
         "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
         "sleep 1.5"
@@ -96,7 +97,7 @@
       "judge": "pass if so, else fail",
       "cleanup": [
         "scripts/app-do.sh herdr-vscode-changes.viewAsList",
-        "node -e 'const fs=require(\"node:fs\"),f=process.env.HOME+\"/.config/herdr-vscode/settings.json\",s=JSON.parse(fs.readFileSync(f,\"utf8\"));s.scm={...s.scm,view:\"flat\"};fs.writeFileSync(f,JSON.stringify(s,null,2)+\"\\n\")'"
+        "scripts/app-guard.sh restore app-scm-05  # puts the user's own scm.view back byte for byte; FAIL means record the case blocked"
       ]
     },
     {
