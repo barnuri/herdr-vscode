@@ -17,7 +17,11 @@ function run(argv) {
     delay(0.4);
   };
   const mode = argv[0];
-  if (mode === "count") return String(panels().length);
+  if (mode === "count") {
+    // The panel may still be opening after Open Workspace: poll up to 3 s (10 x 0.3 s) for a non-zero count.
+    for (let i = 0; i < 10 && !panels().length; i += 1) delay(0.3);
+    return String(panels().length);
+  }
   if (mode === "cancel") {
     for (let i = 0; i < 5 && panels().length; i += 1) {
       raise();

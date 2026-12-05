@@ -38,7 +38,7 @@ require_web() {
   QA_WEB_URL="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).origin' "$QA_OUT/web.json")" || fail "cannot read web server state"
   [[ "$QA_WEB_URL" =~ ^http://127\.0\.0\.1:[0-9]+$ && "$QA_WEB_URL" != *:3333 ]] || fail "invalid sandbox URL"
   QA_WEB_SESSION="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).browser' "$QA_OUT/web.json")" || fail "cannot read browser state"
-  [[ "$QA_WEB_SESSION" =~ ^herdr-qa-[a-f0-9]{12}$ ]] || fail "invalid sandbox browser name"
+  [[ "$QA_WEB_SESSION" =~ ^herdr-qa-[a-f0-9]{12}(-[a-z0-9-]+)?$ ]] || fail "invalid sandbox browser name"
   QA_WEB_AUTH="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).auth' "$QA_OUT/web.json")" || fail "cannot read sandbox authentication"
   [[ "$QA_WEB_AUTH" =~ ^[A-Za-z0-9_-]{32}$ ]] || fail "invalid sandbox authentication"
 }
