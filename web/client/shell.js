@@ -1,5 +1,5 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
-import { clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
+import { activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm, diffTab } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
@@ -214,12 +214,14 @@ function renderActivity() {
   const activity = element("activitybar");
   const entries = ["explorer", "search", "changes", "graph", "ci", "running", "scripts", "projects", "pending", "updates"]
     .map((id) => viewById(id));
+  const openButton = shell.sidebar ? activityButtonOf(shell.view) : null;
   activity.replaceChildren(...entries.filter(Boolean).map((view) => {
-    const button = createElement("button", shell.view === view.id && shell.sidebar ? "active" : "");
+    const selected = openButton === view.id;
+    const button = createElement("button", selected ? "active" : "");
     button.append(icon(view.icon, { size: 24 }));
     button.title = view.title;
     button.setAttribute("aria-label", view.title);
-    button.setAttribute("aria-pressed", String(shell.view === view.id && shell.sidebar));
+    button.setAttribute("aria-pressed", String(selected));
     button.addEventListener("click", () => openView(view.id));
     return button;
   }));

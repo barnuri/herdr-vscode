@@ -33,6 +33,12 @@ export const PANEL_VIEWS = Object.freeze([
 /** @returns {ShellState} */
 export const initialShell = () => ({ view: "explorer", sidebar: true, panel: true, panelView: "terminal" });
 
+// Several view ids open the same view as one activity bar button (Source Control, Git History, Explorer).
+const ACTIVITY_BUTTON_OF_VIEW = Object.freeze({ scm: "changes", history: "graph", workspace: "explorer" });
+
+/** The activity bar button that marks `view` as open. @param {string} view @returns {string} */
+export const activityButtonOf = (view) => ACTIVITY_BUTTON_OF_VIEW[view] ?? view;
+
 // VS Code: the active icon hides the side bar; another icon shows the side bar with that view.
 /** @param {ShellState} state @param {string} view @returns {ShellState} */
 export function clickActivity(state, view) {

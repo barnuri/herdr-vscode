@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
-import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { ACTIVITY_VIEWS, activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("controlKey names control characters and leaves printable ones", () => {
@@ -158,4 +158,13 @@ test("terminal service rejects bad addresses, bad input and hc errors", async ()
   await assert.rejects(service["terminals.input"]({ address: "t1", ops: [{ type: "keys", keys: [1] }] }), /bad terminal input/u);
   await assert.rejects(service["terminals.kill"]({ address: "t9" }), /no terminal "t9"/u);
   assert.deepEqual(calls, [["kill", "t9", "--json"]]);
+});
+
+test("activityButtonOf maps every open view id to the button that marks it", () => {
+  assert.equal(activityButtonOf("scm"), "changes");
+  assert.equal(activityButtonOf("changes"), "changes");
+  assert.equal(activityButtonOf("history"), "graph");
+  assert.equal(activityButtonOf("workspace"), "explorer");
+  assert.equal(activityButtonOf("search"), "search");
+  assert.equal(activityButtonOf("unknown-view"), "unknown-view");
 });
