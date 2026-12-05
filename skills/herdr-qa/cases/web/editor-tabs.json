@@ -36,7 +36,7 @@
         "sleep 1",
         "scripts/web-do.sh count '#tabs .tab' web-tab-02-final"
       ],
-      "expect": "A single click on README.md opens one preview tab. A double-click on notes.txt replaces that preview: one tab, named notes.txt, and it is pinned. A double-click on README.md then adds a second tab.",
+      "expect": "A single click on README.md opens one preview tab. A double-click on notes.txt replaces that preview: one tab, named notes.txt, and it is kept open (no preview style). A double-click on README.md then adds a second tab.",
       "judge": "pass if web-tab-02-after-click is 1, web-tab-02-after-dblclick is 1, web-tab-02.txt names notes.txt and not README.md, and web-tab-02-final is 2, else fail",
       "cleanup": []
     },

@@ -277,6 +277,10 @@ export async function connectWsHost(url, hooks = {}) {
         void call("terminals.refresh").then((fresh) => { terminals = fresh; }, () => {});
         return terminals;
       },
+      refresh: async () => {
+        terminals = await call("terminals.refresh");
+        return terminals;
+      },
       open: (options = {}) => { void call("terminals.open", options).catch(() => {}); },
       send: (address, text) => call("terminals.send", address, text),
       read: (address, options = {}) => call("terminals.read", address, options),

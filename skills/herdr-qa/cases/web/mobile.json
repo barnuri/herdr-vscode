@@ -12,11 +12,14 @@
       ],
       "steps": [
         "scripts/web-shot.sh web-mob-01",
-        "scripts/web-do.sh count '#activitybar button' web-mob-01-buttons"
+        "scripts/web-do.sh count '#activitybar button' web-mob-01-buttons",
+        "scripts/web-do.sh click '#activitybar button:nth-of-type(13)'",
+        "scripts/web-shot.sh web-mob-01-end"
       ],
-      "expect": "At 390x844 the page fits the phone width. The activity bar and the sidebar are visible, and no control is cut off at the right edge.",
-      "judge": "pass if web-mob-01-buttons.txt holds 13 and the screenshot shows the page fitted to 390 px width with no control cut off at the right edge, else fail. blocked if the viewport step printed FAIL.",
+      "expect": "At 390x844 the page fits the phone width. The bottom activity bar holds 13 buttons of at least 44 px and scrolls sideways inside itself (a partly visible button at the right edge is the scroll hint). Clicking the 13th button scrolls it into view and opens Settings.",
+      "judge": "pass if web-mob-01-buttons.txt holds 13, the click on the 13th button printed OK, web-mob-01-end.png shows the Settings button inside the bar at the right edge, and neither screenshot shows the page itself scrolled or clipped sideways, else fail. blocked if the viewport step printed FAIL.",
       "cleanup": [
+        "scripts/web-do.sh view explorer",
         "scripts/web-do.sh viewport 1280 800"
       ]
     },

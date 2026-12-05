@@ -6,6 +6,8 @@ import { SETTINGS, settingId } from "./settings-schema.js";
 
 // Sections where no setting is read by the web: the features.* switches and the polling.* intervals.
 const APP_ONLY_SECTIONS = new Set(["features", "polling"]);
+// The web audits Pending Repos itself, for the activity bar badge (web/client/shell.js).
+const WEB_READ = new Set(["features.pendingRepos", "polling.pendingMs"]);
 
 /** @type {ReadonlySet<string>} */
 export const WEB_APP_ONLY = Object.freeze(new Set([
@@ -33,5 +35,5 @@ export const WEB_APP_ONLY = Object.freeze(new Set([
   "languages.typescript",
   "languages.python",
   // Feature switches and refresh intervals of the app's mods.
-  ...SETTINGS.filter((spec) => APP_ONLY_SECTIONS.has(spec.section)).map(settingId),
+  ...SETTINGS.filter((spec) => APP_ONLY_SECTIONS.has(spec.section) && !WEB_READ.has(settingId(spec))).map(settingId),
 ]));

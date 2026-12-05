@@ -89,11 +89,12 @@
         "sleep 3"
       ],
       "steps": [
-        "scripts/web-do.sh count '#sidebar-body .view-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row' web-pen-06-rows",
+        "scripts/web-do.sh text '#activitybar button[title=\"Pending Repos\"]' web-pen-06-badge",
         "scripts/web-shot.sh web-pen-06"
       ],
       "expect": "The Pending Repos activity icon badge equals the row count.",
-      "judge": "pass if they are equal (or no badge and 0 rows), else fail",
+      "judge": "pass if the number in web-pen-06-badge.txt equals web-pen-06-rows.txt (or the badge text is empty and the rows are 0), else fail",
       "cleanup": []
     },
     {

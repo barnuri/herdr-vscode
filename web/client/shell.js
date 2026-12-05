@@ -7,6 +7,8 @@ import { createEditorGroupsVm, diffTab } from "/shared/web-views-core.js";
 import { LAYOUT_THEME, overrideCssVars, pickThemeName, themeFromCssVars, xtermTheme } from "/shared/web-theme-core.js";
 import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shared/untitled-core.js";
 import { connectWsHost } from "./host-ws.js";
+import { PENDING_BADGE_KEY } from "/shared/pending-web-core.js";
+import { createPendingVm } from "/shared/web-view-models.js";
 import { icon, setIconThemeSource } from "./icons.js";
 import { captureBrowserHandoff, viewById as indexedViewById } from "./views/index.js";
 import { SETTINGS_PATH_KEY, canOpenHostPath } from "./views/settings.js";
@@ -250,7 +252,14 @@ function openHostFile(path, startLine) {
 
 function openFile(file) {
   const tab = editorGroups.open(file);
-  update(showFile(shell, isCompact()));
+  // showFile returns the same state when the sidebar stays. A full render would remount the sidebar view,
+  // and a remount between the two clicks of a double click in the Explorer swallows the dblclick.
+  const next = showFile(shell, isCompact());
+  if (next === shell) {
+    renderActivity();
+  } else {
+    update(next);
+  }
   void renderGroup(editorGroups.owner(tab.id), tab);
 }
 
@@ -348,6 +357,18 @@ async function mountView(id, target, extra = {}) {
 let scmLive = null;
 const SCM_STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=all"];
 
+// The Pending Repos badge needs an audit even while the view is closed: audit at start and every polling.pendingMs.
+// The audit writes PENDING_BADGE_KEY and the shared listener below redraws the activity bar.
+const pendingAudit = createPendingVm(host);
+function auditPending() {
+  if (host.settings.get("features", "pendingRepos", true) !== false && !pendingAudit.state.busy) { void pendingAudit.refresh(); }
+}
+host.shared.on(PENDING_BADGE_KEY, () => renderActivity());
+function schedulePendingAudit() {
+  auditPending();
+  setTimeout(schedulePendingAudit, Math.max(10000, Number(host.settings.get("polling", "pendingMs", 300000)) || 300000));
+}
+
 async function refreshScmBadge() {
   const repo = await resolveRepo();
   const result = repo ? await host.exec("git", [...READ, ...SCM_STATUS_ARGS], { cwd: repo }).catch(() => null) : null;
@@ -365,7 +386,7 @@ function renderActivity() {
     const button = createElement("button", selected ? "active" : "");
     button.append(icon(BAR_ICONS[view.id] ?? view.icon, { size: 24 }));
     // "changes" is the Source Control view; its badge comes from the change count.
-    const count = view.id === "changes" ? badges.scm : null;
+    const count = view.id === "changes" ? badges.scm : view.id === "pending" ? badges.pending : null;
     if (count) {
       button.append(createElement("span", "activity-badge", count));
     }
@@ -738,5 +759,6 @@ if (initialViewDef?.area === "editor") {
 }
 await refreshList();
 await render();
+schedulePendingAudit();
 setInterval(() => void pollScreen(), POLL_SCREEN_MS);
 setInterval(() => void refreshList(), POLL_LIST_MS);

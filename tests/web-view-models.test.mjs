@@ -15,6 +15,18 @@ test("running vm projects live terminals and runs row actions", async () => {
   assert.deepEqual(host.calls.at(-1), { type: "terminals.open", args: [{ folder: "/code/alpha" }] });
 });
 
+test("running vm reads the terminals again, so the first refresh does not draw a stale cache", async () => {
+  const host = createFakeHost({ terminals: [] });
+  const fresh = [terminal()];
+  const list = host.terminals.list;
+  let read = false;
+  host.terminals.list = () => (read ? fresh : list());
+  host.terminals.refresh = async () => { read = true; return fresh; };
+  const vm = createRunningVm(host);
+  await vm.refresh();
+  assert.equal(vm.state.folders[0]?.rows.length, 1);
+});
+
 test("scripts vm finds a package, filters entries and opens the requested runner", async () => {
   const host = createFakeHost({
     files: { "/code/alpha/package.json": JSON.stringify({ name: "alpha", scripts: { dev: "vite", test: "node --test" } }) },

@@ -2,6 +2,7 @@ import { workspaceProblems, countProblems, parsePorts } from "./panel-core.js";
 import { portVisible } from "./ports-core.js";
 import { channelLines, outputPath, OUTPUT_MAX_LINES } from "./output-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
+import { PENDING_BADGE_KEY } from "./pending-web-core.js";
 
 export const ACTIVITY_ITEMS = Object.freeze([
   { id: "explorer", icon: "files", title: "Explorer (⌘⇧E)", name: "Explorer" },
@@ -86,12 +87,14 @@ export function activityModel(host, live = null) {
   const ci = /** @type {Record<string, { kind?: string }>} */ (host.shared.get(CI_KEY) ?? {});
   const failed = roots.some((root) => ci[root.path]?.kind === "failure");
   const running = roots.some((root) => ci[root.path]?.kind === "running");
+  const pending = Number(host.shared.get(PENDING_BADGE_KEY)) || 0;
   const agents = host.terminals.list().filter((terminal) => terminal.live && terminal.agent).length;
   return {
     views: ACTIVITY_ITEMS,
     badges: {
       scm: changed ? String(changed > BADGE_MAX ? `${BADGE_MAX}+` : changed) : null,
       ci: failed ? "error" : running ? "running" : null,
+      pending: pending > 0 ? String(pending > BADGE_MAX ? `${BADGE_MAX}+` : pending) : null,
       running: agents ? String(agents) : null,
       agents: agents ? String(agents) : null,
     },

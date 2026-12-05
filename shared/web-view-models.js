@@ -1,7 +1,7 @@
 import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, interruptArgs, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
 import { allScripts, pmOf } from "./scripts-core.js";
 import { fuzzyFilter, sortProjects, parseConfigText, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CONFIG_FILE, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
-import { parseAudit, scanSettingsOf, summaryText } from "./pending-web-core.js";
+import { PENDING_BADGE_KEY, parseAudit, scanSettingsOf, summaryText } from "./pending-web-core.js";
 import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, withUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
 
 function baseState() {
@@ -36,6 +36,8 @@ export function createRunningVm(host) {
       state.error = null;
       emit();
       try {
+        // list() is the cache from the last read, so the first refresh of a new view would draw stale rows.
+        await host.terminals.refresh?.().catch(() => {});
         const rows = filterRunningPanes(panes(), state.prefs.hideOrchTerminals);
         state.folders = sortFolders(groupRunning({ panes: rows }), state.prefs.sort);
         state.tree = state.prefs.grouping === "tree" ? buildTree(state.folders) : [];
@@ -220,7 +222,12 @@ export function createPendingVm(host) {
         const result = await host.exec("python3", ["-I", script, "--json", "--root", root], { timeout: 60000 });
         const parsed = result.code === 0 ? parseAudit(result.stdout) : { repos: [], error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
         state.error = parsed.error ?? null;
-        if (!parsed.error) { state.result = parsed; state.updatedAt = Date.now(); }
+        if (!parsed.error) {
+          state.result = parsed;
+          state.updatedAt = Date.now();
+          // The activity bar badge: written after every audit, so it also tracks audits the view runs itself.
+          host.shared.set(PENDING_BADGE_KEY, parsed.repos.length || null);
+        }
       } catch (error) {
         state.error = messageOf(error);
       } finally {

@@ -22,6 +22,13 @@ test("status model falls back to live git state when the app shared key is missi
   assert.equal(statusModel(appWins, { branch: "main", changed: 4 }).branch, "dev");
 });
 
+test("activity model shows the pending repo count and hides zero", () => {
+  assert.equal(activityModel(createFakeHost({ shared: { "herdr-vscode.pending.badge": 2 } })).badges.pending, "2");
+  assert.equal(activityModel(createFakeHost({ shared: { "herdr-vscode.pending.badge": 1500 } })).badges.pending, "999+");
+  assert.equal(activityModel(createFakeHost({ shared: { "herdr-vscode.pending.badge": null } })).badges.pending, null);
+  assert.equal(activityModel(createFakeHost()).badges.pending, null);
+});
+
 test("panel view tabs list every view once", () => {
   const ids = panelViewTabs().map(([id]) => id);
   assert.deepEqual(ids, ["problems", "terminal", "ports", "output", "tests"]);

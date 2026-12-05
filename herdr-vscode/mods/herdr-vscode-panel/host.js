@@ -37,6 +37,7 @@
  * @typedef {{ argv?: string[], folder?: string, place?: "tab" | "right" | "down" }} TerminalOpenOptions
  * @typedef {object} HostTerminals
  * @property {() => TerminalInfo[]} list
+ * @property {() => Promise<TerminalInfo[]>} [refresh] Reads the terminals again and resolves with the fresh list. `list` may be a step behind.
  * @property {(options?: TerminalOpenOptions) => void} open
  * @property {(address: string, text: string) => Promise<void>} send Pastes the text and presses Enter.
  * @property {(address: string, options?: { lines?: number }) => Promise<string>} read

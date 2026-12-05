@@ -85,6 +85,10 @@ export function emptyTextOf({ busy, error, ran, repoCount, scanned, root }) {
   return scanned === 0 ? `No git repos found under ${root || "the root folder"}.` : "Every repo is committed and pushed.";
 }
 
+// The shared key the activity bar badge reads: the number of pending repos, null for none or before the first audit.
+// The app mod writes the same key.
+export const PENDING_BADGE_KEY = "herdr-vscode.pending.badge";
+
 export const BUNDLED_AUDIT_SCRIPT = "mods/herdr-vscode-pending/repo_pending_audit.py";
 export const DEFAULT_ROOT = "~/code";
 
