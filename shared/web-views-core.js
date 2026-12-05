@@ -6,13 +6,28 @@ import { AUTOSAVE_AFTER_DELAY, AUTOSAVE_DELAY_MS, AUTOSAVE_ON_FOCUS_CHANGE, auto
 import { parseJsonc } from "./jsonc.js";
 import { applyDefaultEol, saveTransform } from "./text-core.js";
 import { editFolders, folderEntry, parentOf, rootsFromWorkspace, stringifyWorkspace, workspaceName } from "./ws-core.js";
+import { SETTINGS } from "./settings-schema.js";
+import { cachedExcludeMatcher, ignoredPath, sortTreeEntries, visibleTreeEntries } from "./tree-core.js";
 
 const WORKSPACE_KEY = "herdr-vscode.workspace";
 const WORKSPACE_FILE = /\.code-workspace$/;
 const UNTITLED_WORKSPACE = "Untitled (Workspace)";
 const ACTIVE_KEY = "herdr-vscode.active";
-const TABS_KEY = "herdr-vscode.web.tabs";
+export const TABS_KEY = "herdr-vscode.web.tabs";
 const MAX_RESULTS = 300;
+const MAX_IGNORED = 5000;
+
+const SETTING_DEFAULTS = new Map(SETTINGS.map((spec) => [`${spec.section}.${spec.key}`, spec.default]));
+
+/**
+ * A user setting as the web reads it: the host value, else the default in shared/settings-schema.js.
+ * @param {{ settings: { get: (section: string, key: string, fallback?: unknown) => unknown } }} host
+ * @param {string} section
+ * @param {string} key
+ */
+export function settingValue(host, section, key) {
+  return host.settings.get(section, key, SETTING_DEFAULTS.get(`${section}.${key}`));
+}
 
 function joinPath(root, rel = "") {
   return rel ? `${root.replace(/\/$/, "")}/${rel.replace(/^\//, "")}` : root;
@@ -78,7 +93,8 @@ function workspaceFilePath(value) {
 }
 
 export function createWorkspaceVm(host) {
-  const model = createModel({ roots: rootsFromHost(host), entries: new Map(), expanded: new Set(), selected: null, error: "" });
+  const model = createModel({ roots: rootsFromHost(host), entries: new Map(), expanded: new Set(), selected: null, error: "", ignored: new Map() });
+  let gitIgnoreOn = null;
 
   async function load(root, rel = "") {
     const absolute = joinPath(root.path, rel);
@@ -87,10 +103,79 @@ export function createWorkspaceVm(host) {
     return entries;
   }
 
+  // The paths git ignores under a local root, relative to it (directories end in "/" and are collapsed).
+  async function readIgnored(root) {
+    if (root.on) {
+      return new Set();
+    }
+    const result = await host.exec("git", ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { cwd: root.path }).catch(() => null);
+    if (!result || result.code !== 0) {
+      return new Set();
+    }
+    return new Set(result.stdout.split("\0").filter(Boolean).slice(0, MAX_IGNORED).map((path) => path.replace(/\/$/, "")));
+  }
+
+  // explorer.excludeGitIgnore: ignored paths are loaded for every root when the setting is on.
+  async function syncIgnored() {
+    const on = settingValue(host, "explorer", "excludeGitIgnore") === true;
+    gitIgnoreOn = on;
+    const ignored = new Map();
+    if (on) {
+      const roots = model.state.roots;
+      await Promise.all(roots.map(async (root) => ignored.set(root.path, await readIgnored(root))));
+    }
+    model.set({ ignored });
+  }
+
   async function refresh() {
     const roots = rootsFromHost(host);
     model.set({ roots, error: "", entries: new Map(), selected: null });
     await Promise.all(roots.map((root) => load(root).catch((error) => model.set({ error: String(error?.message || error) }))));
+    await syncIgnored();
+  }
+
+  // The entries an Explorer folder shows: explorer.showHidden, files.exclude, explorer.excludeGitIgnore
+  // and explorer.sortOrder applied to the listing.
+  function visibleEntries(state, root, rel) {
+    const entries = state.entries.get(`${root.path}:${rel}`) || [];
+    const matches = cachedExcludeMatcher(settingValue(host, "files", "exclude") || {});
+    const showHidden = settingValue(host, "explorer", "showHidden") !== false;
+    const ignored = state.ignored.get(root.path);
+    const hide = ignored?.size ? (path) => ignoredPath(ignored, path) : null;
+    const visible = visibleTreeEntries(matches, rel, entries, showHidden, hide);
+    return sortTreeEntries(visible, String(settingValue(host, "explorer", "sortOrder") ?? "default"));
+  }
+
+  // Called on a host settings change: reloads the git-ignore set when its setting flips, then re-renders.
+  async function settingsChanged() {
+    if (settingValue(host, "explorer", "excludeGitIgnore") === true || gitIgnoreOn) {
+      await syncIgnored();
+    } else {
+      model.set({});
+    }
+  }
+
+  // explorer.autoReveal: expands the folders above `path` (a file inside a root) and selects it.
+  async function reveal(path, dir = false) {
+    const root = rootsFromHost(host).filter((candidate) => path.startsWith(`${candidate.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+    if (!root) {
+      return false;
+    }
+    const rel = path.slice(root.path.length + 1);
+    const parts = rel.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const folder = parts.slice(0, i).join("/");
+      if (!model.state.entries.has(`${root.path}:${folder}`)) {
+        await load(root, folder).catch(() => {});
+      }
+    }
+    const expanded = new Set(model.state.expanded);
+    for (let i = 1; i < parts.length; i++) {
+      expanded.add(`${root.path}:${parts.slice(0, i).join("/")}`);
+    }
+    model.set({ expanded });
+    select(root, rel, dir);
+    return true;
   }
 
   async function toggle(root, rel) {
@@ -183,7 +268,7 @@ export function createWorkspaceVm(host) {
     return { exists: false, file, workspace };
   }
 
-  return Object.assign(model, { refresh, load, toggle, select, openWorkspace, addFolder, saveWorkspaceAs });
+  return Object.assign(model, { refresh, load, toggle, select, openWorkspace, addFolder, saveWorkspaceAs, visibleEntries, reveal, settingsChanged });
 }
 
 // The file view rebuilds its DOM only when this key changes. A key press changes

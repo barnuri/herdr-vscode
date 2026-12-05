@@ -33,6 +33,8 @@ export async function connectWsHost(url, hooks = {}) {
   const sharedValues = new Map();
   const hub = createSharedHub((key) => sharedValues.get(key));
   let settings = {};
+  /** @type {Set<(settings: object) => void>} */
+  const settingsListeners = new Set();
   /** @type {TerminalInfo[]} */
   let terminals = [];
   let app = {};
@@ -104,6 +106,9 @@ export async function connectWsHost(url, hooks = {}) {
     } else if (method === "settings") {
       settings = params ?? {};
       hooks.settings?.(settings);
+      for (const listener of Array.from(settingsListeners)) {
+        listener(settings);
+      }
     } else if (method === "notify") {
       hooks.notify?.(params);
     } else if (method === "openFile") {
@@ -257,8 +262,15 @@ export async function connectWsHost(url, hooks = {}) {
       set: async (section, key, value) => {
         await call("settings.set", section, key, value);
         settings = { ...settings, [section]: { ...settings[section], [key]: value } };
+        for (const listener of Array.from(settingsListeners)) {
+          listener(settings);
+        }
       },
       whenReady: async () => hello,
+      on: (listener) => {
+        settingsListeners.add(listener);
+        return () => settingsListeners.delete(listener);
+      },
     },
     terminals: {
       list: () => {

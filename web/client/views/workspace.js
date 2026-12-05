@@ -1,4 +1,5 @@
-import { createWorkspaceVm } from "/shared/web-views-core.js";
+import { createWorkspaceVm, settingValue, TABS_KEY } from "/shared/web-views-core.js";
+import { clampIndent, guideMode } from "/shared/tree-core.js";
 import { UNDO_DROP_KEY, journalPop, journalPush, journalTop, parseTrashMoves, undoDropSteps, undoLabel } from "/shared/fileops-core.js";
 import { deletePlan, movePlan, newEntryPlan, renamePlan, rootHolding, undoRoot } from "/shared/web-rpc-core.js";
 import { fileIcon, icon } from "../icons.js";
@@ -6,8 +7,29 @@ import { fileIcon, icon } from "../icons.js";
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const parentOf = (path) => path.slice(0, path.lastIndexOf("/"));
 
+// Row padding and guide position follow explorer.indent (--indent, set on the view); explorer.indentGuides
+// is the data-guides attribute. views.css is shared with other views, so the rules live here.
+const TREE_STYLE_ID = "workspace-tree-style";
+const TREE_STYLE = `
+.workspace-view .tree-row { padding-left: calc(8px + var(--depth) * var(--indent)); }
+.workspace-view .tree-row::before { left: calc(16px + (var(--depth) - 1) * var(--indent)); }
+.workspace-view[data-guides="none"] .tree-row::before { display: none; }
+.workspace-view[data-guides="onHover"] .tree-row::before { opacity: 0; }
+.workspace-view[data-guides="onHover"] .tree-row:hover::before { opacity: 1; }`;
+
+function ensureTreeStyle() {
+  if (document.getElementById(TREE_STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = TREE_STYLE_ID;
+  style.textContent = TREE_STYLE;
+  document.head.append(style);
+}
+
 export function mountWorkspace(element, context) {
   const vm = createWorkspaceVm(context.host);
+  ensureTreeStyle();
   element.className = "web-view workspace-view";
   const DRAG_TYPE = "application/x-herdr-path";
   const host = context.host;
@@ -112,6 +134,9 @@ export function mountWorkspace(element, context) {
   }
 
   async function deleteEntry(path) {
+    if (settingValue(host, "explorer", "confirmDelete") && !window.confirm(`Move ${baseName(path)} to the Trash?`)) {
+      return;
+    }
     await attempt("Not deleted", async () => {
       const plan = deletePlan({ paths: [path], roots: roots() });
       if (!plan.paths.length) {
@@ -285,6 +310,9 @@ export function mountWorkspace(element, context) {
       if (source) {
         event.preventDefault();
         event.stopPropagation();
+        if (settingValue(host, "explorer", "confirmDragAndDrop") && !window.confirm(`Move ${baseName(source)} to ${baseName(folder)}?`)) {
+          return;
+        }
         void moveEntries([source], folder);
       }
     });
@@ -292,6 +320,8 @@ export function mountWorkspace(element, context) {
 
   const render = (state) => {
     element.replaceChildren();
+    element.style.setProperty("--indent", `${clampIndent(settingValue(host, "explorer", "indent"))}px`);
+    element.dataset.guides = guideMode(settingValue(host, "explorer", "indentGuides"));
     appendToolbar();
     if (state.error) {
       const error = document.createElement("p");
@@ -318,7 +348,7 @@ export function mountWorkspace(element, context) {
   };
 
   function appendEntries(parent, root, rel, depth, state) {
-    const entries = state.entries.get(`${root.path}:${rel}`) || [];
+    const entries = vm.visibleEntries(state, root, rel);
     for (const entry of entries) {
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
       const id = `${root.path}:${childRel}`;
@@ -369,10 +399,26 @@ export function mountWorkspace(element, context) {
 
   const unsubscribe = vm.subscribe(render);
   void vm.refresh();
+  // explorer.autoReveal: the active tab's file is revealed in the tree once per tab change.
+  let revealed = null;
+  const onTabs = () => {
+    const stored = host.shared.get(TABS_KEY);
+    const path = stored?.tabs?.find((tab) => tab.id === stored.active)?.path ?? null;
+    if (!path || path === revealed || settingValue(host, "explorer", "autoReveal") !== true) {
+      revealed = path;
+      return;
+    }
+    revealed = path;
+    void vm.reveal(path);
+  };
+  const unwatchTabs = host.shared.on(TABS_KEY, onTabs);
+  const unwatchSettings = host.settings.on?.(() => void vm.settingsChanged());
   return () => {
     closeMenu();
     document.removeEventListener("pointerdown", onOutside);
     document.removeEventListener("keydown", onKey);
     unsubscribe?.();
+    unwatchTabs?.();
+    unwatchSettings?.();
   };
 }
