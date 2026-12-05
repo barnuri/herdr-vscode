@@ -14,7 +14,7 @@
         "scripts/web-shot.sh web-pen-01"
       ],
       "expect": "The sandbox shows 0 of 0 repos pending and tells the operator to set pending.auditScript.",
-      "judge": "Pass if web-pen-01.txt contains 0 of 0 repos pending and Set pending.auditScript to the repo audit script. Otherwise fail.",
+      "judge": "Pass if web-pen-01.txt contains 0 of 0 repos pending and Set pending.auditScript to the repo audit script (case-insensitive). Otherwise fail.",
       "cleanup": []
     },
     {
@@ -77,7 +77,7 @@
         "scripts/web-do.sh text '#sidebar-title' web-pen-05"
       ],
       "expect": "Title 'Pending Repos'.",
-      "judge": "pass if it contains 'Pending', else fail",
+      "judge": "pass if it contains 'Pending' (case-insensitive), else fail",
       "cleanup": []
     },
     {

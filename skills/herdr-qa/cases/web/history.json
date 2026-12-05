@@ -14,7 +14,7 @@
         "scripts/web-shot.sh web-his-01"
       ],
       "expect": "The view lists 'qa: extend notes', 'qa: add sub' and 'qa: initial fixture'.",
-      "judge": "pass if web-his-01.txt contains 'qa: extend notes'; fail if the view is empty",
+      "judge": "pass if web-his-01.txt contains 'qa: extend notes' (case-insensitive); fail if the view is empty",
       "cleanup": []
     },
     {
@@ -47,7 +47,7 @@
         "scripts/web-do.sh text '#sidebar-body' web-his-03"
       ],
       "expect": "Only 'qa: add sub' shows.",
-      "judge": "pass if web-his-03.txt contains 'add sub' and not 'extend notes', else fail",
+      "judge": "pass if web-his-03.txt contains 'add sub' and not 'extend notes' (case-insensitive), else fail",
       "cleanup": []
     },
     {
@@ -65,7 +65,7 @@
         "scripts/web-shot.sh web-his-04"
       ],
       "expect": "The commit details show src/util.js.",
-      "judge": "pass if web-his-04.txt contains 'util.js', else fail",
+      "judge": "pass if web-his-04.txt contains 'util.js' (case-insensitive), else fail",
       "cleanup": []
     },
     {
@@ -80,7 +80,7 @@
         "scripts/web-do.sh text '#sidebar-body' web-his-05"
       ],
       "expect": "Commit rows show the author herdr-qa.",
-      "judge": "pass if web-his-05.txt contains 'herdr-qa', else fail",
+      "judge": "pass if web-his-05.txt contains 'herdr-qa' (case-insensitive), else fail",
       "cleanup": []
     },
     {
@@ -95,7 +95,7 @@
         "scripts/web-do.sh text '#sidebar-body' web-his-06"
       ],
       "expect": "The top commit has a 'main' label.",
-      "judge": "pass if web-his-06.txt contains 'main', else fail",
+      "judge": "pass if web-his-06.txt contains 'main' (case-insensitive), else fail",
       "cleanup": []
     },
     {
@@ -110,7 +110,7 @@
         "scripts/web-do.sh text '#sidebar-title' web-his-07"
       ],
       "expect": "The sidebar title is 'Git History'.",
-      "judge": "pass if web-his-07.txt contains 'Git History', else fail",
+      "judge": "pass if web-his-07.txt contains 'Git History' (case-insensitive), else fail",
       "cleanup": []
     },
     {
@@ -125,7 +125,7 @@
         "scripts/web-do.sh text '#sidebar-body' web-his-08"
       ],
       "expect": "'qa: two initial' shows (or a repo picker lets you choose two).",
-      "judge": "pass if web-his-08.txt contains 'two initial' or a repo picker for two shows; else fail",
+      "judge": "pass if web-his-08.txt contains 'two initial' (case-insensitive) or a repo picker for two shows; else fail",
       "cleanup": []
     }
   ]

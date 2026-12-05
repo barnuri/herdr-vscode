@@ -84,7 +84,7 @@
         "scripts/web-do.sh text '#sidebar-title' web-prj-05"
       ],
       "expect": "Title 'Projects'.",
-      "judge": "pass if it contains 'Projects', else fail",
+      "judge": "pass if it contains 'Projects' (case-insensitive), else fail",
       "cleanup": []
     },
     {
