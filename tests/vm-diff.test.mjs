@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
-import { createVm, diffArgs, untrackedDiff, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, targetKey, applyHunkArgs, diffTabName, baseDiffArgs, scopeLabel, headCompareable } from "../shared/vm-diff.js";
+import { createVm, diffArgs, untrackedDiff, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, targetKey, applyHunkArgs, diffTabName, baseDiffArgs, scopeLabel, headCompareable, hunkStageable, textCompareable, textCompareTarget, isCompareTemp, COMPARE_TEMP_SCRIPT } from "../shared/vm-diff.js";
 
 test("diffTabName: the diff tab names its side, so it differs from the file tab", () => {
   assert.equal(diffTabName("src/util.js", { scope: "unstaged" }), "util.js (Working Tree)");
@@ -87,4 +87,49 @@ test("headCompareable offers Compare with HEAD for tracked working-tree and inde
   assert.equal(headCompareable({ scope: "unstaged", root: "/r", path: "a.txt", untracked: true }), false);
   assert.equal(headCompareable({ scope: "commit", root: "/r", path: "a.txt", sha: "abc" }), false);
   assert.equal(headCompareable({ scope: "head", root: "/r", path: "a.txt" }), false);
+});
+
+test("hunkStageable keeps the hunk bar for the working tree and the index only", () => {
+  assert.equal(hunkStageable({ scope: "unstaged", root: "/r", path: "a.txt" }), true);
+  assert.equal(hunkStageable({ scope: "staged", root: "/r", path: "a.txt" }), true);
+  assert.equal(hunkStageable({ scope: "head", root: "/r", path: "a.txt" }), false);
+  assert.equal(hunkStageable({ scope: "files", left: "/r/a.txt", root: "/tmp/tmp.abc", path: "a.txt", temp: "/tmp/tmp.abc" }), false);
+  assert.equal(hunkStageable({ scope: "unstaged", root: "/r", path: "a.txt", temp: "/tmp/tmp.abc" }), false);
+  assert.equal(hunkStageable(null), false);
+});
+
+test("trackedDiff and applyHunk give no hunk actions to the head and compare scopes", async () => {
+  const stdout = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n";
+  const hunks = trackedDiff({ scope: "unstaged", root: "/r", path: "a.txt" }, stdout).hunks;
+  assert.ok(hunks);
+  assert.equal(trackedDiff({ scope: "head", root: "/r", path: "a.txt" }, stdout).hunks, null);
+  assert.equal(trackedDiff({ scope: "files", root: "/tmp/tmp.abc", path: "a.txt", temp: "/tmp/tmp.abc" }, stdout).hunks, null);
+  const host = createFakeHost();
+  const vm = createVm(host);
+  Object.assign(vm.state, { target: { scope: "head", root: "/r", path: "a.txt" }, hunks, hunk: 0 });
+  assert.equal(await vm.actions.applyHunk(), false);
+  assert.equal(host.calls.filter((call) => call.type === "exec").length, 0);
+});
+
+test("textCompareTarget diffs the file against a temp copy with the files scope", () => {
+  const target = textCompareTarget({ kind: "clipboard", root: "/r", path: "src/a.txt", dir: "/var/T/tmp.Ab12" });
+  assert.deepEqual(target, { scope: "files", left: "/r/src/a.txt", root: "/var/T/tmp.Ab12", path: "a.txt", temp: "/var/T/tmp.Ab12", label: "file ↔ clipboard" });
+  assert.deepEqual(baseDiffArgs(target).slice(-3), ["--", "/r/src/a.txt", "/var/T/tmp.Ab12/a.txt"]);
+  assert.equal(scopeLabel(target), "file ↔ clipboard");
+  assert.equal(diffTabName("a.txt", target), "a.txt (file ↔ clipboard)");
+  assert.equal(scopeLabel(textCompareTarget({ kind: "saved", root: "/r", path: "a.txt", dir: "/t/tmp.x" })), "saved ↔ unsaved");
+  assert.equal(scopeLabel({ scope: "files", left: "/a", root: "/b", path: "c" }), "files");
+});
+
+test("textCompareable and isCompareTemp guard the compare entries and the Trash step", () => {
+  assert.equal(textCompareable({ scope: "unstaged" }), true);
+  assert.equal(textCompareable({ scope: "head" }), true);
+  assert.equal(textCompareable({ scope: "unstaged", on: "box" }), false);
+  assert.equal(textCompareable({ scope: "commit" }), false);
+  assert.equal(textCompareable({ scope: "files", temp: "/t/tmp.a" }), false);
+  assert.equal(isCompareTemp("/var/folders/21/T/tmp.Cvs2c4tK3p"), true);
+  assert.equal(isCompareTemp("/"), false);
+  assert.equal(isCompareTemp("/Users/me"), false);
+  assert.equal(isCompareTemp(""), false);
+  assert.match(COMPARE_TEMP_SCRIPT, /mktemp -d/);
 });

@@ -22,7 +22,7 @@ export const SAVE_PATCH = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f" && pri
 // Applies a patch to the index from a temp file; the patch travels as an argument, never as script.
 export const APPLY = 'f=$(mktemp) || exit 1; printf "%s" "$1" > "$f"; shift; git "$@" "$f"; c=$?; rm -f "$f"; exit $c';
 
-/** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string | null, untracked?: boolean, subject?: string, copy?: string, left?: string}} DiffTarget */
+/** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string | null, untracked?: boolean, subject?: string, copy?: string, left?: string, temp?: string, label?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
 
@@ -76,6 +76,9 @@ export function diffArgs(target, context = null, { ignoreTrimWhitespace = false 
 export function scopeLabel(target) {
   if (target.untracked) {
     return "new";
+  }
+  if (target.temp && target.label) {
+    return target.label;
   }
   if (target.scope === "commit") {
     return `commit ${String(target.sha).slice(0, SHORT_SHA)}`;
@@ -152,6 +155,30 @@ export const lineNumber = (value) => (value !== undefined ? String(value) : "");
 /** @param {any} target */
 export const stageableScope = (target) => target.scope === "unstaged" || target.scope === "staged";
 
+// Stage, unstage and pick-lines actions exist only for the working tree and the index. The HEAD, saved and
+// clipboard compares are read-only: a hunk there is not a patch for the index.
+/** @param {{scope?: string, temp?: string}|null|undefined} target */
+export const hunkStageable = (target) => Boolean(target && stageableScope(target) && !target.temp);
+
+// Compare with Saved (the editor text against the file on disk) and Compare with Clipboard (the clipboard
+// against the file) both put the text in a temp folder, in a file with the same name, and diff the file
+// against it with the `files` scope.
+export const COMPARE_TEMP_SCRIPT = 'd=$(mktemp -d) || exit 1; printf "%s" "$d"';
+export const COMPARE_LABELS = { saved: "saved ↔ unsaved", clipboard: "file ↔ clipboard" };
+
+// A file in the working tree, index or HEAD view that exists on this machine.
+/** @param {{scope?: string, on?: string|null, temp?: string}|null|undefined} target */
+export const textCompareable = (target) => Boolean(target && !target.on && !target.temp && (target.scope === "unstaged" || target.scope === "staged" || target.scope === "head"));
+
+// Only a folder that `mktemp -d` made may be trashed afterwards.
+/** @param {unknown} dir */
+export const isCompareTemp = (dir) => typeof dir === "string" && /^\/(?:[^/]+\/)*tmp\.[A-Za-z0-9]+$/.test(dir);
+
+/** @param {{kind: "saved"|"clipboard", root: string, path: string, dir: string}} options @returns {DiffTarget} */
+export function textCompareTarget({ kind, root, path, dir }) {
+  return { scope: "files", left: `${root}/${path}`, root: dir, path: path.split("/").pop() ?? path, temp: dir, label: COMPARE_LABELS[kind] };
+}
+
 // Compare with HEAD is offered for a tracked file in the working tree or the index (an untracked file has no HEAD side).
 /** @param {{scope?: string, on?: string|null, untracked?: boolean}|null} target */
 export const headCompareable = (target) => Boolean(target && !target.on && !target.untracked && stageableScope(target));
@@ -219,7 +246,7 @@ export function trackedDiff(target, stdout, { ignoreTrimWhitespace = false } = {
     return { lines: null, hunks: null, problem: /^Binary files/m.test(stdout) ? "Binary file changed." : "No changes to show here any more." };
   }
   const parts = splitHunks(lines);
-  const hunks = stageableScope(target) && !target.untracked && !isMergeDiff(parts.head) && !ignoreTrimWhitespace ? parts : null;
+  const hunks = hunkStageable(target) && !target.untracked && !isMergeDiff(parts.head) && !ignoreTrimWhitespace ? parts : null;
   return { lines: lines.slice(first), hunks, problem: null };
 }
 
@@ -372,7 +399,7 @@ export function createVm(host) {
     async applyHunk() {
       const target = state.target;
       const hunk = state.hunks?.hunks[state.hunk];
-      if (!target || !hunk || !state.hunks || state.applying) {
+      if (!target || !hunk || !state.hunks || state.applying || !hunkStageable(target)) {
         return false;
       }
       state.applying = true;
