@@ -38,7 +38,7 @@ export function mountTabs(element, context) {
         if (context.tabs.isDirty(tab.id) && !window.confirm(`${tab.title} has unsaved changes. Close it and discard them?`)) {
           return;
         }
-        context.tabs.close(tab.id);
+        context.closeTab(tab.id);
       });
       item.append(select, close);
       element.append(item);

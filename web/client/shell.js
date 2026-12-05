@@ -142,6 +142,13 @@ function openFile(file) {
   void renderEditor(tab);
 }
 
+// Closing the active tab re-renders the editor: with no tab left it shows the empty view.
+function closeTab(id) {
+  const wasActive = tabs.state.active === id;
+  const next = tabs.close(id);
+  if (wasActive) { void renderEditor(next); }
+}
+
 element("sidebar-body").addEventListener(OPEN_DIFF_EVENT, (event) => openFile(diffTab(/** @type {CustomEvent} */ (event).detail)));
 
 function context(extra = {}) {
@@ -152,6 +159,7 @@ function context(extra = {}) {
     tabs,
     files,
     openFile,
+    closeTab,
     openView,
     openEditor: (id, tab) => {
       const view = viewById(id);
