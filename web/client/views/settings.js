@@ -1,5 +1,6 @@
 import { SETTINGS, settingId } from "/shared/settings-schema.js";
 import { effectiveValue, filterSettings, formatValue, groupBySection, isModified, parseValue, settingTitle } from "/shared/settings-editor-core.js";
+import { WEB_APP_ONLY } from "/shared/web-settings-coverage.js";
 import { text } from "./shared-dom.js";
 
 export const id = "settings";
@@ -76,7 +77,21 @@ export function mount(root, host) {
   header.append(text("strong", "Settings"), search);
   const list = document.createElement("div");
   list.className = "view-list";
-  root.replaceChildren(header, list);
+  list.style.flex = "1";
+  list.style.minWidth = "0";
+  // The TOC lists the sections shown and scrolls to a section's heading. It is hidden under 720 px.
+  const toc = document.createElement("nav");
+  toc.setAttribute("aria-label", "Settings sections");
+  toc.className = "setting-toc";
+  toc.style.cssText = "flex: 0 0 180px; position: sticky; top: 0; align-self: flex-start; flex-direction: column; gap: 2px; padding: 6px 10px; max-height: 100vh; overflow-y: auto;";
+  const narrow = matchMedia("(max-width: 720px)");
+  const fitToc = () => { toc.hidden = narrow.matches; toc.style.display = narrow.matches ? "none" : "flex"; };
+  narrow.addEventListener("change", fitToc);
+  fitToc();
+  const body = document.createElement("div");
+  body.style.cssText = "display: flex; align-items: flex-start; flex: 1; min-height: 0;";
+  body.append(toc, list);
+  root.replaceChildren(header, body);
 
   function drawRow(spec) {
     const row = document.createElement("article");
@@ -104,6 +119,7 @@ export function mount(root, host) {
     label.append(text("strong", `${settingTitle(spec)}${modified ? " (modified)" : ""}`), text("small", settingId(spec), "muted"));
     row.append(label, text("p", spec.description, "muted"));
     if (spec.applied === false) row.append(text("small", "Not applied", "muted"));
+    if (WEB_APP_ONLY.has(settingId(spec))) row.append(text("small", "App only: the web does not apply this setting", "muted"));
     const field = control(spec, effectiveValue(values, spec), save);
     field.setAttribute("aria-label", settingId(spec));
     row.append(field);
@@ -121,13 +137,27 @@ export function mount(root, host) {
   function drawList() {
     const found = filterSettings(query, storedValues(host), FORM_SETTINGS);
     if (found.length === 0) {
+      toc.replaceChildren();
       list.replaceChildren(text("div", "No settings match.", "view-empty"));
       return;
     }
-    list.replaceChildren(...groupBySection(found).flatMap((group) => [
-      text("h3", group.title),
-      ...group.specs.map(drawRow),
-    ]));
+    const groups = groupBySection(found);
+    const headings = groups.map((group) => {
+      const heading = text("h3", group.title);
+      heading.id = `setting-section-${group.section}`;
+      return heading;
+    });
+    toc.replaceChildren(...groups.map((group, index) => {
+      const entry = document.createElement("button");
+      entry.type = "button";
+      entry.className = "view-chip";
+      entry.dataset.section = group.section;
+      entry.style.cssText = "justify-content: flex-start; text-align: left; min-height: 28px;";
+      entry.textContent = `${group.title} (${group.specs.length})`;
+      entry.addEventListener("click", () => headings[index].scrollIntoView({ block: "start" }));
+      return entry;
+    }));
+    list.replaceChildren(...groups.flatMap((group, index) => [headings[index], ...group.specs.map(drawRow)]));
   }
 
   void host.settings.whenReady().then(() => {
@@ -135,6 +165,7 @@ export function mount(root, host) {
   });
   return () => {
     disposed = true;
+    narrow.removeEventListener("change", fitToc);
     root.replaceChildren();
   };
 }
