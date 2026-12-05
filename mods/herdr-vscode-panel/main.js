@@ -12,7 +12,7 @@ import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
 import { showInViewer, viewerValue, fileEditors } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
-import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems, canSplitPanel, consumePanelRequest } from "./panel-core.js";
+import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems, canSplitPanel, consumePanelRequest, TAB_COLORS, TAB_ICONS, setTabStyle, tabStyleOf } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
 import { killTarget } from "./split-focus-core.js";
@@ -81,6 +81,7 @@ export default class HerdrVscodePanel extends View {
   static LIST_WIDTH = 170;
   static LIST_ICON_ONLY_PX = 90;
   static NAMES_KEY = "herdr-vscode.panel.names";
+  static STYLES_KEY = "herdr-vscode.panel.styles";
   static PROBLEM_KEY = "herdr-vscode.panel.problem";
   static PROBLEM_STEPS = { nextProblem: 1, prevProblem: -1 };
   static MENU_WIDTH = 200;
@@ -258,6 +259,11 @@ export default class HerdrVscodePanel extends View {
     }
     if (initProps.shellMenu) {
       this.shellMenu = initProps.shellMenu;
+      this.menuOverlay = initProps.overlay;
+      return;
+    }
+    if (initProps.tabPick) {
+      this.tabPick = initProps.tabPick;
       this.menuOverlay = initProps.overlay;
       return;
     }
@@ -561,6 +567,7 @@ export default class HerdrVscodePanel extends View {
       ...(panes() ?? []).map((pane) => pane.terminal),
     ].filter(Boolean);
     pruneShared(HerdrVscodePanel.NAMES_KEY, live);
+    pruneShared(HerdrVscodePanel.STYLES_KEY, live);
   }
 
   // Forgets shells that ended, and starts one when TERMINAL shows with none.
@@ -1712,6 +1719,7 @@ export default class HerdrVscodePanel extends View {
     const selected = address === state.shown || address === state.split;
     const hot = this.hotShell === address;
     const name = HerdrVscodePanel.entryName(entry);
+    const style = tabStyleOf(shared(HerdrVscodePanel.STYLES_KEY), address);
     const iconOnly = (this.listWidth ?? HerdrVscodePanel.LIST_WIDTH) < HerdrVscodePanel.LIST_ICON_ONLY_PX;
     return h_flex().id(`vp-l-${address}`).h(HerdrVscodePanel.LIST_ROW_PX).flex_none().pl(8).pr(4).gap(6).items_center().cursor_pointer()
       .bg(selected ? /** @type {any} */ (t.selected) : hot ? /** @type {any} */ (t.hover) : HerdrVscodePanel.TRANSPARENT).text_color(selected ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.muted))
@@ -1726,12 +1734,13 @@ export default class HerdrVscodePanel extends View {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        const rows = 3 + (featureEnabled("terminalMouseActions") ? terminalMouseCommands(address).length : 0);
+        const rows = 6 + (featureEnabled("terminalMouseActions") ? terminalMouseCommands(address).length : 0);
         const height = rows * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
         openOverlay({ mod: HerdrVscodePanel.MOD, kind: "popup", width: HerdrVscodePanel.MENU_WIDTH, height, props: { shellMenu: { address, name } } });
       })
       .when(iconOnly, (el) => el.justify_center().pl(0).pr(0))
-      .child(address === state.split ? Icon("split", 14) : HerdrVscodePanel.programIcon(entry.program, 14))
+      .child(address === state.split ? Icon("split", 14) : style.icon ? Icon(style.icon, 14) : HerdrVscodePanel.programIcon(entry.program, 14))
+      .when(Boolean(style.color) && !iconOnly, (el) => el.child(div().size(6).rounded(3).flex_none().bg(/** @type {any} */ (t)[style.color])))
       .when(!iconOnly, (el) => el.child(div().flex_1().min_w(0).truncate().child(name)))
       .when(hot && !iconOnly, (el) => el.child(this.headerButton(t, `kill-${address}`, "trash", "Kill Terminal", () => this.kill(address))));
   }
@@ -1781,6 +1790,8 @@ export default class HerdrVscodePanel extends View {
         this.renaming = InputState.new({ placeholder: name, value: name });
         this.renaming.focus();
       }))
+      .child(item("color", "tag", "Change Color…", () => HerdrVscodePanel.openTabPick(address, "color")))
+      .child(item("icon", "sparkles", "Change Icon…", () => HerdrVscodePanel.openTabPick(address, "icon")))
       .child(item("split", "split", "Split Terminal", () => {
         done();
         HerdrVscodePanel.requestAction("split", address);
@@ -1797,6 +1808,38 @@ export default class HerdrVscodePanel extends View {
         this.kill(address);
         done();
       }));
+  }
+
+  // Opens the colour or icon picker for a terminal tab, in its own popup.
+  /** @param {string} address @param {"color"|"icon"} kind */
+  static openTabPick(address, kind) {
+    const rows = (kind === "color" ? TAB_COLORS.length : TAB_ICONS.length) + 1;
+    const height = rows * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
+    openOverlay({ mod: HerdrVscodePanel.MOD, kind: "popup", width: HerdrVscodePanel.MENU_WIDTH, height, props: { tabPick: { address, kind } } });
+  }
+
+  /** @param {Theme} t @returns {any} */
+  renderTabPick(t) {
+    const { address, kind } = this.tabPick;
+    const choose = (/** @type {string|undefined} */ value) => {
+      setShared(HerdrVscodePanel.STYLES_KEY, setTabStyle(/** @type {any} */ (shared(HerdrVscodePanel.STYLES_KEY)), address, kind, value));
+      closeOverlay(this.menuOverlay);
+    };
+    const chosen = /** @type {Record<string, any>} */ (shared(HerdrVscodePanel.STYLES_KEY) ?? {})[address]?.[kind];
+    const options = kind === "color"
+      ? TAB_COLORS.map((color) => ({ id: color.id, label: color.id, mark: /** @type {any} */ (t)[color.key], value: color.id }))
+      : TAB_ICONS.map((icon) => ({ id: icon, label: icon, mark: null, value: icon }));
+    const row = (/** @type {{id: string, label: string, mark: any, value: string|undefined}} */ option, /** @type {boolean} */ selected) => h_flex().id(`vp-pick-${kind}-${option.id}`).h(HerdrVscodePanel.MENU_ROW_PX).px(8).gap(8).items_center().rounded(4).cursor_pointer()
+      .bg(selected ? /** @type {any} */ (t.selected) : HerdrVscodePanel.TRANSPARENT)
+      .hover((style) => style.bg(/** @type {any} */ (t.hover))).on_click((_e, cx) => {
+        choose(option.value);
+        cx.notify();
+      })
+      .child(option.mark ? div().size(10).rounded(5).flex_none().bg(option.mark) : Icon(option.id === "none" ? "x" : option.id, 14))
+      .child(option.label);
+    const none = { id: "none", label: "None", mark: null, value: undefined };
+    return v_flex().size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(/** @type {any} */ (t.popover) ?? /** @type {any} */ (t.surface)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground))
+      .children([none, ...options].map((option) => row(option, option.id === (chosen ?? "none"))));
   }
 
   /** @param {string} command @param {string} address @param {string} [text] */
@@ -1871,6 +1914,9 @@ export default class HerdrVscodePanel extends View {
     }
     if (this.shellMenu) {
       return this.renderShellMenu(t);
+    }
+    if (this.tabPick) {
+      return this.renderTabPick(t);
     }
     if (this.recent) {
       return this.renderRecent(t);
