@@ -213,3 +213,10 @@ test("shared values reach other clients, and a folder watch reports a change", a
     second.close();
   }
 });
+
+test("the web host shares the home folder the Projects, Pending and Updates views read", async () => {
+  const { createNodeHost } = await import("../web/server/host-node.js");
+  const { homedir } = await import("node:os");
+  const host = createNodeHost({ settingsPath: "/nonexistent/settings.json", hc: "/nonexistent-hc" });
+  assert.equal(host.sharedSnapshot()["herdr-vscode.home"], homedir());
+});

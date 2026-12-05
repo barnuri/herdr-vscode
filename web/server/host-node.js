@@ -96,7 +96,8 @@ async function readOrNull(file, encoding = "utf8") {
  */
 export function createNodeHost({ settingsPath = path.join(homedir(), ".config/herdr-vscode/settings.json"), emit = () => {}, hc = resolveHc() } = {}) {
   /** @type {Map<string, unknown>} */
-  const sharedValues = new Map();
+  // The Projects, Pending and Updates views read config files under this folder (the app mods use home() from "herdr").
+  const sharedValues = new Map([["herdr-vscode.home", homedir()]]);
   const hub = createSharedHub((key) => sharedValues.get(key));
   /** @type {Record<string, any>} */
   let settings = {};
