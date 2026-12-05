@@ -25,7 +25,7 @@ export function mount(root, host) {
       if (repo.sync) actions.push({ icon: repo.sync === "pull" ? "sync" : "arrow-up", label: repo.sync === "pull" ? "Pull + Push" : "Push", run: () => model.sync(repo) });
       list.append(viewRow({ icon: "git-commit", label: repo.rel, detail: [repo.branch, markers].filter(Boolean).join("  "), title: `Open ${repo.path}`, onOpen: () => model.open(repo), actions }));
     }
-    const empty = emptyTextOf({ busy: model.state.busy, error: model.state.error, ran: model.state.updatedAt > 0, repoCount: model.state.result.repos?.length ?? 0 });
+    const empty = emptyTextOf({ busy: model.state.busy, error: model.state.error, ran: model.state.updatedAt > 0, repoCount: model.state.result.repos?.length ?? 0, scanned: model.state.result.scanned, root: model.state.result.root ?? model.state.root });
     if (empty) list.append(text("p", empty, "view-empty"));
     target.append(list);
   });

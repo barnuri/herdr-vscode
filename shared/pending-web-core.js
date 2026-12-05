@@ -75,12 +75,35 @@ export function parseAudit(stdout) {
 
 // The text under an empty repo list. "All committed" is a claim only an audit that ran can make,
 // so before the first audit it says "Not scanned yet", and an error shows alone (null).
-/** @param {{busy: boolean, error: string|null|undefined, ran: boolean, repoCount: number}} state @returns {string|null} */
-export function emptyTextOf({ busy, error, ran, repoCount }) {
+// An audit that found no repo at all (scanned 0) says so, since "committed and pushed" would be false.
+/** @param {{busy: boolean, error: string|null|undefined, ran: boolean, repoCount: number, scanned?: number, root?: string|null}} state @returns {string|null} */
+export function emptyTextOf({ busy, error, ran, repoCount, scanned, root }) {
   if (repoCount > 0) return null;
   if (busy) return "Auditing repositories…";
   if (error) return null;
-  return ran ? "Every repo is committed and pushed." : "Not scanned yet";
+  if (!ran) return "Not scanned yet";
+  return scanned === 0 ? `No git repos found under ${root || "the root folder"}.` : "Every repo is committed and pushed.";
+}
+
+export const BUNDLED_AUDIT_SCRIPT = "mods/herdr-vscode-pending/repo_pending_audit.py";
+export const DEFAULT_ROOT = "~/code";
+
+// The audit script and root the view runs, like the app view: an empty pending.auditScript is the bundled
+// script (in the checkout the server runs from, `appCwd`) and an empty pending.root is ~/code. A leading ~ in
+// the script is the user's home. The root keeps its ~: the audit script expands it itself.
+/** @param {{script?: unknown, root?: unknown, home?: unknown, appCwd?: unknown}} input @returns {{script: string, root: string}} */
+export function scanSettingsOf({ script, root, home, appCwd }) {
+  const configured = String(script ?? "").trim();
+  const base = String(appCwd ?? "").replace(/\/+$/, "");
+  const homeDir = String(home ?? "").replace(/\/+$/, "");
+  let path = configured;
+  if (!configured) {
+    if (!base) throw new Error("The bundled audit script is not found: the web server did not report its folder. Set pending.auditScript.");
+    path = `${base}/${BUNDLED_AUDIT_SCRIPT}`;
+  } else if (homeDir) {
+    path = configured.replace(/^~(?=\/|$)/, homeDir);
+  }
+  return { script: path, root: String(root ?? "").trim() || DEFAULT_ROOT };
 }
 
 // "3 of 70 repos pending".

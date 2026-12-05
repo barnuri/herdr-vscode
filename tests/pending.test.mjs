@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyTextOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
+import { emptyTextOf, scanSettingsOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
 
 const status = (overrides) => ({ branch: "master", upstream: true, behind: 0, ahead: 0, new: 0, untracked: 0, modify: 0, deleted: 0, merges: 0, ...overrides });
 
@@ -11,6 +11,22 @@ test("emptyTextOf claims all committed only after an audit ran and found nothing
   assert.equal(emptyTextOf({ ...idle, busy: true }), "Auditing repositories…");
   assert.equal(emptyTextOf({ ...idle, ran: true }), "Every repo is committed and pushed.");
   assert.equal(emptyTextOf({ ...idle, ran: true, repoCount: 2 }), null);
+});
+
+test("emptyTextOf says no repos were found when the audit scanned none", () => {
+  const ran = { busy: false, error: null, ran: true, repoCount: 0 };
+  assert.equal(emptyTextOf({ ...ran, scanned: 0, root: "/code" }), "No git repos found under /code.");
+  assert.equal(emptyTextOf({ ...ran, scanned: 0 }), "No git repos found under the root folder.");
+  assert.equal(emptyTextOf({ ...ran, scanned: 3, root: "/code" }), "Every repo is committed and pushed.");
+});
+
+test("scanSettingsOf falls back to the bundled script and ~/code like the app view", () => {
+  const appCwd = "/work/herdr-vscode/";
+  assert.deepEqual(scanSettingsOf({ script: "", root: "", home: "/home/me", appCwd }), { script: "/work/herdr-vscode/mods/herdr-vscode-pending/repo_pending_audit.py", root: "~/code" });
+  assert.deepEqual(scanSettingsOf({ appCwd, home: "/home/me" }), { script: "/work/herdr-vscode/mods/herdr-vscode-pending/repo_pending_audit.py", root: "~/code" });
+  assert.deepEqual(scanSettingsOf({ script: "~/audit.py", root: "/r", home: "/home/me/", appCwd }), { script: "/home/me/audit.py", root: "/r" });
+  assert.equal(scanSettingsOf({ script: "/abs/audit.py", root: " ", appCwd }).script, "/abs/audit.py");
+  assert.throws(() => scanSettingsOf({ script: "", home: "/home/me" }), /bundled audit script is not found/u);
 });
 
 test("markersOf prints the skill's markers in its order, never behind", () => {

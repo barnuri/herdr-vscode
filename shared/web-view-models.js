@@ -1,7 +1,7 @@
 import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, interruptArgs, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
 import { allScripts, pmOf } from "./scripts-core.js";
 import { fuzzyFilter, sortProjects, parseConfigText, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CONFIG_FILE, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
-import { parseAudit, summaryText } from "./pending-web-core.js";
+import { parseAudit, scanSettingsOf, summaryText } from "./pending-web-core.js";
 import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, withUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
 
 function baseState() {
@@ -215,9 +215,7 @@ export function createPendingVm(host) {
       state.error = null;
       emit();
       try {
-        const root = String(host.settings.get("pending", "root", "~/code"));
-        const script = String(host.settings.get("pending", "auditScript", ""));
-        if (!script) throw new Error("Set pending.auditScript to the repo audit script.");
+        const { script, root } = scanSettingsOf({ script: host.settings.get("pending", "auditScript", ""), root: host.settings.get("pending", "root", ""), home: host.shared.get("herdr-vscode.home"), appCwd: host.app?.cwd });
         state.root = root;
         const result = await host.exec("python3", ["-I", script, "--json", "--root", root], { timeout: 60000 });
         const parsed = result.code === 0 ? parseAudit(result.stdout) : { repos: [], error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };

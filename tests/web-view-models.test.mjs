@@ -61,6 +61,28 @@ test("pending vm parses audit output and exposes copy and sync actions", async (
   assert.ok(host.calls.some(({ type, args }) => type === "exec" && args[0] === "git" && args[1][0] === "push"));
 });
 
+test("pending vm runs the bundled audit script and ~/code when its settings are empty", async () => {
+  const calls = [];
+  const host = createFakeHost({
+    app: { cwd: "/work/herdr-vscode" },
+    exec: (command, args) => {
+      calls.push([command, args]);
+      return { stdout: JSON.stringify({ root: "/home/me/code", scanned: 2, pending: [] }) };
+    },
+  });
+  const vm = createPendingVm(host);
+  await vm.refresh();
+  assert.equal(vm.state.error, null);
+  assert.deepEqual(calls, [["python3", ["-I", "/work/herdr-vscode/mods/herdr-vscode-pending/repo_pending_audit.py", "--json", "--root", "~/code"]]]);
+  assert.equal(vm.summary(), "0 of 2 repos pending");
+});
+
+test("pending vm reports a missing bundled script folder instead of running nothing", async () => {
+  const vm = createPendingVm(createFakeHost());
+  await vm.refresh();
+  assert.match(vm.state.error, /bundled audit script is not found/u);
+});
+
 test("updates vm reads shared status and toggles update config", async () => {
   const file = "/home/me/.config/herdr/plugins/config/barnuri.auto-update/config.json";
   const host = createFakeHost({
