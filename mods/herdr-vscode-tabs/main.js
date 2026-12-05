@@ -293,6 +293,9 @@ class HerdrVscodeTabs extends View {
         if (command === "reopenClosed") {
           this.reopenClosed();
         }
+        if (command === "closeAll" || command === "closeSaved") {
+          /** @type {any} */ (this).closeTabs(visibleTabs(HerdrVscodeTabs.activeSpace()), `command ${command}`, command === "closeSaved");
+        }
         // A terminal in the bottom panel has the keyboard: ⌘W closes no editor tab.
         const inPanelTerminal = Boolean(focused()?.terminal) && !focused()?.pane;
         if (command === "close" && !inPanelTerminal) {

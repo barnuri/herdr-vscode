@@ -152,10 +152,18 @@ export const popupMethods = {
       { id: "close", icon: "x", label: "Close", run: () => { const tab = tabs.find((candidate) => candidate.id === menu.tab); if (tab) /** @type {any} */ (this.constructor).closeTab(tab, "menu Close"); } },
       others.length && { id: "others", icon: "x", label: `Close Others (${others.length})`, twice: true, run: () => others.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close Others")) },
       right.length && { id: "right", icon: "x", label: `Close to the Right (${right.length})`, twice: true, run: () => right.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close to the Right")) },
+      { id: "closeAll", icon: "x", label: "Close All", twice: true, run: () => this.closeTabs(tabs, "menu Close All") },
+      { id: "closeSaved", icon: "x", label: "Close Saved", twice: true, run: () => this.closeTabs(tabs, "menu Close Saved", true) },
       { id: "settle", icon: "archive", label: "Put Away (keeps running)", run: () => run("tab.settle", { id: menu.tab }) },
       { sep: true, id: "s2" },
       { id: "autosave", icon: autoSaveOn ? "check" : "minus", label: autoSaveOn ? "Auto Save: on (after delay)" : "Auto Save: off", run: () => setSetting("files", "autoSave", autoSaveOn ? AUTOSAVE_OFF : AUTOSAVE_AFTER_DELAY) },
     ].filter(Boolean);
+  },
+
+  // Closing several tabs ends their terminals: the first click arms it, the second does it.
+  /** @param {Tab[]} tabs @param {string} reason @param {boolean} [savedOnly] Close Saved: keep the tabs with unsaved changes. */
+  closeTabs(tabs, reason, savedOnly = false) {
+    tabs.filter((tab) => !savedOnly || !(/** @type {any} */ (this.constructor)).dirtyPane(tab)).forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, reason));
   },
 
   // Closing several tabs ends their terminals: the first click arms it, the second does it.
