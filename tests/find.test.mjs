@@ -1,8 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPattern, findMatches, nextMatchIndex, replaceAll, replaceOne, expandTemplate } from "../shared/find-core.js";
+import { buildPattern, findMatches, findHighlights, nextMatchIndex, replaceAll, replaceOne, expandTemplate } from "../shared/find-core.js";
 
 const pattern = (query, options) => buildPattern(query, options).pattern;
+
+test("rendered Markdown highlights use source offsets and flag the active match", () => {
+  const source = "**foo** and foo";
+  const matches = findMatches(source, pattern("foo"));
+  assert.deepEqual(findHighlights(matches, 1), [
+    { start: 2, end: 5, current: false },
+    { start: 12, end: 15, current: true },
+  ]);
+  assert.deepEqual(findHighlights(matches, -1).map((hit) => hit.current), [false, false]);
+});
 
 test("literal, case and word options", () => {
   assert.equal(findMatches("Foo foo foobar", pattern("foo")).length, 3);

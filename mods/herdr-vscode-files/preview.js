@@ -19,6 +19,7 @@ import { EDITOR_RUN_SELECTION_KEY, EDITOR_RUN_SELECTION_MAX_AGE_MS, explicitSele
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 import { editorModeMethods } from "./editor-mode.js";
 import { pasteImagePlan } from "./clipboard-render-core.js";
+import { findHighlights, findMatches } from "./find-core.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
@@ -1670,15 +1671,24 @@ export const previewMethods = /** @type {any} */ ({
       return Message("Loading…");
     }
     if (isMarkdown && !this.mdCode && !retainedEditor) {
-      const body = div().id("pv-md-body").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18)
-        .child(TextView.markdown(`md-${this.fileKey}`, this.text).w_full().text_size(TEXT.title).selectable(true).scrollable(false)
-          .on_link_click((url) => { void openMarkdownLink(url, this.linkBase() ?? {}); }));
+      // Matches are painted on the rendered text; the bar sits above it (the source is searched when shown).
+      const hits = this.findOpen ? findMatches(this.text ?? "", this.findPattern().pattern, undefined, this.findScope) : [];
+      const active = this.findCurrent();
+      let view = TextView.markdown(`md-${this.fileKey}`, this.text).w_full().text_size(TEXT.title).selectable(true).scrollable(false)
+        .on_link_click((url) => { void openMarkdownLink(url, this.linkBase() ?? {}); });
+      for (const hit of findHighlights(hits, active)) {
+        view = view.highlight_range(hit.start, hit.end, /** @type {any} */ (hit.current ? tint(t.accent, "99") : tint(t.accent, "40")));
+      }
+      const body = div().id("pv-md-body").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18).child(view);
       if (this.editorCapabilities?.webview) {
         const embedded = div().id("pv-md-embedded").flex_none();
         this.markdownExtendedRender = applyEditorWiringCommand(this.editorCapabilities, { value: () => this.text, selected_range: () => ({ start: 0, end: 0 }) }, "renderMarkdownExtensions", { container: embedded });
         body.child(embedded);
       }
-      return body;
+      if (!this.findOpen) {
+        return body;
+      }
+      return v_flex().flex_1().min_h(0).child(this.findBar(t)).child(body);
     }
     if (this.editor && (this.untitled || !this.blameOn || retainedEditor)) {
       const editor = div().id("pv-editor").flex_1().min_h(0).font_family(codeFont(this.settingsContext()))

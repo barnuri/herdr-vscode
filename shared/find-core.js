@@ -75,6 +75,10 @@ export function nextMatchIndex(matches, from, backward = false) {
 /** @param {{start: number, end: number}[]} matches @param {number} start @param {number} end */
 export const matchIndexAt = (matches, start, end) => matches.findIndex((match) => match.start === start && match.end === end);
 
+// The ranges to paint in rendered text (UTF-16 offsets into its Markdown source); `active` is the match index that stands out.
+/** @param {{start: number, end: number}[]} matches @param {number} active */
+export const findHighlights = (matches, active) => matches.map((match, index) => ({ start: match.start, end: match.end, current: index === active }));
+
 // $1, $&, $$, $`, $' and $<name> in a regular-expression replacement, with the rules of JS
 // String.prototype.replace: $nn only when group nn exists (else $n then the digit), $0 and a
 // missing $n stay literal, $<name> stays literal when the pattern has no named groups.

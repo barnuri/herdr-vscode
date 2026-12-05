@@ -4,6 +4,7 @@ import { buildPattern, findMatches, nextMatchIndex, matchIndexAt, replaceAll, re
 import { TEXT, Icon, IconButton, tint } from "./ui.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
 import { toast } from "./log.js";
+import { filePreviewKind } from "./fileops-core.js";
 
 const OPTION_KEYS = ["caseSensitive", "word", "regex", "preserveCase"];
 const OPTION_ALPHA = "33";
@@ -45,6 +46,7 @@ export const findMethods = {
     this.findScope = null;
     this.findShowReplace = false;
     this.findHits = [];
+    this.findActive = -1;
     this.findError = null;
   },
 
@@ -57,16 +59,16 @@ export const findMethods = {
     if (this.blameOn) {
       this.toggleBlame(cx);
     }
-    if (!this.editor) {
+    if (!this.editor && (replace || !this.findRendered())) {
       this.startEdit(cx, { auto: true });
     }
-    if (!this.editor) {
+    if (!this.editor && !this.findRendered()) {
       return;
     }
     this.findOpen = true;
     this.findShowReplace = this.findShowReplace || replace;
-    const selected = this.editor.selected_range();
-    const picked = selected.end > selected.start ? this.editor.value().slice(selected.start, selected.end) : "";
+    const selected = this.editor?.selected_range();
+    const picked = selected && selected.end > selected.start ? this.editor.value().slice(selected.start, selected.end) : "";
     if (picked && !picked.includes("\n")) {
       this.findQuery.set_value(picked);
     } else if (picked) {
@@ -83,11 +85,33 @@ export const findMethods = {
     cx.notify();
   },
 
+  // Rendered Markdown (the preview, not the source): the matches are painted in the text, and no editor is needed.
+  findRendered() {
+    return !this.editor && !this.mdCode && Boolean(this.file) && filePreviewKind(this.file.rel) === "markdown" && this.text !== undefined;
+  },
+
+  // The text the matches are searched in: the editor's value, or the Markdown source when rendered.
+  findText() {
+    if (this.editor) {
+      return this.editor.value();
+    }
+    return this.findRendered() ? this.text : null;
+  },
+
+  // The range a step moves from: the editor's selection, or the active rendered match.
+  findRange() {
+    if (this.editor) {
+      return this.editor.selected_range();
+    }
+    return this.findHits[this.findActive] ?? { start: 0, end: 0 };
+  },
+
   /** @param {any} cx */
   closeFind(cx) {
     this.findOpen = false;
     this.findScope = null;
     this.findHits = [];
+    this.findActive = -1;
     this.editor?.focus();
     cx.notify();
   },
@@ -114,14 +138,15 @@ export const findMethods = {
   // Recounts the matches; `select` also moves the editor's selection to the nearest one.
   /** @param {any} cx @param {{ select?: boolean }} [options] */
   findRefresh(cx, { select = false } = {}) {
-    if (!this.findOpen || !this.editor) {
+    const text = this.findText();
+    if (!this.findOpen || text === null) {
       return;
     }
     const { pattern, error } = this.findPattern();
     this.findError = error;
-    this.findHits = findMatches(this.editor.value(), pattern, undefined, this.findScope);
+    this.findHits = findMatches(text, pattern, undefined, this.findScope);
     if (select && this.findHits.length) {
-      this.findSelect(nextMatchIndex(this.findHits, this.editor.selected_range().start));
+      this.findSelect(nextMatchIndex(this.findHits, this.findRange().start));
     }
     cx.notify();
   },
@@ -129,23 +154,31 @@ export const findMethods = {
   /** @param {number} index */
   findSelect(index) {
     const hit = this.findHits[index];
-    if (hit) {
+    if (!hit) {
+      return;
+    }
+    if (this.editor) {
       this.editor.set_selected_range({ start: hit.start, end: hit.end });
+    } else {
+      this.findActive = index;
     }
   },
 
   findCurrent() {
-    const range = this.editor?.selected_range();
-    return range ? matchIndexAt(this.findHits, range.start, range.end) : -1;
+    if (!this.editor) {
+      return this.findActive < this.findHits.length ? this.findActive : -1;
+    }
+    const range = this.editor.selected_range();
+    return matchIndexAt(this.findHits, range.start, range.end);
   },
 
   /** @param {any} cx @param {boolean} [backward] */
   findStep(cx, backward = false) {
-    if (!this.editor) {
+    if (!this.editor && !this.findRendered()) {
       return;
     }
     this.findRefresh(cx);
-    const range = this.editor.selected_range();
+    const range = this.findRange();
     this.findSelect(nextMatchIndex(this.findHits, backward ? range.start : range.end, backward));
     cx.notify();
   },

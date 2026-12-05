@@ -27,18 +27,26 @@ export function buildPattern(query, { caseSensitive = false, word = false, regex
 }
 
 // Every match as { start, end }, in order. A zero-length match is skipped.
-/** @param {string} text @param {RegExp|null} pattern @param {number} [limit] */
-export function findMatches(text, pattern, limit = MAX_MATCHES) {
+// `range` (Find in Selection) keeps only the matches that lie inside [start, end); the text outside it
+// still counts as context for \b, lookbehind and ^.
+/** @param {string} text @param {RegExp|null} pattern @param {number} [limit] @param {{start: number, end: number}|null} [range] */
+export function findMatches(text, pattern, limit = MAX_MATCHES, range = null) {
   /** @type {{start: number, end: number}[]} */
   const matches = [];
   if (!pattern) {
     return matches;
   }
   const search = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+  const from = range ? Math.max(0, range.start) : 0;
+  const to = range ? Math.min(text.length, range.end) : text.length;
+  search.lastIndex = from;
   for (let found = search.exec(text); found && matches.length < limit; found = search.exec(text)) {
     if (found[0].length === 0) {
       search.lastIndex++;
       continue;
+    }
+    if (found.index + found[0].length > to) {
+      break;
     }
     matches.push({ start: found.index, end: found.index + found[0].length });
   }
@@ -66,6 +74,10 @@ export function nextMatchIndex(matches, from, backward = false) {
 // The match covering exactly [start, end), or -1.
 /** @param {{start: number, end: number}[]} matches @param {number} start @param {number} end */
 export const matchIndexAt = (matches, start, end) => matches.findIndex((match) => match.start === start && match.end === end);
+
+// The ranges to paint in rendered text (UTF-16 offsets into its Markdown source); `active` is the match index that stands out.
+/** @param {{start: number, end: number}[]} matches @param {number} active */
+export const findHighlights = (matches, active) => matches.map((match, index) => ({ start: match.start, end: match.end, current: index === active }));
 
 // $1, $&, $$, $`, $' and $<name> in a regular-expression replacement, with the rules of JS
 // String.prototype.replace: $nn only when group nn exists (else $n then the digit), $0 and a
@@ -120,11 +132,13 @@ export function replacementAt(text, pattern, start, replacement, regex, { preser
 }
 
 // The text with every match replaced (no MAX_MATCHES cap), and how many were.
-/** @param {string} text @param {RegExp|null} pattern @param {string} replacement @param {boolean} regex @param {{ preserveCase?: boolean }} [options] */
+// `options.range` limits it to a selection; `range` in the result is that selection after the edit.
+/** @param {string} text @param {RegExp|null} pattern @param {string} replacement @param {boolean} regex @param {{ preserveCase?: boolean, range?: {start: number, end: number}|null }} [options] */
 export function replaceAll(text, pattern, replacement, regex, options = {}) {
-  const matches = findMatches(text, pattern, Infinity);
+  const range = options.range ?? null;
+  const matches = findMatches(text, pattern, Infinity, range);
   if (!matches.length) {
-    return { text, count: 0 };
+    return range ? { text, count: 0, range } : { text, count: 0 };
   }
   let out = "";
   let last = 0;
@@ -132,7 +146,9 @@ export function replaceAll(text, pattern, replacement, regex, options = {}) {
     out += text.slice(last, match.start) + replacementAt(text, pattern, match.start, replacement, regex, options);
     last = match.end;
   }
-  return { text: out + text.slice(last), count: matches.length };
+  const next = out + text.slice(last);
+  const count = matches.length;
+  return range ? { text: next, count, range: { start: range.start, end: range.end + next.length - text.length } } : { text: next, count };
 }
 
 // The text with only the match starting at `start` replaced.
