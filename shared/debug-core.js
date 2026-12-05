@@ -1,3 +1,5 @@
+import { toggleBreakpoint } from "./editor-capability-core.js";
+
 const HEADER_END = "\r\n\r\n";
 
 /** @typedef {{ seq: number, type: "request" | "event", command?: string, event?: string, arguments?: unknown, body?: unknown, success?: boolean, message?: string, request_seq?: number }} DapMessage */
@@ -150,3 +152,211 @@ export const DEBUG_COMMANDS = Object.freeze([
   { id: "debug.stepOut", title: "Step Out" },
   { id: "debug.restart", title: "Restart Debugging" },
 ]);
+
+/** Breakpoint toggled by command. Same list shape as editor-capability-core.js. @param {any[]} breakpoints @param {string} path @param {number} line */
+export const toggleLineBreakpoint = (breakpoints, path, line) => toggleBreakpoint(breakpoints, { path, line, kind: "line", condition: undefined });
+
+/** The DAP source breakpoints of one file: enabled ones only, a conditional breakpoint keeps its condition, a logpoint its message. @param {any[]} breakpoints @param {string} path */
+export const breakpointPoints = (breakpoints, path) => breakpoints
+  .filter((item) => item.path === path && item.enabled !== false)
+  .map((item) => ({
+    line: item.line,
+    ...(item.kind === "conditional" && item.condition ? { condition: item.condition } : {}),
+    ...(item.kind === "logpoint" && item.condition ? { logMessage: item.condition } : {}),
+  }));
+
+/** Toolbar buttons and whether each one works in this phase. @param {string} phase */
+export function debugToolbar(phase) {
+  const live = phase === "initialized" || phase === "running" || phase === "stopped";
+  const enabled = {
+    "debug.start": !live,
+    "debug.stop": live,
+    "debug.restart": live,
+    "debug.continue": phase === "stopped",
+    "debug.pause": phase === "running",
+    "debug.stepOver": phase === "stopped",
+    "debug.stepInto": phase === "stopped",
+    "debug.stepOut": phase === "stopped",
+  };
+  return DEBUG_COMMANDS.map((command) => ({ ...command, enabled: enabled[/** @type {keyof typeof enabled} */ (command.id)] }));
+}
+
+/** @param {any[]} frames */
+export const stackRows = (frames) => frames.map((frame) => ({
+  id: frame.id,
+  label: `${frame.name}  ${frame.source?.name ?? "?"}:${frame.line}`,
+  path: frame.source?.path,
+  line: frame.line,
+}));
+
+/** @param {any[]} variables */
+export const variableRows = (variables) => variables.map((item) => ({
+  name: item.name,
+  value: item.value,
+  type: item.type,
+  expandable: Boolean(item.variablesReference),
+  reference: item.variablesReference || 0,
+}));
+
+/**
+ * A DAP client over any byte transport: write(text) sends, feed(chunk) receives. It keeps the session, the
+ * debug console and the breakpoints sent, and drives start, breakpoints, stepping, stack, variables and evaluate.
+ */
+export class DapClient {
+  /** @param {(text: string) => void} write */
+  constructor(write) {
+    this.write = write;
+    this.decoder = new DapDecoder();
+    this.seq = 1;
+    /** @type {Map<number, {resolve: Function, reject: Function}>} */
+    this.pending = new Map();
+    /** @type {Array<{phase: string, resolve: Function, reject: Function}>} */
+    this.phaseWaiters = [];
+    this.session = createDebugSession(1);
+    /** @type {Array<{kind: "out" | "err" | "input" | "result" | "error", text: string}>} */
+    this.console = [];
+    this.threadId = 1;
+    this.stopReason = "";
+    /** @type {Set<string>} */
+    this.syncedPaths = new Set();
+  }
+
+  /** @param {Uint8Array | ArrayBuffer | string} chunk */
+  feed(chunk) {
+    for (const message of this.decoder.push(chunk)) {
+      this.receive(message);
+    }
+  }
+
+  /** @param {DapMessage} message */
+  receive(message) {
+    if (message.type === /** @type {string} */ ("response")) {
+      const waiter = this.pending.get(/** @type {number} */ (message.request_seq));
+      this.pending.delete(/** @type {number} */ (message.request_seq));
+      if (message.success === false) {
+        waiter?.reject(new Error(message.message ?? "request failed"));
+      } else {
+        waiter?.resolve(message.body ?? {});
+      }
+      return;
+    }
+    const body = /** @type {any} */ (message.body ?? {});
+    if (message.event === "output") {
+      this.console.push({ kind: body.category === "stderr" ? "err" : "out", text: String(body.output ?? "") });
+    } else if (message.event === "stopped") {
+      this.threadId = body.threadId ?? this.threadId;
+      this.stopReason = body.reason ?? "";
+    }
+    this.session = reduceDebugSession(this.session, message);
+    this.settlePhase();
+  }
+
+  settlePhase() {
+    const { phase } = this.session;
+    this.phaseWaiters = this.phaseWaiters.filter((waiter) => {
+      if (phase === waiter.phase) {
+        waiter.resolve(this.session);
+        return false;
+      }
+      if (phase === "terminated") {
+        waiter.reject(new Error("the debug session ended"));
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /** @param {string} phase @returns {Promise<DebugSession>} */
+  waitForPhase(phase) {
+    return new Promise((resolve, reject) => {
+      this.phaseWaiters.push({ phase, resolve, reject });
+      this.settlePhase();
+    });
+  }
+
+  /** @param {string} command @param {Record<string, unknown>} [arguments_] @returns {Promise<any>} */
+  request(command, arguments_ = {}) {
+    const seq = this.seq++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(seq, { resolve, reject });
+      this.write(encodeDapMessage(dapRequest(seq, command, arguments_)));
+    });
+  }
+
+  /** Send every file's breakpoints, and an empty list for a file that lost its last one. @param {any[]} breakpoints */
+  async syncBreakpoints(breakpoints) {
+    const paths = new Set(breakpoints.map((item) => item.path));
+    const result = [];
+    for (const path of new Set([...paths, ...this.syncedPaths])) {
+      const body = await this.request("setBreakpoints", { source: { path }, breakpoints: breakpointPoints(breakpoints, path) });
+      result.push(...(body.breakpoints ?? []).map((/** @type {any} */ item) => ({ ...item, path })));
+    }
+    this.syncedPaths = paths;
+    return result;
+  }
+
+  /** Initialize, launch or attach, send the breakpoints, then run. @param {Record<string, unknown>} configuration @param {any[]} [breakpoints] */
+  async start(configuration, breakpoints = []) {
+    this.session = { ...createDebugSession(1), command: String(configuration.request ?? "launch") };
+    const { request: mode = "launch", ...launchArguments } = configuration;
+    await this.request("initialize", { adapterID: "herdr-vscode", linesStartAt1: true, columnsStartAt1: true, pathFormat: "path" });
+    const launched = this.request(mode === "attach" ? "attach" : "launch", launchArguments);
+    launched.catch(() => {});
+    const initialized = this.waitForPhase("initialized");
+    initialized.catch(() => {});
+    await Promise.race([initialized, launched.then(() => initialized)]);
+    await this.syncBreakpoints(breakpoints);
+    await this.request("configurationDone");
+    await launched;
+    if (this.session.phase === "initialized") {
+      this.session = { ...this.session, phase: "running" };
+    }
+    return this.session;
+  }
+
+  /** Continue or step, then wait for the next stop. @param {"continue" | "next" | "stepIn" | "stepOut"} command */
+  async resume(command) {
+    this.session = { ...this.session, phase: "running" };
+    const stopped = this.waitForPhase("stopped");
+    stopped.catch(() => {});
+    await this.request(command, { threadId: this.threadId });
+    return stopped;
+  }
+
+  /** The stack of the stopped thread as rows. */
+  async stack() {
+    const body = await this.request("stackTrace", { threadId: this.threadId });
+    this.session = { ...this.session, stackFrames: body.stackFrames ?? [] };
+    return stackRows(this.session.stackFrames);
+  }
+
+  /** Each scope of a frame with its variables as rows. @param {number} frameId */
+  async scopes(frameId) {
+    const { scopes } = await this.request("scopes", { frameId });
+    return Promise.all(scopes.map(async (/** @type {any} */ scope) => ({ name: scope.name, variables: await this.variables(scope.variablesReference) })));
+  }
+
+  /** @param {number} reference */
+  async variables(reference) {
+    const body = await this.request("variables", { variablesReference: reference });
+    this.session = { ...this.session, variables: { ...this.session.variables, [reference]: body.variables } };
+    return variableRows(body.variables);
+  }
+
+  /** Debug console input. Results and errors are also logged to `console`. @param {string} expression @param {number} [frameId] */
+  async evaluate(expression, frameId) {
+    this.console.push({ kind: "input", text: expression });
+    try {
+      const body = await this.request("evaluate", { expression, context: "repl", ...(frameId ? { frameId } : {}) });
+      this.console.push({ kind: "result", text: body.result });
+      return body.result;
+    } catch (error) {
+      this.console.push({ kind: "error", text: /** @type {Error} */ (error).message });
+      throw error;
+    }
+  }
+
+  async stop() {
+    await this.request("disconnect", {}).catch(() => {});
+  }
+}
