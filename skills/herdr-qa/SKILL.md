@@ -35,7 +35,7 @@ Use `--out PATH` for a new output directory outside the source tree. The default
 3. Check the runbook's blocked conditions for this ID before running any commands. If one applies, record `blocked` and skip to the next ID.
 4. Run each `setup` line in order. Check the `OK` line after each helper. Follow prose lines as instructions, not shell commands.
 5. Run each `steps` line in order. Check each helper result and open the saved evidence, not just its preview.
-6. Apply `judge` to the evidence. Use `blocked` for missing prerequisites, missing evidence or the time limit. Use `fail` only when evidence shows an unmet expectation.
+6. Apply `judge` to the evidence. Use `blocked` for missing prerequisites, missing evidence or the time limit. Use `fail` only when evidence shows an unmet expectation. Compare visible text case-insensitively: views upper-case titles with CSS.
 
 Record the result with one of these commands. Substitute the actual case ID and file name. Add all relevant files after `--evidence`. Repeat the flag or list several files after it: `--evidence evidence/ID.txt evidence/ID.png`.
 

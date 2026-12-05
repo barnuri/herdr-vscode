@@ -45,7 +45,7 @@
         "scripts/web-do.sh text '#sidebar-title' web-run-03"
       ],
       "expect": "Title 'Running'.",
-      "judge": "pass if it contains 'Running', else fail",
+      "judge": "pass if it contains 'Running' (case-insensitive: the title is upper-cased with CSS), else fail",
       "cleanup": []
     },
     {
