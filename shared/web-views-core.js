@@ -4,6 +4,7 @@ import { FIND_FILES_SCRIPT, parseFindFiles, rankFiles } from "./quickopen-core.j
 import { normalizeEncoding } from "./encoding-core.js";
 import { AUTOSAVE_AFTER_DELAY, AUTOSAVE_DELAY_MS, AUTOSAVE_ON_FOCUS_CHANGE, autoSaveMode } from "./fileops-core.js";
 import { parseJsonc } from "./jsonc.js";
+import { applyDefaultEol, saveTransform } from "./text-core.js";
 import { editFolders, folderEntry, parentOf, rootsFromWorkspace, stringifyWorkspace, workspaceName } from "./ws-core.js";
 
 const WORKSPACE_KEY = "herdr-vscode.workspace";
@@ -228,6 +229,24 @@ export function autoSaveOnBlur(mode) {
   return autoSaveMode(mode) === AUTOSAVE_ON_FOCUS_CHANGE;
 }
 
+/**
+ * The text written to disk: the files.eol default for a file without line breaks, then the Save transforms
+ * (files.trimTrailingWhitespace, insertFinalNewline, trimFinalNewlines). The same order as the app's save (preview.js).
+ * @param {{ settings: { get: (section: string, key: string, fallback: unknown) => unknown } }} host
+ * @param {string} text
+ * @param {string} saved the text on disk before this save
+ * @param {number | undefined} activeLine the line the transforms leave alone (undefined: every line)
+ */
+export function transformedSaveText(host, text, saved, activeLine) {
+  const eol = host.settings.get("files", "eol", "auto");
+  const options = {
+    trimTrailingWhitespace: Boolean(host.settings.get("files", "trimTrailingWhitespace", false)),
+    insertFinalNewline: Boolean(host.settings.get("files", "insertFinalNewline", false)),
+    trimFinalNewlines: Boolean(host.settings.get("files", "trimFinalNewlines", false)),
+  };
+  return saveTransform(applyDefaultEol(text, saved, eol), { ...options, activeLine, defaultEol: eol });
+}
+
 export function createFilesVm(host) {
   const model = createModel({ file: null, text: "", savedText: "", line: 1, column: 1, error: "", loading: false, saving: false, dirty: false, encoding: normalizeEncoding(null) });
   let generation = 0;
@@ -292,7 +311,8 @@ export function createFilesVm(host) {
   }
 
   // `encoding` (Save with Encoding) writes the file in that encoding even when the text is unchanged.
-  async function save({ encoding = null } = {}) {
+  // `activeLine` (a delayed Auto Save passes the cursor line) keeps that line's trailing whitespace, as preview.js does.
+  async function save({ encoding = null, activeLine = undefined } = {}) {
     const target = normalizeEncoding(encoding ?? model.state.encoding);
     if (!model.state.file || (!model.state.dirty && target === model.state.encoding) || model.state.saving) {
       return false;
@@ -300,8 +320,11 @@ export function createFilesVm(host) {
     const { file, savedText, text, encoding: current } = model.state;
     model.set({ saving: true, error: "" });
     try {
-      await host.fs.write(file.path, text, savedText, { encoding: target, expectedEncoding: current });
-      model.set({ savedText: text, dirty: false, saving: false, encoding: target });
+      const written = transformedSaveText(host, text, savedText, activeLine);
+      await host.fs.write(file.path, written, savedText, { encoding: target, expectedEncoding: current });
+      // The editor shows the written text, unless the user typed while the write ran.
+      const shown = model.state.text === text ? written : model.state.text;
+      model.set({ text: shown, savedText: written, dirty: shown !== written, saving: false, encoding: target });
       return true;
     } catch (error) {
       model.set({ error: String(error?.message || error), saving: false });
@@ -322,8 +345,10 @@ export function createFilesVm(host) {
         model.set({ error: `${target.path} already exists`, saving: false });
         return null;
       }
-      await host.fs.write(target.path, text, null, { encoding, expectedEncoding: encoding });
-      model.set({ savedText: text, dirty: false, saving: false });
+      const written = transformedSaveText(host, text, "", undefined);
+      await host.fs.write(target.path, written, null, { encoding, expectedEncoding: encoding });
+      const shown = model.state.text === text ? written : model.state.text;
+      model.set({ text: shown, savedText: written, dirty: shown !== written, saving: false });
       return { root: { name: rootName(target.dir), path: target.dir, on: null }, rel: target.name, path: target.path };
     } catch (error) {
       model.set({ error: String(error?.message || error), saving: false });
