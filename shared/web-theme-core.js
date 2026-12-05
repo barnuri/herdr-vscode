@@ -1,5 +1,8 @@
 // Maps a Herdr theme JSON (themes/*.json) to CSS custom properties for the web client.
 // Pure: no DOM, no herdr import. tools/build-web-theme.mjs writes the result to web/client/theme.css.
+// The web shell also uses it to pick the theme, apply color overrides and theme xterm.
+
+import { DEFAULT_DARK, DEFAULT_LIGHT, applyColorOverrides } from "./theme-core.js";
 
 /** @param {string} hex #rrggbb */
 function relativeLuminance(hex) {
@@ -54,4 +57,88 @@ export function themeCss(name, theme) {
   const scheme = relativeLuminance(theme.background) > 0.5 ? "light" : "dark";
   const lines = Object.entries(themeCssVars(theme)).map(([key, value]) => `  ${key}: ${value};`);
   return `[data-theme="${name}"] {\n${lines.join("\n")}\n  color-scheme: ${scheme};\n}\n`;
+}
+
+/** Herdr color name (themes/*.json "colors") to the CSS variables themeCssVars sets from it. */
+const OVERRIDE_VARS = Object.freeze({
+  surface: ["--bg", "--tab-active"],
+  chrome: ["--side", "--activity", "--tab", "--status"],
+  border: ["--border"],
+  dim: ["--muted"],
+  accent: ["--accent"],
+  accent_foreground: ["--accent-fg"],
+  selected: ["--selected"],
+  hover: ["--hover"],
+  input: ["--input"],
+  raised: ["--raised"],
+  popover: ["--popover"],
+});
+
+/**
+ * workbench.colorCustomizations as CSS variables: unknown names and values that are not #rrggbb(aa) are dropped.
+ * @param {unknown} overrides Herdr color name to hex
+ * @returns {Record<string, string>} CSS custom property name to value
+ */
+export function overrideCssVars(overrides) {
+  const names = Object.fromEntries(Object.keys(OVERRIDE_VARS).map((name) => [name, ""]));
+  const merged = applyColorOverrides(names, overrides);
+  /** @type {Record<string, string>} */
+  const vars = {};
+  for (const [name, value] of Object.entries(merged)) {
+    if (value) {
+      for (const cssVar of OVERRIDE_VARS[/** @type {keyof typeof OVERRIDE_VARS} */ (name)]) {
+        vars[cssVar] = value;
+      }
+    }
+  }
+  return vars;
+}
+
+/** The layout's root theme (layouts/herdr-vscode.json "theme"). */
+export const LAYOUT_THEME = Object.freeze({ dark: DEFAULT_DARK, light: DEFAULT_LIGHT });
+
+/**
+ * The theme the app would use: with window.autoDetectColorScheme the OS scheme picks the light or dark
+ * theme (the preferred one when set, else the layout's), otherwise the layout's dark theme.
+ * @param {{ autoDetect?: unknown, preferredDark?: unknown, preferredLight?: unknown }} window
+ * @param {boolean} prefersDark OS scheme
+ */
+export function pickThemeName(window, prefersDark) {
+  if (window.autoDetect !== true) {
+    return LAYOUT_THEME.dark;
+  }
+  const preferred = prefersDark ? window.preferredDark : window.preferredLight;
+  return typeof preferred === "string" && preferred ? preferred : prefersDark ? LAYOUT_THEME.dark : LAYOUT_THEME.light;
+}
+
+/** @param {(name: string) => string} read value of a CSS custom property @returns {Parameters<typeof xtermTheme>[0]} */
+export function themeFromCssVars(read) {
+  return {
+    background: read("--bg"),
+    foreground: read("--fg"),
+    selection: read("--selection"),
+    cursor: read("--cursor"),
+    ansi: Array.from({ length: 16 }, (_, i) => read(`--ansi${i}`)),
+  };
+}
+
+const XTERM_ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+
+/**
+ * @param {{ background: string, foreground: string, selection: string, cursor: string, ansi: string[] }} theme
+ * @returns {Record<string, string>} an xterm.js ITheme
+ */
+export function xtermTheme(theme) {
+  /** @type {Record<string, string>} */
+  const out = {
+    background: theme.background,
+    foreground: theme.foreground,
+    cursor: theme.cursor,
+    selectionBackground: theme.selection,
+  };
+  XTERM_ANSI.forEach((name, i) => {
+    out[name] = theme.ansi[i];
+    out[`bright${name[0].toUpperCase()}${name.slice(1)}`] = theme.ansi[i + 8];
+  });
+  return out;
 }

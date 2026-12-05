@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { themeCssVars, themeCss } from "../shared/web-theme-core.js";
+import { LAYOUT_THEME, overrideCssVars, pickThemeName, themeCssVars, themeCss, themeFromCssVars, xtermTheme } from "../shared/web-theme-core.js";
 import { buildWebThemeCss, themeFiles, OUT_FILE } from "../tools/build-web-theme.mjs";
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,4 +43,53 @@ test("every theme file maps all keys to non-empty values", () => {
 
 test("web/client/theme.css equals the tool output", () => {
   assert.equal(fs.readFileSync(OUT_FILE, "utf8"), buildWebThemeCss());
+});
+
+test("xtermTheme maps background, foreground, cursor, selection and the 16 ansi colors", () => {
+  const theme = load("herdr-vscode-dark-modern");
+  const xterm = xtermTheme(theme);
+  assert.equal(xterm.background, "#1f1f1f");
+  assert.equal(xterm.foreground, theme.foreground);
+  assert.equal(xterm.cursor, theme.cursor);
+  assert.equal(xterm.selectionBackground, theme.selection);
+  assert.equal(xterm.black, theme.ansi[0]);
+  assert.equal(xterm.red, theme.ansi[1]);
+  assert.equal(xterm.white, theme.ansi[7]);
+  assert.equal(xterm.brightBlack, theme.ansi[8]);
+  assert.equal(xterm.brightWhite, theme.ansi[15]);
+  assert.equal(Object.keys(xterm).length, 4 + 16);
+});
+
+test("themeFromCssVars reads the variables themeCssVars sets", () => {
+  const theme = load("herdr-vscode-light-modern");
+  const vars = themeCssVars(theme);
+  assert.deepEqual(themeFromCssVars((name) => vars[name]), {
+    background: theme.background, foreground: theme.foreground, selection: theme.selection, cursor: theme.cursor, ansi: theme.ansi,
+  });
+});
+
+test("LAYOUT_THEME equals the layout's root theme", () => {
+  const layout = JSON.parse(fs.readFileSync(path.join(repoRoot, "layouts", "herdr-vscode.json"), "utf8"));
+  assert.deepEqual({ ...LAYOUT_THEME }, layout.theme);
+});
+
+test("pickThemeName: dark unless autoDetect, then the OS scheme and the preferred themes", () => {
+  assert.equal(pickThemeName({}, false), LAYOUT_THEME.dark);
+  assert.equal(pickThemeName({ autoDetect: false, preferredLight: "x" }, false), LAYOUT_THEME.dark);
+  assert.equal(pickThemeName({ autoDetect: true }, true), LAYOUT_THEME.dark);
+  assert.equal(pickThemeName({ autoDetect: true }, false), LAYOUT_THEME.light);
+  assert.equal(pickThemeName({ autoDetect: true, preferredLight: "one-monokai" }, false), "one-monokai");
+  assert.equal(pickThemeName({ autoDetect: true, preferredDark: "herdr-vscode-dark-plus" }, true), "herdr-vscode-dark-plus");
+  assert.equal(pickThemeName({ autoDetect: true, preferredDark: "", preferredLight: 5 }, false), LAYOUT_THEME.light);
+});
+
+test("overrideCssVars maps Herdr color names to the themeCssVars variables and drops bad entries", () => {
+  assert.deepEqual(overrideCssVars({ accent: "#ff0000", dim: "#112233", accent_foreground: "#000000" }), {
+    "--accent": "#ff0000", "--muted": "#112233", "--accent-fg": "#000000",
+  });
+  const chrome = overrideCssVars({ chrome: "#101010" });
+  assert.deepEqual(Object.keys(chrome), ["--side", "--activity", "--tab", "--status"]);
+  assert.deepEqual(overrideCssVars({ nope: "#ffffff", accent: "red", border: "#fff" }), {});
+  assert.deepEqual(overrideCssVars(null), {});
+  assert.deepEqual(overrideCssVars([]), {});
 });

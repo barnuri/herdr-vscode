@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="herdr-vscode-dark-modern">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/scm/scm.css">
   <link rel="stylesheet" href="/views/views.css">
   <link rel="stylesheet" href="/views/keyboard.css">
+  <!-- Last: scm.css still sets :root --bg, --side, --fg and --accent, and an equal-specificity rule loaded later wins. -->
+  <link rel="stylesheet" href="/theme.css">
   <link rel="modulepreload" href="/host-ws.js">
 </head>
 <body>
