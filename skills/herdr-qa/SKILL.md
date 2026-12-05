@@ -19,7 +19,7 @@ If no surface is named, run web first, then native. Use smoke by default. Full r
 ## Start
 
 1. Change to `skills/herdr-qa` in the checkout. Check `pwd` ends in `/skills/herdr-qa`.
-2. Run `node scripts/qa.mjs selftest`. Check `21/21` and zero failed Node tests.
+2. Run `node scripts/qa.mjs selftest`. Check `44/44` and zero failed Node tests.
 3. Run `node scripts/qa.mjs start --surface web --tag smoke --by '<model name>'`. Check `OK session web at` and the case count. Replace `web` with `app` for native. Omit `--tag smoke` for all cases. Add `--area NAME` to run one area only (`node scripts/qa.mjs areas --surface web` prints the names).
 4. Export `QA_OUT` as the absolute path after `at` on the first output line. Check `test -f "$QA_OUT/session.json"`.
 5. Export `QA_FIXTURE="$QA_OUT/fixture"`. Check `printf '%s\n' "$QA_FIXTURE"` ends in `/fixture` and starts with `QA_OUT`.
