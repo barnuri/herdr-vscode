@@ -16,7 +16,7 @@ import { DIRTY_EDITORS_KEY } from "./untitled-core.js";
 import { RepoButton } from "./repo-picker.js";
 import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
-import { toast as toastRaw, logError, progress } from "./log.js";
+import { toast as toastRaw, logError, logInfo, progress } from "./log.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { treeKey } from "./tree-core.js";
@@ -597,7 +597,8 @@ export const panelMethods = /** @type {any} */ ({
     const root = this.root;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        await this.runIndex(action, files);
+        const count = await this.runIndex(action, files);
+        logInfo("herdr-vscode-changes", `${action === STAGE ? "Staged" : "Unstaged"} ${count} ${count === 1 ? "file" : "files"}`);
         bump(root);
       } catch (error) {
         logError("herdr-vscode-changes", "stage/unstage failed", String(/** @type {any} */ (error)?.message ?? error));

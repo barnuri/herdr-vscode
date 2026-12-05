@@ -2,7 +2,7 @@ import * as herdr from "herdr";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound, window } from "herdr";
-import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
+import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared, changedAt } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
 import { isJsonFile, jsonDiagnostics, mergeDiagnostics } from "./json-problems-core.js";
@@ -21,7 +21,7 @@ import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { progress, toast } from "./log.js";
-import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear, outputPath } from "./output-core.js";
+import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear, outputPath, outputRefreshDue } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
 import * as blockedHost from "herdr";
@@ -101,6 +101,7 @@ export default class HerdrVscodePanel extends View {
   static PORTS = "ports";
   static OUTPUT = "output";
   static OUTPUT_POLL_MS = 2000;
+  static OUTPUT_CHANGE_TICK_MS = 250;
   static LOG_PATH = "Library/Logs/herdr-vscode/herdr-vscode.log";
   static TESTS = "tests";
   static EMPTY = "empty";
@@ -345,6 +346,15 @@ export default class HerdrVscodePanel extends View {
         this.loadOutput(cx);
       }
       livePoll(cx, "output", "outputMs", HerdrVscodePanel.OUTPUT_POLL_MS, (/** @type {any} */ timerCx) => this.loadOutput(timerCx));
+      // A git action bumps the changed key: read the log at once instead of at the next poll.
+      let changeSeenAt = changedAt();
+      cx.timer.every(HerdrVscodePanel.OUTPUT_CHANGE_TICK_MS, (/** @type {any} */ timerCx) => {
+        const changed = changedAt();
+        if (featureEnabled("output") && outputRefreshDue(changed, changeSeenAt)) {
+          changeSeenAt = changed;
+          this.loadOutput(timerCx);
+        }
+      });
     }
     if (view === HerdrVscodePanel.PROBLEMS) {
       // The Problems filter box (PB-02): terms, !excludes, and the severity toggles.

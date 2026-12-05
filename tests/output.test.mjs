@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isGitLine, channelLines, linesAfterClear, outputPath, OUTPUT_CHANNELS } from "../shared/output-core.js";
+import { isGitLine, channelLines, linesAfterClear, outputPath, outputRefreshDue, OUTPUT_CHANNELS } from "../shared/output-core.js";
 import { markdownAnchor, renameMarkdownHeading } from "../shared/text-core.js";
 
 const LOG = [
@@ -55,4 +55,10 @@ test("blameHover: committed and uncommitted", async () => {
   assert.equal(blameHover({ sha: "0".repeat(40), author: "", time: 0, summary: "" }), "You · Not committed yet");
   assert.equal(blameHover({ sha: "abcdef1234567890", author: "Bar", time: 0, summary: "fix" }), "Bar\nabcdef12  fix");
   assert.match(blameHover({ sha: "abcdef1234567890", author: "Bar", time: 1764547200, summary: "fix" }), /^Bar, 2025-12-01 00:00\n/);
+});
+
+test("outputRefreshDue: a repo change after the last read asks for a new read", () => {
+  assert.equal(outputRefreshDue(2000, 1000), true);
+  assert.equal(outputRefreshDue(1000, 1000), false);
+  assert.equal(outputRefreshDue(0, 0), false);
 });

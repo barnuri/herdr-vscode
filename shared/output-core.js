@@ -28,6 +28,9 @@ export function channelLines(text, channel, max = OUTPUT_MAX_LINES) {
   return picked.slice(-max);
 }
 
+/** A repo changed (bump) after the Output log was last read: read the log again now. @param {number} changedAt @param {number} readAt */
+export const outputRefreshDue = (changedAt, readAt) => changedAt > readAt;
+
 /** @param {string[]} lines @param {string|null|undefined} clearedAfter */
 export function linesAfterClear(lines, clearedAfter) {
   if (!clearedAfter) {
