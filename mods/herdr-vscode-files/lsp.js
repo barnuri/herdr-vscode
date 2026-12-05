@@ -11,7 +11,9 @@ import net from "net";
 import {
   serverFor, encodeMessage, FrameDecoder, initializeRequest, request, didOpen, didChange, positionParams,
   positionAt, wordAt, diagnosticsToItems, locationRows, symbolRows, workspaceEditFiles, applyEdits,
+  lspRootFor, lspFailed, lspMayStart,
 } from "./lsp-core.js";
+import { workspace, active, spaceCtx } from "./ws.js";
 import { TEXT } from "./ui.js";
 import { showInViewer } from "./tabs.js";
 import { logInfo, logError, toast } from "./log.js";
@@ -30,6 +32,8 @@ const LIST_MAX_ROWS = 14;
 const LIST_PADDING = 44;
 const RENAME_HEIGHT = 84;
 const ID_RADIX = 36;
+/** @type {Map<string, number>} Failed starts per server key, this session. */
+const failures = new Map();
 const commands = /** @type {const} */ (["goToDefinition", "goToImplementation", "findReferences", "workspaceSymbols", "rename"]);
 
 /** @param {any} cx @param {number} ms @returns {Promise<void>} */
@@ -106,8 +110,15 @@ export const lspMethods = {
     if (!server || typeof this.text !== "string") {
       return;
     }
+    const roots = (workspace()?.roots ?? []).map((/** @type {any} */ root) => root.path);
+    if (!lspRootFor(file.root, roots, [active()?.root, spaceCtx().cwd])) {
+      return;
+    }
     const key = `${server.id}:${file.root}`;
     if (!this.lsp || this.lsp.key !== key) {
+      if (!lspMayStart(failures, key)) {
+        return;
+      }
       this.lspConnect(key, file.root, server, cx);
       return;
     }
@@ -153,8 +164,11 @@ export const lspMethods = {
         }
         await init;
       } catch (error) {
+        const failed = lspFailed(failures, key);
         logError(MOD, `lsp ${key}`, String(error));
-        toast(MOD, /** @type {any} */ ({ title: "Language server", body: String(error) }));
+        if (failed.toast) {
+          toast(MOD, /** @type {any} */ ({ title: "Language server", body: String(error) }));
+        }
       }
       // Dropped: forget the port so the next tick reconnects or restarts the bridge.
       if (this.lsp === lsp) {
@@ -201,6 +215,7 @@ export const lspMethods = {
         logInfo(MOD, `lsp ${method} ${Date.now() - started} ms`);
         if (method === "initialize") {
           lsp.ready = true;
+          failures.delete(lsp.key);
           this.lspSend({ jsonrpc: "2.0", method: "initialized", params: {} });
         }
         return msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);

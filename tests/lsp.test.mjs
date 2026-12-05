@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   encodeMessage, FrameDecoder, positionAt, offsetAt, wordAt, serverFor, diagnosticsToItems, mergeLspChecks,
   locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest, normalizeTextEdits,
+  lspRootFor, lspFailed, lspMayStart,
 } from "../shared/lsp-core.js";
 
 test("encodeMessage counts bytes, not characters", () => {
@@ -112,4 +113,31 @@ test("utf8Encode and utf8Decode match TextEncoder", () => {
   const text = "a é € 😀 \u0000";
   assert.deepEqual(utf8Encode(text), new TextEncoder().encode(text));
   assert.equal(utf8Decode(new TextEncoder().encode(text)), text);
+});
+
+test("lspRootFor allows only open workspace roots", () => {
+  const roots = ["/ws/one", "/ws/two/"];
+  assert.equal(lspRootFor("/ws/one", roots), "/ws/one");
+  assert.equal(lspRootFor("/ws/two/pkg", roots), "/ws/two/pkg");
+  assert.equal(lspRootFor("/ws/onex", roots), null);
+  assert.equal(lspRootFor("/Users/me/herdr-vscode", roots, ["/Users/me/herdr-vscode"]), null);
+  assert.equal(lspRootFor("/Users/me/herdr-vscode/shared", roots), null);
+  assert.equal(lspRootFor(null, roots), null);
+});
+
+test("lspRootFor falls back to the open folder without workspace roots", () => {
+  assert.equal(lspRootFor("/a/b", [], ["/a/b"]), "/a/b");
+  assert.equal(lspRootFor("/a/b/c", [], [null, "/a/b"]), "/a/b/c");
+  assert.equal(lspRootFor("/x", [], ["/a/b"]), null);
+  assert.equal(lspRootFor("/x", [], []), null);
+});
+
+test("lspFailed toasts once and stops retrying after 3 failures", () => {
+  const state = new Map();
+  assert.deepEqual(lspFailed(state, "k"), { toast: true, retry: true });
+  assert.equal(lspMayStart(state, "k"), true);
+  assert.deepEqual(lspFailed(state, "k"), { toast: false, retry: true });
+  assert.deepEqual(lspFailed(state, "k"), { toast: false, retry: false });
+  assert.equal(lspMayStart(state, "k"), false);
+  assert.equal(lspMayStart(state, "other"), true);
 });

@@ -24,6 +24,38 @@ const BY_EXTENSION = {
   pyi: { server: PY, languageId: "python" },
 };
 
+/** @param {string} path */
+const trimSlash = (path) => path.replace(/\/+$/, "");
+
+// A language server starts only for a file root inside an open workspace root (never the mod's own
+// install or repo folder). With no workspace roots, `fallback` (the active repo, the space folder) is
+// the open folder. Returns the file root when allowed, else null.
+/** @param {string | null | undefined} fileRoot @param {(string | null | undefined)[] | null | undefined} workspaceRoots @param {(string | null | undefined)[] | null | undefined} [fallback] @returns {string | null} */
+export function lspRootFor(fileRoot, workspaceRoots, fallback = []) {
+  if (!fileRoot) {
+    return null;
+  }
+  const clean = (/** @type {(string | null | undefined)[] | null | undefined} */ list) => (list ?? []).filter((/** @type {any} */ path) => typeof path === "string" && path).map(trimSlash);
+  const open = clean(workspaceRoots);
+  const allowed = open.length ? open : clean(fallback);
+  const base = trimSlash(fileRoot);
+  return allowed.some((root) => base === root || base.startsWith(`${root}/`)) ? fileRoot : null;
+}
+
+export const LSP_MAX_FAILURES = 3;
+
+// Failure bookkeeping per server key: toast the first failure only, stop retrying after
+// LSP_MAX_FAILURES. `state` is a Map the caller keeps; it mutates it. Returns { toast, retry }.
+/** @param {Map<string, number>} state @param {string} key @param {number} [max] @returns {{ toast: boolean, retry: boolean }} */
+export function lspFailed(state, key, max = LSP_MAX_FAILURES) {
+  const count = (state.get(key) ?? 0) + 1;
+  state.set(key, count);
+  return { toast: count === 1, retry: count < max };
+}
+
+/** @param {Map<string, number>} state @param {string} key @param {number} [max] @returns {boolean} */
+export const lspMayStart = (state, key, max = LSP_MAX_FAILURES) => (state.get(key) ?? 0) < max;
+
 /** @param {string} rel @returns {LspServer | null} */
 export function serverFor(rel) {
   const ext = String(rel ?? "").split(".").pop()?.toLowerCase() ?? "";
