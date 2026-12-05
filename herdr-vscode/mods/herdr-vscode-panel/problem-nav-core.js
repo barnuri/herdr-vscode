@@ -47,3 +47,9 @@ export function stepProblem(targets, currentKey, delta) {
   }
   return targets[(at + delta + targets.length) % targets.length];
 }
+
+// The value that opens a problem's file at its line and column (col is dropped when missing).
+/** @param {string} root @param {string} rel @param {{ line?: number, col?: number }} item @returns {{ root: string, on: null, rel: string, line?: number, col?: number }} */
+export function problemOpenValue(root, rel, item) {
+  return { root, on: null, rel, line: item.line, col: item.col };
+}

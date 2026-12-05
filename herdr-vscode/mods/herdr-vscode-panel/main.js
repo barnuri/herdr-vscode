@@ -14,7 +14,7 @@ import { showInViewer, viewerValue, fileEditors } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems, canSplitPanel, consumePanelRequest, TAB_COLORS, TAB_ICONS, setTabStyle, tabStyleOf } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
-import { problemTargets, stepProblem } from "./problem-nav-core.js";
+import { problemOpenValue, problemTargets, stepProblem } from "./problem-nav-core.js";
 import { killTarget } from "./split-focus-core.js";
 import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, terminalMouseCommands, agentArgs, TERMINAL_ACTION_KEY, selectionCommands, copySelectionCommands, reusableShellArgv } from "./terminal-core.js";
 import { findMatches, readAllRows, stepIndex, selectMatchCommand } from "./terminal-find-core.js";
@@ -1607,7 +1607,7 @@ export default class HerdrVscodePanel extends View {
       HerdrVscodePanel.revealProblem(target.problem);
       return;
     }
-    showInViewer("herdr-vscode-files", { root: target.root, on: null, rel: target.rel, line: target.line }, baseName(target.rel));
+    showInViewer("herdr-vscode-files", problemOpenValue(target.root, target.rel, target), baseName(target.rel));
   }
 
   /** @param {Theme} t @param {string} key @returns {any} */
@@ -1643,7 +1643,7 @@ export default class HerdrVscodePanel extends View {
       .tooltip(`${rel}:${item.line}:${item.col}${item.rule ? ` · ${item.rule}` : ""}`)
       .on_click(() => {
         setShared(HerdrVscodePanel.PROBLEM_KEY, `ck-${key}-${rel}-${index}`);
-        showInViewer("herdr-vscode-files", { root: rootPath, on: null, rel, line: item.line }, baseName(rel));
+        showInViewer("herdr-vscode-files", problemOpenValue(rootPath, rel, item), baseName(rel));
       })
       .child(this.levelGlyph(t, item.level)).child(div().flex_1().min_w(0).truncate().child(item.message))
       .child(div().flex_none().text_size(TEXT.caption).text_color(/** @type {any} */ (t.dim)).child(`${item.rule ? `${item.rule}  ` : ""}[Ln ${item.line}, Col ${item.col}]`)));
