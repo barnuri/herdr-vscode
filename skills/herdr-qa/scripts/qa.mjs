@@ -34,7 +34,9 @@ const HELP = `usage: node qa.mjs <command>
   todo                                               print the cases in this session not recorded yet
   report                                             write bugs.json and bugs.md, print a 5-line summary
   diff OLD.json NEW.json                             list fixed, still open, new and not rechecked bugs
-  recheck BUGS.json [--by MODEL] [--out DIR]          start a session with only the cases of those bugs
+  recheck BUGS.json [--surface web|app] [--by MODEL] [--out DIR]
+                                                     start a session with only the cases of those bugs;
+                                                     a merged file without a top-level surface needs --surface
   selftest                                           test this CLI with the fixture cases in cases/selftest`;
 
 function die(message) {
@@ -529,9 +531,12 @@ function cmdDiff(args) {
   }
   const older = readJson(oldFile);
   const newer = readJson(newFile);
+  // A merged OLD file has no top-level surface: keep only the bugs of NEW's surface.
+  if (older.surface && older.surface !== newer.surface) die("reports must use the same surface");
+  if (!older.surface && !newer.surface) die("reports must use the same surface");
+  if (newer.surface) older.bugs = older.bugs.filter((bug) => !bug.surface || bug.surface === newer.surface);
   const newPrints = new Map(newer.bugs.map((bug) => [bug.fingerprint, bug]));
   const oldPrints = new Set(older.bugs.map((bug) => bug.fingerprint));
-  if (older.surface !== newer.surface) die("reports must use the same surface");
   const passed = new Set(newer.passed_cases || []);
   const fixed = [];
   const open = [];
@@ -582,16 +587,22 @@ function cmdStart(args) {
 function cmdRecheck(args) {
   const file = args.positional[0];
   if (!file || !fs.existsSync(file)) {
-    die("usage: recheck BUGS.json");
+    die("usage: recheck BUGS.json [--surface web|app]");
   }
   const old = readJson(file);
   if (!Array.isArray(old.bugs) || old.bugs.some((bug) => !Array.isArray(bug?.case_ids) || !bug.case_ids.length)) die("invalid bug report: expected bugs with case_ids");
-  const only = [...new Set(old.bugs.flatMap((bug) => bug.case_ids))];
+  const wanted = args.one("surface");
+  if (wanted && !SURFACES.includes(wanted)) die("--surface must be web or app");
+  if (old.surface && wanted && old.surface !== wanted) die(`${file} is a ${old.surface} report: --surface ${wanted} does not match`);
+  const surface = old.surface || wanted;
+  if (!surface) die(`${file} has no top-level surface (merged report): pass --surface web|app`);
+  const bugs = old.surface ? old.bugs : old.bugs.filter((bug) => bug.surface === surface);
+  const only = [...new Set(bugs.flatMap((bug) => bug.case_ids))];
   if (!only.length) {
-    die(`${file} has no bugs to recheck`);
+    die(`${file} has no ${surface} bugs to recheck`);
   }
-  for (const id of only.filter((entry) => !isExplore(entry))) findCase(id, old.surface);
-  startSession({ surface: old.surface, by: args.one("by"), out: args.one("out"), only, prev: path.resolve(file) });
+  for (const id of only.filter((entry) => !isExplore(entry))) findCase(id, surface);
+  startSession({ surface, by: args.one("by"), out: args.one("out"), only, prev: path.resolve(file) });
   console.log(`recheck: run every case from todo, then report, then: node qa.mjs diff ${path.resolve(file)} <new bugs.json>`);
 }
 
@@ -726,6 +737,19 @@ function cmdSelftest() {
   const todoX = run(out4, ["todo"]).stdout;
   check("recheck todo lists X-tab-1 with its title", todoX.includes("X-tab-1  exploration  tab  Tab opens blank"), todoX);
 
+  // Run 5: a merged bugs file (no top-level surface) with one web bug and one app bug.
+  const webCase = loadCases("web")[0];
+  const appCase = loadCases("app")[0];
+  const mergedFile = path.join(tmp, "merged.json");
+  const mergedBug = (id, item) => ({ id, surface: item.surface, case_id: item.id, case_ids: [item.id], fingerprint: fingerprintOf(item.surface, item.id), severity: "low", title: item.title });
+  fs.writeFileSync(mergedFile, JSON.stringify({ bugs: [mergedBug("BUG-001", webCase), mergedBug("BUG-002", appCase)] }));
+  check("recheck of a merged file without --surface is refused", run("", ["recheck", mergedFile, "--out", path.join(tmp, "run5a")]).status === 1);
+  const out5 = path.join(tmp, "run5");
+  check("recheck --surface web starts a session", run(out5, ["recheck", mergedFile, "--surface", "web", "--out", out5]).status === 0);
+  const todo5 = run(out5, ["todo"]).stdout;
+  check("recheck --surface web lists only the web case", todo5.includes(webCase.id) && !todo5.includes(appCase.id), todo5);
+  check("recheck --surface that does not match the file surface is refused", run("", ["recheck", path.join(out1, "bugs.json"), "--surface", "web", "--out", path.join(tmp, "run5b")]).status === 1);
+
   for (const item of checks) {
     console.log(`${item.ok ? "ok  " : "FAIL"} ${item.name}${item.ok || !item.detail ? "" : `: ${item.detail}`}`);
   }
@@ -758,7 +782,7 @@ if (!Object.hasOwn(commands, command)) {
 const shape = {
   start: [0, "surface tag area by out"], list: [0, "surface area tag"], areas: [0, "surface"],
   show: [1, ""], record: [2, "note evidence actual expected steps severity same-as title"],
-  todo: [0, ""], report: [0, ""], diff: [2, ""], recheck: [1, "by out"], selftest: [0, ""],
+  todo: [0, ""], report: [0, ""], diff: [2, ""], recheck: [1, "surface by out"], selftest: [0, ""],
 };
 const [count, allowed] = shape[command];
 if (args.positional.length !== count) die(`${command} needs ${count} positional arguments (see help)`);

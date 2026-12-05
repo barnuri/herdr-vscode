@@ -59,7 +59,7 @@ If the runbook cannot set up safely, record each ID from `todo` as `blocked` wit
 
 ## Recheck
 
-1. Run `node scripts/qa.mjs recheck /absolute/old/bugs.json --by '<model name>'`. Check `OK session` and the recheck case count.
+1. Run `node scripts/qa.mjs recheck /absolute/old/bugs.json --by '<model name>'`. Check `OK session` and the recheck case count. A merged bugs file has no top-level `surface`: add `--surface web|app` to keep only that surface's bugs. `diff` then ignores the other surface's old bugs.
 2. Export the new `QA_OUT` and `QA_FIXTURE` as in **Start**. Check the new `session.json` exists.
 3. Follow **Set up** in the runbook for the surface printed by `recheck`. Do not run `start`.
 4. Follow **Run cases**. Check `todo` lists zero cases.
