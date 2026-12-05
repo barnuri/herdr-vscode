@@ -363,3 +363,39 @@ test("tabs vm: pinned tabs lead the strip and move() reorders inside a group (G2
   assert.deepEqual(vm.state.tabs[0].pinned, true);
   assert.deepEqual(createTabsVm(createFakeHost({ shared: { "herdr-vscode.web.tabs": { tabs: vm.state.tabs, active: c.id } } })).state.tabs[0].pinned, true);
 });
+
+test("files vm opens an untitled buffer without a read, restores its draft and Saves As a new file (G26)", async () => {
+  const host = createFakeHost({ ...seed, files: { "/repo/taken.txt": "x" } });
+  let reads = 0;
+  const read = host.fs.read;
+  host.fs.read = async (...args) => {
+    reads += 1;
+    return read(...args);
+  };
+  const vm = createFilesVm(host);
+  const untitled = { id: "untitled:Untitled-1", rel: "Untitled-1", title: "Untitled-1", untitled: true };
+  await vm.open(untitled);
+  assert.equal(reads, 0);
+  assert.equal(vm.state.file.untitled, true);
+  assert.equal(vm.state.file.path, "Untitled-1");
+  assert.equal(vm.state.text, "");
+  await vm.open(untitled, { text: "draft", savedText: "" });
+  assert.equal(vm.state.text, "draft");
+  assert.equal(vm.state.dirty, true);
+  assert.equal(await vm.saveAs({ path: "/repo/taken.txt", dir: "/repo", name: "taken.txt" }), null);
+  assert.match(vm.state.error, /already exists/);
+  assert.equal(await host.fs.read("/repo/taken.txt"), "x");
+  const next = await vm.saveAs({ path: "/repo/docs/new.md", dir: "/repo/docs", name: "new.md" });
+  assert.deepEqual(next, { root: { name: "docs", path: "/repo/docs", on: null }, rel: "new.md", path: "/repo/docs/new.md" });
+  assert.equal(await host.fs.read("/repo/docs/new.md"), "draft");
+  assert.equal(vm.state.dirty, false);
+  assert.equal(vm.state.error, "");
+});
+
+test("tabs vm keeps an untitled tab with its own title", () => {
+  const tabs = createTabsVm(createFakeHost(seed));
+  const tab = tabs.open({ id: "untitled:Untitled-1", rel: "Untitled-1", title: "Untitled-1", untitled: true, view: "files" });
+  assert.equal(tab.title, "Untitled-1");
+  assert.equal(tab.untitled, true);
+  assert.equal(tab.path, undefined);
+});

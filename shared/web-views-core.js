@@ -145,6 +145,13 @@ export function createFilesVm(host) {
   async function open(file, draft = null, encoding = normalizeEncoding(draft?.encoding ?? host.settings.get("files", "encoding", "utf8"))) {
     const current = ++generation;
     const rel = file.rel || file.path;
+    // An untitled buffer has no file on disk: it starts empty or from its draft and is named by its tab.
+    if (file.untitled) {
+      const text = draft?.text ?? "";
+      const savedText = draft?.savedText ?? "";
+      model.set({ loading: false, saving: false, dirty: text !== savedText, error: "", text, savedText, encoding, file: { ...file, rel, path: rel }, line: 1, column: 1 });
+      return;
+    }
     const root = file.root || { name: rootName(file.path || ""), path: file.path ? file.path.replace(/\/[^/]+$/, "") || "/" : "", on: file.on ?? null };
     const path = file.path || joinPath(root.path, rel);
     if (draft) {
@@ -210,7 +217,29 @@ export function createFilesVm(host) {
     }
   }
 
-  return Object.assign(model, { open, edit, save, reopen });
+  // Save As: writes the buffer to a new `target` ({ path, dir, name }) and never overwrites an existing file.
+  // Returns the file to open ({ root, rel, path }) or null when it failed (the error is in the state).
+  async function saveAs(target) {
+    const { file, text, encoding, saving } = model.state;
+    if (!file || saving || imageMimeType(file.path)) {
+      return null;
+    }
+    model.set({ saving: true, error: "" });
+    try {
+      if ((await host.fs.read(target.path, { on: null })) !== null) {
+        model.set({ error: `${target.path} already exists`, saving: false });
+        return null;
+      }
+      await host.fs.write(target.path, text, null, { encoding, expectedEncoding: encoding });
+      model.set({ savedText: text, dirty: false, saving: false });
+      return { root: { name: rootName(target.dir), path: target.dir, on: null }, rel: target.name, path: target.path };
+    } catch (error) {
+      model.set({ error: String(error?.message || error), saving: false });
+      return null;
+    }
+  }
+
+  return Object.assign(model, { open, edit, save, saveAs, reopen });
 }
 
 // The lines a replacement changes: [{ line, before, after }] (1-based). Equal line counts list each

@@ -4,6 +4,7 @@ import { activityButtonOf, clickActivity, commandForKey, initialShell, restoreAc
 import { activityModel } from "/shared/web-mods-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm, diffTab } from "/shared/web-views-core.js";
+import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shared/untitled-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon, setIconThemeSource } from "./icons.js";
 import { viewById as indexedViewById } from "./views/index.js";
@@ -360,7 +361,15 @@ async function command(action) {
   if (action === "newterm") { return newTerminal(); }
   if (action === "goto") { openQuickOpen(""); return; }
   if (action === "projects") { openView("projects"); return; }
-  if (action === "untitled") { status = "Untitled files are not available in this web build."; await renderChrome(); }
+  if (action === "untitled") { newUntitled(); }
+}
+
+// A new empty "Untitled-N" tab: the number passes the window's counter and every open Untitled-N tab.
+function newUntitled() {
+  const number = nextUntitledNumber(tabs.state.tabs.map((tab) => tab.title), Number(host.shared.get(UNTITLED_COUNTER_KEY)) || 0);
+  host.shared.set(UNTITLED_COUNTER_KEY, number);
+  const name = `${UNTITLED_PREFIX}${number}`;
+  openFile({ id: `untitled:${name}`, rel: name, title: name, untitled: true, view: "files" });
 }
 
 function renderTerminalList() {

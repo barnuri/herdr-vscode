@@ -1,5 +1,6 @@
 import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, fileEditorText, fileViewKey, imageMimeType } from "/shared/web-views-core.js";
 import { ENCODINGS } from "/shared/encoding-core.js";
+import { resolveSaveAs } from "/shared/untitled-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -35,7 +36,41 @@ export function mountFiles(element, context) {
     }
   };
 
+  // Save As: asks for a path, writes the buffer there, and replaces this tab with the new file's tab.
+  const promptSaveAs = async () => {
+    const file = vm.state.file;
+    if (!file || vm.state.saving) {
+      return;
+    }
+    cancelAutoSave();
+    const answer = window.prompt("Save As (a path: absolute, ~/, or relative to the repo)", file.untitled ? "" : file.path);
+    if (answer === null) {
+      return;
+    }
+    let home = "";
+    if (answer.trim().startsWith("~") || !context.root) {
+      home = (await context.host.exec("printenv", ["HOME"], {}).catch(() => null))?.stdout.trim() ?? "";
+    }
+    const target = resolveSaveAs(answer, context.root, home);
+    if (target.error) {
+      vm.set({ error: target.error });
+      return;
+    }
+    const next = await vm.saveAs(target);
+    if (next) {
+      context.host.notify({ title: "File saved", body: target.path });
+      context.openFile({ root: next.root, rel: next.rel, preview: false });
+      context.closeTab(file.id);
+    }
+  };
+
   const save = async ({ quiet = false, encoding = null } = {}) => {
+    if (vm.state.file?.untitled) {
+      if (!quiet) {
+        await promptSaveAs();
+      }
+      return;
+    }
     cancelAutoSave();
     const saved = await vm.save({ encoding });
     if (saved && !quiet) {
@@ -72,8 +107,12 @@ export function mountFiles(element, context) {
   // Patch the parts that change on every edit. Never touch the textarea unless its text differs.
   const patch = (state) => {
     parts.status.textContent = state.dirty ? "Unsaved changes" : "Saved";
-    parts.saveButton.textContent = state.saving ? "Saving…" : "Save";
-    parts.saveButton.disabled = !state.dirty || state.loading || state.saving;
+    const untitled = Boolean(state.file.untitled);
+    parts.saveButton.textContent = state.saving ? "Saving…" : untitled ? "Save As…" : "Save";
+    parts.saveButton.disabled = (!state.dirty && !untitled) || state.loading || state.saving;
+    if (parts.saveAsButton) {
+      parts.saveAsButton.disabled = state.loading || state.saving;
+    }
     if (parts.reopen) {
       parts.reopen.value = state.encoding;
       parts.reopen.disabled = state.loading || state.saving;
@@ -136,11 +175,20 @@ export function mountFiles(element, context) {
     if (reopen && saveAs) {
       header.append(reopen, saveAs);
     }
+    // Save As is a second button on a file with a path; an untitled buffer's Save button is Save As.
+    const saveAsButton = state.file.untitled || isImage ? null : document.createElement("button");
+    if (saveAsButton) {
+      saveAsButton.className = "file-save file-save-as";
+      saveAsButton.type = "button";
+      saveAsButton.textContent = "Save As…";
+      saveAsButton.addEventListener("click", () => void promptSaveAs());
+      header.append(saveAsButton);
+    }
     header.append(saveButton);
     const error = document.createElement("p");
     error.className = "view-error";
     root.append(header, error);
-    parts = { status, saveButton, error, lines: null, reopen, saveAs };
+    parts = { status, saveButton, saveAsButton, error, lines: null, reopen, saveAs };
     if (imageMimeType(state.file.path)) {
       const preview = document.createElement("div");
       preview.className = "image-preview";
