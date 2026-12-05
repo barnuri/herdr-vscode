@@ -5,7 +5,7 @@ import { TERMINAL_ACTION_KEY, requestEditorSelection } from "./terminal-core.js"
 import { toast } from "./log.js";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands } from "./quickopen-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands, withoutMissingRecent } from "./quickopen-core.js";
 import { paletteAction, parseManifests } from "./keybindings-core.js";
 import { grepArgs, parseGrep, matchSnippet, searchExcludeMap } from "./search-core.js";
 import { CHECK_SIBLINGS_SCRIPT, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
@@ -23,6 +23,8 @@ const RECENT_KEY = "herdr-vscode.goto.recent";
 const CMD_RECENT_KEY = "herdr-vscode.cmd.recent";
 const PLACEHOLDER = "Search files by name, or type a path (/abs, ~/x, ../x) (append : to go to line or @ to go to symbol)";
 const PATH_SCRIPT = 'p="$1"; case "$p" in "~"|"~/"*) p="$HOME${p#\\~}";; /*) ;; *) p="$2/$p";; esac; d=$(dirname -- "$p") && [ -f "$p" ] && cd -- "$d" && printf "%s/%s" "$(pwd -P)" "$(basename -- "$p")"';
+// Prints the 1-based index of each path argument that does not exist.
+const RECENT_CHECK_SCRIPT = 'n=0; for p in "$@"; do n=$((n+1)); [ -e "$p" ] || printf "%s\\n" "$n"; done';
 const SLICE = 2500;
 const MAX_FILE_HITS = 200;
 const MAX_TEXT_HITS = 200;
@@ -193,6 +195,7 @@ export const quickMethods = {
     this.current = this.currentFile();
     this.manifests = [];
     this.loadFiles(cx);
+    this.pruneRecent(cx);
     this.loadManifests(cx);
     this.changed(cx);
     cx.timer.every(DISCOVERY_SETTINGS_MS, (/** @type {any} */ cx) => this.applyDiscoverySettings(cx));
@@ -221,6 +224,35 @@ export const quickMethods = {
       }));
       this.files = lists;
       this.applyDiscoverySettings(cx);
+    });
+  },
+
+  // Removes recent files that were deleted or moved since they were opened. One shell call per remote host.
+  pruneRecent(/** @type {any} */ cx) {
+    const entries = /** @type {any[]} */ (shared(RECENT_KEY) ?? []);
+    if (!entries.length || checking()) {
+      return;
+    }
+    /** @type {Map<string|null, any[]>} */
+    const byHost = new Map();
+    for (const entry of entries) {
+      const on = entry?.on ?? null;
+      byHost.set(on, [...(byHost.get(on) ?? []), entry]);
+    }
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const missing = (await Promise.all([...byHost].map(async ([on, group]) => {
+        const paths = group.map((/** @type {any} */ entry) => `${entry.root.path}/${entry.rel}`);
+        const result = await exec("sh", ["-c", RECENT_CHECK_SCRIPT, "herdr-vscode-recent", ...paths], { on }).catch(/** @returns {any} */ () => null);
+        if (result?.code !== 0) {
+          return [];
+        }
+        return String(result.stdout).split("\n").map((/** @type {string} */ line) => group[Number(line) - 1]).filter(Boolean);
+      }))).flat();
+      if (!missing.length) {
+        return;
+      }
+      setShared(RECENT_KEY, withoutMissingRecent(/** @type {any[]} */ (shared(RECENT_KEY) ?? []), missing));
+      this.refresh(cx);
     });
   },
 

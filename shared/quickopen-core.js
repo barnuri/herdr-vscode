@@ -460,3 +460,14 @@ export function enclosingSymbol(symbols, line) {
 export function withRecent(recent, action, max) {
   return [action, ...recent.filter((candidate) => candidate !== action)].slice(0, max);
 }
+
+// Identity of a recent-file entry: the same file in the same root and remote host.
+export function recentKey(entry) {
+  return JSON.stringify([entry?.root?.path ?? null, entry?.rel ?? null, entry?.on ?? null]);
+}
+
+// Recent files without the entries in `missing` (files that no longer exist).
+export function withoutMissingRecent(recent, missing) {
+  const gone = new Set(missing.map(recentKey));
+  return recent.filter((entry) => !gone.has(recentKey(entry)));
+}

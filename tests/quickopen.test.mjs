@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, withoutMissingRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands } from "../shared/quickopen-core.js";
 
 test("Quick Open discovery filters Git and filesystem paths but does not parse away an exact path", () => {
   const paths = ["dist/a.js", "dist-more/a.js", "pair.js", "only.js", "Bin/a.json"];
@@ -141,6 +141,16 @@ test("QO-03 withRecent: most recent first, no repeats, capped", () => {
   assert.deepEqual(withRecent(["a", "b", "c"], "b", 3), ["b", "a", "c"]);
   assert.deepEqual(withRecent(["a", "b", "c"], "d", 3), ["d", "a", "b"]);
   assert.deepEqual(withRecent([], "x", 2), ["x"]);
+});
+
+test("QO-40 withoutMissingRecent drops deleted files and keeps the same path on another host", () => {
+  const bad = { root: { name: "app", path: "/repo" }, rel: "bad.json", on: null };
+  const ok = { root: { name: "app", path: "/repo" }, rel: "good.json", on: null };
+  const remote = { root: { name: "app", path: "/repo" }, rel: "bad.json", on: "box" };
+  const recent = [bad, ok, remote];
+  assert.deepEqual(withoutMissingRecent(recent, [{ root: { path: "/repo" }, rel: "bad.json", on: null }]), [ok, remote]);
+  assert.deepEqual(withoutMissingRecent(recent, []), recent);
+  assert.deepEqual(withoutMissingRecent([], [bad]), []);
 });
 
 test("QO-03 prefixes: @ symbols and : line", () => {
