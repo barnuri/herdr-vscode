@@ -81,3 +81,40 @@ export function aiReviewPrompt({ files = [], root = "" } = {}) {
 export function sessionHistory(text) {
   return String(text ?? "").split(/\r?\n/u).filter((line) => line.trim()).slice(-80);
 }
+
+const MODEL_FLAG_AGENTS = new Set(["opencode", "claude", "codex"]);
+
+// The Quick Chat picker lists `knownAgents()` entries that are installed and start with a command.
+// The agent of the "ai.harness" setting comes first, the rest keep Herdr's order (most picked first).
+/** @param {{key?: string, name?: string, run?: string[], installed?: boolean}[]} known @param {string} [harness] */
+export function installedAgents(known, harness = "") {
+  const usable = (Array.isArray(known) ? known : []).filter((agent) => agent?.installed === true && Array.isArray(agent.run) && agent.run.length > 0);
+  const preferred = usable.filter((agent) => agent.key === harness);
+  return [...preferred, ...usable.filter((agent) => agent.key !== harness)];
+}
+
+/** @param {{key?: string, run?: string[]}} agent @param {string} [model] */
+export function knownAgentArgv(agent, model = "") {
+  const chosen = String(model ?? "").trim();
+  return [...(agent.run ?? []), ...(chosen && MODEL_FLAG_AGENTS.has(agent.key ?? "") ? ["--model", chosen] : [])];
+}
+
+// Addresses of the agent rows in the order the Running view shows them: the folder tree when given, else the flat folders.
+/** @param {any[]} folders @param {any[]} [tree] @returns {string[]} */
+export function agentOrder(folders, tree = []) {
+  /** @param {any[]} nodes @returns {string[]} */
+  const walk = (nodes) => nodes.flatMap((node) => [...(node.type === "folder" ? folderAgents(node.folder) : []), ...walk(node.children ?? [])]);
+  return [...new Set(tree.length ? walk(tree) : folders.flatMap(folderAgents))];
+}
+
+/** @param {any} folder @returns {string[]} */
+function folderAgents(folder) {
+  return folder.rows.filter((/** @type {any} */ row) => row.kind === "agent" && row.terminal).map((/** @type {any} */ row) => String(row.terminal));
+}
+
+// The Dock badge text: how many agents wait for the person ("blocked"), "" for none.
+/** @param {{status?: string|null}[]} agents */
+export function attentionBadge(agents) {
+  const count = agents.filter((agent) => agent?.status === "blocked").length;
+  return count > 0 ? String(count) : "";
+}

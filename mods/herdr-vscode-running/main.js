@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, panes, terminals, spaces, agents, props, checking, watchFolder, home, window } from "herdr";
+import { theme, panes, terminals, spaces, agents, props, checking, watchFolder, home, window, setAgentOrder, setBadge } from "herdr";
 import { repoTop, pruneShared } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
@@ -11,6 +11,7 @@ import RunningMenu from "./running-menu.js";
 import { hiddenSet, knownTitles, HIDDEN_KEY, TITLES_KEY } from "./hidden.js";
 import RunningProbe from "./running-probe.js";
 import { featureEnabled, pollInterval } from "./settings.js";
+import { agentOrder, attentionBadge } from "./ai-core.js";
 
 class HerdrVscodeRunning extends View {
   static MOD = "herdr-vscode-running";
@@ -109,6 +110,10 @@ class HerdrVscodeRunning extends View {
     this.prefs = { ...DEFAULT_PREFS };
     this.closeMenu = false;
     this.probe = new RunningProbe();
+    /** @type {string|null} */
+    this.sentOrder = null;
+    /** @type {string|null} */
+    this.sentBadge = null;
     if (checking()) {
       return;
     }
@@ -129,11 +134,37 @@ class HerdrVscodeRunning extends View {
         this.refreshRoots(cx);
         this.probe.kick(cx);
         this.pruneSharedMaps();
+        this.syncHerdr();
         if (this.hasStatusAge && window()?.visible !== false) {
           cx.notify();
         }
       }
     });
+  }
+
+  // The folders as the view lists them: filtered, grouped and sorted.
+  /** @returns {any[]} */
+  listFolders() {
+    const panes = filterRunningPanes(this.runningPanes(), this.prefs.hideOrchTerminals);
+    return sortFolders(groupRunning({ panes, spaces: spaces(), roots: this.roots, orchOf: this.probe.orchOf() }), this.prefs.sort);
+  }
+
+  // Tells Herdr the agent order of this view (next/previous agent follows it) and the Dock badge
+  // (agents that wait for the person). Each call only when its value changed.
+  syncHerdr() {
+    const folders = this.listFolders();
+    const live = new Set(agents().map((agent) => agent.address));
+    const order = agentOrder(folders, this.prefs.grouping === "tree" ? buildTree(folders) : []).filter((address) => live.has(address));
+    const orderKey = order.join("\n");
+    if (orderKey !== this.sentOrder) {
+      this.sentOrder = orderKey;
+      setAgentOrder(order);
+    }
+    const badge = attentionBadge(agents());
+    if (badge !== this.sentBadge) {
+      this.sentBadge = badge;
+      setBadge(badge);
+    }
   }
 
   // Keeps the shared hidden and titles maps bounded: expired hides and titles of closed terminals
@@ -444,8 +475,7 @@ class HerdrVscodeRunning extends View {
     this.agentsByAddress = new Map(agents().map((agent) => [agent.address, agent]));
     this.activeSpaceId = spaces().find((space) => space.active)?.id ?? null;
     this.hasStatusAge = false;
-    const panes = filterRunningPanes(this.runningPanes(), this.prefs.hideOrchTerminals);
-    const folders = sortFolders(groupRunning({ panes, spaces: spaces(), roots: this.roots, orchOf: this.probe.orchOf() }), this.prefs.sort);
+    const folders = this.listFolders();
     /** @type {{path: string, on: boolean}[]} */
     this.shownRepos = [];
     const tree = this.prefs.grouping === "tree" ? buildTree(folders) : [];

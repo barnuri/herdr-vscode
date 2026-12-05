@@ -1,7 +1,7 @@
 import * as herdr from "herdr";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound, window } from "herdr";
+import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared, setShared, nextCommand, checking, props, home, openOverlay, closeOverlay, readTextFile, playSound, window, knownAgents } from "herdr";
 import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared, changedAt } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
@@ -17,6 +17,7 @@ import { mergeLspChecks } from "./lsp-core.js";
 import { problemTargets, stepProblem } from "./problem-nav-core.js";
 import { killTarget } from "./split-focus-core.js";
 import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, runFileLine, parseShellHistory, newTerminalCwd, shellQuote, terminalKeyCommand, terminalMouseCommands, agentArgs, TERMINAL_ACTION_KEY, selectionCommands, copySelectionCommands, reusableShellArgv } from "./terminal-core.js";
+import { installedAgents, knownAgentArgv } from "./ai-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
@@ -966,21 +967,42 @@ export default class HerdrVscodePanel extends View {
       cx.notify();
       return;
     }
-    run("terminal.open", {
-      argv: agentArgs({ harness: getSetting("ai", "harness", "opencode"), model: getSetting("ai", "model", "") }),
-      folder: ctx().cwd ?? ctx().root?.path ?? home(),
+    const folder = ctx().cwd ?? ctx().root?.path ?? home();
+    const harness = getSetting("ai", "harness", "opencode");
+    const model = getSetting("ai", "model", "");
+    cx.spawn(async () => {
+      /** @type {ReturnType<typeof installedAgents>} */
+      let choices;
+      try {
+        choices = installedAgents(await knownAgents(), harness);
+      } catch {
+        run("terminal.open", { argv: agentArgs({ harness, model }), folder });
+        return;
+      }
+      if (choices.length === 0) {
+        toast(HerdrVscodePanel.MOD, { title: "No agent installed", body: "Install an agent such as opencode, claude or codex.", level: "warning" });
+      } else if (choices.length === 1) {
+        run("terminal.open", { argv: knownAgentArgv(choices[0], model), folder });
+      } else {
+        const items = choices.map((choice) => choice.name ?? choice.key ?? choice.run?.[0] ?? "agent");
+        const height = Math.min(items.length, HerdrVscodePanel.RECENT_ROWS) * HerdrVscodePanel.MENU_ROW_PX + HerdrVscodePanel.MENU_PAD_PX * 2;
+        openOverlay({ mod: HerdrVscodePanel.MOD, kind: "dialog", width: HerdrVscodePanel.RECENT_WIDTH, height, props: { recent: { address: "", kind: "agents", items, argvs: choices.map((choice) => knownAgentArgv(choice, model)), folder } } });
+      }
     });
-    cx.notify();
   }
 
   /** @param {Theme} t @returns {any} */
   renderRecent(t) {
     const { address, kind, items } = this.recent;
-    const send = (/** @type {string} */ item) => {
+    const send = (/** @type {string} */ item, /** @type {number} */ index) => {
       closeOverlay(this.menuOverlay);
+      if (kind === "agents") {
+        run("terminal.open", { argv: this.recent.argvs[index], folder: this.recent.folder });
+        return;
+      }
       HerdrVscodePanel.requestAction("sendRecent", address, kind === "dirs" ? `cd ${shellQuote(item)}` : item);
     };
-    const pick = (/** @type {number} */ index) => send(items[index]);
+    const pick = (/** @type {number} */ index) => send(items[index], index);
     return v_flex().id("vp-recent").size_full().p(HerdrVscodePanel.MENU_PAD_PX).bg(/** @type {any} */ (t.popover) ?? /** @type {any} */ (t.surface))
       .text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground)).overflow_y_scrollbar()
       .track_focus(this.recentFocus)
