@@ -236,3 +236,12 @@ test("settings export and import support wrapped and plain JSON", () => {
   assert.ok(importSettings("{bad").error);
   assert.ok(exportSettings([]).error);
 });
+
+test("explorer: autoReveal, confirmDelete and confirmDragAndDrop default to on", async () => {
+  const { SETTINGS } = await import("../shared/settings-schema.js");
+  for (const key of ["autoReveal", "confirmDelete", "confirmDragAndDrop"]) {
+    const spec = SETTINGS.find((candidate) => candidate.section === "explorer" && candidate.key === key);
+    assert.equal(spec?.type, "boolean", key);
+    assert.equal(spec?.default, true, key);
+  }
+});

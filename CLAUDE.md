@@ -70,6 +70,9 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
 | `explorer.restoreWorkspace` | `false` | Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo) |
 | `explorer.indentGuides` | `"always"` | Tree indent guides: `"always"`, `"onHover"` or `"none"` |
+| `explorer.autoReveal` | `true` | Reveal the active file in the Explorer when the active tab changes: expand its folders and select it |
+| `explorer.confirmDelete` | `true` | Ask before Explorer items move to the Trash |
+| `explorer.confirmDragAndDrop` | `true` | Ask before an Explorer drag or a Finder drop moves or copies items |
 | `icons.theme` | `"vscode-icons"` | File and folder icons: `"vscode-icons"` (colored) or `"plain"` (the mods' outline glyphs). Mods read it when a view loads, so a reopened view shows the new theme |
 | `editor.fontFamily` | Herdr's font | Code view font (preview, editor, diff, blame, hashes) |
 | `editor.fontSize` | Herdr's size | Code view font size |
