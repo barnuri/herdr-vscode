@@ -17,6 +17,9 @@ const LIMIT_S = Number(process.env.QA_CASE_LIMIT_S ?? 180);
 const SURFACES = ["web", "app", "selftest"];
 const STATUSES = ["pass", "fail", "blocked"];
 const SEVERITIES = ["high", "medium", "low"];
+// Exploration ids (X-<area>-<n>) are not cases: record and show them with --title.
+const isExplore = (id) => /^X-[a-z]+-\d+$/u.test(id);
+const areaOf = (id) => id.split("-")[1];
 
 const HELP = `usage: node qa.mjs <command>
   start --surface web|app [--tag smoke|full] [--area A] [--by MODEL] [--out DIR]
@@ -27,6 +30,7 @@ const HELP = `usage: node qa.mjs <command>
   record <case-id> pass|fail|blocked --note "..." [--evidence FILE ...]
          fail also needs --actual "..." and an --evidence file; optional --severity high|medium|low,
          --same-as <case-id> (same defect as that case), --expected "...", --steps "a | b | c"
+         X-<area>-<n> ids (exploration, no case file) need --title "..." and no show; fail also needs --expected and --steps
   todo                                               print the cases in this session not recorded yet
   report                                             write bugs.json and bugs.md, print a 5-line summary
   diff OLD.json NEW.json                             list fixed, still open, new and not rechecked bugs
@@ -250,6 +254,14 @@ function cmdShow(args) {
   if (!id) {
     die("usage: show <case-id>");
   }
+  if (isExplore(id)) {
+    const recorded = loadSessionQuiet();
+    const result = recorded && latestResults(recorded.dir).get(id);
+    if (!result) die(`${id} is an exploration id: no result recorded in this session`);
+    console.log(`${id}  [${recorded.session.surface} / ${result.area} / exploration]  ${result.title}`);
+    console.log(`result: ${result.status}  ${result.note}`);
+    return;
+  }
   const state = loadSessionQuiet();
   const item = findCase(id, state?.session.surface);
   if (state && !sessionCases(state.session).some((entry) => entry.id === id)) die(`${id} is not in this session`);
@@ -305,7 +317,10 @@ function cmdRecord(args) {
     die("usage: record <case-id> pass|fail|blocked --note \"...\" [--evidence FILE ...]");
   }
   const { dir, session } = loadSession();
-  const item = findCase(id, session.surface);
+  const explore = isExplore(id);
+  const item = explore ? null : findCase(id, session.surface);
+  const title = args.one("title");
+  if (explore && !title?.trim()) die(`${id} is an exploration id: record it with --title "what is wrong"`);
   const latest = latestResults(dir);
   if (latest.has(id)) die(`${id} is already recorded; use recheck for a new result`);
   if (session.only && !session.only.includes(id)) {
@@ -324,7 +339,7 @@ function cmdRecord(args) {
     evidence.push(found);
   }
   const shownAt = session.shown?.[id];
-  if (!shownAt && status !== "blocked") {
+  if (!explore && !shownAt && status !== "blocked") {
     die(`run \`node qa.mjs show ${id}\` first and follow its steps`);
   }
   const elapsed = shownAt ? (now() - shownAt) / 1000 : null;
@@ -335,10 +350,11 @@ function cmdRecord(args) {
     die("pass needs 1 --evidence file (screenshot or saved text). No evidence means blocked");
   }
   const result = { case_id: id, status, note: note.trim(), evidence, at: new Date(now()).toISOString(), elapsed_s: elapsed, by: session.by };
+  if (explore) Object.assign(result, { area: areaOf(id), title: title.trim() });
   if (status === "fail") {
     const actual = args.one("actual");
-    const expected = args.one("expected") || item.expect;
-    const steps = args.one("steps") ? args.one("steps").split("|").map((step) => step.trim()).filter(Boolean) : item.steps;
+    const expected = args.one("expected") || item?.expect;
+    const steps = args.one("steps") ? args.one("steps").split("|").map((step) => step.trim()).filter(Boolean) : item?.steps || [];
     if (!actual || !actual.trim()) {
       die("fail needs --actual \"what happened\"");
     }
@@ -351,7 +367,7 @@ function cmdRecord(args) {
     if (!evidence.length) {
       die("fail needs an --evidence file that shows the defect. No evidence means blocked");
     }
-    const severity = args.one("severity") || item.severity || "medium";
+    const severity = args.one("severity") || item?.severity || "medium";
     if (!SEVERITIES.includes(severity)) {
       die("--severity must be high, medium or low");
     }
@@ -394,6 +410,7 @@ function buildBugs(dir, session) {
     }
     const item = cases.get(result.case_id);
     const previous = previousBugs.find((bug) => bug.case_ids.includes(result.case_id));
+    // Exploration results carry their own area and title; case results take them from the case file.
     const fingerprint = previous?.fingerprint || fingerprintOf(session.surface, result.same_as || result.case_id);
     const existing = byFingerprint.get(fingerprint);
     if (existing) {
@@ -406,10 +423,10 @@ function buildBugs(dir, session) {
       fingerprint,
       severity: result.severity,
       surface: session.surface,
-      area: item?.area || "",
+      area: item?.area || result.area || "",
       case_id: result.same_as || result.case_id,
       case_ids: [result.case_id],
-      title: item?.title || result.case_id,
+      title: item?.title || result.title || result.case_id,
       steps: result.steps,
       expected: result.expected,
       actual: result.actual,
@@ -551,7 +568,7 @@ function cmdRecheck(args) {
   if (!only.length) {
     die(`${file} has no bugs to recheck`);
   }
-  for (const id of only) findCase(id, old.surface);
+  for (const id of only.filter((entry) => !isExplore(entry))) findCase(id, old.surface);
   startSession({ surface: old.surface, by: args.one("by"), out: args.one("out"), only, prev: path.resolve(file) });
   console.log(`recheck: run every case from todo, then report, then: node qa.mjs diff ${path.resolve(file)} <new bugs.json>`);
 }
@@ -625,6 +642,21 @@ function cmdSelftest() {
   const diff = run("", ["diff", path.join(out1, "bugs.json"), path.join(out2, "bugs.json")]).stdout;
   check("diff reports the bug fixed", /fixed: 1\n {2}BUG-001/.test(diff), diff);
 
+  // Run 3: an exploration bug (X id) recorded with --title lands in bugs.json and show prints its title.
+  const out3 = path.join(tmp, "run3");
+  check("start an exploration session", run(out3, ["start", "--surface", "selftest", "--by", "selftest", "--out", out3]).status === 0);
+  const xEvidence = path.join(out3, "evidence", "X-tab-1.txt");
+  fs.writeFileSync(xEvidence, "exploration screenshot\n");
+  const xArgs = ["--note", "tab stays blank", "--actual", "blank tab", "--expected", "tab shows its content", "--steps", "open tab | click it", "--evidence", xEvidence];
+  check("record X without --title is refused", run(out3, ["record", "X-tab-1", "fail", ...xArgs]).status === 1);
+  const recordX = run(out3, ["record", "X-tab-1", "fail", "--title", "Tab opens blank", ...xArgs]);
+  check("record X fail with --title succeeds", recordX.status === 0, recordX.stdout);
+  run(out3, ["report"]);
+  const bugsX = readJson(path.join(out3, "bugs.json")).bugs;
+  const xBug = bugsX.find((bug) => bug.case_id === "X-tab-1");
+  check("X bug lands in bugs.json with area and title", xBug && xBug.area === "tab" && xBug.title === "Tab opens blank" && xBug.surface === "selftest" && xBug.id === "BUG-001", JSON.stringify(bugsX));
+  check("show X prints the recorded title", run(out3, ["show", "X-tab-1"]).stdout.includes("Tab opens blank"));
+
   for (const item of checks) {
     console.log(`${item.ok ? "ok  " : "FAIL"} ${item.name}${item.ok || !item.detail ? "" : `: ${item.detail}`}`);
   }
@@ -656,7 +688,7 @@ if (!Object.hasOwn(commands, command)) {
 }
 const shape = {
   start: [0, "surface tag area by out"], list: [0, "surface area tag"], areas: [0, "surface"],
-  show: [1, ""], record: [2, "note evidence actual expected steps severity same-as"],
+  show: [1, ""], record: [2, "note evidence actual expected steps severity same-as title"],
   todo: [0, ""], report: [0, ""], diff: [2, ""], recheck: [1, "by out"], selftest: [0, ""],
 };
 const [count, allowed] = shape[command];
