@@ -25,6 +25,10 @@ export const LAYOUT_CARDS = {
         "cmd-t": "herdr-vscode-titlebar.workspaceSymbols",
         "cmd-shift-f": "herdr-vscode-activity.search",
         "cmd-shift-h": "herdr-vscode-search.replace",
+        // G56: ⇧⌘M Problems and ⇧⌘U Output (VS Code's macOS keys); G99: ⌃G Go to Line (the `:` prefix of Quick Open).
+        "cmd-shift-m": "herdr-vscode-activity.problems",
+        "cmd-shift-u": "herdr-vscode-activity.output",
+        "ctrl-g": "herdr-vscode-titlebar.line",
         "f4": "herdr-vscode-search.nextResult",
         "shift-f4": "herdr-vscode-search.prevResult",
         "cmd-shift-e": "herdr-vscode-activity.explorer",

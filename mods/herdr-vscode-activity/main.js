@@ -43,7 +43,7 @@ class HerdrVscodeActivity extends View {
   static BADGE_REFRESH_MS = 1500;
   static PANEL_ACTION_DELAY_MS = 600;
   static BADGE_MAX = 999;
-  static PANEL_VIEWS = ["problems", "terminal", "ports", "tests"];
+  static PANEL_VIEWS = ["problems", "terminal", "ports", "tests", "output"];
   static WAITING_STATUSES = ["blocked", "done"];
   static WORKING_STATUS = "working";
   static EXPLORER_SECTIONS = [
