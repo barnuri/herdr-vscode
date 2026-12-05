@@ -1,4 +1,4 @@
-import { PANEL_ITEMS, panelModel, runWebAction } from "/shared/web-mods-core.js";
+import { PANEL_ITEMS, panelLayoutModel, panelModel, runWebAction } from "/shared/web-mods-core.js";
 import { OUTPUT_CHANNELS, linesAfterClear } from "/shared/output-core.js";
 import { icon } from "../icons.js";
 
@@ -21,6 +21,12 @@ export default async function renderPanel(context) {
   const body = context.el("div", "web-panel-content");
   let outputLines = null;
   if (context.shell.panelView === "terminal") {
+    const layout = panelLayoutModel(context.host);
+    const right = layout.terminalTabs.location === "right";
+    context.terminalList.style.width = `${layout.terminalTabs.width}px`;
+    context.terminalList.style.order = right ? "1" : "-1";
+    context.terminalList.style.borderLeft = right ? "none" : "";
+    context.terminalList.style.borderRight = right ? "1px solid var(--border)" : "";
     body.append(context.terminalElement, context.terminalList);
   } else {
     const model = await panelModel(context.host);

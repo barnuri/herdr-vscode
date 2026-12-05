@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
-import { activityModel, changesLabel, EMPTY_SHORTCUTS, ICON_SAMPLES, panelModel, panelViewTabs, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
+import { activityModel, changesLabel, EMPTY_SHORTCUTS, ICON_SAMPLES, orderActivity, panelLayoutModel, panelModel, panelViewTabs, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
 
 test("status change label shows clean only for a known zero", () => {
   assert.equal(changesLabel(0), "clean");
@@ -104,4 +104,35 @@ test("shared action model and static presentation data stay host-testable", asyn
   assert.equal(host.calls.at(-1).type, "pickFolder");
   assert.equal(EMPTY_SHORTCUTS[0].action, "goto");
   assert.equal(ICON_SAMPLES.at(-1)[0], "Dockerfile");
+});
+
+// The web button ids in their built-in order (web-shell-core WEB_ACTIVITY_BAR).
+const WEB_BUTTONS = ["explorer", "search", "changes", "graph", "ci", "browser", "chat", "running", "scripts", "projects", "pending", "updates"];
+
+test("activity order and hidden follow the app ids, with unknown ids at the built-in position", () => {
+  const prefs = {
+    order: ["explorer", "running", "search", "scm", "projects", "history", "ci", "ext-pending", "spaces", "agents", "ext-updates"],
+    hidden: ["ci"],
+  };
+  assert.deepEqual(orderActivity(WEB_BUTTONS, prefs), ["explorer", "running", "search", "changes", "projects", "graph", "pending", "updates", "browser", "chat", "scripts"]);
+});
+
+test("activity order without prefs keeps the built-in order", () => {
+  assert.deepEqual(orderActivity(WEB_BUTTONS, { order: [], hidden: [] }), WEB_BUTTONS);
+  assert.deepEqual(orderActivity(WEB_BUTTONS, {}), WEB_BUTTONS);
+  assert.deepEqual(orderActivity(["a", "b"], { order: ["b"], hidden: ["a"] }), ["b"]);
+});
+
+test("panel layout reads the panel and terminal tab settings with defaults", () => {
+  assert.deepEqual(panelLayoutModel(createFakeHost()), { height: 260, terminalTabs: { location: "left", width: 170 } });
+  const host = createFakeHost({ settings: { panel: { height: 400 }, terminal: { "tabs.location": "right", "tabs.width": 220 } } });
+  assert.deepEqual(panelLayoutModel(host), { height: 400, terminalTabs: { location: "right", width: 220 } });
+  const clamped = createFakeHost({ settings: { panel: { height: 5000 }, terminal: { "tabs.width": 2 } } });
+  assert.deepEqual(panelLayoutModel(clamped), { height: 2000, terminalTabs: { location: "left", width: 40 } });
+});
+
+test("panel model carries the layout settings", async () => {
+  const model = await panelModel(createFakeHost({ exec: () => ({ stdout: "" }), settings: { panel: { height: 300 } } }));
+  assert.equal(model.height, 300);
+  assert.equal(model.terminalTabs.location, "left");
 });
