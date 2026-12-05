@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles } from "../shared/quickopen-core.js";
+import { matchPath, rankFiles, runsOf, parseQuery, symbolsOf, workspaceSymbols, enclosingSymbol, withRecent, commandLabel, keyLabel, actionToRun, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands } from "../shared/quickopen-core.js";
 
 test("Quick Open discovery filters Git and filesystem paths but does not parse away an exact path", () => {
   const paths = ["dist/a.js", "dist-more/a.js", "pair.js", "only.js", "Bin/a.json"];
@@ -146,4 +146,23 @@ test("QO-03 withRecent: most recent first, no repeats, capped", () => {
 test("QO-03 prefixes: @ symbols and : line", () => {
   assert.equal(parseQuery("@").mode, "symbols");
   assert.deepEqual(parseQuery(":12:3"), { mode: "line", text: "", line: 12, col: 3 });
+});
+
+const actionOf = (/** @type {any} */ entry) => entry.command;
+
+test("addPaletteCommands adds each mod.json palette entry once and keeps existing rows", () => {
+  const items = new Map([["herdr-vscode-files.save", { action: "herdr-vscode-files.save", label: "File: Save" }]]);
+  const palettes = [
+    { mod: "herdr-vscode-changes", entries: [{ title: "Git History", command: "herdr-vscode-activity.history", args: {}, words: "git graph commits history" }] },
+    { mod: "herdr-vscode-scripts", entries: [{ title: "Tasks: Run Task...", command: "herdr-vscode-scripts.runTask", args: {} }, { title: "Broken, no command" }] },
+    { mod: "herdr-vscode-files", entries: [{ title: "File: Save (again)", command: "herdr-vscode-files.save", args: {} }] },
+    { mod: "herdr-vscode-titlebar", entries: [{ title: "Preferences: Toggle Auto Detect Color Scheme (Follow OS)", command: "herdr-vscode-activity.followos", args: {}, words: "theme dark light os" }, { title: "Git History", command: "herdr-vscode-activity.history", args: {} }] },
+  ];
+  const merged = addPaletteCommands(items, palettes, actionOf);
+  assert.deepEqual([...merged.keys()], ["herdr-vscode-files.save", "herdr-vscode-activity.history", "herdr-vscode-scripts.runTask", "herdr-vscode-activity.followos"]);
+  assert.equal(merged.get("herdr-vscode-files.save").label, "File: Save");
+  assert.equal(merged.get("herdr-vscode-activity.history").label, "Git History");
+  assert.equal(merged.get("herdr-vscode-activity.history").words, "git graph commits history");
+  assert.equal(merged.get("herdr-vscode-activity.followos").words, "theme dark light os");
+  assert.deepEqual(addPaletteCommands(new Map(), [{ entries: undefined }], actionOf).size, 0);
 });

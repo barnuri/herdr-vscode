@@ -361,6 +361,29 @@ export function commandLabel(action) {
   return arg ? `${label} (${arg})` : label;
 }
 
+// Adds every mod.json palette entry (title, command, words) to the command items. An action already
+// in items (herdr-vscode's own list, Herdr's commands, a key binding) keeps its row, so each action
+// appears once. Entries without a command or title are skipped.
+/**
+ * @param {Map<string, any>} items
+ * @param {{entries?: any[]}[]} palettes
+ * @param {(entry: any) => string} actionOf
+ */
+export function addPaletteCommands(items, palettes, actionOf) {
+  for (const { entries } of palettes) {
+    for (const entry of entries ?? []) {
+      if (!entry?.command || !entry.title) {
+        continue;
+      }
+      const action = actionOf(entry);
+      if (!items.has(action)) {
+        items.set(action, { action, label: entry.title, words: entry.words ?? "" });
+      }
+    }
+  }
+  return items;
+}
+
 // "cmd--" is cmd + minus: the empty part after the last dash is the "-" key.
 /** @param {unknown} keys */
 function keyParts(keys) {

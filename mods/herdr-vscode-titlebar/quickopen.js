@@ -1,11 +1,12 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, run, closeOverlay, props, shared, setShared, spaces, panes, readTextFile, commands, keys, window, exec } from "herdr";
+import { theme, run, closeOverlay, props, shared, setShared, spaces, panes, readTextFile, commands, keys, window, exec, appHome, checking } from "herdr";
 import { TERMINAL_ACTION_KEY, requestEditorSelection } from "./terminal-core.js";
 import { toast } from "./log.js";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles } from "./quickopen-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands } from "./quickopen-core.js";
+import { paletteAction, parseManifests } from "./keybindings-core.js";
 import { grepArgs, parseGrep, matchSnippet, searchExcludeMap } from "./search-core.js";
 import { CHECK_SIBLINGS_SCRIPT, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
@@ -35,6 +36,9 @@ const TEXT_SEARCH_TIMEOUT_MS = 15000;
 const SNIPPET = { before: 20, width: 90 };
 const KEY_SECTIONS = ["layout:herdr-vscode", "global"];
 const MIN_THUMB_HEIGHT = 18;
+// Prints the folder name of every installed mod with a mod.json (as keybindings-editor does).
+const MANIFEST_LIST_SCRIPT = 'for d in "$1"/*/; do if [ -f "$d$2" ]; then basename "$d"; fi; done; exit 0';
+const MANIFEST_SCAN_TIMEOUT_MS = 10000;
 
 /** @typedef {{ name: string, path: string, on?: string|null }} QuickRoot */
 /** @typedef {{ root: QuickRoot, rel: string, on?: any }} QuickFile */
@@ -42,7 +46,8 @@ const MIN_THUMB_HEIGHT = 18;
 /** @typedef {{ text: string, file?: QuickFile, line?: number|null, col?: number|null, kind?: string, key?: string, group?: string|null, label?: TextRun[], desc?: TextRun[], icon?: any, right?: string, tip?: string, keys?: string, prefix?: string, action?: string, recent?: boolean }} QuickRow */
 /** @typedef {{root: QuickRoot, paths: string[]}} QuickListing */
 
-// herdr-vscode's own commands: mods' commands aren't in commands().
+// herdr-vscode's own commands. The installed mods' mod.json palette entries are added at runtime
+// (loadManifests), since mods' commands aren't in commands().
 const VX_COMMANDS = [
   ["herdr-vscode-titlebar.goto", "Go to File…"],
   ["herdr-vscode-activity.explorer", "View: Show Explorer"],
@@ -139,6 +144,11 @@ const SYMBOL_LOOK = {
 };
 const DEFAULT_SYMBOL_LOOK = ["•", "muted"];
 
+// A command matches on its label and on its mod.json `words`; only label letters are highlighted.
+const matchCommand = (/** @type {any} */ command, /** @type {string} */ text) => {
+  const found = matchPath(`${command.label} ${command.words ?? ""}`, text);
+  return found && { score: found.score, at: found.at.filter((/** @type {number} */ index) => index < command.label.length) };
+};
 const sameFile = (/** @type {any} */ a, /** @type {any} */ b) => (a.root.on ?? a.on ?? null) === (b.root.on ?? b.on ?? null) && a.root.path === b.root.path && a.rel === b.rel;
 const plain = (/** @type {any} */ text) => [{ text, hit: false }];
 const note = (/** @type {any} */ text, /** @type {any} */ desc = []) => [{ kind: "note", key: "n", label: plain(text), desc }];
@@ -181,7 +191,9 @@ export const quickMethods = {
     });
     this.query.focus();
     this.current = this.currentFile();
+    this.manifests = [];
     this.loadFiles(cx);
+    this.loadManifests(cx);
     this.changed(cx);
     cx.timer.every(DISCOVERY_SETTINGS_MS, (/** @type {any} */ cx) => this.applyDiscoverySettings(cx));
   },
@@ -209,6 +221,20 @@ export const quickMethods = {
       }));
       this.files = lists;
       this.applyDiscoverySettings(cx);
+    });
+  },
+
+  // Reads the palette of every installed mod (`palette` in its mod.json) once; the rows appear when it is read.
+  loadManifests(/** @type {any} */ cx) {
+    if (checking()) {
+      return;
+    }
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const listing = await exec("sh", ["-c", MANIFEST_LIST_SCRIPT, "herdr-vscode-mods", `${appHome()}/mods`, "mod.json"], { timeout: MANIFEST_SCAN_TIMEOUT_MS }).catch(/** @returns {null} */ () => null);
+      const mods = (listing?.stdout ?? "").split("\n").filter(Boolean);
+      const files = await Promise.all(mods.map(async (/** @type {string} */ mod) => ({ mod, text: await readTextFile(`${appHome()}/mods/${mod}/mod.json`).catch(/** @returns {null} */ () => null) })));
+      this.manifests = parseManifests(files).palettes;
+      this.refresh(cx);
     });
   },
 
@@ -542,7 +568,7 @@ export const quickMethods = {
         items.set(binding.action, { action: binding.action, label: commandLabel(binding.action) });
       }
     }
-    return items;
+    return addPaletteCommands(items, this.manifests ?? [], paletteAction);
   },
 
   commandRows(/** @type {any} */ query) {
@@ -553,7 +579,7 @@ export const quickMethods = {
     const recent = (/** @type {any[]} */ (shared(CMD_RECENT_KEY) ?? [])).filter((/** @type {any} */ action) => items.has(action));
     const all = [...items.values()];
     const scored = query.text
-      ? all.map((command) => ({ command, match: matchPath(command.label, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
+      ? all.map((command) => ({ command, match: matchCommand(command, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
       : [
         ...recent.map((/** @type {any} */ action) => items.get(action)).filter(Boolean).map((/** @type {any} */ command) => ({ command, match: /** @type {any} */ (null) })),
         ...all.filter((command) => !recent.includes(command.action)).sort((a, b) => a.label.localeCompare(b.label)).map((command) => ({ command, match: /** @type {any} */ (null) })),
