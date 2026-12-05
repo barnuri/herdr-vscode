@@ -5,7 +5,7 @@ import { repoTop, pruneShared } from "./ws.js";
 import { confirmMethods } from "./actions.js";
 import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
 import { loadIcons } from "./icons.js";
-import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, formatStatusAge, SORTS, GROUPINGS, CLOSE_MODES } from "./running-web-core.js";
+import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, formatStatusAge, folderInSpace, SORTS, GROUPINGS, CLOSE_MODES } from "./running-web-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
 import RunningMenu from "./running-menu.js";
 import { hiddenSet, knownTitles, HIDDEN_KEY, TITLES_KEY } from "./hidden.js";
@@ -341,6 +341,7 @@ class HerdrVscodeRunning extends View {
     }
     const gitLine = this.probe.lineOf(folder.path) ?? folder.branch;
     return h_flex().id(`f-${folder.path}`).h(this.rowHeight()).pl(6 + depth * HerdrVscodeRunning.INDENT_PX).pr(6).gap(6).items_center().cursor_pointer()
+      .when(folderInSpace(folder, this.activeSpaceId), (el) => el.bg(colors.selected))
       .hover((style) => style.bg(colors.hover))
       .on_click((_event, cx) => {
         if (this.prefs.collapsible) {
@@ -441,6 +442,7 @@ class HerdrVscodeRunning extends View {
     }
     const colors = /** @type {Record<string, `#${string}`>} */ (theme());
     this.agentsByAddress = new Map(agents().map((agent) => [agent.address, agent]));
+    this.activeSpaceId = spaces().find((space) => space.active)?.id ?? null;
     this.hasStatusAge = false;
     const panes = filterRunningPanes(this.runningPanes(), this.prefs.hideOrchTerminals);
     const folders = sortFolders(groupRunning({ panes, spaces: spaces(), roots: this.roots, orchOf: this.probe.orchOf() }), this.prefs.sort);

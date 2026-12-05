@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses } from "../shared/running-web-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses, folderInSpace } from "../shared/running-web-core.js";
 import { pruneEntries } from "../shared/perf-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../shared/running-web-core.js";
 
@@ -11,6 +11,14 @@ test("rollupStatus picks the most urgent agent status", () => {
   assert.equal(rollupStatus(["idle", "blocked", "working"]), "blocked");
   assert.equal(rollupStatus(["idle", "done"]), "done");
   assert.equal(rollupStatus([]), null);
+});
+
+test("folderInSpace marks the folder whose rows sit in the active space", () => {
+  const folder = { path: "/r/one", name: "one", rows: [{ space: "s1" }, { space: "s2" }] };
+  assert.equal(folderInSpace(folder, "s1"), true);
+  assert.equal(folderInSpace(folder, "s3"), false);
+  assert.equal(folderInSpace(folder, null), false);
+  assert.equal(folderInSpace({ path: "/r/empty", name: "empty", rows: [] }, "s1"), false);
 });
 
 test("mergeRunningPanes adds live hc terminals without duplicating pane addresses", () => {

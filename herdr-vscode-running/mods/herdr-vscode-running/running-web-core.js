@@ -316,6 +316,11 @@ export function groupRunning({ panes, spaces = [], roots = {}, orchOf = () => nu
   return [...folders.values()].map(summarize);
 }
 
+/** @param {RunningFolder} folder @param {string|null|undefined} spaceId @returns {boolean} */
+export function folderInSpace(folder, spaceId) {
+  return Boolean(spaceId) && folder.rows.some((row) => row.space === spaceId);
+}
+
 /** @param {RunningRow[]} rows @returns {RunningRow[]} */
 function agentsFirst(rows) {
   return [...rows].sort((left, right) => (left.kind === right.kind ? 0 : left.kind === "agent" ? -1 : 1));
