@@ -5,7 +5,7 @@ import { SETTINGS } from "../shared/settings-schema.js";
 import {
   GIT_DEFAULTS, readGitSettings, autofetchPeriodSeconds, autofetchDue, fetchArgs, pullArgs, pushArgs, commitArgs,
   postCommitThen, applySmartCommit, prefixedBranchName, stashRestoreArgs,
-} from "../mods/herdr-vscode-changes/git-settings-core.js";
+} from "../shared/git-settings-core.js";
 
 const panel = fs.readFileSync(new URL("../mods/herdr-vscode-changes/panel.js", import.meta.url), "utf8");
 

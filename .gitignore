@@ -150,6 +150,8 @@ mods/*/find-core.js
 */mods/*/find-core.js
 mods/*/git-core.js
 */mods/*/git-core.js
+mods/*/git-settings-core.js
+*/mods/*/git-settings-core.js
 mods/*/gitops-c3-core.js
 */mods/*/gitops-c3-core.js
 mods/*/gitops-core.js
@@ -302,6 +304,8 @@ mods/*/web-connection-core.js
 */mods/*/web-connection-core.js
 mods/*/web-editor-core.js
 */mods/*/web-editor-core.js
+mods/*/web-editor-settings-core.js
+*/mods/*/web-editor-settings-core.js
 mods/*/web-keys-core.js
 */mods/*/web-keys-core.js
 mods/*/web-link-core.js
