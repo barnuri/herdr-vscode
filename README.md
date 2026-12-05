@@ -169,6 +169,16 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `scm.diffLayout` | `"inline"` | Diff layout: `"split"` (side by side) or `"inline"` |
 | `scm.splitRatio` | `0.5` | Side by side: the left side's share of the width (0.15–0.85), set by dragging the divider |
 | `scm.editButton` | `true` | Split diff header Edit button: swaps the right side for the whole working file in an editor (not aligned with the left). Temporary until herdr-app#1239 lands; off hides the button |
+| `git.autofetch` | `false` | Source Control fetches the current repo's remote in the background every `git.autofetchPeriod` seconds (checked on the Source Control refresh, so a hidden window does not fetch) |
+| `git.autofetchPeriod` | `180` | Seconds between autofetches (minimum 30) |
+| `git.enableSmartCommit` | `true` | Smart Commit: with nothing staged, the primary button is "Commit All" (stages every change, then commits). Off: nothing staged means nothing to commit |
+| `git.postCommitCommand` | `"none"` | Run after every commit made in Source Control: `"push"` or `"sync"` (asks to confirm as for a manual one). Not after an amend |
+| `git.autoStash` | `false` | Pull and Sync run `git pull --autostash`: stash local changes before the pull, restore them after |
+| `git.pruneOnFetch` | `true` | Fetch and autofetch run with `--prune`: drop remote branches that no longer exist |
+| `git.followTagsWhenSync` | `false` | Push and Sync run `git push --follow-tags`: annotated tags reachable from the pushed commits go along |
+| `git.alwaysSignOff` | `false` | Commit and Amend run with `--signoff`: add a Signed-off-by line |
+| `git.useForcePushWithLease` | `true` | "Push (Force)" runs `--force-with-lease`: it fails when the remote branch has commits you have not fetched. Off: plain `--force` |
+| `git.branchPrefix` | `""` | Prefix for the name of a new branch, e.g. `"feat/"`, added unless the name already starts with it |
 | `files.autoSave` | `"afterDelay"` | Save after a delay, when the editor loses focus, when the window deactivates, or never |
 | `files.autoSaveDelay` | `1000` | Auto Save delay in milliseconds |
 | `files.eol` | `"auto"` | Default line ending for files without line breaks: auto (LF), LF or CRLF |
