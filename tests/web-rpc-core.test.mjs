@@ -54,6 +54,10 @@ test("isAllowedOrigin: absent is allowed, otherwise it must name the Host header
   assert.ok(!isAllowedOrigin("http://127.0.0.1:9999", "127.0.0.1:7878"));
   assert.ok(!isAllowedOrigin("null", "127.0.0.1:7878"));
   assert.ok(!isAllowedOrigin("http://127.0.0.1:7878", undefined));
+  assert.ok(!isAllowedOrigin(undefined, "127.0.0.1:7878", { required: true }));
+  assert.ok(!isAllowedOrigin("", "127.0.0.1:7878", { required: true }));
+  assert.ok(!isAllowedOrigin("http://evil.example", "127.0.0.1:7878", { required: true }));
+  assert.ok(isAllowedOrigin("http://127.0.0.1:7878", "127.0.0.1:7878", { required: true }));
 });
 
 test("staticFile maps to web/client and shared, and refuses traversal and dotfiles", () => {

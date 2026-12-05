@@ -2,7 +2,7 @@
 // The herdr-vscode web server: static files from web/client and shared/, and a WebSocket JSON-RPC
 // endpoint (/rpc) that runs the Host calls of web/client/host-ws.js on host-node.js.
 // Every request needs the random token printed at start (kept in a cookie after the first visit),
-// a browser Origin must name this server, and it binds 127.0.0.1 unless --allow-remote is passed.
+// a browser Origin must name this server (a token-free server also refuses /rpc without Origin), and it binds 127.0.0.1 unless --allow-remote is passed.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -125,6 +125,11 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
   server.on("upgrade", (request, socket, head) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+    // RPC can run commands: without a token, only a browser page of this server (it sends Origin) may call it.
+    if (pathname === "/rpc" && !isAllowedOrigin(request.headers.origin, request.headers.host, { required: noToken })) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
+      return;
+    }
     if (pathname !== "/rpc" || !authorized(request).ok) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
       return;

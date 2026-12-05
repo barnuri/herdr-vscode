@@ -99,11 +99,12 @@ export function requestToken({ url, cookie = null, authorization = null }) {
 }
 
 // A browser always sends Origin on a WebSocket and on a cross-site fetch: it must name this server.
-// Non-browser clients (node, curl) send none; the token still guards them.
-/** @param {string | null | undefined} origin @param {string | null | undefined} hostHeader */
-export function isAllowedOrigin(origin, hostHeader) {
+// Non-browser clients (node, curl) send none; the token guards them. A token-free server has no such
+// guard, so its RPC endpoint passes `required: true` and refuses a request without Origin.
+/** @param {string | null | undefined} origin @param {string | null | undefined} hostHeader @param {{ required?: boolean }} [options] */
+export function isAllowedOrigin(origin, hostHeader, { required = false } = {}) {
   if (!origin) {
-    return true;
+    return !required;
   }
   try {
     return Boolean(hostHeader) && new URL(origin).host === hostHeader;

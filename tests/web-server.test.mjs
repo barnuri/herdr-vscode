@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { tmpdir } from "node:os";
-import { WebSocketServer } from "ws";
+import { WebSocket as WsClient, WebSocketServer } from "ws";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { connectWsHost } from "../web/client/host-ws.js";
@@ -61,6 +61,27 @@ test("the token in the URL sets the cookie and redirects; the cookie then serves
 test("a cross-site Origin gets 401 even with the token", async () => {
   const response = await fetch(`${server.origin}/`, { headers: { authorization: `Bearer ${server.token}`, origin: "http://evil.example" } });
   assert.equal(response.status, 401);
+});
+
+test("a token-free server refuses RPC without Origin or with a wrong Origin (403) and serves the right one", async () => {
+  const open = (/** @type {string | undefined} */ origin) =>
+    new Promise((resolve) => {
+      const socket = new WsClient(`ws://127.0.0.1:${unauthed.port}/rpc`, { headers: origin ? { origin } : {} });
+      socket.on("unexpected-response", (_request, response) => resolve(response.statusCode));
+      socket.on("open", () => {
+        socket.close();
+        resolve(101);
+      });
+      socket.on("error", () => {});
+    });
+  const unauthed = await startServer({ port: 0, noToken: true, settingsPath: path.join(work, "origin-settings.json") });
+  try {
+    assert.equal(await open(undefined), 403);
+    assert.equal(await open("http://evil.example"), 403);
+    assert.equal(await open(unauthed.origin), 101);
+  } finally {
+    await unauthed.close();
+  }
 });
 
 test("the WebSocket refuses a client without the token", async () => {
