@@ -11,7 +11,7 @@ function splitPath(filePath) {
 /** @param {import("./host.js").Host} host @param {{ repo: string }} options */
 export function createVm(host, { repo }) {
   const listeners = new Set();
-  const state = { repo, status: /** @type {any} */ (null), message: "", busy: false, error: /** @type {string | null} */ (null), diff: /** @type {any} */ (null), layout: /** @type {"split" | "inline"} */ ("inline") };
+  const state = { repo, status: /** @type {any} */ (null), message: "", busy: false, error: /** @type {string | null} */ (null), diff: /** @type {any} */ (null), layout: /** @type {"split" | "inline"} */ ("inline"), confirmCommit: false };
   const changed = () => listeners.forEach((listener) => listener());
 
   /** @param {string[]} args @param {boolean} [read] */
@@ -73,11 +73,19 @@ export function createVm(host, { repo }) {
         throw new Error("Type a commit message first.");
       }
       if (!state.status?.staged) {
-        await git(["add", "-A"]);
+        state.confirmCommit = true;
+        return;
       }
       await git(["commit", "-m", state.message]);
       state.message = "";
     }),
+    confirmStageAllCommit: () => step(async () => {
+      state.confirmCommit = false;
+      await git(["add", "-A"]);
+      await git(["commit", "-m", state.message]);
+      state.message = "";
+    }),
+    cancelCommit: () => { state.confirmCommit = false; changed(); },
     push: () => step(() => git(state.status?.upstream ? ["push"] : ["push", "-u", "origin", "HEAD"])),
     pull: () => step(() => git(["pull"])),
     openDiff: (filePath, staged) => step(() => loadDiff(filePath, staged)),
@@ -103,6 +111,7 @@ export function createVm(host, { repo }) {
     return {
       repo: current.repo.split("/").pop(), branch: status?.branch ?? null, ahead: status?.ahead ?? 0, behind: status?.behind ?? 0,
       busy: current.busy, error: current.error, message: current.message, primary,
+      confirm: current.confirmCommit ? { text: "No changes are staged. Stage all changes and commit?", ok: { action: "confirmStageAllCommit", label: "Stage All and Commit" }, cancel: { action: "cancelCommit", label: "Cancel" } } : null,
       groups: [
         { id: "index", label: "Staged Changes", actions: [{ id: "unstageAll", title: "Unstage All Changes", icon: "−" }], files: fileRows(true) },
         { id: "workingTree", label: "Changes", actions: [{ id: "stageAll", title: "Stage All Changes", icon: "+" }], files: fileRows(false) },

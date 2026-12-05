@@ -111,6 +111,11 @@ export function scmView(rows, toolbar = [], { title = true } = {}) {
       h("div", { class: "repo" }, [`${rows.repo ?? ""} · ${rows.branch ?? "(no branch)"}${rows.ahead ? ` ↑${rows.ahead}` : ""}${rows.behind ? ` ↓${rows.behind}` : ""}`]),
       h("textarea", { class: "message", placeholder: `Message (⌘Enter to commit on "${rows.branch ?? ""}")`, "data-input": "setMessage", value: rows.message ?? "" }),
       primary ? actionButton({ id: primary.action, title: primary.label, icon: primary.label, args: primary.args }, "primary") : null,
+      rows.confirm ? h("div", { class: "confirm" }, [
+        h("div", { class: "error" }, [rows.confirm.text]),
+        actionButton({ id: rows.confirm.ok.action, title: rows.confirm.ok.label, icon: rows.confirm.ok.label }, "primary"),
+        actionButton({ id: rows.confirm.cancel.action, title: rows.confirm.cancel.label, icon: rows.confirm.cancel.label }),
+      ]) : null,
       rows.error ? h("div", { class: "error" }, [rows.error]) : null,
       ...rows.groups.filter((/** @type {any} */ group) => group.files.length).map(groupView),
     ]),
