@@ -26,7 +26,7 @@
         "sleep 3"
       ],
       "steps": [
-        "scripts/web-do.sh count '#sidebar-body .repo-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row'",
         "scripts/web-do.sh text '#sidebar-body' web-pen-02"
       ],
       "expect": "Each row shows a repo name and counts such as ↑ ? ±.",
@@ -89,7 +89,7 @@
         "sleep 3"
       ],
       "steps": [
-        "scripts/web-do.sh count '#sidebar-body .repo-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row'",
         "scripts/web-shot.sh web-pen-06"
       ],
       "expect": "The Pending Repos activity icon badge equals the row count.",
@@ -123,7 +123,7 @@
         "sleep 3"
       ],
       "steps": [
-        "scripts/web-do.sh hover '#sidebar-body .repo-row'",
+        "scripts/web-do.sh hover '#sidebar-body .view-row'",
         "sleep 0.5",
         "scripts/web-shot.sh web-pen-08"
       ],

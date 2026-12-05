@@ -10,7 +10,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row'",
         "scripts/web-do.sh text '#sidebar-body' web-prj-01",
         "scripts/web-shot.sh web-prj-01"
       ],
@@ -27,12 +27,12 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' herdr",
+        "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' two",
         "sleep 1",
         "scripts/web-do.sh text '#sidebar-body' web-prj-02"
       ],
-      "expect": "Only rows with 'herdr' show.",
-      "judge": "pass if every row in web-prj-02.txt contains 'herdr' (case-insensitive), else fail",
+      "expect": "Only the fixture project 'two' shows (the fixture has projects one and two).",
+      "judge": "pass if web-prj-02.txt lists 'two' as a project row and does not list 'one' as a project row, else fail",
       "cleanup": []
     },
     {
@@ -46,7 +46,7 @@
       "steps": [
         "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' zzqq_none",
         "sleep 1",
-        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row'",
         "scripts/web-do.sh text '#sidebar-body' web-prj-03"
       ],
       "expect": "count is 0.",
@@ -65,7 +65,7 @@
         "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' zzqq_none",
         "scripts/web-do.sh fill '#sidebar-body input[aria-label=\"Filter projects\"]' ''",
         "sleep 1",
-        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row'",
         "scripts/web-do.sh text '#sidebar-body' web-prj-04"
       ],
       "expect": "count is back to the full number.",
@@ -96,7 +96,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh text '#sidebar-body .project-row' web-prj-06"
+        "scripts/web-do.sh text '#sidebar-body .view-row' web-prj-06"
       ],
       "expect": "The first row shows a name and a folder path.",
       "judge": "pass if web-prj-06.txt contains '/', else fail",
@@ -111,7 +111,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh hover '#sidebar-body .project-row'",
+        "scripts/web-do.sh hover '#sidebar-body .view-row'",
         "sleep 0.5",
         "scripts/web-shot.sh web-prj-07"
       ],
@@ -131,7 +131,7 @@
         "scripts/web-do.sh reload",
         "scripts/web-do.sh view projects",
         "sleep 2",
-        "scripts/web-do.sh count '#sidebar-body .project-row'",
+        "scripts/web-do.sh count '#sidebar-body .view-row'",
         "scripts/web-do.sh text '#sidebar-body' web-prj-08"
       ],
       "expect": "Rows show again.",

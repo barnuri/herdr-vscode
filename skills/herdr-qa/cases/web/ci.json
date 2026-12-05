@@ -77,10 +77,10 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh text '.ci-view .view-filters button:last-child' web-ci-07"
+        "scripts/web-do.sh text '.ci-view .view-filters button:nth-last-child(2)' web-ci-07"
       ],
-      "expect": "The branch filter shows main.",
-      "judge": "Pass if web-ci-07.txt contains only main. Otherwise fail.",
+      "expect": "The branch filter shows Branch: main (the second-to-last filter chip; the last chip is Everyone).",
+      "judge": "Pass if web-ci-07.txt is exactly 'Branch: main'. Otherwise fail.",
       "cleanup": []
     }
   ]
