@@ -1,8 +1,7 @@
 import { View } from "gpui-kit";
 import { TextareaState, InputState } from "gpui-base";
 import { props, checking, nextCommand, window } from "herdr";
-import { PollPacer } from "./poll-core.js";
-import { isGitWatched } from "./ws.js";
+import { PollPacer, configuredPollMs } from "./poll-core.js";
 import { panelMethods } from "./panel.js";
 import { diffMethods } from "./diff.js";
 import { diffConflictMethods } from "./diff-conflicts.js";
@@ -12,7 +11,7 @@ import { confirmMethods } from "./actions.js";
 import { loadIcons } from "./icons.js";
 import { RepoMenu } from "./repo-picker.js";
 import { ConfirmView } from "./ui.js";
-import { featureEnabled } from "./settings.js";
+import { featureEnabled, getSetting } from "./settings.js";
 import * as blockedHost from "herdr";
 import { blockedEditorNavigation, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { preparedReviewRuntime } from "./blocked-feature-wiring.js";
@@ -26,8 +25,6 @@ class HerdrVscodeChanges extends View {
   static REFRESH_MS = 10000;
   // An unchanged repo backs off to this; a slow git call stretches it further.
   static REFRESH_MAX_MS = 60000;
-  // The status bar watches the repo's <gitdir> and bump()s on commit, stage or checkout: the poll is a safety net.
-  static WATCHED_REFRESH_MS = 60000;
   static COMMAND_MS = 50;
   static VIEW_MODE = "view";
   static MESSAGE_ROWS = 1;
@@ -113,7 +110,7 @@ class HerdrVscodeChanges extends View {
   // unchanged or git is slow. A hidden window reads nothing.
   /** @param {any} cx @returns {void} */
   scheduleRefresh(cx) {
-    this.pollPacer.baseMs = isGitWatched(/** @type {any} */ (this).root) ? HerdrVscodeChanges.WATCHED_REFRESH_MS : HerdrVscodeChanges.REFRESH_MS;
+    this.pollPacer.baseMs = configuredPollMs(getSetting("polling", "sourceControlMs", HerdrVscodeChanges.REFRESH_MS), HerdrVscodeChanges.REFRESH_MS);
     this.pollPacer.maxMs = Math.max(this.pollPacer.baseMs, HerdrVscodeChanges.REFRESH_MAX_MS);
     cx.timer.after(this.pollPacer.nextMs(), (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
