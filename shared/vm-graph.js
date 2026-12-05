@@ -80,7 +80,7 @@ export function createVm(host, { repo }) {
   function rows(current) {
     const indexes = filterGraphCommits(current.commits, current.query);
     return {
-      repo: current.repo.split("/").pop(), all: current.all, query: current.query, busy: current.busy, error: current.error,
+      repo: current.repo ? current.repo.split("/").pop() : "No repository", all: current.all, query: current.query, busy: current.busy, error: current.error,
       commits: indexes.map((index) => {
         const commit = current.commits[index];
         return { ...commit, short: commit.hash.slice(0, 8), age: timeAgo(commit.at * 1000), labels: refLabels(commit.refs), lane: current.rows[index] };

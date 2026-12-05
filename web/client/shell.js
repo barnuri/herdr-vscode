@@ -192,7 +192,7 @@ async function mountView(id, target, extra = {}) {
   if (!view) { return null; }
   target.replaceChildren();
   const ctx = context(extra);
-  if (id === "changes" || id === "scm" || id === "graph" || id === "ci") {
+  if (id === "changes" || id === "scm" || id === "graph" || id === "history" || id === "ci") {
     ctx.repo = await resolveRepo();
   }
   return view.mount(target, ctx);

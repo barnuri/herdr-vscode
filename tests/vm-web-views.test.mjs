@@ -24,6 +24,13 @@ test("graph vm loads, filters and selects commits through a host", async () => {
   assert.equal(vm.rows(vm.state).selected.files[0].path, "src/a.js");
 });
 
+test("graph vm rows render without a repo instead of throwing", () => {
+  const vm = createGraphVm(createFakeHost(), { repo: undefined });
+  const model = vm.rows(vm.state);
+  assert.equal(model.repo, "No repository");
+  assert.deepEqual(model.commits, []);
+});
+
 test("ci vm resolves GitHub and loads runs and jobs through a host", async () => {
   const host = createFakeHost({ settings: { ci: { mine: true, filter: "all" } }, exec: (_command, args) => {
     if (args.includes("remote") && args.includes("get-url")) return { stdout: "git@github.com:owner/repo.git\n" };
