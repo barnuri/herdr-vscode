@@ -145,6 +145,22 @@ export function matchPath(path, query, alsoName = "") {
   return { score, at: [...at].sort((a, b) => a - b) };
 }
 
+// A command matches on its label and on its mod.json `words`; only label letters are highlighted.
+// A match on the label alone ranks above one that needs the words, and the whole query inside the
+// label ranks above scattered words: "Tasks: Run Task" finds "Tasks: Run Task..." before "Tasks: Run Test Task".
+const COMMAND_LABEL_BONUS = 20000;
+const COMMAND_PHRASE_BONUS = 20000;
+/** @param {{label: string, words?: string}} command @param {string} text @returns {{score: number, at: number[]}|null} */
+export function matchCommand(command, text) {
+  const inLabel = matchPath(command.label, text);
+  if (inLabel) {
+    const phrase = command.label.toLowerCase().includes(text.trim().toLowerCase());
+    return { score: inLabel.score + COMMAND_LABEL_BONUS + (phrase ? COMMAND_PHRASE_BONUS : 0), at: inLabel.at };
+  }
+  const found = matchPath(`${command.label} ${command.words ?? ""}`, text);
+  return found && { score: found.score, at: found.at.filter((index) => index < command.label.length) };
+}
+
 // Paths are lowercased once here, every file gets a cheap score (no positions), and only the
 // best `limit` get their matched letters (matchPath).
 /** @param {FileItem[]} items */

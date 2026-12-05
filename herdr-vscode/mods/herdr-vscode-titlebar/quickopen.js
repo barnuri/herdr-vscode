@@ -6,7 +6,7 @@ import { toast } from "./log.js";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
 import { spaceFor } from "./projects-web-core.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands, withoutMissingRecent, mergeRecent, withRecentFolder, RECENT_FOLDERS_KEY } from "./quickopen-core.js";
+import { rankFiles, matchPath, matchCommand, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands, withoutMissingRecent, mergeRecent, withRecentFolder, RECENT_FOLDERS_KEY } from "./quickopen-core.js";
 import { paletteAction, parseManifests } from "./keybindings-core.js";
 import { grepArgs, parseGrep, matchSnippet, searchExcludeMap } from "./search-core.js";
 import { CHECK_SIBLINGS_SCRIPT, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
@@ -155,11 +155,6 @@ const SYMBOL_LOOK = {
 };
 const DEFAULT_SYMBOL_LOOK = ["•", "muted"];
 
-// A command matches on its label and on its mod.json `words`; only label letters are highlighted.
-const matchCommand = (/** @type {any} */ command, /** @type {string} */ text) => {
-  const found = matchPath(`${command.label} ${command.words ?? ""}`, text);
-  return found && { score: found.score, at: found.at.filter((/** @type {number} */ index) => index < command.label.length) };
-};
 const sameFile = (/** @type {any} */ a, /** @type {any} */ b) => (a.root.on ?? a.on ?? null) === (b.root.on ?? b.on ?? null) && a.root.path === b.root.path && a.rel === b.rel;
 const plain = (/** @type {any} */ text) => [{ text, hit: false }];
 const note = (/** @type {any} */ text, /** @type {any} */ desc = []) => [{ kind: "note", key: "n", label: plain(text), desc }];
