@@ -8,7 +8,7 @@ import { blameStatusText } from "./gitops-c3-core.js";
 import { parseLog, LOG_FORMAT, parseHunks } from "./git-core.js";
 import { LexCache, syntaxColors, editorSyntax } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, Message, codeFont, codeSize, codeLineHeight, codeWrap, tint } from "./ui.js";
-import { editorLine, fileEditors, filePaneIdentity, keptTabs, recordEditorLocation, updateFileEditor, showInViewer, viewerValue } from "./tabs.js";
+import { editorLine, fileEditors, filePaneIdentity, keptTabs, recordEditorLocation, updateFileEditor, showInViewer, viewerValue, createFileEditor } from "./tabs.js";
 import { resourceKey } from "./editor-tabs-core.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, filePreviewKind, isCurrentPreview, previewEditability, previewTextResult, windowDeactivated } from "./fileops-core.js";
@@ -1567,7 +1567,17 @@ export const previewMethods = /** @type {any} */ ({
         .when(Boolean(resourceKey(this.file) && this.editorPane && !fileEditors()[this.editorPane]?.isolated), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "lock", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
       .when(showsCode && real, (el) => this.codeTools(t, el))
       .when(Boolean(this.editor), (el) => this.editTools(t, el))
-      .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: "Open Externally", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })));
+      .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: "Open Externally", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })))
+      .when(real, (el) => el.child(IconButton({ id: "pv-side", icon: "file", label: "Open Preview to the Side", onClick: (cx) => this.openToSide(file, cx), size: 22 })));
+  },
+
+  // Open Preview to the Side: the same file in a new pane to the right of this one.
+  openToSide(/** @type {any} */ file, /** @type {any} */ cx) {
+    const value = { root: file.root, on: file.on ?? null, rel: file.rel };
+    cx.spawn(async () => {
+      const pane = this.editorPane ?? undefined;
+      await createFileEditor("pane.split", { direction: "right", pane }, { file: value, fixed: true, managed: true }, { value, preview: false });
+    });
   },
 
   // The selected line's full blame, like GitLens' current-line annotation.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hashText, historyDir, entryFile, newEntryId, parseHistoryIndex, stringifyHistoryIndex, addHistoryEntry, mergeTimeline, sourceLabel } from "../shared/history-core.js";
+import { hashText, historyDir, entryFile, newEntryId, parseHistoryIndex, stringifyHistoryIndex, addHistoryEntry, mergeTimeline, sourceLabel, filterTimeline } from "../shared/history-core.js";
 
 test("hashText/historyDir: stable folder per file path (GH-04)", () => {
   assert.equal(hashText("abc"), hashText("abc"));
@@ -39,4 +39,12 @@ test("mergeTimeline: commits (seconds) and saves (ms), newest first", () => {
   assert.deepEqual(rows.map((row) => row.type), ["local", "commit", "local"]);
   assert.equal(sourceLabel("autosave"), "File Auto Saved");
   assert.equal(sourceLabel("?"), "File Saved");
+});
+
+test("filterTimeline: All keeps every row, Commits and Local saves keep one type (G60)", () => {
+  const rows = [{ type: "local", entry: {} }, { type: "commit", commit: {} }, { type: "local", entry: {} }];
+  assert.equal(filterTimeline(rows, "all"), rows);
+  assert.deepEqual(filterTimeline(rows, "commit").map((row) => row.type), ["commit"]);
+  assert.deepEqual(filterTimeline(rows, "local").map((row) => row.type), ["local", "local"]);
+  assert.equal(filterTimeline(rows, "unknown"), rows);
 });
