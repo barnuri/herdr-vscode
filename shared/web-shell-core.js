@@ -5,6 +5,7 @@
 /** @typedef {{ id: string, title: string, icon: string }} ActivityView */
 /** @typedef {{ view: string, sidebar: boolean, panel: boolean, panelView: string }} ShellState */
 
+// Run and Debug and Extensions are not listed: both are Blocked in the roadmap (DB-01, XT-02) and the web has no view for them.
 /** @type {readonly ActivityView[]} */
 export const ACTIVITY_VIEWS = Object.freeze([
   { id: "explorer", title: "Explorer", icon: "📄" },
@@ -12,7 +13,6 @@ export const ACTIVITY_VIEWS = Object.freeze([
   { id: "scm", title: "Source Control", icon: "⑂" },
   { id: "graph", title: "Git History", icon: "⎇" },
   { id: "ci", title: "CI / CD", icon: "◉" },
-  { id: "debug", title: "Run and Debug", icon: "▷" },
   { id: "browser", title: "Browser", icon: "◎" },
   { id: "chat", title: "Chat", icon: "✦" },
   { id: "running", title: "Running", icon: "▶" },
@@ -20,8 +20,12 @@ export const ACTIVITY_VIEWS = Object.freeze([
   { id: "projects", title: "Projects", icon: "P" },
   { id: "pending", title: "Pending Repos", icon: "!" },
   { id: "updates", title: "Updates", icon: "↑" },
-  { id: "extensions", title: "Extensions", icon: "⊞" },
 ]);
+
+// The activity bar buttons of the web shell, in order. "changes" is the Source Control button (see activityButtonOf).
+// Every ACTIVITY_VIEWS entry has a button here: tests/web-shell.test.mjs checks it.
+/** @type {readonly string[]} */
+export const WEB_ACTIVITY_BAR = Object.freeze(["explorer", "search", "changes", "graph", "ci", "browser", "chat", "running", "scripts", "projects", "pending", "updates"]);
 
 /** @type {readonly { id: string, title: string }[]} */
 export const PANEL_VIEWS = Object.freeze([
@@ -31,8 +35,9 @@ export const PANEL_VIEWS = Object.freeze([
   { id: "ports", title: "Ports" },
 ]);
 
-/** @returns {ShellState} */
-export const initialShell = () => ({ view: "explorer", sidebar: true, panel: true, panelView: "terminal" });
+// A compact (phone) screen starts with the side bar hidden: the side bar covers the whole editor there, tab strip included.
+/** @param {boolean} [compact] @returns {ShellState} */
+export const initialShell = (compact = false) => ({ view: "explorer", sidebar: !compact, panel: true, panelView: "terminal" });
 
 // Several view ids open the same view as one activity bar button (Source Control, Git History, Explorer).
 const ACTIVITY_BUTTON_OF_VIEW = Object.freeze({ scm: "changes", history: "graph", workspace: "explorer" });

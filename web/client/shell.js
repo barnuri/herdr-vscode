@@ -1,6 +1,6 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { READ, parseStatus } from "/shared/git-core.js";
-import { activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
+import { WEB_ACTIVITY_BAR, activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { activityModel } from "/shared/web-mods-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createEditorGroupsVm, diffTab } from "/shared/web-views-core.js";
@@ -16,7 +16,13 @@ const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
 // The Keyboard Shortcuts editor view lives here, next to the commands it lists.
 const SHORTCUTS_VIEW = Object.freeze({ id: "keyboard-shortcuts", title: "Keyboard Shortcuts", icon: "search", area: "editor", mount: mountKeyboardShortcuts });
-const viewById = (id) => (id === SHORTCUTS_VIEW.id ? SHORTCUTS_VIEW : indexedViewById(id));
+// The Chat sidebar view lists the agent sessions among the terminals and shows the transcript of one.
+const CHAT_VIEW = Object.freeze({ id: "chat", title: "Chat", icon: "output", area: "activity", mount: (target) => mountChat(target) });
+const shellViews = Object.freeze({ [SHORTCUTS_VIEW.id]: SHORTCUTS_VIEW, [CHAT_VIEW.id]: CHAT_VIEW });
+const viewById = (id) => shellViews[id] ?? indexedViewById(id);
+// The Browser view is an editor tab in views/index.js, with the CI icon: the bar shows its own icon.
+const BAR_ICONS = Object.freeze({ browser: "ports" });
+const isCompact = () => matchMedia("(max-width: 720px)").matches;
 const setViewportHeight = () => document.documentElement.style.setProperty("--vh", `${window.innerHeight * 0.01}px`);
 const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 setViewportHeight();
@@ -45,7 +51,7 @@ const connectHost = () => connectWsHost(socketUrl, {
 const host = await connectHost();
 reconnectHost = () => host.reconnect();
 const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
-let shell = initialShell();
+let shell = initialShell(isCompact());
 let terminals = [];
 let active = null;
 let line = emptyLine();
@@ -202,7 +208,7 @@ function openQuickOpen(seed) {
 
 function openFile(file) {
   const tab = editorGroups.open(file);
-  update(showFile(shell, matchMedia("(max-width: 720px)").matches));
+  update(showFile(shell, isCompact()));
   void renderGroup(editorGroups.owner(tab.id), tab);
 }
 
@@ -308,14 +314,13 @@ async function refreshScmBadge() {
 
 function renderActivity() {
   const activity = element("activitybar");
-  const entries = ["explorer", "search", "changes", "graph", "ci", "running", "scripts", "projects", "pending", "updates"]
-    .map((id) => viewById(id));
+  const entries = WEB_ACTIVITY_BAR.map((id) => viewById(id));
   const openButton = shell.sidebar ? activityButtonOf(shell.view) : null;
   const badges = activityModel(host, scmLive).badges;
   activity.replaceChildren(...entries.filter(Boolean).map((view) => {
     const selected = openButton === view.id;
     const button = createElement("button", selected ? "active" : "");
-    button.append(icon(view.icon, { size: 24 }));
+    button.append(icon(BAR_ICONS[view.id] ?? view.icon, { size: 24 }));
     // "changes" is the Source Control view; its badge comes from the change count.
     const count = view.id === "changes" ? badges.scm : null;
     if (count) {
@@ -442,7 +447,7 @@ function update(next) {
 }
 
 function showPanel(view) {
-  update(showPanelView(shell, view, matchMedia("(max-width: 720px)").matches));
+  update(showPanelView(shell, view, isCompact()));
 }
 
 async function command(action) {
@@ -458,6 +463,53 @@ function newUntitled() {
   host.shared.set(UNTITLED_COUNTER_KEY, number);
   const name = `${UNTITLED_PREFIX}${number}`;
   openFile({ id: `untitled:${name}`, rel: name, title: name, untitled: true, view: "files" });
+}
+
+// Chat: one button per agent session, the transcript of the chosen one (refreshed every 2 s), and the
+// agent commands. "New chat" opens the configured agent in a terminal.
+function mountChat(target) {
+  const toolbar = createElement("div", "view-toolbar");
+  const newChat = createElement("button", "", "New chat");
+  newChat.addEventListener("click", () => void openAgent().catch((error) => { status = String(error instanceof Error ? error.message : error); }));
+  toolbar.append(newChat);
+  const list = createElement("div", "view-list");
+  const actions = createElement("div", "view-toolbar");
+  const log = createElement("pre", "chat-transcript");
+  const container = createElement("div", "mod-view");
+  container.append(toolbar, list, actions, log);
+  target.append(container);
+  let chosen = null;
+  let signature = "";
+  const draw = (sessions) => {
+    const next = JSON.stringify([sessions, chosen]);
+    if (next === signature) { return; }
+    signature = next;
+    list.replaceChildren(...(sessions.length ? sessions.map((session) => {
+      const button = createElement("button", "", `${session.title} · ${session.harness}${session.cwd ? ` · ${session.cwd.split("/").pop()}` : ""}`);
+      button.setAttribute("aria-pressed", String(session.address === chosen));
+      button.addEventListener("click", () => { chosen = session.address; void tick(); });
+      return button;
+    }) : [createElement("div", "view-empty", "No agent sessions. Open one with New chat.")]));
+    actions.replaceChildren(...(chosen ? ["model", "sessions", "tools", "review"].map((name) => {
+      const button = createElement("button", "", name[0].toUpperCase() + name.slice(1));
+      button.addEventListener("click", () => { select(chosen); void agentCommand(name); });
+      return button;
+    }) : []));
+  };
+  let stopped = false;
+  async function tick() {
+    const sessions = agentSessions(terminals);
+    if (chosen && !sessions.some((session) => session.address === chosen)) { chosen = null; }
+    chosen ??= sessions[0]?.address ?? null;
+    draw(sessions);
+    if (!chosen) { log.textContent = ""; return; }
+    const address = chosen;
+    const screen = await rpc("terminals.read", { address }).catch(() => "");
+    if (!stopped && address === chosen) { log.textContent = sessionHistory(screen).join("\n"); }
+  }
+  void tick();
+  const timer = setInterval(() => void tick(), POLL_LIST_MS);
+  return () => { stopped = true; clearInterval(timer); target.replaceChildren(); };
 }
 
 function renderTerminalList() {

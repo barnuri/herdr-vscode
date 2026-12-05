@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
-import { ACTIVITY_VIEWS, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { ACTIVITY_VIEWS, WEB_ACTIVITY_BAR, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("controlKey names control characters and leaves printable ones", () => {
@@ -229,4 +229,19 @@ test("activityButtonOf maps every open view id to the button that marks it", () 
   assert.equal(activityButtonOf("workspace"), "explorer");
   assert.equal(activityButtonOf("search"), "search");
   assert.equal(activityButtonOf("unknown-view"), "unknown-view");
+});
+
+test("every activity view has a web activity bar button", () => {
+  for (const view of ACTIVITY_VIEWS) {
+    assert.ok(WEB_ACTIVITY_BAR.includes(activityButtonOf(view.id)), `${view.id} has no activity bar button`);
+  }
+  assert.equal(new Set(WEB_ACTIVITY_BAR).size, WEB_ACTIVITY_BAR.length);
+  for (const id of ["browser", "chat"]) { assert.ok(WEB_ACTIVITY_BAR.includes(id)); }
+  assert.ok(!ACTIVITY_VIEWS.some((view) => view.id === "debug" || view.id === "extensions"), "Blocked views are not listed");
+});
+
+test("a compact screen starts with the side bar hidden so the editor and tab strip show", () => {
+  assert.equal(initialShell().sidebar, true);
+  assert.deepEqual(initialShell(true), { ...initialShell(), sidebar: false });
+  assert.equal(clickActivity(initialShell(true), "explorer").sidebar, true);
 });
