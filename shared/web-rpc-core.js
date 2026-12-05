@@ -1,6 +1,7 @@
 // Pure helpers of the web server (web/server) and its client proxy (web/client/host-ws.js):
 // token and Origin checks, bind address rules, static path mapping and the JSON-RPC message shapes.
 // No node or browser imports, so node tests cover it.
+import { dropPlan, renameSteps, trashTargets } from "./fileops-core.js";
 
 export const TOKEN_COOKIE = "herdr_vscode_token";
 export const DEFAULT_PORT = 7878;
@@ -217,4 +218,122 @@ export function parseRequest(text) {
     return { error: rpcError(id, METHOD_NOT_FOUND, `unknown method ${message.method}`) };
   }
   return { request: rpcRequest(id, message.method, params) };
+}
+
+// ---- Web Explorer file operations (web/client/views/workspace.js) ----
+// The web client runs them with `host.exec` (mkdir, touch, mv, trash) in the root folder. These helpers
+// plan each one and refuse a path that is not inside an Explorer root.
+
+/** @typedef {{ path: string, on?: string | null }} FileRoot */
+
+// The root that holds `path` (the root folder itself only with `allowRoot`), or null: a relative path,
+// a `.` or `..` segment, a NUL, a root on another machine and a path outside every root all give null.
+/** @param {unknown} path @param {FileRoot[] | null | undefined} roots @param {{ allowRoot?: boolean }} [options] @returns {FileRoot | null} */
+export function rootHolding(path, roots, { allowRoot = false } = {}) {
+  if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0")) {
+    return null;
+  }
+  const parts = path.slice(1).split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) {
+    return null;
+  }
+  for (const root of roots ?? []) {
+    const base = String(root?.path ?? "").replace(/\/+$/, "");
+    if (!base || root.on) {
+      continue;
+    }
+    if ((allowRoot && path === base) || path.startsWith(`${base}/`)) {
+      return root;
+    }
+  }
+  return null;
+}
+
+const nameOfPath = (/** @type {string} */ path) => path.slice(path.lastIndexOf("/") + 1);
+const parentOfPath = (/** @type {string} */ path) => path.slice(0, path.lastIndexOf("/"));
+
+// New file or folder named `name` (may hold folders: "a/b.txt") inside `dir`. `exists(path)` says what is on disk:
+// `outer` is the outermost path the operation creates, which Undo trashes.
+/** @param {{ dir: string, name: unknown, kind: "file" | "folder", roots: FileRoot[], exists?: (path: string) => boolean }} request */
+export function newEntryPlan({ dir, name, kind, roots, exists = () => false }) {
+  const rel = String(name ?? "").trim();
+  const parts = rel.split("/");
+  if (!rel || rel.startsWith("/") || parts.some((part) => part === "" || part === "." || part === "..")) {
+    return { error: kind === "file" ? "Enter a file name, such as file.ts or folder/file.ts." : "Enter a folder name, such as folder/subfolder." };
+  }
+  if (!rootHolding(dir, roots, { allowRoot: true })) {
+    return { error: `${dir} is outside the workspace folders.` };
+  }
+  const target = `${dir}/${rel}`;
+  if (exists(target)) {
+    return { error: `${rel} already exists.` };
+  }
+  let outer = target;
+  for (let index = 0; index < parts.length; index++) {
+    const candidate = `${dir}/${parts.slice(0, index + 1).join("/")}`;
+    if (!exists(candidate)) {
+      outer = candidate;
+      break;
+    }
+  }
+  const steps = kind === "file"
+    ? [{ cmd: "mkdir", args: ["-p", parentOfPath(target)] }, { cmd: "touch", args: [target] }]
+    : [{ cmd: "mkdir", args: ["-p", target] }];
+  return { target, outer, steps, label: kind === "file" ? "New File" : "New Folder", done: `Created ${rel}` };
+}
+
+// Rename `path` to `name` (a single name) inside its own folder. `names` = what that folder holds now.
+/** @param {{ path: string, name: unknown, roots: FileRoot[], names?: Iterable<string> }} request */
+export function renamePlan({ path, name, roots, names = [] }) {
+  const next = String(name ?? "").trim();
+  if (!rootHolding(path, roots)) {
+    return { error: `${path} is outside the workspace folders.` };
+  }
+  if (!next || next === "." || next === ".." || next.includes("/") || next.includes("\0")) {
+    return { error: "Enter a name without a slash." };
+  }
+  if (next === nameOfPath(path)) {
+    return { skip: true };
+  }
+  const caseOnly = nameOfPath(path).toLowerCase() === next.toLowerCase();
+  if (!caseOnly && new Set(names).has(next)) {
+    return { error: `${next} already exists.` };
+  }
+  return { target: `${parentOfPath(path)}/${next}`, steps: renameSteps(path, next), label: "Rename", done: `Renamed to ${next}` };
+}
+
+// Delete (to the Trash): drops paths outside the roots and the roots themselves, and paths inside another listed path.
+/** @param {{ paths: string[], roots: FileRoot[] }} request */
+export function deletePlan({ paths, roots }) {
+  const unique = [...new Set(paths)];
+  const allowed = trashTargets(unique.filter((path) => rootHolding(path, roots)));
+  return { paths: allowed, refused: unique.filter((path) => !rootHolding(path, roots)) };
+}
+
+// Move `sources` into the folder `targetDir` (names = what it holds now). A name that is taken is refused, not replaced.
+/** @param {{ sources: string[], targetDir: string, roots: FileRoot[], names?: Iterable<string> }} request */
+export function movePlan({ sources, targetDir, roots, names = [] }) {
+  if (!rootHolding(targetDir, roots, { allowRoot: true })) {
+    return { error: `${targetDir} is outside the workspace folders.`, moves: [], rejected: [] };
+  }
+  const unique = [...new Set(sources)];
+  const plan = dropPlan(unique.filter((source) => rootHolding(source, roots)), targetDir, { names });
+  const refused = unique.filter((source) => !rootHolding(source, roots)).map((from) => ({ from, reason: "outside the workspace folders" }));
+  const taken = plan.conflicts.map((move) => ({ from: move.from, reason: `${nameOfPath(move.to)} already exists` }));
+  const moves = plan.moves.filter((move) => !move.conflict);
+  return {
+    moves: moves.map(({ from, to }) => ({ from, to })),
+    rejected: [...refused, ...plan.rejected, ...taken],
+    steps: moves.map((move) => ({ cmd: "mv", args: ["-n", move.from, move.to] })),
+  };
+}
+
+// The root an Undo journal entry works in, or null when it would touch a path outside the roots. A copy or new
+// item is trashed from its `to`; a move, rename or delete puts each item back at its `from`. The entry comes from
+// shared state, so it is checked like any other path.
+/** @param {{ moves?: { from?: string, to: string }[], copy?: boolean } | null | undefined} entry @param {FileRoot[]} roots @returns {FileRoot | null} */
+export function undoRoot(entry, roots) {
+  const moves = entry?.moves ?? [];
+  const found = moves.map((move) => rootHolding(entry?.copy ? move.to : move.from, roots));
+  return moves.length && found.every(Boolean) ? found[0] : null;
 }
