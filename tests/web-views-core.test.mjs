@@ -399,3 +399,49 @@ test("tabs vm keeps an untitled tab with its own title", () => {
   assert.equal(tab.untitled, true);
   assert.equal(tab.path, undefined);
 });
+
+const wsText = `{
+  // VS Code comments are allowed
+  "folders": [{ "path": "../a" }, { "path": "../b", "name": "Bee" }],
+}`;
+
+test("workspace vm opens a .code-workspace file as the Explorer roots", async () => {
+  const host = createFakeHost({ files: { "/ws/x.code-workspace": wsText, "/a/f.txt": "", "/b/g.txt": "" } });
+  const vm = createWorkspaceVm(host);
+  await vm.openWorkspace("/ws/x.code-workspace");
+  assert.deepEqual(vm.state.roots.map((item) => [item.name, item.path]), [["a", "/a"], ["Bee", "/b"]]);
+  assert.equal(host.shared.get("herdr-vscode.workspace").name, "x");
+  assert.equal(host.shared.get("herdr-vscode.workspace").file, "/ws/x.code-workspace");
+  await assert.rejects(vm.openWorkspace("/ws/missing.code-workspace"), /not found/);
+  await assert.rejects(vm.openWorkspace("/ws/a.json"), /not a \.code-workspace/);
+  await assert.rejects(vm.openWorkspace("x.code-workspace"), /absolute/);
+});
+
+test("workspace vm adds a folder to the open workspace file and keeps the other entries", async () => {
+  const host = createFakeHost({ files: { "/ws/x.code-workspace": wsText, "/a/f.txt": "", "/b/g.txt": "", "/c/h.txt": "" } });
+  const vm = createWorkspaceVm(host);
+  await vm.openWorkspace("/ws/x.code-workspace");
+  await vm.addFolder("/c/");
+  const saved = JSON.parse(await host.fs.read("/ws/x.code-workspace"));
+  assert.deepEqual(saved.folders, [{ path: "../a" }, { path: "../b", name: "Bee" }, { path: "../c" }]);
+  assert.deepEqual(vm.state.roots.map((item) => item.path), ["/a", "/b", "/c"]);
+  await assert.rejects(vm.addFolder("/c"), /already in the workspace/);
+  await assert.rejects(vm.addFolder("/nope"), /not a folder/);
+});
+
+test("workspace vm adds folders to an untitled workspace, then saves it as a file", async () => {
+  const host = createFakeHost({ shared: { "herdr-vscode.workspace": { roots: [root] } }, files: { "/repo/a.txt": "", "/other/b.txt": "" } });
+  const vm = createWorkspaceVm(host);
+  await vm.addFolder("/other");
+  assert.deepEqual(vm.state.roots.map((item) => item.path), ["/repo", "/other"]);
+  assert.equal(host.shared.get("herdr-vscode.workspace").file, null);
+  const saved = await vm.saveWorkspaceAs("/repo/my.code-workspace");
+  assert.equal(saved.exists, false);
+  assert.deepEqual(JSON.parse(await host.fs.read("/repo/my.code-workspace")), { folders: [{ path: "." }, { path: "../other" }], settings: {} });
+  assert.equal(host.shared.get("herdr-vscode.workspace").file, "/repo/my.code-workspace");
+  assert.equal(host.shared.get("herdr-vscode.workspace").name, "my");
+  const again = await vm.saveWorkspaceAs("/repo/my.code-workspace");
+  assert.equal(again.exists, true);
+  assert.equal((await vm.saveWorkspaceAs("/repo/my.code-workspace", { overwrite: true })).exists, false);
+  await assert.rejects(vm.saveWorkspaceAs("/repo/my.json"), /not a \.code-workspace/);
+});

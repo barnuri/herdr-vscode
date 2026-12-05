@@ -3,8 +3,12 @@ import { buildPattern, replaceAll } from "./find-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles, rankFiles } from "./quickopen-core.js";
 import { normalizeEncoding } from "./encoding-core.js";
 import { AUTOSAVE_AFTER_DELAY, AUTOSAVE_DELAY_MS, AUTOSAVE_ON_FOCUS_CHANGE, autoSaveMode } from "./fileops-core.js";
+import { parseJsonc } from "./jsonc.js";
+import { editFolders, folderEntry, parentOf, rootsFromWorkspace, stringifyWorkspace, workspaceName } from "./ws-core.js";
 
 const WORKSPACE_KEY = "herdr-vscode.workspace";
+const WORKSPACE_FILE = /\.code-workspace$/;
+const UNTITLED_WORKSPACE = "Untitled (Workspace)";
 const ACTIVE_KEY = "herdr-vscode.active";
 const TABS_KEY = "herdr-vscode.web.tabs";
 const FILES_MOD = "herdr-vscode-files";
@@ -55,6 +59,24 @@ function createModel(initialState) {
   return model;
 }
 
+/** @param {unknown} value @param {string} what */
+function absolutePath(value, what) {
+  const path = String(value ?? "").trim().replace(/(?<=.)\/+$/, "");
+  if (!path.startsWith("/")) {
+    throw new Error(`${what} needs an absolute path (starting with /).`);
+  }
+  return path;
+}
+
+/** @param {unknown} value */
+function workspaceFilePath(value) {
+  const file = absolutePath(value, "A workspace file");
+  if (!WORKSPACE_FILE.test(file)) {
+    throw new Error(`${file} is not a .code-workspace file.`);
+  }
+  return file;
+}
+
 export function createWorkspaceVm(host) {
   const model = createModel({ roots: rootsFromHost(host), entries: new Map(), expanded: new Set(), selected: null, error: "" });
 
@@ -90,7 +112,78 @@ export function createWorkspaceVm(host) {
     return file;
   }
 
-  return Object.assign(model, { refresh, load, toggle, select });
+  /** @param {string} file @returns {Promise<{ text: string, json: any }>} */
+  async function readWorkspaceFile(file) {
+    const text = await host.fs.read(file);
+    if (text === null) {
+      throw new Error(`${file} was not found.`);
+    }
+    try {
+      return { text, json: parseJsonc(text) };
+    } catch {
+      throw new Error(`${file} is not valid JSON.`);
+    }
+  }
+
+  async function publish(workspace) {
+    host.shared.set(WORKSPACE_KEY, workspace);
+    await refresh();
+    return workspace;
+  }
+
+  // Opens a .code-workspace file: its folders become the Explorer roots.
+  async function openWorkspace(fileInput) {
+    const file = workspaceFilePath(fileInput);
+    const { json } = await readWorkspaceFile(file);
+    const roots = rootsFromWorkspace(file, json);
+    if (!roots.length) {
+      throw new Error(`${file} has no folders.`);
+    }
+    return publish({ file, name: workspaceName(file), roots });
+  }
+
+  // Adds a folder to the open workspace. With a workspace file, the file is edited (only the
+  // folders list changes); without one, the roots stay in the Explorer until Save As.
+  async function addFolder(folderInput) {
+    const folder = absolutePath(folderInput, "A folder");
+    await host.fs.list(folder).catch(() => {
+      throw new Error(`${folder} is not a folder.`);
+    });
+    const current = host.shared.get(WORKSPACE_KEY);
+    const roots = rootsFromHost(host);
+    if (roots.some((root) => root.path === folder)) {
+      throw new Error(`${folder} is already in the workspace.`);
+    }
+    if (current?.file) {
+      const { text, json } = await readWorkspaceFile(current.file);
+      const next = editFolders(json, parentOf(current.file), { type: "add", paths: [folder] });
+      await host.fs.write(current.file, stringifyWorkspace(next), text);
+      return publish({ file: current.file, name: workspaceName(current.file), roots: rootsFromWorkspace(current.file, next) });
+    }
+    const name = current?.name ?? UNTITLED_WORKSPACE;
+    return publish({ file: null, name, roots: [...roots, { name: rootName(folder), path: folder, on: null }] });
+  }
+
+  // Writes the current roots to a .code-workspace file and makes it the open workspace.
+  // An existing file is replaced only with { overwrite: true }; the result then has `exists`.
+  async function saveWorkspaceAs(fileInput, { overwrite = false } = {}) {
+    const file = workspaceFilePath(fileInput);
+    const roots = rootsFromHost(host);
+    if (!roots.length) {
+      throw new Error("There are no folders to save.");
+    }
+    const previous = await host.fs.read(file);
+    if (previous !== null && !overwrite) {
+      return { exists: true, file };
+    }
+    const dir = parentOf(file);
+    const json = { folders: roots.map((root) => folderEntry(dir, root.path, root.name)), settings: {} };
+    await host.fs.write(file, stringifyWorkspace(json), previous);
+    const workspace = await publish({ file, name: workspaceName(file), roots: rootsFromWorkspace(file, json) });
+    return { exists: false, file, workspace };
+  }
+
+  return Object.assign(model, { refresh, load, toggle, select, openWorkspace, addFolder, saveWorkspaceAs });
 }
 
 // The file view rebuilds its DOM only when this key changes. A key press changes

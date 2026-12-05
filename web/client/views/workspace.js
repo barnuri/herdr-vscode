@@ -170,6 +170,61 @@ export function mountWorkspace(element, context) {
     });
   }
 
+  // Workspace commands: the file or folder is typed as an absolute path (the web has no native picker).
+  async function openWorkspace() {
+    const file = window.prompt("Open workspace file (absolute path to a .code-workspace)");
+    if (file === null) {
+      return;
+    }
+    await attempt("Workspace not opened", async () => {
+      const workspace = await vm.openWorkspace(file);
+      say(`Opened ${workspace.name}`, `${workspace.roots.length} folders`, "success");
+    });
+  }
+
+  async function addFolder() {
+    const folder = window.prompt("Add folder to workspace (absolute path)");
+    if (folder === null) {
+      return;
+    }
+    await attempt("Folder not added", async () => {
+      const workspace = await vm.addFolder(folder);
+      say(workspace.file ? `Added to ${workspace.name}` : "Added to the workspace", folder.trim(), "success");
+    });
+  }
+
+  async function saveWorkspace() {
+    const current = host.shared.get("herdr-vscode.workspace");
+    const file = window.prompt("Save workspace as (absolute path ending in .code-workspace)", current?.file ?? "");
+    if (file === null) {
+      return;
+    }
+    await attempt("Workspace not saved", async () => {
+      let result = await vm.saveWorkspaceAs(file);
+      if (result.exists) {
+        if (!window.confirm(`${result.file} exists. Replace it?`)) {
+          return;
+        }
+        result = await vm.saveWorkspaceAs(file, { overwrite: true });
+      }
+      say(`Saved ${result.workspace.name}`, result.file, "success");
+    });
+  }
+
+  function appendToolbar() {
+    const bar = document.createElement("div");
+    bar.className = "workspace-toolbar";
+    bar.style.cssText = "display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px";
+    for (const [label, run] of [["Open Workspace…", openWorkspace], ["Add Folder…", addFolder], ["Save Workspace As…", saveWorkspace]]) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.style.cssText = "min-height:28px;padding:4px 8px";
+      button.addEventListener("click", () => void run());
+      bar.append(button);
+    }
+    element.append(bar);
+  }
+
   // The context menu of an Explorer row (`path` is the row's absolute path, `dir` whether it is a folder)
   // or of a root heading (`root` set).
   function openMenu(event, { path, dir, root = false }) {
@@ -237,6 +292,7 @@ export function mountWorkspace(element, context) {
 
   const render = (state) => {
     element.replaceChildren();
+    appendToolbar();
     if (state.error) {
       const error = document.createElement("p");
       error.className = "view-error";
