@@ -1,0 +1,22 @@
+{
+  "area": "Pending repos without audit",
+  "cases": [
+    {
+      "id": "web-pen-09",
+      "title": "With no audit script, Pending Repos does not report all repos committed",
+      "tag": "full",
+      "setup": [
+        "node -e 'process.exit(require(process.env.QA_OUT + \"/fixture/web-settings.json\").pending.auditScript ? 1 : 0)'",
+        "scripts/web-do.sh view pending",
+        "sleep 3"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-pen-09",
+        "scripts/web-shot.sh web-pen-09"
+      ],
+      "expect": "No audit script is configured, so no audit ran. The view does not say 'Every repo is committed and pushed'. It shows the no-audit message (the error about pending.auditScript or 'Not scanned yet').",
+      "judge": "blocked if the first setup line exits non-zero: the run was not started with QA_NO_AUDIT=1. Pass if web-pen-09.txt does not contain 'Every repo is committed' (case-insensitive) and shows a no-audit message, else fail.",
+      "cleanup": []
+    }
+  ]
+}

@@ -53,6 +53,25 @@
       "expect": "The first button is pressed and the sidebar title reads Explorer.",
       "judge": "pass if the count is 1 and web-act-03-title.txt contains 'explorer' in any case, else fail",
       "cleanup": []
+    },
+    {
+      "id": "web-act-04",
+      "title": "Only the open view's button has the active class",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh view scm",
+        "sleep 1"
+      ],
+      "steps": [
+        "scripts/web-do.sh hasclass '#activitybar button:nth-child(1)' active",
+        "scripts/web-do.sh hasclass '#activitybar button:nth-child(3)' active",
+        "scripts/web-shot.sh web-act-04"
+      ],
+      "expect": "With Source Control open, the Source Control button (third) has the active class and the Explorer button (first) does not.",
+      "judge": "pass if the two hasclass lines print yes for the third button and no for the first (the OK lines say '= yes' or '= no'), else fail. A FAIL 'no element matches' line is blocked.",
+      "cleanup": [
+        "scripts/web-do.sh view explorer"
+      ]
     }
   ]
 }

@@ -39,9 +39,16 @@ async function serve(id) {
 
 // Writes the sandbox config, so Projects lists the fixture and Pending Repos audits it.
 // projects.json goes under the sandbox HOME. The server reads fixture/web-settings.json (settingsPath).
+// QA_NO_AUDIT=1 leaves pending.auditScript unset, so Pending Repos has no audit (its empty state).
+export function pendingSettings(fixtureDir, env = process.env) {
+  const pending = { root: fixtureDir };
+  if (env.QA_NO_AUDIT !== "1") pending.auditScript = path.join(fixtureDir, "audit.py");
+  return { pending };
+}
+
 function writeSandboxConfig(home) {
   const audit = path.join(fixture, "audit.py");
-  if (!fs.existsSync(audit)) throw new Error("run fixture-create.sh first: no fixture audit script");
+  if (process.env.QA_NO_AUDIT !== "1" && !fs.existsSync(audit)) throw new Error("run fixture-create.sh first: no fixture audit script");
   const projects = path.join(home, ".config/herdr/plugins/config/barnuri.project-manager/projects.json");
   const settings = path.join(fixture, "web-settings.json");
   const roots = ["one", "two"].map((name) => ({ name, path: path.join(fixture, name) }));
@@ -53,8 +60,9 @@ function writeSandboxConfig(home) {
   const wrapper = path.join(fixture, "bin/hc");
   const fake = fileURLToPath(new URL("./fake-hc.mjs", import.meta.url));
   fs.writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o700 });
-  fs.writeFileSync(settings, `${JSON.stringify({ pending: { auditScript: audit, root: fixture } }, null, 2)}\n`, { mode: 0o600 });
+  fs.writeFileSync(settings, `${JSON.stringify(pendingSettings(fixture), null, 2)}\n`, { mode: 0o600 });
 }
+
 
 async function main(mode, token) {
   if (mode === "serve") return serve(token);
@@ -93,16 +101,21 @@ async function main(mode, token) {
   console.log(`OK sandbox ${origin} http=200`);
 }
 
-try {
-  if (!process.env.QA_OUT) throw new Error("export QA_OUT first");
-  out = fs.realpathSync(process.env.QA_OUT);
-  const { surface } = JSON.parse(fs.readFileSync(path.join(out, "session.json")));
-  if (surface !== "web") throw new Error("expected a web QA session");
-  fixture = path.join(out, "fixture");
-  state = path.join(out, "web.json");
-  log = path.join(out, "web.log");
-  await main(...process.argv.slice(2));
-} catch (error) {
-  console.log(`FAIL ${error.message}`);
-  process.exitCode = 1;
+const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  try {
+    if (!process.env.QA_OUT) throw new Error("export QA_OUT first");
+    out = fs.realpathSync(process.env.QA_OUT);
+    const { surface } = JSON.parse(fs.readFileSync(path.join(out, "session.json")));
+    if (surface !== "web") throw new Error("expected a web QA session");
+    fixture = path.join(out, "fixture");
+    state = path.join(out, "web.json");
+    log = path.join(out, "web.log");
+    await main(...process.argv.slice(2));
+  } catch (error) {
+    console.log(`FAIL ${error.message}`);
+    process.exitCode = 1;
+  }
 }
+

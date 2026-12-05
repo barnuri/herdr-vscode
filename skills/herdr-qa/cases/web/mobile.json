@@ -1,0 +1,61 @@
+{
+  "area": "Mobile viewport",
+  "cases": [
+    {
+      "id": "web-mob-01",
+      "title": "Phone width 390x844 shows the editor and the activity bar without cut-off content",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh viewport 390 844",
+        "scripts/web-do.sh view explorer",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-shot.sh web-mob-01",
+        "scripts/web-do.sh count '#activitybar button' web-mob-01-buttons"
+      ],
+      "expect": "At 390x844 the page fits the phone width. The activity bar and the sidebar are visible, and no control is cut off at the right edge.",
+      "judge": "pass if web-mob-01-buttons.txt holds 13 and the screenshot shows the page fitted to 390 px width with no control cut off at the right edge, else fail. blocked if the viewport step printed FAIL.",
+      "cleanup": [
+        "scripts/web-do.sh viewport 1280 800"
+      ]
+    },
+    {
+      "id": "web-mob-02",
+      "title": "Phone width keeps the Explorer tree usable",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh viewport 390 844",
+        "scripts/web-do.sh view explorer",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-do.sh text '#sidebar-body' web-mob-02",
+        "scripts/web-shot.sh web-mob-02"
+      ],
+      "expect": "At 390x844 the Explorer lists the fixture folders (one, two) and the rows are readable.",
+      "judge": "pass if web-mob-02.txt contains 'one' and 'two' and the screenshot shows the rows without overlap, else fail.",
+      "cleanup": [
+        "scripts/web-do.sh viewport 1280 800"
+      ]
+    },
+    {
+      "id": "web-mob-03",
+      "title": "Phone width keeps the Source Control view on one screen",
+      "tag": "full",
+      "setup": [
+        "scripts/web-do.sh viewport 390 844",
+        "scripts/web-do.sh view scm",
+        "sleep 2"
+      ],
+      "steps": [
+        "scripts/web-shot.sh web-mob-03"
+      ],
+      "expect": "At 390x844 the Source Control view fits the width. Its commit input and buttons are visible.",
+      "judge": "pass if the screenshot shows the Source Control view fitted to 390 px width with its buttons visible, else fail.",
+      "cleanup": [
+        "scripts/web-do.sh viewport 1280 800"
+      ]
+    }
+  ]
+}

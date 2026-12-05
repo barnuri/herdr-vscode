@@ -3,6 +3,7 @@
 #   open                      open the browser on $QA_WEB_URL (reuses the session when it is open)
 #   view NAME                 go to $QA_WEB_URL/#view=NAME (explorer search scm history ci running scripts projects pending updates quick-open)
 #   reload                    reload the page
+#   viewport W H              resize the browser window to W x H pixels (for example 390 844 for a phone)
 #   click SELECTOR            click (CSS selector, or text=Label)
 #   dblclick SELECTOR | hover SELECTOR | rclick SELECTOR
 #   fill SELECTOR TEXT        replace the text of an input
@@ -10,6 +11,7 @@
 #   press KEY                 for example Enter, Escape, Meta+p, Control+Backquote, Meta+s
 #   text SELECTOR NAME        save innerText of the first match to evidence NAME.txt, print its start
 #   count SELECTOR [NAME]     print how many elements match and optionally save the count
+#   hasclass SELECTOR CLASS   print yes or no: whether the first match has the CSS class
 #   close                     close the browser session
 set -u
 . "$(dirname "$0")/lib.sh"
@@ -109,9 +111,30 @@ case "$cmd" in
     fi
     ok "count $1 = $val"
     ;;
+  hasclass)
+    [ $# -ge 2 ] || fail "usage: web-do.sh hasclass SELECTOR CLASS"
+    [[ "$2" =~ ^[A-Za-z_-][A-Za-z0-9_-]*$ ]] || fail "class must be one CSS class name: $2"
+    sel="$(js_str "$1")"
+    cls="$(js_str "$2")"
+    val="$(eval_js "() => { const e = document.querySelector($sel); return e ? (e.classList.contains($cls) ? 1 : 0) : -1; }")" || fail "eval failed"
+    case "$val" in
+      1) ok "hasclass $1 $2 = yes" ;;
+      0) ok "hasclass $1 $2 = no" ;;
+      -1) fail "no element matches $1" ;;
+      *) fail "invalid result for $1: $val" ;;
+    esac
+    ;;
+  viewport)
+    [ $# -eq 2 ] || fail "usage: web-do.sh viewport WIDTH HEIGHT"
+    [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]] || fail "width and height must be whole pixels: $1 $2"
+    [ "$1" -ge 200 ] && [ "$1" -le 4000 ] && [ "$2" -ge 200 ] && [ "$2" -le 4000 ] || fail "viewport must be 200 to 4000 px: $1 x $2"
+    out="$(pw resize "$1" "$2")" || fail "viewport $1 $2 failed: $(err "$out")"
+    sleep 1
+    ok "viewport $1 x $2"
+    ;;
   close)
     out="$(pw close)" || fail "close failed: $(err "$out")"
     ok "session $QA_WEB_SESSION closed"
     ;;
-  *) fail "usage: web-do.sh open|view|reload|click|dblclick|hover|rclick|fill|type|press|text|count|close (see the header of this file)" ;;
+  *) fail "usage: web-do.sh open|view|reload|viewport|click|dblclick|hover|rclick|fill|type|press|text|count|hasclass|close (see the header of this file)" ;;
 esac
