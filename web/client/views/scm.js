@@ -30,7 +30,10 @@ export default {
     titleBar.style.display = "flex";
     titleBar.style.justifyContent = "space-between";
     titleBar.style.alignItems = "center";
+    titleBar.style.whiteSpace = "nowrap";
     titleBar.append(actions);
+    actions.style.display = "inline-flex";
+    actions.style.gap = "2px";
     actions.addEventListener("click", onClick);
     const unmount = mountScm(root, vm, [], { title: false });
     await vm.refresh();
