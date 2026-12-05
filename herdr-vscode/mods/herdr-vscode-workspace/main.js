@@ -1106,7 +1106,6 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     this.index = new Map();
     this.refreshAll(cx);
     this.reloadOpen(cx);
-    this.followActiveFile(cx, true);
   }
 
   resize(/** @type {any} */ size, /** @type {any} */ cx) {

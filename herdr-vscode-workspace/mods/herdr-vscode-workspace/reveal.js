@@ -45,11 +45,11 @@ export const revealMethods = {
     this.followActiveFile(cx);
   },
 
-  // `force` (the Refresh button): reveal the active file even when it did not change.
-  /** @param {any} cx @param {boolean} force @this {any} */
-  followActiveFile(cx, force = false) {
+  // Reveals the active file only when it changed. Refresh does not reveal: it keeps the user's collapsed folders collapsed.
+  /** @param {any} cx @this {any} */
+  followActiveFile(cx) {
     const active = activeFilePath();
-    if (!active || (active.abs === this.activeFileSeen && !force)) {
+    if (!active || active.abs === this.activeFileSeen) {
       return;
     }
     if (this.revealPath(active.abs, cx, active.on)) {
