@@ -1,7 +1,7 @@
 import * as herdr from "herdr";
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes } from "herdr";
+import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes, layouts } from "herdr";
 import { OS_SCHEME_ARGS, osScheme, themeForScheme, applyColorOverrides } from "./theme-core.js";
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
@@ -10,6 +10,7 @@ import { findNode, zenToggle, withPanelAt, withViewMoved, withViewMovedTo, stack
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
+import { layoutChoices } from "./blocked-workbench-core.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { blockedAccessibilityView, runBlockedCommand } from "./blocked-wiring-core.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
@@ -102,6 +103,10 @@ class HerdrVscodeActivity extends View {
     }
     if (options.visibilityMenu) {
       this.visibilityMenu = true;
+      return;
+    }
+    if (options.layoutMenu) {
+      this.layoutMenu = true;
       return;
     }
     if (options.title) {
@@ -271,6 +276,9 @@ class HerdrVscodeActivity extends View {
     }
     if (command === "visibility") {
       this.openVisibilityMenu();
+    }
+    if (command === "applyLayout") {
+      HerdrVscodeActivity.openLayoutMenu();
     }
     if (command === "panel") {
       this.togglePanel();
@@ -600,6 +608,36 @@ class HerdrVscodeActivity extends View {
     openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { visibilityMenu: true } });
   }
 
+  // View: Apply Layout...: a popup of `layouts()`; a click runs `layout.switch {name}`.
+  static openLayoutMenu() {
+    const rows = layoutChoices(layouts(), shared("layout")).length;
+    if (!rows) {
+      return toast("herdr-vscode-activity", { title: "No layouts found", body: "layouts/ has no layout to apply." });
+    }
+    const height = rows * HerdrVscodeActivity.MENU_ROW_PX + HerdrVscodeActivity.MENU_PAD_PX * 2;
+    openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { layoutMenu: true } });
+  }
+
+  renderLayoutMenu() {
+    const t = theme();
+    return v_flex().id("herdr-vscode-activity-layout-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
+      .children(layoutChoices(layouts(), shared("layout")).map((row) => div().id(row.id).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).gap(8).flex().items_center()
+        .rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
+        .on_click(() => {
+          closeOverlay(props()?.overlay);
+          if (!row.active) {
+            run("layout.switch", { name: row.name });
+          }
+        })
+        .child(div().w(14).flex_none().child(row.active ? "✓" : ""))
+        .child(div().flex_1().child(row.name))))
+      .on_key_down((event) => {
+        if (/** @type {{ key?: string }} */ (event).key === "escape") {
+          closeOverlay(props()?.overlay);
+        }
+      });
+  }
+
   /** @param {Theme} t @param {string} id @param {string} icon @param {string} name @param {boolean} checked @param {() => void} onClick */
   menuRow(t, id, icon, name, checked, onClick) {
     return div().id(`vis-${id}`).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).gap(8).flex().items_center()
@@ -736,6 +774,9 @@ class HerdrVscodeActivity extends View {
     }
     if (this.visibilityMenu) {
       return this.renderVisibilityMenu();
+    }
+    if (this.layoutMenu) {
+      return this.renderLayoutMenu();
     }
     if (this.title) {
       return this.renderTitle();

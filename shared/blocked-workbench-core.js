@@ -65,3 +65,19 @@ export function machineMenuItems(machines) {
       return { id: `machine-${name}`, machine: name, ready, label: ready ? `New Space on ${name}` : `${name} (${machine.layout === "loading" ? "connecting" : "unavailable"})` };
     });
 }
+
+// Rows for the "View: Apply Layout..." popup: one per name from `layouts()` (main first), the shown one checked.
+// `layout.switch {name}` applies a row. Names that are not nonempty strings are dropped, repeats keep their first row.
+/** @param {unknown} names @param {unknown} active */
+export function layoutChoices(names, active) {
+  const seen = new Set();
+  /** @type {{ id: string, name: string, active: boolean }[]} */
+  const rows = [];
+  for (const name of Array.isArray(names) ? names : []) {
+    if (typeof name === "string" && name && !seen.has(name)) {
+      seen.add(name);
+      rows.push({ id: `layout-${name}`, name, active: name === active });
+    }
+  }
+  return rows;
+}

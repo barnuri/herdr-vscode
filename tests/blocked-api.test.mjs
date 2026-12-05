@@ -4,7 +4,7 @@ import { conflictDecorations, decorationRange, lineRanges } from "../shared/bloc
 import { editMergeDocument, mergeDocument, mergeLayout, syncMergeScroll } from "../shared/blocked-merge-core.js";
 import { parseTerminalEvent, reduceTerminalEvent, terminalQuickFixes } from "../shared/blocked-terminal-core.js";
 import { extensionCommand, extensionState, mapGalleryResponse, packageImportSpec } from "../shared/blocked-extension-core.js";
-import { floatingEditorOverlay, floatingWindowSpec, machineMenuItems, moveTabToGroup, splitGroupRequest, withLockedGroup } from "../shared/blocked-workbench-core.js";
+import { layoutChoices, floatingEditorOverlay, floatingWindowSpec, machineMenuItems, moveTabToGroup, splitGroupRequest, withLockedGroup } from "../shared/blocked-workbench-core.js";
 import { accessibilityMode, accessibleViewText, unfocusedOpacity } from "../shared/blocked-accessibility-core.js";
 import { iconThemeMap, resolveProductIcon } from "../shared/blocked-icons-core.js";
 import { editorDecorationsCapability, editorDecorationsEnabled } from "../shared/caps-blocked-editor.js";
@@ -88,4 +88,12 @@ test("floating editor overlay is an in-app window and remote machines become men
   const rows = machineMenuItems([{ name: null, layout: "ready" }, { name: "box", layout: "ready" }, { name: "far", layout: "loading" }, { name: "gone", layout: "unavailable" }]);
   assert.deepEqual(rows.map((row) => [row.machine, row.ready, row.label]), [["box", true, "New Space on box"], ["far", false, "far (connecting)"], ["gone", false, "gone (unavailable)"]]);
   assert.deepEqual(machineMenuItems(undefined), []);
+});
+
+test("layout choices list layouts() names, mark the shown layout and drop bad names", () => {
+  assert.deepEqual(layoutChoices(["main", "zen", "main", "", 4], "zen"), [
+    { id: "layout-main", name: "main", active: false },
+    { id: "layout-zen", name: "zen", active: true },
+  ]);
+  assert.deepEqual(layoutChoices(undefined, "main"), []);
 });
