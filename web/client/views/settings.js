@@ -7,6 +7,22 @@ export const id = "settings";
 export const title = "Settings";
 export const icon = "settings";
 
+// The server shares the real settings.json path under this key (web/server/host-node.js).
+export const SETTINGS_PATH_KEY = "herdr-vscode.settingsPath";
+
+// The shell's openFile hook (host.openFile) opens only a path inside the repo root, or the settings.json file.
+// Any other absolute path, a relative path, or a path with "." or ".." segments is refused.
+export function canOpenHostPath(file, { root, settingsPath }) {
+  if (typeof file !== "string" || !file.startsWith("/") || file.split("/").some((part) => part === "." || part === "..")) {
+    return false;
+  }
+  if (typeof settingsPath === "string" && settingsPath !== "" && file === settingsPath) {
+    return true;
+  }
+  const base = typeof root === "string" ? root.replace(/\/+$/u, "") : "";
+  return base !== "" && file.startsWith(`${base}/`);
+}
+
 const FORM_SETTINGS = SETTINGS.filter((spec) => !spec.hidden);
 
 // The stored values as { section: { key: value } }, read through the host so a server push shows up.
@@ -58,10 +74,14 @@ function control(spec, value, save) {
   return input;
 }
 
-export function mount(root, host) {
+export function mount(root, host, context = {}) {
   root.classList.add("mod-view");
   let query = "";
   let disposed = false;
+  // The form's own writes redraw their row, so the change listener skips them.
+  let writing = 0;
+  // The stored values at the last draw (JSON text).
+  let drawn = "";
 
   const header = document.createElement("div");
   header.className = "view-header";
@@ -74,7 +94,24 @@ export function mount(root, host) {
     query = search.value;
     drawList();
   });
-  header.append(text("strong", "Settings"), search);
+  const openJson = document.createElement("button");
+  openJson.type = "button";
+  openJson.className = "view-chip";
+  openJson.dataset.action = "open-settings-json";
+  openJson.textContent = "Open settings.json";
+  openJson.title = "Edit the settings file in an editor tab";
+  const jsonError = text("small", "", "view-error");
+  jsonError.hidden = true;
+  openJson.addEventListener("click", () => {
+    const file = host.shared.get(SETTINGS_PATH_KEY);
+    jsonError.hidden = typeof file === "string" && typeof context.openFile === "function";
+    if (jsonError.hidden) {
+      context.openFile({ path: file, title: "settings.json", preview: false });
+    } else {
+      jsonError.textContent = "The settings file path is not known yet.";
+    }
+  });
+  header.append(text("strong", "Settings"), search, openJson, jsonError);
   const list = document.createElement("div");
   list.className = "view-list";
   list.style.flex = "1";
@@ -107,12 +144,16 @@ export function mount(root, host) {
         message.hidden = false;
         return;
       }
+      writing++;
       try {
         await host.settings.set(spec.section, spec.key, value);
+        drawn = JSON.stringify(storedValues(host));
         if (!disposed) row.replaceWith(drawRow(spec));
       } catch (failure) {
         message.textContent = String(failure?.message ?? failure);
         message.hidden = false;
+      } finally {
+        writing--;
       }
     };
     const label = document.createElement("label");
@@ -160,11 +201,26 @@ export function mount(root, host) {
     list.replaceChildren(...groups.flatMap((group, index) => [headings[index], ...group.specs.map(drawRow)]));
   }
 
+  // The settings file changed on disk (an edit saved in the settings.json tab, or another writer): redraw when a stored value differs from the last draw.
+  const drawIfChanged = () => {
+    const now = JSON.stringify(storedValues(host));
+    if (now !== drawn) {
+      drawn = now;
+      drawList();
+    }
+  };
+  let unsubscribe = () => {};
   void host.settings.whenReady().then(() => {
-    if (!disposed) drawList();
+    if (disposed) return;
+    drawn = JSON.stringify(storedValues(host));
+    drawList();
+    unsubscribe = host.settings.on(() => {
+      if (!disposed && writing === 0) drawIfChanged();
+    });
   });
   return () => {
     disposed = true;
+    unsubscribe();
     narrow.removeEventListener("change", fitToc);
     root.replaceChildren();
   };

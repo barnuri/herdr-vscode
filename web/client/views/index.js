@@ -71,7 +71,8 @@ const objectMount = (view) => (element, ctx) => view.mount(element, {
   host: ctx.host,
   repo: ctx.repo,
 });
-const hostMount = (view) => (element, ctx) => view.mount(element, ctx.host);
+// A host view gets the shell context as a third argument (the Settings editor uses its openFile).
+const hostMount = (view) => (element, ctx) => view.mount(element, ctx.host, ctx);
 const moduleMount = (mount) => (element, ctx) => mount(element, ctx);
 
 export const views = Object.freeze([

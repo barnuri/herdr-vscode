@@ -9,6 +9,7 @@ import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shar
 import { connectWsHost } from "./host-ws.js";
 import { icon, setIconThemeSource } from "./icons.js";
 import { captureBrowserHandoff, viewById as indexedViewById } from "./views/index.js";
+import { SETTINGS_PATH_KEY, canOpenHostPath } from "./views/settings.js";
 import { mountKeyboardShortcuts } from "./views/quick-open.js";
 import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
 
@@ -49,6 +50,7 @@ const connectHost = () => connectWsHost(socketUrl, {
   },
   connection: publishConnection,
   settings: () => applyTheme(),
+  openFile: (path, line) => openHostFile(path, line),
 });
 const host = await connectHost();
 reconnectHost = () => host.reconnect();
@@ -233,6 +235,17 @@ function openEditor(view, tab = null) {
 function openQuickOpen(seed) {
   quickOpenSeed = seed;
   openView("quick-open", { restore: true });
+}
+
+// host.openFile (a view, or a server push) opens an absolute path as a file tab. Only a path inside the repo root
+// or the settings.json file is allowed. Any other path is refused.
+function openHostFile(path, startLine) {
+  const allowed = canOpenHostPath(path, { root: host.app?.cwd, settingsPath: host.shared.get(SETTINGS_PATH_KEY) });
+  if (!allowed) {
+    console.warn(`openFile refused: ${path}`);
+    return;
+  }
+  openFile({ path, line: startLine ?? 1, preview: false });
 }
 
 function openFile(file) {
