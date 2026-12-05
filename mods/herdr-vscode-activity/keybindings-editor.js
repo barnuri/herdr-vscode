@@ -70,7 +70,7 @@ export const keybindingsEditorMethods = {
 
   /** @param {any} t @param {import("./keybindings-core.js").ShortcutRow} row @param {boolean} mac */
   shortcutRow(t, row, mac) {
-    return h_flex().h(ROW_HEIGHT).px(16).gap(8).items_center().hover((/** @type {any} */ style) => style.bg(t.hover))
+    return h_flex().w_full().h(ROW_HEIGHT).px(16).gap(8).items_center().hover((/** @type {any} */ style) => style.bg(t.hover))
       .tooltip(`${row.action}${row.words ? `\n${row.words}` : ""}\nRead-only: change keys in keys.json`)
       .child(h_flex().flex_1().min_w(0).gap(8).items_center()
         .child(div().flex_none().max_w(360).truncate().text_color(t.foreground).child(row.title))
