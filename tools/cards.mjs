@@ -15,8 +15,8 @@ const EDITOR_INDEX_KEYS = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n)
 export const LAYOUT_CARDS = {
   "herdr-vscode": {
     layout: "herdr-vscode",
-    // These open at runtime (graph tabs, the herdr-vscode-updates extension), so the layout does not name them.
-    extra: ["herdr-vscode-graph", "herdr-vscode-updates"],
+    // These open at runtime (graph tabs, the herdr-vscode-updates and herdr-vscode-browser extensions), so the layout does not name them.
+    extra: ["herdr-vscode-graph", "herdr-vscode-updates", "herdr-vscode-browser"],
     themes: ["one-monokai", "herdr-vscode-dark-plus", "herdr-vscode-dark-modern", "herdr-vscode-light-modern"],
     keys: {
       "layout:herdr-vscode": {

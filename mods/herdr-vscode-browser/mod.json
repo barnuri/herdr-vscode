@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Browser",
+  "focusable": true,
+  "palette": [
+    { "title": "Browser: Open in Web Browser", "command": "herdr-vscode-browser.open", "args": {}, "words": "browser web chromium favorites open" },
+    { "title": "Browser: Refresh Favorites", "command": "herdr-vscode-browser.refresh", "args": {}, "words": "browser favorites reload refresh" }
+  ]
+}

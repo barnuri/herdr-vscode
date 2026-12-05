@@ -1,0 +1,7 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "title": "Browser: favorites and Open in Web Browser",
+  "icon": "mods/herdr-vscode-browser/icon.svg",
+  "view": { "mod": "herdr-vscode-browser" }
+}
