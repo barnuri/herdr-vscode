@@ -1,12 +1,26 @@
 import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, fileEditorText, fileViewKey, imageMimeType } from "/shared/web-views-core.js";
 import { ENCODINGS } from "/shared/encoding-core.js";
 import { resolveSaveAs } from "/shared/untitled-core.js";
+import { buildPattern, findHighlights, findMatches, matchIndexAt, nextMatchIndex } from "/shared/find-core.js";
+import { parseBlame } from "/shared/blame-core.js";
+import { blameRows, findStatus, highlightHtml, isMarkdownPath, renderMarkdown, tokenColorCss } from "/shared/web-editor-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
   const count = Math.max(1, text.split("\n").length);
   return Array.from({ length: count }, (_, index) => index + 1).join("\n");
 }
+
+const toolButton = (label, title, onClick, className = "file-tool") => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.textContent = label;
+  button.title = title;
+  button.setAttribute("aria-label", title);
+  button.addEventListener("click", onClick);
+  return button;
+};
 
 export function mountFiles(element, context) {
   const vm = createFilesVm(context.host);
@@ -73,6 +87,9 @@ export function mountFiles(element, context) {
     }
     cancelAutoSave();
     const saved = await vm.save({ encoding });
+    if (saved) {
+      void loadBlame();
+    }
     if (saved && !quiet) {
       context.host.notify({ title: "File saved", body: vm.state.file.rel || vm.state.file.path });
     }
@@ -104,6 +121,35 @@ export function mountFiles(element, context) {
   let key = null;
   let parts = null;
 
+  // Editor tools. They live at mount level so a rebuild of the view (a new file key) keeps them.
+  const setting = (section, name, fallback) => context.host.settings.get(section, name, fallback);
+  const tools = {
+    blame: Boolean(setting("files", "blame", false)),
+    preview: false,
+    find: { open: false, query: "", caseSensitive: Boolean(setting("find", "caseSensitive", false)), word: Boolean(setting("find", "word", false)), regex: Boolean(setting("find", "regex", false)), matches: [], active: -1, error: null },
+    blameData: { path: null, entries: null, error: "" },
+  };
+
+  // Blame column: `git blame --porcelain` for the saved file. A file outside git, or untitled, shows a one-line reason.
+  async function loadBlame() {
+    const file = vm.state.file;
+    if (!tools.blame || !file || file.untitled || !file.rel) {
+      return;
+    }
+    const path = file.path;
+    try {
+      const result = await context.host.exec("git", ["blame", "--porcelain", "--", file.rel], { cwd: file.root.path, on: file.root.on ?? null });
+      if (vm.state.file?.path !== path) {
+        return;
+      }
+      const entries = result.code === 0 || result.code === undefined ? parseBlame(result.stdout) : [];
+      tools.blameData = { path, entries, error: entries.length ? "" : "No blame (file not tracked by git)" };
+    } catch {
+      tools.blameData = { path, entries: [], error: "No blame (git unavailable)" };
+    }
+    parts?.refresh?.();
+  }
+
   // Patch the parts that change on every edit. Never touch the textarea unless its text differs.
   const patch = (state) => {
     parts.status.textContent = state.dirty ? "Unsaved changes" : "Saved";
@@ -128,10 +174,7 @@ export function mountFiles(element, context) {
     if (editor.value !== text) {
       editor.value = text;
     }
-    const numbers = lineNumbers(state.text);
-    if (parts.lines.textContent !== numbers) {
-      parts.lines.textContent = numbers;
-    }
+    parts.refresh();
   };
 
   const build = (state) => {
@@ -188,7 +231,7 @@ export function mountFiles(element, context) {
     const error = document.createElement("p");
     error.className = "view-error";
     root.append(header, error);
-    parts = { status, saveButton, saveAsButton, error, lines: null, reopen, saveAs };
+    parts = { status, saveButton, saveAsButton, error, lines: null, refresh: null, reopen, saveAs };
     if (imageMimeType(state.file.path)) {
       const preview = document.createElement("div");
       preview.className = "image-preview";
@@ -208,14 +251,213 @@ export function mountFiles(element, context) {
     code.className = "code-scroll";
     const lines = document.createElement("pre");
     lines.className = "line-numbers";
+    const blameGutter = document.createElement("div");
+    blameGutter.className = "blame-gutter";
+    blameGutter.setAttribute("aria-label", "Git blame");
+    const stack = document.createElement("div");
+    stack.className = "editor-stack";
+    stack.style.cssText = tokenColorCss();
+    const highlight = document.createElement("pre");
+    highlight.className = "file-highlight";
+    highlight.setAttribute("aria-hidden", "true");
     editor = document.createElement("textarea");
     editor.className = "file-editor";
     editor.setAttribute("aria-label", `Edit ${state.file.rel || state.file.path}`);
     editor.disabled = state.loading;
     editor.spellcheck = false;
+    const preview = document.createElement("div");
+    preview.className = "markdown-preview";
+    preview.hidden = true;
+    const textarea = editor;
+    const filePath = state.file.rel || state.file.path;
+    const markdown = isMarkdownPath(filePath);
+
+    const find = tools.find;
+    const findBar = document.createElement("div");
+    findBar.className = "find-bar";
+    findBar.hidden = true;
+    const findInput = document.createElement("input");
+    findInput.className = "find-input";
+    findInput.placeholder = "Find";
+    findInput.setAttribute("aria-label", "Find");
+    const findCount = document.createElement("span");
+    findCount.className = "find-count";
+    const flagButton = (label, title, flag) => {
+      const button = toolButton(label, title, () => {
+        find[flag] = !find[flag];
+        refreshFind();
+        step(false, true);
+      }, "find-flag");
+      button.dataset.flag = flag;
+      return button;
+    };
+
+    // The editor text: the textarea is the source of truth. The overlay, the gutters, the preview and the find marks follow it.
+    const computeMatches = () => {
+      const built = buildPattern(find.query, find);
+      find.error = built.error;
+      find.matches = find.open ? findMatches(textarea.value, built.pattern) : [];
+      find.active = matchIndexAt(find.matches, textarea.selectionStart, textarea.selectionEnd);
+    };
+    let lastHtml = "";
+    let lastLines = 0;
+    let lastBlame = null;
+    const refreshCode = () => {
+      const text = textarea.value;
+      const count = Math.max(1, text.split("\n").length);
+      if (count !== lastLines) {
+        lastLines = count;
+        lines.textContent = lineNumbers(text);
+      }
+      const html = highlightHtml(text, filePath, find.open ? findHighlights(find.matches, find.active) : []);
+      if (html !== lastHtml) {
+        lastHtml = html;
+        highlight.innerHTML = html;
+        highlight.scrollTop = textarea.scrollTop;
+        highlight.scrollLeft = textarea.scrollLeft;
+      }
+      code.classList.toggle("with-blame", tools.blame);
+      blameGutter.hidden = !tools.blame;
+      if (tools.blame) {
+        const data = tools.blameData;
+        const blameKey = `${data.path}|${data.entries ? data.entries.length : "none"}|${data.error}|${count}`;
+        if (blameKey !== lastBlame) {
+          lastBlame = blameKey;
+          blameGutter.replaceChildren();
+          if (data.entries === null || data.path !== state.file.path) {
+            void loadBlame();
+          } else if (data.error) {
+            const note = document.createElement("div");
+            note.className = "blame-row blame-note";
+            note.textContent = data.error;
+            blameGutter.append(note);
+          } else {
+            for (const row of blameRows(data.entries, count)) {
+              const cell = document.createElement("div");
+              cell.className = "blame-row";
+              cell.textContent = row.text;
+              cell.title = row.title;
+              cell.style.borderLeftColor = `color-mix(in srgb, var(--accent) ${Math.round(row.heat * 100)}%, transparent)`;
+              blameGutter.append(cell);
+            }
+          }
+          blameGutter.scrollTop = textarea.scrollTop;
+        }
+      }
+      if (tools.preview) {
+        preview.innerHTML = renderMarkdown(text);
+      }
+      blameButton.classList.toggle("on", tools.blame);
+      blameButton.setAttribute("aria-pressed", String(tools.blame));
+      previewButton?.classList.toggle("on", tools.preview);
+      previewButton?.setAttribute("aria-pressed", String(tools.preview));
+      code.hidden = tools.preview;
+      preview.hidden = !tools.preview;
+      findBar.hidden = !find.open;
+      findCount.textContent = findStatus(find.matches.length, find.active, find.query, find.error);
+      for (const flag of findBar.querySelectorAll(".find-flag")) {
+        flag.classList.toggle("on", Boolean(find[flag.dataset.flag]));
+        flag.setAttribute("aria-pressed", String(Boolean(find[flag.dataset.flag])));
+      }
+    };
+    const refreshFind = () => {
+      computeMatches();
+      refreshCode();
+    };
+
+    // Select the next (or previous) match and bring it into view. The focus stays where it is.
+    const step = (backward, fromStart = false) => {
+      computeMatches();
+      const from = backward || fromStart ? textarea.selectionStart : textarea.selectionEnd;
+      const index = nextMatchIndex(find.matches, from, backward);
+      if (index !== -1) {
+        const match = find.matches[index];
+        textarea.setSelectionRange(match.start, match.end);
+        const top = textarea.value.slice(0, match.start).split("\n").length * 20 - 20;
+        if (top < textarea.scrollTop + 20 || top > textarea.scrollTop + textarea.clientHeight - 40) {
+          textarea.scrollTop = Math.max(0, top - Math.floor(textarea.clientHeight / 2));
+        }
+        find.active = index;
+      }
+      refreshCode();
+    };
+    const openFind = () => {
+      const selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+      if (selected && !selected.includes("\n")) {
+        find.query = selected;
+      }
+      find.open = true;
+      findInput.value = find.query;
+      refreshFind();
+      findInput.focus();
+      findInput.select();
+    };
+    const closeFind = () => {
+      find.open = false;
+      refreshFind();
+      textarea.focus();
+    };
+    findInput.addEventListener("input", () => {
+      find.query = findInput.value;
+      refreshFind();
+      step(false, true);
+    });
+    findInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        step(event.shiftKey);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeFind();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        findInput.select();
+      }
+    });
+    findBar.append(
+      findInput,
+      flagButton("Aa", "Match Case", "caseSensitive"),
+      flagButton("ab", "Match Whole Word", "word"),
+      flagButton(".*", "Use Regular Expression", "regex"),
+      findCount,
+      toolButton("↑", "Previous Match", () => step(true), "find-flag"),
+      toolButton("↓", "Next Match", () => step(false), "find-flag"),
+      toolButton("×", "Close", closeFind, "find-flag"),
+    );
+
+    // Header buttons: Blame (every text file) and Preview (Markdown only).
+    const blameButton = toolButton("Blame", "Toggle Git Blame", () => {
+      tools.blame = !tools.blame;
+      lastBlame = null;
+      refreshCode();
+    });
+    const previewButton = markdown
+      ? toolButton("Preview", "Toggle Markdown Preview", () => {
+          tools.preview = !tools.preview;
+          refreshCode();
+        })
+      : null;
+    const findButton = toolButton("Find", "Find (Cmd/Ctrl+F)", () => (find.open ? closeFind() : openFind()));
+    const anchor = saveAsButton ?? saveButton;
+    for (const button of [findButton, blameButton, previewButton]) {
+      if (button) {
+        header.insertBefore(button, reopen ?? anchor);
+      }
+    }
+
     editor.addEventListener("input", () => {
-      vm.edit(editor.value);
+      vm.edit(textarea.value);
       autoSaveLater();
+      if (find.open) {
+        computeMatches();
+      }
+      refreshCode();
+    });
+    editor.addEventListener("scroll", () => {
+      lines.scrollTop = textarea.scrollTop;
+      blameGutter.scrollTop = textarea.scrollTop;
+      highlight.scrollTop = textarea.scrollTop;
+      highlight.scrollLeft = textarea.scrollLeft;
     });
     editor.addEventListener("blur", () => {
       if (autoSaveOnBlur(autoSaveSetting("autoSave", "afterDelay")) && vm.state.dirty) {
@@ -226,12 +468,31 @@ export function mountFiles(element, context) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void save();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        openFind();
+      } else if (event.key === "Escape" && find.open) {
+        event.preventDefault();
+        closeFind();
+      } else if (event.key === "F3" || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "g")) {
+        event.preventDefault();
+        step(event.shiftKey);
       }
     });
-    code.append(lines, editor);
-    root.append(code);
+    stack.append(highlight, editor);
+    code.append(lines, blameGutter, stack);
+    root.append(code, preview, findBar);
     parts.lines = lines;
+    parts.refresh = () => {
+      if (find.open) {
+        computeMatches();
+      }
+      refreshCode();
+    };
     patch(state);
+    if (find.open) {
+      findInput.value = find.query;
+    }
     if ((state.line > 1 || state.column > 1) && !state.loading) {
       const target = editor;
       requestAnimationFrame(() => {
