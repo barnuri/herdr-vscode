@@ -45,6 +45,45 @@ export default {
         detail.append(close, element("h2", "", model.selected.commit.subject), element("code", "detail-sha", model.selected.commit.hash));
         if (model.selected.body) detail.append(element("p", "detail-message", model.selected.body.message), element("p", "detail-meta", `${model.selected.body.author} · ${model.selected.body.date}`));
         if (model.selected.error) detail.append(element("div", "view-error", model.selected.error));
+        if (model.pending) {
+          const ask = element("div", "graph-confirm");
+          const yes = element("button", "primary", "Run");
+          yes.onclick = () => void vm.actions.confirmTool();
+          const no = element("button", "", "Cancel");
+          no.onclick = () => vm.actions.cancelTool();
+          ask.append(element("div", "view-error", model.pending.text), yes, no);
+          detail.append(ask);
+        }
+        const name = element("input", "graph-tool-name");
+        name.placeholder = "Name for Branch here or Tag here";
+        name.value = model.toolName;
+        name.oninput = () => vm.actions.setToolName(name.value);
+        const tools = element("div", "graph-tools");
+        for (const tool of model.tools) {
+          const button = element("button", "graph-tool", tool.icon);
+          button.title = tool.title;
+          button.dataset.tool = tool.id;
+          button.onclick = () => void vm.actions.tool(tool.id);
+          tools.append(button);
+        }
+        detail.append(name, tools);
+        if (model.compareBase) {
+          const compare = element("div", "graph-compare");
+          compare.append(element("div", "detail-meta", `Compare base: ${model.compareBase.short} ${model.compareBase.subject}`));
+          if (model.canCompare) {
+            const run = element("button", "", "Compare with this commit");
+            run.onclick = () => void vm.actions.compareSelected();
+            compare.append(run);
+          }
+          const clear = element("button", "", "Clear");
+          clear.onclick = () => vm.actions.clearCompare();
+          compare.append(clear);
+          if (model.compare) {
+            compare.append(element("div", "detail-meta", `${model.compare.files.length} files differ: ${model.compare.base.hash.slice(0, 8)} → ${model.compare.target.hash.slice(0, 8)}`));
+            for (const file of model.compare.files) compare.append(element("div", "detail-file", `${file.status}  ${file.path}`));
+          }
+          detail.append(compare);
+        }
         for (const file of model.selected.files) detail.append(element("div", "detail-file", `${file.status}  ${file.path}`));
         if (model.selected.loading) detail.append(element("div", "view-empty", "Loading commit…"));
         body.append(detail);

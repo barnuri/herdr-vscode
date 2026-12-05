@@ -133,3 +133,7 @@
   .scm .message { min-height: 64px; }
   .diff-view { min-height: 40%; }
 }
+.graph-tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.graph-tool-name { width: 100%; margin-top: 8px; }
+.graph-confirm { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.graph-compare { margin: 8px 0; padding-top: 6px; border-top: 1px solid var(--border); }
