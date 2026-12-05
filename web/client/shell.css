@@ -63,20 +63,42 @@ button:hover, button:focus-visible { background: var(--hover); outline: 2px soli
 .panel-body.empty .terminal-host, .panel-body.empty .terminal-list { display: none; }
 .panel-body.empty .panel-empty { display: block; }
 .statusbar { height: 24px; background: var(--status); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-x: auto; }
-.browser-view { flex: 1; min-width: 0; min-height: 0; width: 100%; align-self: stretch; display: flex; flex-direction: column; color: var(--fg); background: var(--bg); }
+.browser-view { flex: 1; min-width: 0; min-height: 0; width: 100%; align-self: stretch; display: flex; flex-direction: column; overflow: hidden; color: var(--fg); background: var(--bg); }
+.browser-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 4px 0; overflow-x: auto; background: var(--side); }
+.browser-tab { display: flex; align-items: center; flex: 0 1 180px; min-width: 96px; border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--bg); opacity: .8; }
+.browser-tab.active { opacity: 1; box-shadow: inset 0 2px 0 var(--accent); }
+.browser-tab-label { flex: 1; min-width: 0; padding: 0 8px; border: 0; background: none; color: var(--fg); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit; }
+.browser-tab-close { min-width: 28px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); }
 .browser-toolbar { display: flex; align-items: center; gap: 4px; min-height: 38px; padding: 4px; background: var(--side); border-bottom: 1px solid var(--border); }
 .browser-icon-button, .browser-address button { min-width: 30px; min-height: 30px; border: 1px solid transparent; }
 .browser-icon-button { font-size: 16px; }
 .browser-icon-button:disabled { opacity: .35; cursor: default; }
+.browser-icon-button[aria-pressed="true"] { background: var(--selected); }
 .browser-address { flex: 1; min-width: 0; display: flex; gap: 4px; }
 .browser-address input { flex: 1; min-width: 0; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--fg); background: var(--bg); font: inherit; }
-.browser-address input:focus-visible, .browser-toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.browser-address input:focus-visible, .browser-toolbar button:focus-visible, .browser-tabs button:focus-visible, .browser-find input:focus-visible, .browser-favorites button:focus-visible, .browser-favorites input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .browser-address button { padding: 0 12px; border-color: var(--border); }
-.browser-notice { min-height: 0; color: var(--muted); }
-.browser-notice:not(:empty) { padding: 6px 10px; border-bottom: 1px solid var(--border); }
-.browser-viewport { flex: 1; min-height: 0; background: white; }
-.browser-viewport iframe { display: block; width: 100%; height: 100%; border: 0; }
-.browser-view.loading .browser-viewport { opacity: .72; }
+.browser-find { display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--side); border-bottom: 1px solid var(--border); }
+.browser-find[hidden], .browser-notice[hidden], .browser-favorites[hidden], .browser-empty[hidden], .browser-notice button[hidden] { display: none; }
+.browser-find input { flex: 1; min-width: 0; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--fg); background: var(--bg); font: inherit; }
+.browser-find-count { min-width: 0; color: var(--muted); white-space: nowrap; }
+.browser-notice { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 6px 10px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.browser-notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.browser-favorites { max-height: 50%; overflow: auto; padding: 4px; background: var(--side); border-bottom: 1px solid var(--border); }
+.browser-favorites-status { min-height: 0; color: var(--muted); overflow-wrap: anywhere; }
+.browser-favorites-status:not(:empty) { padding: 4px 6px; }
+.browser-favorite-list { margin: 0; padding: 0; list-style: none; }
+.browser-favorite { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.browser-favorite-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 4px 8px; border: 0; background: none; color: var(--fg); text-align: left; font: inherit; }
+.browser-favorite-name, .browser-favorite-url { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.browser-favorite-url { color: var(--muted); font-size: 12px; }
+.browser-favorite-form { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; }
+.browser-favorite-form input { flex: 1 1 140px; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--fg); background: var(--bg); font: inherit; }
+.browser-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
+.browser-canvas { display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
+.browser-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; color: var(--muted); text-align: center; pointer-events: none; }
+.browser-sink { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; }
+.browser-view.loading .browser-stage { opacity: .85; }
 @media (max-width: 900px) {
   .sidebar { width: min(320px, 45vw); }
   .sidebar:has(+ main .browser-view) { display: none; }
@@ -168,7 +190,8 @@ kbd { color: var(--muted); font: inherit; }
   .panel-actions button, .panel-tabs button, .web-panel-tab, .output-channel { min-width: 44px; min-height: 44px; }
   .icon-button, .browser-icon-button, .browser-address button, .editor-group-action { min-width: 44px; min-height: 44px; }
   .browser-toolbar { min-height: 52px; }
-  .browser-address input { height: 44px; font-size: 16px; }
+  .browser-address input, .browser-find input, .browser-favorite-form input { height: 44px; font-size: 16px; }
+  .browser-tab-label, .browser-tab-close, .browser-favorite-open, .browser-notice-action, .browser-favorite-form button, .browser-tab-close { min-height: 44px; min-width: 44px; }
   .view-toolbar input { min-height: 44px; padding: 8px 10px; }
   .view-toolbar button, .view-card button, .view-card > button { min-width: 44px; min-height: 44px; padding: 8px 10px; }
   .running-row, .update-toggles label, .primary-action, .empty-shortcut, .problem-row, .port-row, .status-action { min-height: 44px; }
