@@ -256,6 +256,7 @@ export const settingsEditorMethods = {
             .child(IconButton({ id: `set-reset-${elementId(id)}`, icon: "discard", label: "Reset Setting", size: 20, onClick: () => this.resetSetting(spec) }))))
         .child(div().text_size(TEXT.caption).text_color(t.dim).child(id))
         .child(div().whitespace_normal().text_color(t.muted).child(spec.description.replace(/`/g, "")))
+        .when(spec.applied === false, (/** @type {any} */ el) => el.child(div().whitespace_normal().text_size(TEXT.caption).text_color(t.dim).child("Not applied: this setting has no effect in herdr-vscode.")))
         .children(overrides.map(({ label, value, sources }, index) => v_flex().gap(2)
           .child(div().whitespace_normal().text_size(TEXT.small).text_color(t.muted).child(`${label} override: ${formatValue(spec, value)}`))
           .children(sources.map(({ path, on }, sourceIndex) => {
@@ -272,7 +273,7 @@ export const settingsEditorMethods = {
     const values = allSettings();
     const layers = workspaceSettings();
     const contexts = workspaceSettingContexts(layers);
-    const groups = groupBySection(filterSettings(this.query.value(), values));
+    const groups = groupBySection(filterSettings(this.query.value(), values, SETTINGS.filter((spec) => !spec.hidden)));
     const found = groups.reduce((sum, group) => sum + group.specs.length, 0);
     const modifiedOnly = this.query.value().split(/\s+/).includes(MODIFIED_FILTER);
     /** @type {any[]} */

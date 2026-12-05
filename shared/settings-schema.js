@@ -14,8 +14,12 @@
  * @typedef {{
  *   section: string, key: string, type: "boolean" | "number" | "string" | "enum" | "array" | "object",
  *   default: unknown, description: string, enum?: string[], min?: number, max?: number, step?: number,
- *   doc?: string, docDefault?: string, docRow?: string, applied?: boolean,
+ *   doc?: string, docDefault?: string, docRow?: string, applied?: boolean, hidden?: boolean,
  * }} SettingSpec
+ *
+ * applied: false marks a setting the editor does not act on; the Settings editor shows a
+ * "not applied" note for it. hidden: true keeps the setting in the docs and settings.json but
+ * leaves it out of the Settings editor form (its capability has no Herdr host yet).
  */
 
 /** @type {Readonly<Record<string, string>>} */
@@ -179,21 +183,21 @@ export const SETTINGS = Object.freeze([
   { section: "features", key: "markdownPasteImages", type: "boolean", default: true, description: "Enable Markdown image paste when Herdr exposes clipboard images" },
   { section: "features", key: "richCopyDrop", type: "boolean", default: true, description: "Enable rich clipboard copy and editor drops when Herdr exposes them" },
   { section: "features", key: "markdownExtendedPreview", type: "boolean", default: true, description: "Enable Mermaid and math rendering when Herdr exposes an embedded webview" },
-  { section: "features", key: "blockedEditorDecorations", type: "boolean", default: true, description: "Enable editor decorations when Herdr exposes the capability" },
-  { section: "features", key: "blockedMergeEditor", type: "boolean", default: true, description: "Enable prepared merge-editor features when Herdr exposes editor groups and scroll sync" },
-  { section: "features", key: "blockedTerminalEvents", type: "boolean", default: true, description: "Enable terminal marks, sticky scroll, IntelliSense and quick fixes when Herdr exposes terminal events" },
-  { section: "features", key: "blockedExtensionLifecycle", type: "boolean", default: true, description: "Enable extension marketplace, lifecycle and package features when Herdr exposes extension APIs" },
-  { section: "features", key: "blockedWorkbenchLayout", type: "boolean", default: true, description: "Enable floating windows and shared editor groups when Herdr exposes layout APIs" },
-  { section: "features", key: "blockedAccessibility", type: "boolean", default: true, description: "Enable screen-reader and renderer accessibility features when Herdr exposes accessibility APIs" },
-  { section: "features", key: "blockedProductIcons", type: "boolean", default: true, description: "Enable product icon themes when Herdr exposes an icon-theme API" },
-  { section: "features", key: "blockedModalInput", type: "boolean", default: true, description: "Enable keymap extensions when Herdr exposes a modal editor input API" },
-  { section: "features", key: "blockedPartialEditor", type: "boolean", default: true, description: "Enable prepared editor events, formatting, links, overview and blame integrations when Herdr exposes them" },
-  { section: "features", key: "blockedSettingsSync", type: "boolean", default: true, description: "Enable provider settings sync and conflict merge when Herdr exposes authenticated storage" },
-  { section: "features", key: "blockedKeybindings", type: "boolean", default: true, description: "Enable keybinding mutation, when clauses and conflict resolution when Herdr exposes them" },
-  { section: "features", key: "blockedEditorGroups", type: "boolean", default: true, description: "Enable persistent editor-group grid operations when Herdr exposes group layout APIs" },
-  { section: "features", key: "blockedPathCompletion", type: "boolean", default: true, description: "Enable editor path completion when Herdr exposes text-at-caret completion" },
-  { section: "features", key: "blockedAccessibilitySignals", type: "boolean", default: true, description: "Enable accessibility event signals when Herdr exposes accessibility events" },
-  { section: "features", key: "blockedRebaseLaunchpad", type: "boolean", default: true, description: "Enable interactive rebase launchpad and todo edits when Herdr exposes terminal process events" },
+  { section: "features", key: "blockedEditorDecorations", type: "boolean", default: true, hidden: true, description: "Enable editor decorations when Herdr exposes the capability" },
+  { section: "features", key: "blockedMergeEditor", type: "boolean", default: true, hidden: true, description: "Enable prepared merge-editor features when Herdr exposes editor groups and scroll sync" },
+  { section: "features", key: "blockedTerminalEvents", type: "boolean", default: true, hidden: true, description: "Enable terminal marks, sticky scroll, IntelliSense and quick fixes when Herdr exposes terminal events" },
+  { section: "features", key: "blockedExtensionLifecycle", type: "boolean", default: true, hidden: true, description: "Enable extension marketplace, lifecycle and package features when Herdr exposes extension APIs" },
+  { section: "features", key: "blockedWorkbenchLayout", type: "boolean", default: true, hidden: true, description: "Enable floating windows and shared editor groups when Herdr exposes layout APIs" },
+  { section: "features", key: "blockedAccessibility", type: "boolean", default: true, hidden: true, description: "Enable screen-reader and renderer accessibility features when Herdr exposes accessibility APIs" },
+  { section: "features", key: "blockedProductIcons", type: "boolean", default: true, hidden: true, description: "Enable product icon themes when Herdr exposes an icon-theme API" },
+  { section: "features", key: "blockedModalInput", type: "boolean", default: true, hidden: true, description: "Enable keymap extensions when Herdr exposes a modal editor input API" },
+  { section: "features", key: "blockedPartialEditor", type: "boolean", default: true, hidden: true, description: "Enable prepared editor events, formatting, links, overview and blame integrations when Herdr exposes them" },
+  { section: "features", key: "blockedSettingsSync", type: "boolean", default: true, hidden: true, description: "Enable provider settings sync and conflict merge when Herdr exposes authenticated storage" },
+  { section: "features", key: "blockedKeybindings", type: "boolean", default: true, hidden: true, description: "Enable keybinding mutation, when clauses and conflict resolution when Herdr exposes them" },
+  { section: "features", key: "blockedEditorGroups", type: "boolean", default: true, hidden: true, description: "Enable persistent editor-group grid operations when Herdr exposes group layout APIs" },
+  { section: "features", key: "blockedPathCompletion", type: "boolean", default: true, hidden: true, description: "Enable editor path completion when Herdr exposes text-at-caret completion" },
+  { section: "features", key: "blockedAccessibilitySignals", type: "boolean", default: true, hidden: true, description: "Enable accessibility event signals when Herdr exposes accessibility events" },
+  { section: "features", key: "blockedRebaseLaunchpad", type: "boolean", default: true, hidden: true, description: "Enable interactive rebase launchpad and todo edits when Herdr exposes terminal process events" },
   { section: "polling", key: "activityMs", type: "number", default: 1500, min: 250, max: 300000, step: 250, description: "Activity Bar badge refresh interval in milliseconds" },
   { section: "polling", key: "ciMs", type: "number", default: 30000, min: 1000, max: 600000, step: 1000, description: "CI / CD list refresh interval in milliseconds" },
   { section: "polling", key: "sourceControlMs", type: "number", default: 10000, min: 1000, max: 600000, step: 1000, description: "Source Control refresh interval in milliseconds" },
