@@ -12,8 +12,8 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 50 121",
-        "sleep 0.8",
+        "scripts/app-shot.sh app-dnd-01-pre",
+        "If notes.txt is not listed under root one in app-dnd-01-pre.png, click root one's chevron off that image (not the header row: it toggles root one), then sleep 0.8",
         "scripts/app-shot.sh app-dnd-01-a",
         "Read the notes.txt row X Y off app-dnd-01-a.png, then: scripts/app-click.sh drag X Y 860 180",
         "sleep 1.2",
@@ -41,7 +41,7 @@
         "Read the untracked.txt and docs row X Y off app-dnd-02-a.png, then: scripts/app-click.sh drag X1 Y1 X2 Y2",
         "ls -l \"$QA_FIXTURE/one/docs/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-move.txt\"",
         "scripts/app-do.sh herdr-vscode-workspace.undoDrop",
-        "ls -l \"$QA_FIXTURE/one/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-undo.txt\""
+        "for i in 1 2 3 4 5 6 7 8 9 10; do ls -l \"$QA_FIXTURE/one/untracked.txt\" > \"$QA_OUT/evidence/app-dnd-02-undo.txt\" 2>/dev/null && break; sleep 0.3; done; cat \"$QA_OUT/evidence/app-dnd-02-undo.txt\""
       ],
       "expect": "The move places untracked.txt in one/docs; undo puts it back in one.",
       "judge": "Pass if both evidence files list untracked.txt at the expected path. If either file is empty, capture a screenshot and record a failure only if it shows the wrong location.",
@@ -89,14 +89,14 @@
       ],
       "steps": [
         "scripts/app-shot.sh app-dnd-05-a",
-        "scripts/app-click.sh drag 860 302 860 400",
+        "Read the panel divider y off app-dnd-05-a.png: the gap between the editor area bottom and the panel tab row, at x=860 (about y=311 at 1400 px wide). Then: scripts/app-click.sh drag 860 Y 860 Y+100",
         "sleep 0.8",
         "scripts/app-shot.sh app-dnd-05"
       ],
       "expect": "The panel gets about 100 px shorter.",
       "judge": "pass if the panel top moved down, else fail",
       "cleanup": [
-        "scripts/app-click.sh drag 860 400 860 302"
+        "Read the panel divider y off app-dnd-05.png, re-check the gap is at Y+100, then: scripts/app-click.sh drag 860 Y+100 860 Y"
       ]
     },
     {
@@ -110,14 +110,14 @@
       ],
       "steps": [
         "scripts/app-shot.sh app-dnd-06-a",
-        "scripts/app-click.sh drag 323 300 400 300",
+        "Read the sidebar edge x off app-dnd-06-a.png: the gap between the Explorer panel and the editor area, at y=300 (about x=318 at 1400 px wide). Then: scripts/app-click.sh drag X 300 X+80 300",
         "sleep 0.8",
         "scripts/app-shot.sh app-dnd-06"
       ],
       "expect": "The sidebar gets wider.",
       "judge": "pass if the sidebar is wider, else fail",
       "cleanup": [
-        "scripts/app-click.sh drag 400 300 323 300"
+        "Read the sidebar edge x off app-dnd-06.png, re-check the gap is at X+80, then: scripts/app-click.sh drag X+80 300 X 300"
       ]
     },
     {
@@ -131,8 +131,8 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 50 121",
-        "sleep 0.8",
+        "scripts/app-shot.sh app-dnd-07-pre",
+        "If notes.txt is not listed under root one in app-dnd-07-pre.png, click root one's chevron off that image (not the header row: it toggles root one), then sleep 0.8",
         "scripts/app-shot.sh app-dnd-07-a",
         "Read the notes.txt row X Y off app-dnd-07-a.png, then: scripts/app-click.sh drag X Y 700 500",
         "sleep 1",
@@ -156,8 +156,8 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 50 121",
-        "sleep 0.8",
+        "scripts/app-shot.sh app-dnd-08-pre",
+        "If notes.txt is not listed under root one in app-dnd-08-pre.png, click root one's chevron off that image (not the header row: it toggles root one), then sleep 0.8",
         "scripts/app-shot.sh app-dnd-08-a",
         "Read the notes.txt row X Y off app-dnd-08-a.png, then: scripts/app-click.sh drag X Y X Y+2",
         "sleep 1",

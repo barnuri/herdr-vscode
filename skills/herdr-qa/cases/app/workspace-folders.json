@@ -47,8 +47,8 @@
       ],
       "steps": [
         "scripts/app-workspace.sh open",
-        "scripts/app-click.sh 50 121",
-        "sleep 0.8",
+        "scripts/app-shot.sh app-wsf-03-pre",
+        "If root one is collapsed in app-wsf-03-pre.png (no docs row), click its chevron off that image (not the header row: it toggles root one), then sleep 0.8. If it is already expanded, do nothing",
         "scripts/app-shot.sh app-wsf-03"
       ],
       "expect": "Root one expands and shows docs, src, README.md, notes.txt.",
