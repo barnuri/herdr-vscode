@@ -102,10 +102,52 @@ test("discoveryPlan: .git globs become a pruned find from the literal root", asy
   assert.deepEqual(plan.shell, ["/h/x/*"]);
   assert.deepEqual(plan.prunes, ["/h/s/skip", "*/out/*"]);
   const args = findArgs("/h/s", ["/h/s/skip"]);
-  assert.deepEqual(args, ["/h/s", "-mindepth", "1", "(", "-name", ".git", "-print", "-prune", ")", "-o",
-    "(", "-name", ".*", "-o", "-name", "node_modules", "-o", "-path", "/h/s/skip", ")", "-prune"]);
+  assert.deepEqual(args, ["/h/s", "(", "-type", "d", "-exec", "test", "-e", "{}/.git", ";", "-exec", "printf", "%s/.git\\n", "{}", ";", "-prune", ")", "-o",
+    "(", "!", "-path", "/h/s", "(", "-name", ".*", "-o", "-name", "node_modules", "-o", "-path", "/h/s/skip", ")", ")", "-prune"]);
   assert.deepEqual(findMatches("/h/s/a/.git\n/h/s/b/c/.git\n/h/other/.git\n/h/s/.git\n", "/h/s/**/.git"), ["/h/s/a/.git", "/h/s/b/c/.git", "/h/s/.git"]);
   assert.deepEqual(findMatches("/h/s/a/.git\n/h/s/b/c/.git\n", "/h/s/*/.git"), ["/h/s/a/.git"]);
+});
+
+test("findArgs prunes a folder that holds .git, in real find", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const { findArgs, findMatches } = await import("../shared/projects-web-core.js");
+  const root = realpathSync(mkdtempSync(`${tmpdir()}/projects-find-`));
+  try {
+    for (const dir of ["repo/.git", "repo/sub/.git", "repo/src/deep/deeper", "plain/a/b/c/d", "plain/a/other/.git", "worktree", "skip/x/.git", "plain/node_modules/m/.git", "plain/.hidden/h/.git"]) {
+      mkdirSync(`${root}/${dir}`, { recursive: true });
+    }
+    writeFileSync(`${root}/worktree/.git`, "gitdir: /elsewhere\n");
+    const stdout = execFileSync("find", findArgs(root, [`${root}/skip`]), { encoding: "utf8" });
+    const found = findMatches(stdout, `${root}/**/.git`).sort();
+    // Repos are found once; the nested repo/sub/.git is never reached; excluded folders are skipped.
+    assert.deepEqual(found, [`${root}/plain/a/other/.git`, `${root}/repo/.git`, `${root}/worktree/.git`].toSorted());
+    // The root being a repo prunes everything under it.
+    writeFileSync(`${root}/.git`, "gitdir: /elsewhere\n");
+    assert.equal(execFileSync("find", findArgs(root, []), { encoding: "utf8" }).trim(), `${root}/.git`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("progress lines: elapsed seconds, ~ paths, running roots only", async () => {
+  const { elapsedSeconds, tildePath, progressLine, progressLines, failureText } = await import("../shared/projects-web-core.js");
+  assert.equal(elapsedSeconds(1000, 13999), 12);
+  assert.equal(elapsedSeconds(5000, 1000), 0);
+  assert.equal(tildePath("/h/sandbox/CP", "/h"), "~/sandbox/CP");
+  assert.equal(tildePath("/other/x", "/h"), "/other/x");
+  assert.equal(tildePath("/hx/y", "/h"), "/hx/y");
+  assert.equal(progressLine("/h/sandbox/CP", 0, 12500, "/h"), "Scanning ~/sandbox/CP… 12 s");
+  const scans = new Map([
+    ["a", { status: "running", label: "/h/sandbox/CP", startedAt: 0 }],
+    ["b", { status: "done", label: "/h/sandbox/private", count: 43, ms: 1200 }],
+    ["c", { status: "running", label: "/h/x", startedAt: 4000 }],
+    ["d", { status: "failed", label: "/h/y", message: "/h/y: find took longer than 120 s and was stopped" }],
+  ]);
+  assert.deepEqual(progressLines(scans, 12000, "/h"), ["Scanning ~/sandbox/CP… 12 s", "Scanning ~/x… 8 s"]);
+  assert.equal(failureText(scans), "Discovery failed: /h/y: find took longer than 120 s and was stopped");
+  assert.equal(failureText(new Map([["b", scans.get("b")]])), null);
 });
 
 test("sortProjects and removeManualProject", async () => {

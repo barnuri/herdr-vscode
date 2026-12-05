@@ -9,7 +9,7 @@ import { loadIcons } from "./icons.js";
 import ProjectsMenu from "./projects-menu.js";
 import {
   CONFIG_FILE, CACHE_FILE, DEFAULT_CONFIG, MANUAL, normalizeConfig, addManualProject, removeManualProject, pickCache, discovered, mergeProjects,
-  sortProjects, parseConfigText, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, baseName,
+  sortProjects, parseConfigText, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, baseName, progressLines, failureText,
 } from "./projects-web-core.js";
 import { featureEnabled, livePoll } from "./settings.js";
 
@@ -21,7 +21,7 @@ class HerdrVscodeProjects extends View {
   static ICON_PX = 14;
   static REFRESH_MS = 300000;
   static OPEN_REFRESH_MS = 1500;
-  static DISCOVER_TIMEOUT_MS = 300000;
+  static DISCOVER_TIMEOUT_MS = 120000;
   static FILES_MOD = "herdr-vscode-files";
   static REMOVE_PREFIX = "remove:";
   static SCRIPT_NAME = "herdr-vscode-projects";
@@ -64,6 +64,7 @@ class HerdrVscodeProjects extends View {
     this.selected = 0;
     this.scanning = false;
     this.error = null;
+    this.scans = /** @type {Map<string, import("./projects-web-core.js").RootScan>} */ (new Map());
     this.filter = InputState.new({ placeholder: "Filter projects" });
     this.filter.on("change", (/** @type {any} */ _event, /** @type {any} */ cx) => {
       this.selected = 0;
@@ -139,9 +140,9 @@ class HerdrVscodeProjects extends View {
           throw new Error(`~/${CONFIG_FILE} is not valid JSON (${read.error}); the list is kept until it is fixed.`);
         }
         const config = normalizeConfig(read.raw, home());
-        const matches = await this.globMatches(config);
+        const { matches, failed } = await this.globMatches(config);
         const next = mergeProjects(config.projects, discovered(matches, config.excludes, home()));
-        if (JSON.stringify(next) !== JSON.stringify(this.projects)) {
+        if (!failed && JSON.stringify(next) !== JSON.stringify(this.projects)) {
           this.projects = next;
           await this.saveCache(next);
         }
@@ -154,21 +155,37 @@ class HerdrVscodeProjects extends View {
     });
   }
 
-  // Every glob at once; a failed glob is reported and the others still count.
+  // Every glob at once; a failed glob is reported and the others still count. `failed` is true when
+  // any glob failed: its projects are missing from the result, so the caller keeps the cached list.
   /** @param {any} config */
   async globMatches(config) {
     const plan = discoveryPlan(config.globs, config.excludes, home());
+    this.scans = new Map();
     const runs = [
-      ...plan.finds.map(async (find) => findMatches(await this.execChecked("find", findArgs(find.root, plan.prunes), find.glob), find.glob)),
-      ...plan.shell.map(async (glob) => (await this.execChecked("zsh", ["-fc", HerdrVscodeProjects.DISCOVER_SCRIPT, HerdrVscodeProjects.SCRIPT_NAME, glob], glob)).split("\n")),
+      ...plan.finds.map((find) => this.scanRoot(find.glob, find.root, async () => findMatches(await this.execChecked("find", findArgs(find.root, plan.prunes), find.glob), find.glob))),
+      ...plan.shell.map((glob) => this.scanRoot(glob, glob, async () => (await this.execChecked("zsh", ["-fc", HerdrVscodeProjects.DISCOVER_SCRIPT, HerdrVscodeProjects.SCRIPT_NAME, glob], glob)).split("\n"))),
     ];
-    const results = await Promise.allSettled(runs);
-    const failures = results.filter((result) => result.status === "rejected").map((result) => String(result.reason?.message ?? result.reason));
-    this.error = failures.length ? `Discovery failed: ${failures.join("\n")}` : null;
+    const matches = (await Promise.all(runs)).flat().filter(Boolean);
+    this.error = failureText(this.scans);
     if (this.error) {
       logError("herdr-vscode-projects", this.error);
     }
-    return results.flatMap((result) => (result.status === "fulfilled" ? result.value.filter(Boolean) : []));
+    return { matches, failed: Boolean(this.error) };
+  }
+
+  // Runs one root's scan and records it as running, then done (count, ms) or failed (message).
+  /** @param {string} key @param {string} label @param {() => Promise<string[]>} scan @returns {Promise<string[]>} */
+  async scanRoot(key, label, scan) {
+    const startedAt = Date.now();
+    this.scans.set(key, { status: "running", label, startedAt });
+    try {
+      const matches = await scan();
+      this.scans.set(key, { status: "done", label, count: matches.length, ms: Date.now() - startedAt });
+      return matches;
+    } catch (error) {
+      this.scans.set(key, { status: "failed", label, message: String(/** @type {any} */ (error)?.message ?? error) });
+      return [];
+    }
   }
 
   // find exits 1 on an unreadable folder but still prints the rest: only no output is a failure.
@@ -347,6 +364,7 @@ class HerdrVscodeProjects extends View {
       .child(v_flex().id("projects-body").flex_1().min_h(0).overflow_y_scrollbar()
         .when(shown.length === 0, (el) => el.child(div().p(12).text_color(colors.dim).whitespace_normal().child(this.emptyText())))
         .children(shown.map((project, index) => this.row(project, index, context))))
+      .children(this.scanning ? progressLines(this.scans, Date.now(), home()).map((line) => div().px(10).h(18).flex_none().text_size(TEXT.caption).text_color(colors.dim).truncate().child(line)) : [])
       .child(h_flex().h(22).flex_none().px(10).items_center().border_t(1).border_color(colors.border).text_size(TEXT.caption).text_color(colors.dim)
         .child(`${shown.length} of ${this.projects.length}${this.scanning ? " · scanning…" : ""} · Enter: open · right-click: menu`));
   }

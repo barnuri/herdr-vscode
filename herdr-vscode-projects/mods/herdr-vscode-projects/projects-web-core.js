@@ -139,17 +139,58 @@ export function discoveryPlan(globs, excludes, home) {
   return { finds, shell, prunes };
 }
 
+// A folder that holds .git is a repo: print its .git and prune the folder, so find never walks a
+// repo's working tree (BSD find has no sibling test, so each folder is tested with `test -e`).
+// The root itself is tested too, so the root's own .git still counts.
 /** @param {string} root @param {string[]} prunes @returns {string[]} */
 export function findArgs(root, prunes) {
   const pruned = [...PRUNED_NAMES.flatMap((name) => ["-name", name]), ...prunes.flatMap((path) => ["-path", path])];
   const either = pruned.flatMap((part, index) => (index > 0 && index % 2 === 0 ? ["-o", part] : [part]));
-  return [root, "-mindepth", "1", "(", "-name", GIT_NAME, "-print", "-prune", ")", "-o", "(", ...either, ")", "-prune"];
+  const repo = ["-type", "d", "-exec", "test", "-e", `{}/${GIT_NAME}`, ";", "-exec", "printf", "%s/.git\\n", "{}", ";", "-prune"];
+  return [root, "(", ...repo, ")", "-o", "(", "!", "-path", root, "(", ...either, ")", ")", "-prune"];
 }
 
 /** @param {string} stdout @param {string} glob @returns {string[]} */
 export function findMatches(stdout, glob) {
   const pattern = globToRegExp(glob);
   return String(stdout ?? "").split("\n").filter((line) => line && pattern.test(line));
+}
+
+const MS_PER_SECOND = 1000;
+
+// Whole seconds from `startedAt` to `now` (milliseconds), never negative.
+/** @param {number} startedAt @param {number} now @returns {number} */
+export function elapsedSeconds(startedAt, now) {
+  return Math.max(0, Math.floor((now - startedAt) / MS_PER_SECOND));
+}
+
+// A path with the home folder shown as "~".
+/** @param {string} path @param {string} home @returns {string} */
+export function tildePath(path, home) {
+  return home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
+}
+
+// One footer line for a root still being scanned: "Scanning ~/sandbox/CP… 12 s".
+/** @param {string} label @param {number} startedAt @param {number} now @param {string} home @returns {string} */
+export function progressLine(label, startedAt, now, home) {
+  return `Scanning ${tildePath(label, home)}… ${elapsedSeconds(startedAt, now)} s`;
+}
+
+/** @typedef {{status: "running", label: string, startedAt: number}|{status: "done", label: string, count: number, ms: number}|{status: "failed", label: string, message: string}} RootScan */
+
+// A progress line for every running root, in the order the roots started.
+/** @param {Map<string, RootScan>|RootScan[]} scans @param {number} now @param {string} home @returns {string[]} */
+export function progressLines(scans, now, home) {
+  const list = Array.isArray(scans) ? scans : [...scans.values()];
+  return list.flatMap((scan) => (scan.status === "running" ? [progressLine(scan.label, scan.startedAt, now, home)] : []));
+}
+
+// The failure messages of the failed roots, one per line, or null when none failed.
+/** @param {Map<string, RootScan>|RootScan[]} scans @returns {string|null} */
+export function failureText(scans) {
+  const list = Array.isArray(scans) ? scans : [...scans.values()];
+  const messages = list.flatMap((scan) => (scan.status === "failed" ? [scan.message] : []));
+  return messages.length ? `Discovery failed: ${messages.join("\n")}` : null;
 }
 
 // The raw config with `path` pinned as a manual project (unchanged when already there).
