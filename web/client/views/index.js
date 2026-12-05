@@ -15,6 +15,7 @@ import running from "./running.js";
 import scm from "./scm.js";
 import scripts from "./scripts.js";
 import * as search from "./search.js";
+import * as settings from "./settings.js";
 import status from "./status.js";
 import * as tabs from "./tabs.js";
 import titlebar from "./titlebar.js";
@@ -56,6 +57,7 @@ export const views = Object.freeze([
   { id: "running", title: "Running", icon: "running", area: "activity", mount: hostMount(running) },
   { id: "scripts", title: "NPM Scripts", icon: "npm-scripts", area: "activity", mount: hostMount(scripts) },
   { id: "search", title: "Search", icon: "search", area: "activity", mount: moduleMount(search.mountSearch) },
+  { id: "settings", title: "Settings", icon: "settings", area: "editor", mount: hostMount(settings) },
   { id: "status", title: "Status", icon: "activity", area: "status", mount: rendererMount(status) },
   { id: "tabs", title: "Tabs", icon: "output", area: "editor", mount: moduleMount(tabs.mountTabs) },
   { id: "titlebar", title: "Title Bar", icon: "search", area: "editor", mount: rendererMount(titlebar) },

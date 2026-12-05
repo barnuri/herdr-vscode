@@ -181,7 +181,8 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
     settings: {
       get: (section, key, fallback) => readSetting(settings, section, key, fallback),
       set: async (section, key, value) => {
-        const { next, error } = mergeSettingsText(await readOrNull(settingsPath), section, { [key]: value });
+        // JSON turns an undefined value (a reset) into null on the socket: null removes the key.
+        const { next, error } = mergeSettingsText(await readOrNull(settingsPath), section, { [key]: value ?? undefined });
         if (error || next === null) {
           throw new Error(`${settingsPath}: ${error}`);
         }
