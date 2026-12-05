@@ -77,7 +77,11 @@
         "scripts/app-key.sh type notes.txt",
         "scripts/app-key.sh enter",
         "sleep 1.2",
-        "scripts/app-key.sh cmd-e  # Edit mode: the viewer is read-only until Edit starts (⌘E, see mods/herdr-vscode-files/lsp.js:228)",
+        "scripts/app-key.sh cmd-shift-p  # Edit mode: cmd-e is the tab switcher, not Edit. Start Edit from the palette (see mods/herdr-vscode-titlebar/quickopen.js:100)",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'File: Edit'",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
         "sleep 1",
         "scripts/app-key.sh cmd-end",
         "scripts/app-key.sh type qa-app-save",
@@ -85,7 +89,7 @@
         "sleep 1.5",
         "grep -c qa-app-save \"$QA_FIXTURE/one/notes.txt\" > \"$QA_OUT/evidence/app-fil-04.txt\"; cat \"$QA_OUT/evidence/app-fil-04.txt\""
       ],
-      "expect": "grep prints 1.",
+      "expect": "The viewer is in Edit mode after the palette command, and grep prints 1.",
       "judge": "pass if 1 or more, else fail",
       "cleanup": [
         "git -C \"$QA_FIXTURE/one\" show HEAD:notes.txt > \"$QA_FIXTURE/one/notes.txt\""
