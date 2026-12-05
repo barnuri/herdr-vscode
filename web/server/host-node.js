@@ -6,6 +6,7 @@ import { statSync, watch as watchFs } from "node:fs";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { decodeBytes, encodeText } from "../../shared/encoding-core.js";
 import { createSharedHub, sortEntries, toTerminalInfo } from "../../shared/host.js";
 import { mergeSettingsText, parseSettings, readSetting } from "../../shared/settings-core.js";
 import { resolveHc } from "./hc-path.mjs";
@@ -54,11 +55,14 @@ function run(command, args, { cwd, timeout } = {}) {
   });
 }
 
-/** @param {string} file @param {boolean} [base64] `true` returns the bytes as base64 text */
-async function readOrNull(file, base64 = false) {
+/** @param {string} file @param {string} [encoding] "base64" returns the bytes as base64 text; any other value is a shared/encoding-core.js encoding, UTF-8 by default */
+async function readOrNull(file, encoding = "utf8") {
   try {
     const bytes = await readFile(file);
-    return base64 ? bytes.toString("base64") : bytes.toString("utf8");
+    if (encoding === "base64") {
+      return bytes.toString("base64");
+    }
+    return encoding === "utf8" ? bytes.toString("utf8") : decodeBytes(bytes, encoding);
   } catch (error) {
     if (/** @type {any} */ (error)?.code === "ENOENT") {
       return null;
@@ -120,16 +124,18 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
     fs: {
       read: async (file, { on = null, encoding = "utf8" } = {}) => {
         localOnly("fs.read", on);
-        return readOrNull(file, encoding === "base64");
+        return readOrNull(file, encoding);
       },
-      write: async (file, text, expected) => {
-        const current = await readOrNull(file);
+      write: async (file, text, expected, { encoding = "utf8", expectedEncoding = encoding } = {}) => {
+        const current = await readOrNull(file, expectedEncoding);
         if (current !== expected) {
           throw new Error(`${file} changed on disk since it was read`);
         }
+        // Encode first: a character the encoding cannot hold must fail before the file is touched.
+        const bytes = encodeText(text, encoding);
         await mkdir(path.dirname(file), { recursive: true });
         const temp = `${file}.${process.pid}.tmp`;
-        await writeFile(temp, text, "utf8");
+        await writeFile(temp, bytes);
         await rename(temp, file);
       },
       list: async (folder, { on = null } = {}) => {

@@ -1,5 +1,6 @@
 import { grepArgs, parseGrep } from "./search-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles, rankFiles } from "./quickopen-core.js";
+import { normalizeEncoding } from "./encoding-core.js";
 import { AUTOSAVE_AFTER_DELAY, AUTOSAVE_DELAY_MS, AUTOSAVE_ON_FOCUS_CHANGE, autoSaveMode } from "./fileops-core.js";
 
 const WORKSPACE_KEY = "herdr-vscode.workspace";
@@ -135,28 +136,28 @@ export function autoSaveOnBlur(mode) {
 }
 
 export function createFilesVm(host) {
-  const model = createModel({ file: null, text: "", savedText: "", line: 1, column: 1, error: "", loading: false, saving: false, dirty: false });
+  const model = createModel({ file: null, text: "", savedText: "", line: 1, column: 1, error: "", loading: false, saving: false, dirty: false, encoding: normalizeEncoding(null) });
   let generation = 0;
 
-  // A draft ({ text, savedText }) is the unsaved buffer of this file kept by the tabs vm.
+  // A draft ({ text, savedText, encoding }) is the unsaved buffer of this file kept by the tabs vm.
   // It restores the edit and skips the disk read.
-  async function open(file, draft = null) {
+  async function open(file, draft = null, encoding = normalizeEncoding(draft?.encoding ?? host.settings.get("files", "encoding", "utf8"))) {
     const current = ++generation;
     const rel = file.rel || file.path;
     const root = file.root || { name: rootName(file.path || ""), path: file.path ? file.path.replace(/\/[^/]+$/, "") || "/" : "", on: file.on ?? null };
     const path = file.path || joinPath(root.path, rel);
     if (draft) {
-      model.set({ loading: false, saving: false, dirty: draft.text !== draft.savedText, error: "", text: draft.text, savedText: draft.savedText, file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
+      model.set({ loading: false, saving: false, dirty: draft.text !== draft.savedText, error: "", text: draft.text, savedText: draft.savedText, encoding, file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
       return;
     }
     // Images are shown from their bytes by the view, never read as text.
     if (imageMimeType(path)) {
-      model.set({ loading: false, saving: false, dirty: false, error: "", text: "", savedText: "", file: { ...file, root, rel, path }, line: 1, column: 1 });
+      model.set({ loading: false, saving: false, dirty: false, error: "", text: "", savedText: "", encoding, file: { ...file, root, rel, path }, line: 1, column: 1 });
       return;
     }
-    model.set({ loading: true, saving: false, dirty: false, error: "", text: "", savedText: "", file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
+    model.set({ loading: true, saving: false, dirty: false, error: "", text: "", savedText: "", encoding, file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
     try {
-      const text = await host.fs.read(path, { on: root.on ?? null });
+      const text = await host.fs.read(path, { on: root.on ?? null, encoding });
       if (current !== generation) {
         return;
       }
@@ -176,15 +177,31 @@ export function createFilesVm(host) {
     model.set({ text, dirty: text !== model.state.savedText, error: "" });
   }
 
-  async function save() {
-    if (!model.state.file || !model.state.dirty || model.state.saving) {
+  // Reopen with Encoding: reads the file again in `encoding`. Unsaved edits would be lost, so it refuses them.
+  async function reopen(encoding) {
+    const { file, dirty, saving } = model.state;
+    if (!file || saving || imageMimeType(file.path)) {
       return false;
     }
-    const { file, savedText, text } = model.state;
+    if (dirty) {
+      model.set({ error: "Save or discard your edits before you reopen the file with another encoding." });
+      return false;
+    }
+    await open(file, null, normalizeEncoding(encoding));
+    return !model.state.error;
+  }
+
+  // `encoding` (Save with Encoding) writes the file in that encoding even when the text is unchanged.
+  async function save({ encoding = null } = {}) {
+    const target = normalizeEncoding(encoding ?? model.state.encoding);
+    if (!model.state.file || (!model.state.dirty && target === model.state.encoding) || model.state.saving) {
+      return false;
+    }
+    const { file, savedText, text, encoding: current } = model.state;
     model.set({ saving: true, error: "" });
     try {
-      await host.fs.write(file.path, text, savedText);
-      model.set({ savedText: text, dirty: false, saving: false });
+      await host.fs.write(file.path, text, savedText, { encoding: target, expectedEncoding: current });
+      model.set({ savedText: text, dirty: false, saving: false, encoding: target });
       return true;
     } catch (error) {
       model.set({ error: String(error?.message || error), saving: false });
@@ -192,7 +209,7 @@ export function createFilesVm(host) {
     }
   }
 
-  return Object.assign(model, { open, edit, save });
+  return Object.assign(model, { open, edit, save, reopen });
 }
 
 export function createSearchVm(host) {

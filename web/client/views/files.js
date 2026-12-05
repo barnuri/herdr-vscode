@@ -1,4 +1,5 @@
 import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, fileEditorText, fileViewKey, imageMimeType } from "/shared/web-views-core.js";
+import { ENCODINGS } from "/shared/encoding-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -34,9 +35,9 @@ export function mountFiles(element, context) {
     }
   };
 
-  const save = async ({ quiet = false } = {}) => {
+  const save = async ({ quiet = false, encoding = null } = {}) => {
     cancelAutoSave();
-    const saved = await vm.save();
+    const saved = await vm.save({ encoding });
     if (saved && !quiet) {
       context.host.notify({ title: "File saved", body: vm.state.file.rel || vm.state.file.path });
     }
@@ -73,6 +74,12 @@ export function mountFiles(element, context) {
     parts.status.textContent = state.dirty ? "Unsaved changes" : "Saved";
     parts.saveButton.textContent = state.saving ? "Saving…" : "Save";
     parts.saveButton.disabled = !state.dirty || state.loading || state.saving;
+    if (parts.reopen) {
+      parts.reopen.value = state.encoding;
+      parts.reopen.disabled = state.loading || state.saving;
+      parts.saveAs.value = state.encoding;
+      parts.saveAs.disabled = state.loading || state.saving;
+    }
     parts.error.textContent = state.error || "";
     parts.error.hidden = !state.error;
     if (!parts.lines) {
@@ -110,11 +117,30 @@ export function mountFiles(element, context) {
     saveButton.addEventListener("click", () => void save());
     const status = document.createElement("span");
     status.className = "file-save-status";
-    header.append(fileIcon(state.file.rel || state.file.path), name, status, saveButton);
+    header.append(fileIcon(state.file.rel || state.file.path), name, status);
+    const isImage = Boolean(imageMimeType(state.file.path));
+    // Reopen with Encoding reads the file again in the chosen encoding. Save with Encoding writes it in that encoding.
+    const encodingSelect = (label, title, onChange) => {
+      const select = document.createElement("select");
+      select.className = "file-encoding";
+      select.title = title;
+      select.setAttribute("aria-label", title);
+      for (const item of ENCODINGS) {
+        select.append(new Option(`${label}: ${item.label}`, item.id));
+      }
+      select.addEventListener("change", () => void onChange(select.value));
+      return select;
+    };
+    const reopen = isImage ? null : encodingSelect("Reopen", "Reopen with Encoding", (encoding) => vm.reopen(encoding));
+    const saveAs = isImage ? null : encodingSelect("Save", "Save with Encoding", (encoding) => save({ encoding }));
+    if (reopen && saveAs) {
+      header.append(reopen, saveAs);
+    }
+    header.append(saveButton);
     const error = document.createElement("p");
     error.className = "view-error";
     root.append(header, error);
-    parts = { status, saveButton, error, lines: null };
+    parts = { status, saveButton, error, lines: null, reopen, saveAs };
     if (imageMimeType(state.file.path)) {
       const preview = document.createElement("div");
       preview.className = "image-preview";
@@ -175,7 +201,7 @@ export function mountFiles(element, context) {
   // Keep the unsaved buffer with the tab so a tab switch or remount restores it.
   const keepDraft = (state) => {
     if (state.file?.id && !state.loading) {
-      context.tabs.setDraft(state.file.id, state.dirty ? { text: state.text, savedText: state.savedText } : null);
+      context.tabs.setDraft(state.file.id, state.dirty ? { text: state.text, savedText: state.savedText, encoding: state.encoding } : null);
     }
   };
 

@@ -21,6 +21,7 @@ import { blockedEditorNavigation, blockedInlineAi, blockedLanguageService, block
 import { languageRegistrations, preparedLanguageRuntime, preparedPeekRuntime } from "./blocked-feature-wiring.js";
 import { preparedCommandRuntime } from "./blocked-feature-palettes.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
+import { encodingCommand } from "./encoding-core.js";
 
 class HerdrVscodeFiles extends View {
   static FOLLOW_MS = 400;
@@ -114,6 +115,18 @@ class HerdrVscodeFiles extends View {
           view.revert(cx);
         } else {
           view.save(cx, { withoutFormatting: command === "saveWithoutFormatting" });
+        }
+      }
+      return;
+    }
+    const encoded = encodingCommand(command);
+    if (encoded) {
+      const view = /** @type {any} */ (this);
+      if (view.receivesActiveFileCommand()) {
+        if (encoded.action === "reopen") {
+          view.reopenWithEncoding(cx, encoded.encoding);
+        } else {
+          view.save(cx, { encoding: encoded.encoding });
         }
       }
       return;

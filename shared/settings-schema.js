@@ -67,6 +67,7 @@ export const SETTINGS = Object.freeze([
   { section: "files", key: "autoSave", type: "enum", enum: ["afterDelay", "onFocusChange", "onWindowChange", "off"], default: "afterDelay", description: "Save after a delay, when the editor loses focus, when the window deactivates, or never" },
   { section: "files", key: "autoSaveDelay", type: "number", default: 1000, min: 0, description: "Auto Save delay in milliseconds" },
   { section: "files", key: "eol", type: "enum", enum: ["auto", "LF", "CRLF"], default: "auto", description: "Default line ending for files without line breaks: auto (LF), LF or CRLF" },
+  { section: "files", key: "encoding", type: "enum", enum: ["utf8", "utf8bom", "iso88591", "windows1252", "ascii"], default: "utf8", description: "Encoding files are read and saved in: UTF-8, UTF-8 with BOM, Latin-1, Windows 1252 or ASCII. File: Reopen with Encoding and Save with Encoding change it for one open file" },
   { section: "files", key: "formatOnSave", type: "boolean", default: false, description: "Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format" },
   { section: "files", key: "trimTrailingWhitespace", type: "boolean", default: false, description: "Save: remove trailing whitespace at the end of each line in the file editor" },
   { section: "files", key: "insertFinalNewline", type: "boolean", default: false, description: "Save: end the file with one newline in the file editor" },

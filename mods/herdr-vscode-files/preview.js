@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
-import { theme, readTextFile, writeTextFile, exec, hc, appHome, shared, setShared, window, focused, panes, spaces } from "herdr";
+import { theme, writeTextFile, exec, hc, appHome, shared, setShared, window, focused, panes, spaces } from "herdr";
 import { randomUUID } from "crypto";
 import { git, bump, changedAt } from "./ws.js";
 import { parseBlame, heat, shortAge, NOT_COMMITTED, blameHover } from "./blame-core.js";
@@ -22,6 +22,8 @@ import { pasteImagePlan } from "./clipboard-render-core.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
+import { encodingLabel, normalizeEncoding } from "./encoding-core.js";
+import { readEncoded, writeEncoded } from "./encoding-io.js";
 import { bufferRecoveryKey, recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
 import { latestRecovery, loadRecovery, writeRecovery } from "./local-buffer-recovery.js";
 import { trackEditorChanges } from "./edit-core.js";
@@ -94,8 +96,8 @@ const COPY = 'mkdir -p -- "$(dirname -- "$2")" && { cmp -s -- "$1" "$2" || cp --
 
 const fileName = (/** @type {any} */ rel) => rel.split("/").pop();
 
-/** @param {{root: string, rel: string, on?: string}} file */
-const readDisk = (file) => readTextFile(`${file.root}/${file.rel}`, { on: file.on }).catch(/** @returns {undefined} */ () => undefined);
+/** @param {{root: string, rel: string, on?: string}} file @param {unknown} [encoding] shared/encoding-core.js id */
+const readDisk = (file, encoding = "utf8") => readEncoded(`${file.root}/${file.rel}`, encoding, { on: file.on }).catch(/** @returns {undefined} */ () => undefined);
 
 const parentFolder = (/** @type {any} */ rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
 
@@ -327,6 +329,7 @@ export const previewMethods = /** @type {any} */ ({
     this.editor?.release();
     this.editorFocused = false;
     this.defaultEol = undefined;
+    this.encoding = undefined;
     this.editorChanges = null;
     this.recoveryLoading = false;
     this.recoveredRevision = null;
@@ -605,7 +608,7 @@ export const previewMethods = /** @type {any} */ ({
   async readText(/** @type {any} */ file, /** @type {number} */ generation, /** @type {any} */ cx) {
     const saved = this.saved;
     let errorMessage;
-    const text = await readTextFile(`${file.root}/${file.rel}`, { on: file.on }).catch(/** @returns {undefined} */ (error) => {
+    const text = await readEncoded(`${file.root}/${file.rel}`, this.fileEncoding(), { on: file.on }).catch(/** @returns {undefined} */ (error) => {
       errorMessage = String(error);
       return undefined;
     });
@@ -698,7 +701,7 @@ export const previewMethods = /** @type {any} */ ({
     this.saving = true;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        await writeTextFile(`${file.root}/${file.rel}`, next, before);
+        await writeEncoded(`${file.root}/${file.rel}`, next, before, { from: this.fileEncoding(), to: this.fileEncoding() });
         this.saved = next;
         const current = editor?.value();
         if (editor && current === typed) {
@@ -1267,7 +1270,7 @@ export const previewMethods = /** @type {any} */ ({
     }
     const text = editor.value();
     cx.spawn(async (/** @type {any} */ cx) => {
-      const disk = this.untitled ? this.saved : await readDisk(file);
+      const disk = this.untitled ? this.saved : await readDisk(file, this.fileEncoding());
       if (this.editor !== editor || this.file !== file || this.saving || editor.value() !== text) {
         return;
       }
@@ -1287,6 +1290,44 @@ export const previewMethods = /** @type {any} */ ({
     });
   },
 
+  /** The encoding this file is read and saved in: the one chosen with Reopen or Save with Encoding, else files.encoding. */
+  fileEncoding() {
+    return this.encoding ?? normalizeEncoding(getSetting("files", "encoding", "utf8", this.settingsContext()));
+  },
+
+  // Reopen with Encoding: reads the file again in `encoding`. Unsaved edits would be lost, so it refuses them.
+  reopenWithEncoding(/** @type {any} */ cx, /** @type {string} */ encoding) {
+    const { editor, file } = this;
+    if (!editor || !file || file.untitled || this.saving || this.recoveryLoading || this.conflict?.recovery) {
+      return;
+    }
+    const target = normalizeEncoding(encoding);
+    const text = editor.value();
+    if (text !== this.saved) {
+      toast(MOD, { title: "Unsaved changes", body: "Save or revert your edits before you reopen the file with another encoding.", level: "warning", timeout: UNSAVED_TOAST_MS });
+      return;
+    }
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const disk = await readDisk(file, target);
+      if (this.editor !== editor || this.file !== file || this.saving || editor.value() !== text) {
+        return;
+      }
+      if (typeof disk !== "string" || disk.includes("\0")) {
+        toast(MOD, { title: "Not reopened", body: `${fileName(file.rel)} cannot be read as ${encodingLabel(target)}.`, level: "error", timeout: SAVE_ERROR_TOAST_MS });
+        return;
+      }
+      this.encoding = target;
+      this.saved = disk;
+      this.applyBaselineEdit(text, saveSelection(text, disk, editor.selected_range()), cx);
+      this.applyText(file, disk, cx);
+      this.confirmedDisk = undefined;
+      this.conflict = null;
+      this.failedSaveText = undefined;
+      toast(MOD, { title: `Reopened ${fileName(file.rel)}`, body: `Encoding: ${encodingLabel(target)}`, level: "success", timeout: SAVED_TOAST_MS });
+      cx.notify();
+    });
+  },
+
   saveFailure(/** @type {string} */ text, /** @type {string} */ kind, /** @type {any} */ error = null) {
     this.failedSaveText = text;
     this.confirmedDisk = undefined;
@@ -1301,7 +1342,7 @@ export const previewMethods = /** @type {any} */ ({
     toast(MOD, { title: "Not saved", body, level: "error", timeout: SAVE_ERROR_TOAST_MS });
   },
 
-  save(/** @type {any} */ cx, /** @type {{trigger?: string, withoutFormatting?: boolean, overwrite?: boolean, all?: boolean, onComplete?: (saved: boolean) => void}} */ { trigger, withoutFormatting = false, overwrite = false, all = false, onComplete } = {}) {
+  save(/** @type {any} */ cx, /** @type {{trigger?: string, withoutFormatting?: boolean, overwrite?: boolean, all?: boolean, encoding?: string, onComplete?: (saved: boolean) => void}} */ { trigger, withoutFormatting = false, overwrite = false, all = false, encoding, onComplete } = {}) {
     const { editor, file, saved } = this;
     if (!editor || !file || this.saving || this.discarding || this.recoveryLoading || this.conflict?.recovery) {
       return;
@@ -1313,7 +1354,10 @@ export const previewMethods = /** @type {any} */ ({
       }
       return;
     }
-    if (typed === saved && (trigger || all || (!this.deferredSaveTransforms && !this.problem))) {
+    const from = this.fileEncoding();
+    // Save with Encoding writes the file in the chosen encoding even when the text is unchanged.
+    const to = encoding ? normalizeEncoding(encoding) : from;
+    if (typed === saved && to === from && (trigger || all || (!this.deferredSaveTransforms && !this.problem))) {
       return;
     }
     const path = `${file.root}/${file.rel}`;
@@ -1324,7 +1368,7 @@ export const previewMethods = /** @type {any} */ ({
     cx.spawn(async (/** @type {any} */ cx) => {
       let succeeded = false;
       try {
-        const disk = await readDisk(file);
+        const disk = await readDisk(file, from);
         const choice = conflictChoice(disk, saved, { explicit: !quiet && !all, overwrite, confirmed });
         if (choice.kind === "confirm") {
           this.confirmedDisk = choice.expected;
@@ -1347,7 +1391,8 @@ export const previewMethods = /** @type {any} */ ({
         // The native editor inserts LF. Apply the default only before the file has line endings.
         const prepared = applyDefaultEol(formatted, saved, this.defaultEol);
         const next = saveTransform(prepared, { ...options, activeLine });
-        await writeTextFile(path, next, choice.expected);
+        await writeEncoded(path, next, choice.expected, { from, to });
+        this.encoding = to;
         succeeded = true;
         logInfo(MOD, quiet ? "auto saved" : "saved", path);
         this.saved = next;
@@ -1366,7 +1411,7 @@ export const previewMethods = /** @type {any} */ ({
           recordSave(path, next, quiet ? "autosave" : "save").then((entry) => entry && bump(file.root));
         }
         if (!quiet) {
-          toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, level: "success", timeout: SAVED_TOAST_MS }));
+          toast("herdr-vscode-files", /** @type {any} */ ({ title: `Saved ${fileName(file.rel)}`, body: to === from ? undefined : `Encoding: ${encodingLabel(to)}`, level: "success", timeout: SAVED_TOAST_MS }));
         }
       } catch (error) {
         this.saveFailure(typed, STALE_WRITE.test(String(error)) ? "changed" : "error", error);
@@ -1454,7 +1499,7 @@ export const previewMethods = /** @type {any} */ ({
     }
     this.recoveryLoading = true;
     cx.spawn(async (/** @type {any} */ cx) => {
-      const disk = file.untitled ? "" : await readDisk(file);
+      const disk = file.untitled ? "" : await readDisk(file, this.fileEncoding());
       const readable = typeof disk === "string" && !disk.includes("\0");
       if (latestRecovery(path)?.revision !== recovery.revision) {
         const latest = await loadRecovery(path, readable ? disk : undefined);

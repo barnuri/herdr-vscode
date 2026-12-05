@@ -172,6 +172,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `files.autoSave` | `"afterDelay"` | Save after a delay, when the editor loses focus, when the window deactivates, or never |
 | `files.autoSaveDelay` | `1000` | Auto Save delay in milliseconds |
 | `files.eol` | `"auto"` | Default line ending for files without line breaks: auto (LF), LF or CRLF |
+| `files.encoding` | `"utf8"` | Encoding files are read and saved in: UTF-8, UTF-8 with BOM, Latin-1, Windows 1252 or ASCII. File: Reopen with Encoding and Save with Encoding change it for one open file |
 | `files.formatOnSave` | `false` | Format on Save: ⌘S runs the file's formatter (prettier, ruff or black, gofmt, rustfmt) before writing; delayed saves do not format |
 | `files.trimTrailingWhitespace` | `false` | Save: remove trailing whitespace at the end of each line in the file editor |
 | `files.insertFinalNewline` | `false` | Save: end the file with one newline in the file editor |
