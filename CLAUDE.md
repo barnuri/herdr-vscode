@@ -100,7 +100,6 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `languages.javascript` | `{}` | Language-specific overrides for JavaScript files |
 | `languages.typescript` | `{}` | Language-specific overrides for TypeScript files |
 | `languages.python` | `{}` | Language-specific overrides for Python files |
-| `extensions.ignoredRecommendations` | `[]` | Recommended extension ids hidden from extension recommendations |
 | `extensions.disabled` | `[]` | Extension ids disabled for the next restart by Extension Bisect |
 | `security.trustedFolders` | `[]` | Workspace roots that may run workspace-provided tasks and commands |
 | `settingsSync.repo` | `""` | Git repository path used for settings sync |
@@ -128,7 +127,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `features.output` | `true` | Enable Output log reads and refresh |
 | `features.statusBar` | `true` | Enable status bar items and repository polling |
 | `features.updates` | `true` | Enable update checks and background update worker |
-| `features.extensions` | `true` | Enable extension discovery, recommendations and mod-folder watching |
+| `features.extensions` | `true` | Enable extension discovery and mod-folder watching |
 | `features.workspaceTrust` | `true` | Require workspace trust before workspace-provided tasks run |
 | `features.settingsSync` | `true` | Enable explicit Git-backed settings sync commands |
 | `features.extensionBisect` | `true` | Enable extension bisect commands and restart preparation |

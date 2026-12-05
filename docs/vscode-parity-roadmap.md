@@ -354,7 +354,7 @@ need decorations (#1239). Adapters that speak DAP over TCP (js-debug, debugpy) f
 | ST-08 | keybindings.json | Must | Partial | the shortcut viewer reads Herdr and mod bindings, displays object-form app-command arguments and readable section contexts; VS Code-compatible authoring still lacks a `when` predicate evaluator, mod-command argument dispatch, conflict resolution, and a keybinding mutation/write API; evidence: `mods/herdr-vscode-activity/keybindings-editor.js:12` | P4 (#835) |
 | ST-09 | Keymap extensions (Vim) | Should | Blocked | editor has no modal input hook; evidence: `~/.config/herdr-app/herdr.d.ts:1`; wired: mods/herdr-vscode-files/preview.js | P4 (#1398) |
 | ST-10 | Command line | Must | Done | `hv` supports path:line, `--diff` and `--wait`; evidence: `tools/hv:3` | - |
-| ST-11 | Extension recommendations | Nice | Blocked | installed manifests can declare `recommended`, but Herdr exposes no catalog or recommendation-source API from which a mod can list uninstalled extensions; evidence: `shared/extensions.js:7`; prepared: shared/blocked-extension-core.js; wired: mods/herdr-vscode-activity/main.js | Later |
+| ST-11 | Extension recommendations | Nice | Not Done | no recommendation UI: Herdr exposes no catalog or recommendation-source API from which a mod can list uninstalled extensions, and `extensions.ignoredRecommendations` was removed because nothing read it; `recommendedExtensions` in `shared/extensions-core.js:114` has no caller; evidence: `shared/extensions.js:7` | Later |
 
 ### TH - Themes and icons
 
