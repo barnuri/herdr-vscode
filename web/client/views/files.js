@@ -1,4 +1,4 @@
-import { createFilesVm } from "/shared/web-views-core.js";
+import { createFilesVm, fileEditorText, fileViewKey } from "/shared/web-views-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -20,9 +20,33 @@ export function mountFiles(element, context) {
     }
   };
 
-  const render = (state) => {
+  let key = null;
+  let parts = null;
+
+  // Patch the parts that change on every edit. Never touch the textarea unless its text differs.
+  const patch = (state) => {
+    parts.status.textContent = state.dirty ? "Unsaved changes" : "Saved";
+    parts.saveButton.textContent = state.saving ? "Saving…" : "Save";
+    parts.saveButton.disabled = !state.dirty || state.loading || state.saving;
+    parts.error.textContent = state.error || "";
+    parts.error.hidden = !state.error;
+    if (!parts.lines) {
+      return;
+    }
+    const text = fileEditorText(state);
+    if (editor.value !== text) {
+      editor.value = text;
+    }
+    const numbers = lineNumbers(state.text);
+    if (parts.lines.textContent !== numbers) {
+      parts.lines.textContent = numbers;
+    }
+  };
+
+  const build = (state) => {
     root.replaceChildren();
     editor = null;
+    parts = null;
     if (!state.file) {
       const empty = document.createElement("p");
       empty.className = "view-empty";
@@ -38,32 +62,25 @@ export function mountFiles(element, context) {
     const saveButton = document.createElement("button");
     saveButton.className = "file-save";
     saveButton.type = "button";
-    saveButton.textContent = state.saving ? "Saving…" : "Save";
-    saveButton.disabled = !state.dirty || state.loading || state.saving;
     saveButton.addEventListener("click", () => void save());
     const status = document.createElement("span");
     status.className = "file-save-status";
-    status.textContent = state.dirty ? "Unsaved changes" : "Saved";
     header.append(fileIcon(state.file.rel || state.file.path), name, status, saveButton);
-    root.append(header);
-    if (state.error) {
-      const error = document.createElement("p");
-      error.className = "view-error";
-      error.textContent = state.error;
-      root.append(error);
-      if (!state.text) {
-        return;
-      }
+    const error = document.createElement("p");
+    error.className = "view-error";
+    root.append(header, error);
+    parts = { status, saveButton, error, lines: null };
+    if (state.error && !state.text) {
+      patch(state);
+      return;
     }
     const code = document.createElement("div");
     code.className = "code-scroll";
     const lines = document.createElement("pre");
     lines.className = "line-numbers";
-    lines.textContent = lineNumbers(state.text);
     editor = document.createElement("textarea");
     editor.className = "file-editor";
     editor.setAttribute("aria-label", `Edit ${state.file.rel || state.file.path}`);
-    editor.value = state.loading ? "Loading…" : state.text;
     editor.disabled = state.loading;
     editor.spellcheck = false;
     editor.addEventListener("input", () => vm.edit(editor.value));
@@ -75,16 +92,31 @@ export function mountFiles(element, context) {
     });
     code.append(lines, editor);
     root.append(code);
+    parts.lines = lines;
+    patch(state);
     if (state.line > 1 && !state.loading) {
+      const target = editor;
       requestAnimationFrame(() => {
         const offset = (state.line - 1) * 20;
-        editor.scrollTop = offset;
+        target.scrollTop = offset;
         lines.scrollTop = offset;
-        editor.focus();
+        target.focus();
         const linesBefore = state.text.split("\n").slice(0, state.line - 1);
         const selection = linesBefore.join("\n").length + (state.line > 1 ? 1 : 0) + Math.max(0, state.column - 1);
-        editor.setSelectionRange(selection, selection);
+        target.setSelectionRange(selection, selection);
       });
+    }
+  };
+
+  const render = (state) => {
+    const next = fileViewKey(state);
+    if (next !== key) {
+      key = next;
+      build(state);
+      return;
+    }
+    if (parts) {
+      patch(state);
     }
   };
 

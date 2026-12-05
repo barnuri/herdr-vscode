@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm } from "../shared/web-views-core.js";
+import { createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, fileEditorText, fileViewKey } from "../shared/web-views-core.js";
 import { createFakeHost } from "./fake-host.mjs";
 
 const root = { name: "repo", path: "/repo", on: null };
@@ -33,6 +33,28 @@ test("files vm opens, edits, saves and reports missing files", async () => {
   assert.equal(vm.state.dirty, true);
   await vm.open({ root, rel: "missing.js" });
   assert.match(vm.state.error, /File not found/u);
+});
+
+test("file view key stays the same while typing so the textarea is not remounted", async () => {
+  const host = createFakeHost(seed);
+  const vm = createFilesVm(host);
+  assert.equal(fileViewKey(vm.state), "empty");
+  const opening = vm.open({ root, rel: "src/a.js" });
+  const loadingKey = fileViewKey(vm.state);
+  assert.equal(fileEditorText(vm.state), "Loading…");
+  await opening;
+  const readyKey = fileViewKey(vm.state);
+  assert.notEqual(readyKey, loadingKey);
+  for (let index = 1; index <= 20; index += 1) {
+    vm.edit(`one\ntwo${"x".repeat(index)}`);
+    assert.equal(fileViewKey(vm.state), readyKey);
+  }
+  assert.equal(fileEditorText(vm.state), `one\ntwo${"x".repeat(20)}`);
+  assert.equal(await vm.save(), true);
+  assert.equal(fileViewKey(vm.state), readyKey);
+  assert.equal(host.files.get("/repo/src/a.js"), `one\ntwo${"x".repeat(20)}`);
+  await vm.open({ root, rel: "missing.js" });
+  assert.match(fileViewKey(vm.state), /blocked/u);
 });
 
 test("files vm ignores a stale read from an earlier file", async () => {

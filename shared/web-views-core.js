@@ -90,6 +90,20 @@ export function createWorkspaceVm(host) {
   return Object.assign(model, { refresh, load, toggle, select });
 }
 
+// The file view rebuilds its DOM only when this key changes. A key press changes
+// text and dirty, never the key, so the textarea keeps focus and caret.
+export function fileViewKey(state) {
+  if (!state.file) {
+    return "empty";
+  }
+  const blocked = Boolean(state.error) && !state.text;
+  return `${state.file.path}|${state.loading ? "loading" : "ready"}|${blocked ? "blocked" : "ok"}|${state.line}:${state.column}`;
+}
+
+export function fileEditorText(state) {
+  return state.loading ? "Loading…" : state.text;
+}
+
 export function createFilesVm(host) {
   const model = createModel({ file: null, text: "", savedText: "", line: 1, column: 1, error: "", loading: false, saving: false, dirty: false });
   let generation = 0;
