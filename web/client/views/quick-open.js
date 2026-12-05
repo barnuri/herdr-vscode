@@ -1,10 +1,20 @@
 import { filterCommands, keyLabel, shortcutRows } from "/shared/web-shell-core.js";
 import { createQuickOpenVm } from "/shared/web-views-core.js";
+import { chromeSettings } from "/shared/web-chrome-settings-core.js";
 import { fileIcon } from "../icons.js";
 
 export function mountQuickOpen(element, context) {
   const vm = createQuickOpenVm(context.host);
+  const chrome = chromeSettings(context.host.settings.get);
   element.className = "web-view quick-open-view";
+  // quickOpen.position: "top" keeps the palette at the top of the sidebar, "center" centers it vertically.
+  element.dataset.position = chrome.quickOpenPosition;
+  if (chrome.quickOpenPosition === "center") {
+    element.style.height = "100%";
+    element.style.justifyContent = "center";
+  }
+  // tabs.previewFromQuickOpen: a file opened from here reuses the preview tab when tabs.preview is on.
+  const openFromQuickOpen = (file) => context.openFile(chrome.tabsPreview && chrome.previewFromQuickOpen ? { ...file, preview: true } : file);
   const input = document.createElement("input");
   input.className = "view-input";
   input.type = "search";
@@ -42,7 +52,7 @@ export function mountQuickOpen(element, context) {
       const target = commandMode() ? commandRows()[selected] : vm.state.results[selected];
       if (!target) { return; }
       event.preventDefault();
-      if (commandMode()) { runCommand(target); } else { context.openFile(target); }
+      if (commandMode()) { runCommand(target); } else { openFromQuickOpen(target); }
     }
   });
 
@@ -98,7 +108,7 @@ export function mountQuickOpen(element, context) {
       const row = document.createElement("button");
       row.className = `quick-open-row${index === selected ? " selected" : ""}`;
       row.setAttribute("aria-selected", String(index === selected));
-      row.addEventListener("click", () => context.openFile(file));
+      row.addEventListener("click", () => openFromQuickOpen(file));
       const name = document.createElement("strong");
       name.textContent = file.rel.split("/").pop() || file.rel;
       const path = document.createElement("span");

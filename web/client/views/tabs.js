@@ -1,9 +1,12 @@
 import { fileIcon, icon } from "../icons.js";
+import { chromeSettings, tabClass, tabSizeStyle } from "/shared/web-chrome-settings-core.js";
 
 const DRAG_TYPE = "application/x-herdr-tab";
 
 export function mountTabs(element, context) {
   let menu = null;
+  let appliedClasses = [];
+  const chrome = () => chromeSettings(context.host.settings.get);
   const closeMenu = () => {
     menu?.remove();
     menu = null;
@@ -64,12 +67,26 @@ export function mountTabs(element, context) {
   document.addEventListener("keydown", onKey);
 
   const render = (state) => {
+    const settings = chrome();
+    // tabs.preview off: a preview tab is kept open as soon as it appears, so no tab is ever a preview.
+    if (!settings.tabsPreview && state.tabs.some((tab) => tab.preview)) {
+      for (const tab of state.tabs) {
+        if (tab.preview) context.tabs.keepOpen(tab.id);
+      }
+      return;
+    }
+    element.classList.remove(...appliedClasses);
+    appliedClasses = tabClass(settings.tabsSizing, settings.tabsWrap);
+    element.classList.add(...appliedClasses);
+    element.style.flexWrap = settings.tabsWrap ? "wrap" : "";
+    element.style.height = settings.tabsWrap ? "auto" : "";
     element.replaceChildren();
     for (const tab of state.tabs) {
       const item = document.createElement("div");
       const dirty = Boolean(state.dirty?.[tab.id]);
       item.className = `tab${tab.id === state.active ? " active" : ""}${dirty ? " dirty" : ""}${tab.pinned ? " pinned" : ""}${tab.preview ? " preview" : ""}`;
       item.setAttribute("role", "tab");
+      Object.assign(item.style, tabSizeStyle(settings.tabsSizing));
       if (tab.preview) {
         item.style.fontStyle = "italic";
       }
