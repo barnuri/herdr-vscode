@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
-import { createVm, diffArgs, untrackedDiff, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, targetKey, applyHunkArgs } from "../shared/vm-diff.js";
+import { createVm, diffArgs, untrackedDiff, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, targetKey, applyHunkArgs, diffTabName } from "../shared/vm-diff.js";
+
+test("diffTabName: the diff tab names its side, so it differs from the file tab", () => {
+  assert.equal(diffTabName("src/util.js", { scope: "unstaged" }), "util.js (Working Tree)");
+  assert.equal(diffTabName("src/util.js", { scope: "staged" }), "util.js (Index)");
+  assert.equal(diffTabName("new.txt", { scope: "unstaged", untracked: true }), "new.txt (Working Tree)");
+  assert.notEqual(diffTabName("src/util.js", { scope: "staged" }), "util.js");
+});
 
 const DIFF = ["diff --git a/a.txt b/a.txt", "index 1..2 100644", "--- a/a.txt", "+++ b/a.txt", "@@ -1,2 +1,2 @@", " keep", "-old", "+new", "@@ -10,1 +10,2 @@", " ten", "+eleven", ""].join("\n");
 

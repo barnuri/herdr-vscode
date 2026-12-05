@@ -941,7 +941,7 @@ class HerdrVscodeTabs extends View {
     const here = cursor?.root === root && cursor?.rel === rel ? enclosingSymbol(symbols, cursor.line) : null;
     return [
       Icon("chevron-right", 12).text_color(t.dim),
-      HerdrVscodeTabs.crumb(t, "cr-symbol", here?.name ?? "…", {
+      HerdrVscodeTabs.crumb(t, "cr-symbol", here?.name ?? "Symbols", {
         last: Boolean(here),
         icon: Icon(here?.kind === "heading" ? "list" : "file-code", 13).text_color(t.dim),
         tip: `Go to Symbol in Editor (⇧⌘O)\n${symbols.length} symbols`,

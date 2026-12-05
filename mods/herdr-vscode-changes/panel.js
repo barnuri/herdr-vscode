@@ -5,6 +5,7 @@ import { theme, shared, setShared, exec, readTextFile, writeTextFile, hc, panes,
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
+import { diffTabName } from "./vm-diff.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction, enterNewlineUndone } from "./scm-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
@@ -967,7 +968,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   openDiff(/** @type {any} */ file, /** @type {any} */ scope) {
-    showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, scope, untracked: file.untracked }, baseName(file.path));
+    showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, scope, untracked: file.untracked }, diffTabName(file.path, { scope, untracked: file.untracked }));
   },
 
   openFile(/** @type {any} */ path) {

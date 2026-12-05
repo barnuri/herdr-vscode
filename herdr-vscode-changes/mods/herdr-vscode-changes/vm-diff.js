@@ -91,6 +91,14 @@ export function scopeLabel(target) {
   return String(target.scope);
 }
 
+// The diff tab's name says what it compares, so it differs from the file tab of the same file: "util.js (Working Tree)".
+/** @param {string} path @param {{scope?: string, untracked?: boolean}} target @returns {string} */
+export function diffTabName(path, target) {
+  const file = path.split("/").pop();
+  const side = target.scope === "staged" ? "Index" : target.scope === "unstaged" ? "Working Tree" : scopeLabel(/** @type {DiffTarget} */ (/** @type {unknown} */ (target)));
+  return `${file} (${side})`;
+}
+
 // The target's identity: a new key means a new file to show.
 /** @param {DiffTarget} target */
 export const targetKey = (target) => `${target.on ?? ""}|${target.root}|${target.scope}|${target.sha ?? target.ref ?? target.base ?? target.copy ?? ""}|${target.path}`;
