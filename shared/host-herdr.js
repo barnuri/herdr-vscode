@@ -1,6 +1,8 @@
 // The desktop Host: each member maps onto a herdr API. A view calls `host.sync()` in render(),
 // because Herdr re-renders every mod on a shared() change but has no per-key change event.
 import { exec, hc, readTextFile, writeTextFile, watchFolder, shared, setShared, terminals, run, notify, pickFolder } from "herdr";
+import { containerName, containerRun, dockerExecArgs, readContainerFile, writeContainerFile } from "./container-target-core.js";
+import { encodeText } from "./encoding-core.js";
 import { CAPABILITIES, createSharedHub, parseListing, toTerminalInfo } from "./host.js";
 import { getSetting, setSetting, loadSettings } from "./settings.js";
 import { openPath } from "./links.js";
@@ -21,6 +23,15 @@ function checkResult(what, result) {
 }
 
 /**
+ * Runs a program on a machine, or in a container when `on` is "docker:<name>" (`docker exec` on this computer).
+ * @param {string} command @param {string[]} args @param {import("./host.js").ExecOptions} options
+ */
+const execOn = (command, args, options) => {
+  const container = containerName(options.on);
+  return container ? exec("docker", dockerExecArgs(container, command, args, { cwd: options.cwd }), { timeout: options.timeout }) : exec(command, args, options);
+};
+
+/**
  * @param {{ app?: () => AppContext | null }} [options]
  *   `app`: the latest gpui App context (the `cx` of a render or callback); clipboard and openUrl need one.
  * @returns {Host & { sync(): void }}
@@ -37,13 +48,23 @@ export function createHerdrHost({ app = () => null } = {}) {
   };
 
   return {
-    exec: (command, args = [], options = {}) => exec(command, args, options),
+    exec: (command, args = [], options = {}) => execOn(command, args, options),
     fs: {
-      read: (path, { on = null } = {}) => readTextFile(path, { on }),
-      write: async (path, text, expected) => {
-        await writeTextFile(path, text, expected);
+      read: (path, { on = null } = {}) => {
+        const container = containerName(on);
+        return container ? readContainerFile(containerRun(exec, container), path) : readTextFile(path, { on });
       },
-      list: async (path, { on = null } = {}) => parseListing(checkResult(`list ${path}`, await exec("sh", ["-c", LIST_SCRIPT, "herdr-vscode-host", path], { on })).stdout),
+      write: async (path, text, expected, options = {}) => {
+        // host.js types no `on` for write options yet; the web host reads it the same way.
+        const container = containerName(/** @type {{ on?: string | null }} */ (options).on);
+        if (!container) {
+          await writeTextFile(path, text, expected);
+          return;
+        }
+        const inContainer = containerRun(exec, container);
+        await writeContainerFile(inContainer, path, encodeText(text, "utf8"), await readContainerFile(inContainer, path), expected);
+      },
+      list: async (path, { on = null } = {}) => parseListing(checkResult(`list ${path}`, await execOn("sh", ["-c", LIST_SCRIPT, "herdr-vscode-host", path], { on })).stdout),
       watch: (path) => watchFolder(path),
     },
     shared: {

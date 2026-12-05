@@ -6,6 +6,7 @@ import { statSync, watch as watchFs } from "node:fs";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { containerName, dockerExecArgs } from "../../shared/container-target-core.js";
 import { decodeBytes, encodeText } from "../../shared/encoding-core.js";
 import { createSharedHub, parseListing, sortEntries, toTerminalInfo } from "../../shared/host.js";
 import { LIST_SCRIPT, writeRemoteFile } from "../../shared/remote-files-core.js";
@@ -45,6 +46,24 @@ function run(command, args, { cwd, timeout } = {}) {
         return;
       }
       resolve({ code: code ?? 0, stdout, stderr });
+    });
+  });
+}
+
+/**
+ * Runs a program in a container with `docker exec`; stdout and stderr stay raw bytes.
+ * @param {string} container @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} options
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: Buffer, truncated: boolean }>}
+ */
+function runInContainer(container, command, args, { cwd, timeout } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile("docker", dockerExecArgs(container, command, args, { cwd }), { timeout: Math.min(timeout ?? MAX_TIMEOUT, MAX_TIMEOUT), maxBuffer: MAX_BUFFER, encoding: "buffer" }, (error, stdout, stderr) => {
+      const code = /** @type {any} */ (error)?.code;
+      if (error && typeof code !== "number") {
+        reject(error);
+        return;
+      }
+      resolve({ code: code ?? 0, stdout, stderr, truncated: false });
     });
   });
 }
@@ -105,12 +124,16 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
   }
 
   /**
-   * Runs a program on another machine with `hc exec --on`, which prints one JSON object whose
+   * Runs a program on another machine with `hc exec --on` (`on` "docker:<name>": in that container with `docker exec`), which prints one JSON object whose
    * stdout and stderr are base64. Resolves with the raw bytes; rejects when hc itself fails.
    * @param {string} on @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} [options]
    * @returns {Promise<{ code: number, stdout: Buffer, stderr: Buffer, truncated: boolean }>}
    */
   async function execOnRaw(on, command, args, { cwd, timeout } = {}) {
+    const container = containerName(on);
+    if (container) {
+      return runInContainer(container, command, args, { cwd, timeout });
+    }
     const seconds = Math.min(Math.ceil((timeout ?? MAX_TIMEOUT) / 1000), MAX_TIMEOUT / 1000);
     const result = await run(hc, ["exec", "--json", "--on", on, ...(cwd ? ["--cwd", cwd] : []), "--timeout", String(seconds), "--", command, ...args]);
     /** @type {any} */
