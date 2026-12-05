@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
-import { activityModel, EMPTY_SHORTCUTS, ICON_SAMPLES, panelModel, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
+import { activityModel, EMPTY_SHORTCUTS, ICON_SAMPLES, panelModel, panelViewTabs, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
+
+test("panel view tabs list every view once", () => {
+  const ids = panelViewTabs().map(([id]) => id);
+  assert.deepEqual(ids, ["problems", "terminal", "ports", "output", "tests"]);
+  assert.equal(new Set(ids).size, ids.length);
+});
 
 test("activity model exposes every real destination and derives badges", () => {
   const host = createFakeHost({

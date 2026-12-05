@@ -21,6 +21,11 @@ export const PANEL_ITEMS = Object.freeze([
   { id: "output", title: "Output" },
 ]);
 
+// Panel tab bar entries [id, title]: PANEL_ITEMS already holds Output, so only Testing is added.
+export function panelViewTabs() {
+  return [...PANEL_ITEMS.map((item) => [item.id, item.title]), ["tests", "Testing"]];
+}
+
 export const EMPTY_SHORTCUTS = Object.freeze([
   { id: "goto", label: "Quick Open", keys: "⌘ P", action: "goto" },
   { id: "newterm", label: "New Terminal", keys: "⌃ `", action: "newterm" },
