@@ -24,7 +24,18 @@
     "cmd-,": "herdr-vscode-activity.settings",
     "cmd-shift-b": "herdr-vscode-scripts.buildTask",
     "f8": "herdr-vscode-panel.nextProblem",
-    "shift-f8": "herdr-vscode-panel.prevProblem"
+    "shift-f8": "herdr-vscode-panel.prevProblem",
+    "ctrl-1": "herdr-vscode-tabs.openEditor1",
+    "ctrl-2": "herdr-vscode-tabs.openEditor2",
+    "ctrl-3": "herdr-vscode-tabs.openEditor3",
+    "ctrl-4": "herdr-vscode-tabs.openEditor4",
+    "ctrl-5": "herdr-vscode-tabs.openEditor5",
+    "ctrl-6": "herdr-vscode-tabs.openEditor6",
+    "ctrl-7": "herdr-vscode-tabs.openEditor7",
+    "ctrl-8": "herdr-vscode-tabs.openEditor8",
+    "ctrl-9": "herdr-vscode-tabs.openEditor9",
+    "cmd-alt-right": "herdr-vscode-tabs.nextEditor",
+    "cmd-alt-left": "herdr-vscode-tabs.prevEditor"
   },
   "terminal": {
     "ctrl-shift-`": "herdr-vscode-panel.new",
@@ -41,6 +52,7 @@
     "shift-alt-up": "herdr-vscode-files.copyLinesUp",
     "shift-alt-down": "herdr-vscode-files.copyLinesDown",
     "cmd-shift-k": "herdr-vscode-files.deleteLines",
+    "cmd-shift-\\": "herdr-vscode-files.jumpToBracket",
     "ctrl-j": "herdr-vscode-files.joinLines",
     "cmd-]": "herdr-vscode-files.indentLines",
     "cmd-[": "herdr-vscode-files.outdentLines",

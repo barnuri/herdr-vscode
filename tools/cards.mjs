@@ -67,6 +67,7 @@ export const LAYOUT_CARDS = {
         "shift-alt-up": "herdr-vscode-files.copyLinesUp",
         "shift-alt-down": "herdr-vscode-files.copyLinesDown",
         "cmd-shift-k": "herdr-vscode-files.deleteLines",
+        "cmd-shift-\\": "herdr-vscode-files.jumpToBracket",
         "ctrl-j": "herdr-vscode-files.joinLines",
         "cmd-]": "herdr-vscode-files.indentLines",
         "cmd-[": "herdr-vscode-files.outdentLines",
