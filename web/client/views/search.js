@@ -1,8 +1,11 @@
 import { createSearchVm } from "/shared/web-views-core.js";
+import { searchExcludeMap } from "/shared/search-core.js";
+import { searchOptionsFrom, toggleOption } from "/shared/web-search-settings-core.js";
 import { fileIcon } from "../icons.js";
 
 export function mountSearch(element, context) {
   const vm = createSearchVm(context.host);
+  const { settings } = context.host;
   element.className = "web-view search-view";
   const input = document.createElement("input");
   input.className = "view-input";
@@ -11,7 +14,7 @@ export function mountSearch(element, context) {
   input.setAttribute("aria-label", "Search across the workspace");
   const toggles = document.createElement("div");
   toggles.className = "search-toggles";
-  const flags = { caseSensitive: false, word: false, regex: false };
+  let options = searchOptionsFrom(settings.get);
   const buttons = [["caseSensitive", "Aa", "Match Case"], ["word", "ab", "Match Whole Word"], ["regex", ".*", "Use Regular Expression"]].map(([key, label, title]) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -19,11 +22,13 @@ export function mountSearch(element, context) {
     button.textContent = label;
     button.title = title;
     button.setAttribute("aria-label", title);
-    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", String(options[key]));
+    button.classList.toggle("on", options[key]);
     button.addEventListener("click", () => {
-      flags[key] = !flags[key];
-      button.setAttribute("aria-pressed", String(flags[key]));
-      button.classList.toggle("on", flags[key]);
+      options = toggleOption(options, key);
+      button.setAttribute("aria-pressed", String(options[key]));
+      button.classList.toggle("on", options[key]);
+      void settings.set("search", key, options[key]);
       run();
     });
     return button;
@@ -58,7 +63,15 @@ export function mountSearch(element, context) {
   results.className = "view-results";
   element.append(input, toggles, include, exclude, replaceRow, results);
   let timer = 0;
-  const run = () => void vm.search(input.value, { ...flags, include: include.value, exclude: exclude.value });
+  const run = () => void vm.search(input.value, {
+    caseSensitive: options.caseSensitive,
+    word: options.word,
+    regex: options.regex,
+    ignoreFiles: options.ignoreFiles,
+    include: include.value,
+    exclude: exclude.value,
+    excludeMap: searchExcludeMap(settings.get("files", "exclude", {}), options.exclude, options.ignoreFiles),
+  });
   const schedule = () => {
     clearTimeout(timer);
     timer = setTimeout(run, 180);
