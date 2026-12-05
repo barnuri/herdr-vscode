@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, updates, agents, checking, nextCommand, presentUpdateNotes, shared, setShared } from "herdr";
-import { TEXT, Icon, Button, Badge, SectionHead } from "./ui.js";
+import { TEXT, Icon, Button, Badge, SectionHead, viewRoot } from "./ui.js";
 import { timeAgo } from "./git-core.js";
 import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, appPlan, corePlan, waitingNotes, newSpotlightVersions, busyAgents } from "./updates-core.js";
 import UpdatesWorker from "./updates-worker.js";
@@ -145,7 +145,7 @@ class HerdrVscodeUpdates extends View {
       presentUpdateNotes(fresh);
     }
     const status = /** @type {{text: string}|null|undefined} */ (UpdatesWorker.status())?.text ?? "";
-    return v_flex().id(HerdrVscodeUpdates.MOD).size_full().bg(t.chrome).text_size(TEXT.small).text_color(t.foreground).overflow_y_scrollbar()
+    return viewRoot(HerdrVscodeUpdates.MOD, "Updates").size_full().bg(t.chrome).text_size(TEXT.small).text_color(t.foreground).overflow_y_scrollbar()
       .child(div().h(6).flex_none())
       .child(this.versionRow(t, "App", info.app?.version, app, info.app?.ready))
       .child(this.versionRow(t, "Core", info.core?.version, core, info.core?.ready))

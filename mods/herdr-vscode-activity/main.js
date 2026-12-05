@@ -5,7 +5,7 @@ import { theme, layout, run, shared, setShared, agents, nextCommand, checking, p
 import { OS_SCHEME_ARGS, osScheme, themeForScheme, applyColorOverrides } from "./theme-core.js";
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
-import { IconAt } from "./ui.js";
+import { IconAt, viewRoot } from "./ui.js";
 import { findNode, zenToggle, withPanelAt, withViewMoved, withViewMovedTo, stackOf, SECONDARY } from "./layout-core.js";
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
@@ -748,7 +748,7 @@ class HerdrVscodeActivity extends View {
     const shownIds = [this.shown(), this.shownSecondary()];
     const badges = this.badges(t);
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
-    return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
+    return viewRoot("herdr-vscode-activity", "Activity Bar").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
       .when(Boolean(this.blockedA11y), (el) => el.opacity(this.blockedA11y.opacity))
       .on_window_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         if (this.drag) {

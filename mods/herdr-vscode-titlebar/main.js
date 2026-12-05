@@ -4,7 +4,7 @@ import { theme, layout, run, window, settings, openOverlay, props, nextCommand, 
 import { workspace, ctx } from "./ws.js";
 import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD, QUICK_FILE_KEY } from "./quickopen.js";
 import { createFileEditor, fileEditors, showInViewer } from "./tabs.js";
-import { TEXT, Icon } from "./ui.js";
+import { TEXT, Icon, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
 import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
@@ -187,7 +187,7 @@ class HerdrVscodeTitlebar extends View {
     const bottom = findNode(root, "bottom");
     const right = findNode(root, "panel");
     const center = Math.min(HerdrVscodeTitlebar.CENTER_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.CENTER_MIN_WIDTH, this.width * HerdrVscodeTitlebar.CENTER_WIDTH_RATIO));
-    return h_flex().id("herdr-vscode-titlebar").size_full().items_center().bg(t.canvas ?? t.chrome).text_size(TEXT.small)
+    return viewRoot("herdr-vscode-titlebar", "Title bar", "region", h_flex).size_full().items_center().bg(t.canvas ?? t.chrome).text_size(TEXT.small)
       .on_size_change((size, cx) => {
         if (Math.abs(size.width - this.width) > HerdrVscodeTitlebar.RESIZE_THRESHOLD) {
           this.width = size.width;
