@@ -1,7 +1,8 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, run, openOverlay, closeOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
+import { spaces, panes, focused, run, machines, openOverlay, closeOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
 import { randomUUID } from "crypto";
+import { machineMenuItems } from "./blocked-workbench-core.js";
 import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } from "./ws.js";
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
 import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
@@ -60,6 +61,7 @@ class HerdrVscodeTabs extends View {
   static MAX_SCRIPT_ROWS = 16;
   static SCRIPTS_MENU_BASE_HEIGHT = 112;
   static SCRIPTS_MENU_ROW_HEIGHT = 36;
+  static MENU_ROW_HEIGHT = 28;
   static KEY_MRU = "herdr-vscode.tabs.mru";
   static KEY_CMD = "herdr-vscode.tabs.cmd";
   static KEY_KEPT = "herdr-vscode.tabs.kept";
@@ -855,7 +857,7 @@ class HerdrVscodeTabs extends View {
       .on_mouse_up("left", () => this.releaseTab(tab, index, shown))
       .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 300, props: { menu: { tab: tab.id, preview: italic } } });
+        openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 340 + machineMenuItems(machines()).length * HerdrVscodeTabs.MENU_ROW_HEIGHT, props: { menu: { tab: tab.id, preview: italic } } });
       });
     // WB-08: while a tab is dragged, an accent bar marks where it lands.
     const dropSide = this.dropOver === index ? tabDropTarget(this.pressed, index, this.dropSide)?.side ?? null : null;

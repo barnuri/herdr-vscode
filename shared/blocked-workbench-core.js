@@ -32,3 +32,36 @@ export function floatingWindowSpec(key, size = {}) {
   }
   return { key, width: Math.max(320, Number(size.width) || 800), height: Math.max(240, Number(size.height) || 600) };
 }
+
+export const FLOATING_EDITOR_MOD = "herdr-vscode-files";
+
+// The in-app floating editor: an OverlaySpec `kind: "window"` that shows the files mod's editor view for one file.
+// The key makes Herdr remember where the window was dropped and reopen it on the next start.
+/** @param {{ root?: string, rel?: string } | null | undefined} file @param {string | undefined} space @param {{ width?: number, height?: number }} size */
+export function floatingEditorOverlay(file, space, size = {}) {
+  if (!file?.root || !file?.rel) {
+    return null;
+  }
+  const { width, height } = /** @type {{ width: number, height: number }} */ (floatingWindowSpec("editor", size));
+  return {
+    kind: /** @type {const} */ ("window"),
+    mod: FLOATING_EDITOR_MOD,
+    key: `herdr-vscode.float:${file.root}/${file.rel}`,
+    keep: true,
+    width,
+    height,
+    props: { mode: "view", file: { root: file.root, rel: file.rel }, fixed: true, space },
+  };
+}
+
+// Remote machines for a menu: `machines()` lists this computer as `name: null`, which needs no menu row.
+/** @param {{ name: string | null, layout: string }[] | null | undefined} machines */
+export function machineMenuItems(machines) {
+  return (machines ?? [])
+    .filter((machine) => typeof machine.name === "string" && machine.name)
+    .map((machine) => {
+      const name = /** @type {string} */ (machine.name);
+      const ready = machine.layout === "ready";
+      return { id: `machine-${name}`, machine: name, ready, label: ready ? `New Space on ${name}` : `${name} (${machine.layout === "loading" ? "connecting" : "unavailable"})` };
+    });
+}

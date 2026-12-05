@@ -4,7 +4,7 @@ import { conflictDecorations, decorationRange, lineRanges } from "../shared/bloc
 import { editMergeDocument, mergeDocument, mergeLayout, syncMergeScroll } from "../shared/blocked-merge-core.js";
 import { parseTerminalEvent, reduceTerminalEvent, terminalQuickFixes } from "../shared/blocked-terminal-core.js";
 import { extensionCommand, extensionState, mapGalleryResponse, packageImportSpec } from "../shared/blocked-extension-core.js";
-import { floatingWindowSpec, moveTabToGroup, splitGroupRequest, withLockedGroup } from "../shared/blocked-workbench-core.js";
+import { floatingEditorOverlay, floatingWindowSpec, machineMenuItems, moveTabToGroup, splitGroupRequest, withLockedGroup } from "../shared/blocked-workbench-core.js";
 import { accessibilityMode, accessibleViewText, unfocusedOpacity } from "../shared/blocked-accessibility-core.js";
 import { iconThemeMap, resolveProductIcon } from "../shared/blocked-icons-core.js";
 import { editorDecorationsCapability, editorDecorationsEnabled } from "../shared/caps-blocked-editor.js";
@@ -74,4 +74,18 @@ test("capability adapters return null today and bind a complete future API", () 
   assert.equal(editorDecorationsEnabled("blockedEditorDecorations", true, host), true);
   const lifecycle = { query() {}, install() {}, uninstall() {}, setEnabled() {}, importPackage() {} };
   assert.ok(extensionLifecycleCapability({ extensions: lifecycle }));
+});
+
+test("floating editor overlay is an in-app window and remote machines become menu rows", () => {
+  const spec = floatingEditorOverlay({ root: "/r", rel: "a.js" }, "sp1", { width: 100 });
+  assert.equal(spec.kind, "window");
+  assert.equal(spec.mod, "herdr-vscode-files");
+  assert.equal(spec.keep, true);
+  assert.equal(spec.key, "herdr-vscode.float:/r/a.js");
+  assert.deepEqual([spec.width, spec.height], [320, 600]);
+  assert.deepEqual(spec.props, { mode: "view", file: { root: "/r", rel: "a.js" }, fixed: true, space: "sp1" });
+  assert.equal(floatingEditorOverlay({ root: "/r" }, "sp1"), null);
+  const rows = machineMenuItems([{ name: null, layout: "ready" }, { name: "box", layout: "ready" }, { name: "far", layout: "loading" }, { name: "gone", layout: "unavailable" }]);
+  assert.deepEqual(rows.map((row) => [row.machine, row.ready, row.label]), [["box", true, "New Space on box"], ["far", false, "far (connecting)"], ["gone", false, "gone (unavailable)"]]);
+  assert.deepEqual(machineMenuItems(undefined), []);
 });
