@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, panes, terminals, spaces, agents, props, checking, watchFolder, home, window, setAgentOrder, setBadge } from "herdr";
 import { repoTop, pruneShared } from "./ws.js";
 import { confirmMethods } from "./actions.js";
-import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView } from "./ui.js";
+import { TEXT, SPIN_MS, Icon, IconButton, FileIcon, Dot, ConfirmView, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { groupRunning, sortFolders, buildTree, planClose, filterRunningPanes, mergeRunningPanes, resolveAttachRow, withOriginalTitles, liveTerminalAddresses, formatStatusAge, folderInSpace, SORTS, GROUPINGS, CLOSE_MODES } from "./running-web-core.js";
 import { loadPrefs, savePrefs, DEFAULT_PREFS } from "./running-prefs.js";
@@ -483,7 +483,7 @@ class HerdrVscodeRunning extends View {
       ? this.treeRows(tree, colors, 0)
       : folders.flatMap((folder) => this.folderBlock(folder, colors, 0));
     this.probe.want(this.shownRepos);
-    return v_flex().id(HerdrVscodeRunning.MOD).size_full().bg(colors.chrome).text_size(TEXT.small).text_color(colors.foreground)
+    return viewRoot(HerdrVscodeRunning.MOD, "Running").size_full().bg(colors.chrome).text_size(TEXT.small).text_color(colors.foreground)
       .child(this.toolbar(colors, folders, tree))
       .when(this.closeMenu, (el) => el.child(this.closeMenuRows(colors, folders)))
       .child(v_flex().id("running-body").flex_1().min_h(0).overflow_y_scrollbar()

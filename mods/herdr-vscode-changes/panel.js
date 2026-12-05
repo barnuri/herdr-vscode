@@ -7,7 +7,7 @@ import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
 import { diffTabName } from "./vm-diff.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction, enterNewlineUndone } from "./scm-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS, viewRoot } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { aiHandoffPrompt, COMMIT_MESSAGE_FILE, commitDraftFile, commitMessageBuffer, sameCommitRepo, undoCommitMessage } from "./gitops-c3-core.js";
 import { isLight } from "./icons-core.js";
@@ -1521,7 +1521,7 @@ export const panelMethods = /** @type {any} */ ({
   renderPanel() {
     const colors = theme();
     const groups = this.groups();
-    const panel = v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (colors).background).text_color(/** @type {any} */ (colors).foreground).child(this.panelHead());
+    const panel = viewRoot(MOD, "Source Control").size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (colors).background).text_color(/** @type {any} */ (colors).foreground).child(this.panelHead());
     if (!this.root) {
       return panel.child(Message(this.error ?? "Pick a repo in Workspace, or focus a terminal inside one."))
         .when(Boolean(this.noRepo?.cwd), (el) => el.child(this.noRepoActions()));

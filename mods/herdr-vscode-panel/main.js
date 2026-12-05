@@ -20,7 +20,7 @@ import { panelTerminals, pickShown, isTerminalTab, fallbackTab, leadTerminal, ru
 import { findMatches, readAllRows, stepIndex, selectMatchCommand } from "./terminal-find-core.js";
 import { installedAgents, knownAgentArgv } from "./ai-core.js";
 import { askConfirm, confirmMethods } from "./actions.js";
-import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
+import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { progress, toast } from "./log.js";
 import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, followIndex, linesAfterClear, outputPath, outputRefreshDue } from "./output-core.js";
@@ -1952,7 +1952,7 @@ export default class HerdrVscodePanel extends View {
     const big = HerdrVscodePanel.isMaximized(this.bottom());
     const problemCounts = countProblems(HerdrVscodePanel.problems(), { ...HerdrVscodePanel.checks(), ...HerdrVscodePanel.taskProblems() });
     const counts = /** @type {Record<string, number>} */ ({ problems: problemCounts.errors + problemCounts.warnings, ports: /** @type {number} */ (shared(HerdrVscodePanel.PORTS_KEY) || 0) });
-    return h_flex().id("herdr-vscode-panel").size_full().pl(4).pr(8).gap(2).items_center().bg(/** @type {any} */ (t.background)).text_size(TEXT.small)
+    return viewRoot("herdr-vscode-panel", "Panel", "region", h_flex).size_full().pl(4).pr(8).gap(2).items_center().bg(/** @type {any} */ (t.background)).text_size(TEXT.small)
       .children(HerdrVscodePanel.activeViews().map((/** @type {string[]} */ view) => this.viewTab(t, /** @type {[string,string]} */ ([view[0], view[1]]), state, counts)))
       .child(div().flex_1())
       .when(state.view === HerdrVscodePanel.TERMINAL, (el) => this.terminalControls(t, el, state))

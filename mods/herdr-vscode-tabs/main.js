@@ -5,7 +5,7 @@ import { randomUUID } from "crypto";
 import { machineMenuItems } from "./blocked-workbench-core.js";
 import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } from "./ws.js";
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
-import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
+import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView, viewRoot } from "./ui.js";
 import { createFileEditor, editorLine, fileEditors, keptTabs, pruneFileEditors, recordEditorLocation, routeFileOpen, showInViewer, tabFileEditor, updateFileEditor, viewerValue } from "./tabs.js";
 import { nativeDropIndex, resourceKey } from "./editor-tabs-core.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
@@ -1121,7 +1121,7 @@ class HerdrVscodeTabs extends View {
         run("layout.resize", { id: "tabs", px: HerdrVscodeTabs.TAB_ROW_HEIGHT });
       }
     }
-    return h_flex().size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
+    return viewRoot("herdr-vscode-tabs", "Tabs", "region", h_flex).size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => {
         if (this.pressed !== null && this.dropOver !== null) {
           this.releaseTab(shown[this.dropOver], this.dropOver, shown);

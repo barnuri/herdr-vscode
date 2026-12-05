@@ -16,7 +16,7 @@ import {
 import { logInfo, toast, logError } from "./log.js";
 import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings, setSetting } from "./settings.js";
 import { readWorkspaceLayers, workspaceSources, workspaceRequests } from "./settings-core.js";
-import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
+import { TEXT, Icon, IconButton, ConfirmView, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { createFileEditor, showInViewer } from "./tabs.js";
 import { explorerMethods } from "./explorer.js";
@@ -1243,7 +1243,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   renderPanel() {
     const t = theme();
     const narrow = this.width < HerdrVscodeWorkspace.NARROW_WIDTH;
-    const root = v_flex().id(HerdrVscodeWorkspace.MOD).size_full().min_h(0).bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground))
+    const root = viewRoot(HerdrVscodeWorkspace.MOD, "Explorer").size_full().min_h(0).bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground))
       .on_size_change((size, cx) => this.resize(size, cx))
       .on_mouse_up("left", () => {
         this.drag = null;

@@ -81,6 +81,17 @@ export function Panel(id) {
   return v_flex().id(id).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.background))).text_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.foreground))).text_size(TEXT.body);
 }
 
+/**
+ * The root element of a view, announced as a named region. `box` sets the layout (`v_flex` by default).
+ * @param {string} id
+ * @param {string} label
+ * @param {string} [role]
+ * @param {() => any} [box]
+ */
+export function viewRoot(id, label, role = "region", box = v_flex) {
+  return box().id(id).role(/** @type {any} */ (role)).accessibility_label(label);
+}
+
 export function Header() {
   const t = theme();
   return h_flex().h(HEADER_HEIGHT).flex_none().px(12).gap(6).items_center().border_b(1).border_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.border)));

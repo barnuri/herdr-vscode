@@ -9,7 +9,7 @@ import { buildPattern, findMatches, replaceAll, replaceOne } from "./find-core.j
 import { lexCached, sliceRuns, languageOf, syntaxColors } from "./syntax-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
 import { createFileEditor, showInViewer } from "./tabs.js";
-import { TEXT, Icon, IconButton, FileIcon, RootIcon, tint } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, RootIcon, tint, viewRoot } from "./ui.js";
 import { toast } from "./log.js";
 import { loadIcons } from "./icons.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
@@ -841,7 +841,7 @@ export default class HerdrVscodeSearch extends View {
     const rowKey = (index) => rows[index]?.key ?? `r${index}`;
     /** @param {{start: number, end: number}} range @returns {any[]} */
     const drawRange = (range) => rows.slice(range.start, range.end).map((row) => this.drawRow(t, row));
-    return v_flex().id("herdr-vscode-search").size_full().bg(/** @type {`#${string}`} */ (t.chrome)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.small)
+    return viewRoot("herdr-vscode-search", "Search").size_full().bg(/** @type {`#${string}`} */ (t.chrome)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.small)
       .child(this.searchBox(t))
       .child(div().id("s-results").flex_1().min_h(0).relative()
         .child(v_virtual_list(listId, rows.length, HerdrVscodeSearch.ROW_HEIGHT, rowKey, drawRange)
