@@ -87,3 +87,18 @@ test("preserve case replace keeps each match's case (ED-20)", () => {
   assert.equal(replaceOne("x Foo", p, 2, 5, "bar", false, { preserveCase: true }), "x Bar");
   assert.equal(replaceOne("x Foo", p, 2, 5, "bar", false), "x bar");
 });
+
+test("Find in Selection limits matches and Replace All to the range", () => {
+  const text = "a a a a a";
+  const range = { start: 2, end: 7 };
+  assert.deepEqual(findMatches(text, pattern("a"), undefined, range), [{ start: 2, end: 3 }, { start: 4, end: 5 }, { start: 6, end: 7 }]);
+  assert.equal(findMatches(text, pattern("a"), undefined, null).length, 5);
+  assert.deepEqual(replaceAll(text, pattern("a"), "bb", false, { range }), { text: "a bb bb bb a", count: 3, range: { start: 2, end: 10 } });
+  assert.deepEqual(replaceAll(text, pattern("z"), "bb", false, { range }), { text, count: 0, range });
+});
+
+test("Find in Selection drops a match that crosses the range end and keeps outside context", () => {
+  assert.equal(findMatches("foo foobar", pattern("foo"), undefined, { start: 0, end: 6 }).length, 1);
+  assert.equal(findMatches("xfoo foo", pattern("foo", { word: true }), undefined, { start: 1, end: 8 }).length, 1);
+  assert.equal(replaceAll("one\ntwo\none", pattern("^one$", { regex: true }), "1", true, { range: { start: 0, end: 4 } }).text, "1\ntwo\none");
+});

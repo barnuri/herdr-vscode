@@ -42,6 +42,7 @@ export const findMethods = {
     this.findQuery.on("submit", (/** @type {any} */ event, /** @type {any} */ cx) => this.findStep(cx, Boolean(event?.shift)));
     this.findWith.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.findReplaceOne(cx));
     this.findOpen = false;
+    this.findScope = null;
     this.findShowReplace = false;
     this.findHits = [];
     this.findError = null;
@@ -68,6 +69,8 @@ export const findMethods = {
     const picked = selected.end > selected.start ? this.editor.value().slice(selected.start, selected.end) : "";
     if (picked && !picked.includes("\n")) {
       this.findQuery.set_value(picked);
+    } else if (picked) {
+      this.findScope = { start: selected.start, end: selected.end };
     }
     this.findRefresh(cx, { select: false });
     if (replace) {
@@ -83,6 +86,7 @@ export const findMethods = {
   /** @param {any} cx */
   closeFind(cx) {
     this.findOpen = false;
+    this.findScope = null;
     this.findHits = [];
     this.editor?.focus();
     cx.notify();
@@ -93,6 +97,14 @@ export const findMethods = {
     this.findOpts[key] = !this.findOpts[key];
     setSetting("find", key, this.findOpts[key]);
     this.findRefresh(cx, { select: true });
+  },
+
+  // Find in Selection: on takes the editor's current selection as the range, off clears it. An empty selection keeps it off.
+  /** @param {any} cx */
+  toggleFindScope(cx) {
+    const range = this.editor?.selected_range();
+    this.findScope = this.findScope || !range || range.end <= range.start ? null : { start: range.start, end: range.end };
+    this.findRefresh(cx);
   },
 
   findPattern() {
@@ -107,7 +119,7 @@ export const findMethods = {
     }
     const { pattern, error } = this.findPattern();
     this.findError = error;
-    this.findHits = findMatches(this.editor.value(), pattern);
+    this.findHits = findMatches(this.editor.value(), pattern, undefined, this.findScope);
     if (select && this.findHits.length) {
       this.findSelect(nextMatchIndex(this.findHits, this.editor.selected_range().start));
     }
@@ -151,7 +163,11 @@ export const findMethods = {
     }
     const hit = this.findHits[index];
     const text = this.editor.value();
-    this.editor.replace(replacementAt(text, this.findPattern().pattern, hit.start, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase }));
+    const replacement = replacementAt(text, this.findPattern().pattern, hit.start, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase });
+    this.editor.replace(replacement);
+    if (this.findScope) {
+      this.findScope = { start: this.findScope.start, end: this.findScope.end + replacement.length - (hit.end - hit.start) };
+    }
     this.findRefresh(cx);
     this.findStep(cx);
   },
@@ -162,8 +178,9 @@ export const findMethods = {
       return;
     }
     const { pattern } = this.findPattern();
-    const result = replaceAll(this.editor.value(), pattern, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase });
+    const result = replaceAll(this.editor.value(), pattern, this.findWith.value(), this.findOpts.regex, { preserveCase: this.findOpts.preserveCase, range: this.findScope });
     if (result.count) {
+      this.findScope = result.range ?? null;
       const range = this.editor.selected_range();
       this.applyEdit(this.editor.value(), { text: result.text, start: Math.min(range.start, result.text.length), end: Math.min(range.end, result.text.length) }, cx);
       toast("herdr-vscode-files", /** @type {any} */ ({ title: `Replaced ${result.count} ${result.count === 1 ? "occurrence" : "occurrences"}`, level: "success", timeout: TOAST_MS }));
@@ -224,7 +241,8 @@ export const findMethods = {
           .child(Input.new(this.findQuery).flex_1().h(22).text_size(TEXT.small))
           .child(toggle(t, "pv-find-case", "Aa", "Match Case", this.findOpts.caseSensitive, (/** @type {any} */ cx) => this.setFindOption("caseSensitive", cx)))
           .child(toggle(t, "pv-find-word", "ab", "Match Whole Word", this.findOpts.word, (/** @type {any} */ cx) => this.setFindOption("word", cx)))
-          .child(toggle(t, "pv-find-regex", ".*", "Use Regular Expression", this.findOpts.regex, (/** @type {any} */ cx) => this.setFindOption("regex", cx))))
+          .child(toggle(t, "pv-find-regex", ".*", "Use Regular Expression", this.findOpts.regex, (/** @type {any} */ cx) => this.setFindOption("regex", cx)))
+          .child(toggle(t, "pv-find-scope", "≡", "Find in Selection", Boolean(this.findScope), (/** @type {any} */ cx) => this.toggleFindScope(cx))))
         .child(div().flex_none().min_w(54).text_size(TEXT.caption).text_color(this.findError || count === "No results" ? t.ansi1 : t.dim).truncate().child(count))
         .child(IconButton({ id: "pv-find-prev", icon: "chevron-up", label: "Previous Match (⇧Enter)", size: 22, onClick: (/** @type {any} */ cx) => this.findStep(cx, true) }))
         .child(IconButton({ id: "pv-find-next", icon: "chevron-down", label: "Next Match (Enter)", size: 22, onClick: (/** @type {any} */ cx) => this.findStep(cx) }))
