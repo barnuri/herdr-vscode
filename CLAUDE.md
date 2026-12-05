@@ -52,6 +52,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `files.trimFinalNewlines` | `false` | Save: remove extra blank lines at the end of the file in the file editor |
 | `files.blame` | `false` | Blame column in the file viewer |
 | `files.exclude` | `{}` | Folder-aware glob patterns hidden from Explorer, Files and Quick Open, inherited by Search |
+| `files.associations` | `{}` | File patterns mapped to the language (an extension, such as `"html"`) whose formatter and comment style they use, e.g. `{"*.tpl": "html"}`. `*` and `?` match within a name; a pattern with `/` matches the path |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
 | `explorer.restoreWorkspace` | `false` | Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo) |
@@ -64,6 +65,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `editor.detectIndentation` | `true` | File editor: detect each file's tabs or spaces and size (status bar "Spaces: N" / "Tab Size: N") |
 | `editor.wordWrap` | `false` | Soft wrap in the file editor |
 | `editor.lineNumbers` | `"on"` | Line numbers in the file editor: `"on"` or `"off"`. `"relative"` and `"interval"` show absolute numbers. Applies when a file opens in the editor |
+| `editor.defaultFormatter` | `"auto"` | Formatter for every file (Format Document, Format on Save): `"auto"` picks it by file language, `"python"` is ruff or black. Set `"prettier"`, `"gofmt"` or `"rustfmt"` to force one |
 | `editor.formatOnPaste` | `false` | Imported from VS Code; not applied because editor change events do not identify paste input |
 | `editor.formatOnType` | `false` | Imported from VS Code; not applied because editor change events do not identify typed characters |
 | `editor.fontLigatures`, `editor.renderWhitespace`, `editor.cursorStyle`, `editor.cursorBlink`, `editor.minimap` | VS Code's | Imported from VS Code; not applied (gpui's editor has no such options) |

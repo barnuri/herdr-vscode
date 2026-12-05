@@ -16,19 +16,21 @@ import { formatEditCapability, partialFeatureWiring } from "./partial-feature-co
 const MOD = "herdr-vscode-files";
 const TOAST_MS = 4000;
 const NO_FORMATTER = "Supported: prettier (JS, TS, JSON, CSS, HTML, Markdown, YAML), ruff or black (Python), gofmt (Go), rustfmt (Rust).";
+/** The language settings that pick a file's formatter and comment style. */
+const languageSettings = () => ({ defaultFormatter: getSetting("editor", "defaultFormatter", "auto"), associations: getSetting("files", "associations", {}) });
 
 /** @typedef {{ text: string, sel: { start: number, end: number }, rel: string, unit: string }} EditInput */
 /** @type {Record<string, (input: EditInput) => { text: string, start: number, end: number } | null>} */
 const TRANSFORMS = {
   toggleLineComment: ({ text, sel, rel }) => {
-    const { line, block } = commentTokensFor(rel);
+    const { line, block } = commentTokensFor(rel, languageSettings());
     if (line) {
       return toggleLineComment(text, sel, line);
     }
     return block ? toggleBlockComment(text, sel, block) : null;
   },
   toggleBlockComment: ({ text, sel, rel }) => {
-    const { block } = commentTokensFor(rel);
+    const { block } = commentTokensFor(rel, languageSettings());
     return block ? toggleBlockComment(text, sel, block) : null;
   },
   moveLinesUp: ({ text, sel }) => moveLines(text, sel, -1),
@@ -62,7 +64,7 @@ const SELECTION_STEPS = { expandSelection, shrinkSelection };
 
 /** Runs the file's formatter on text: { status: "ok", text } | { status: "none" | "missing" } | { status: "error", error }. */
 async function formatText(/** @type {any} */ file, /** @type {string} */ text) {
-  const formatter = formatterFor(file.rel);
+  const formatter = formatterFor(file.rel, languageSettings());
   if (!formatter || file.on) {
     return { status: "none" };
   }

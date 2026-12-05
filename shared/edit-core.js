@@ -44,14 +44,17 @@ commentsFor("html htm xhtml xml svg vue md markdown mdx", MARKUP);
 /** @type {Record<string, { line: string | null, block: string[] | null }>} */
 const COMMENTS_BY_NAME = { dockerfile: HASH, makefile: HASH, gemfile: HASH, rakefile: HASH };
 
-/** Line and block comment tokens of a file, by its extension (VS Code's language comment rules). */
-export function commentTokensFor(/** @type {string} */ rel) {
+/** Line and block comment tokens of a file, by its language: files.associations, else its name or extension (VS Code's language comment rules). */
+export function commentTokensFor(/** @type {string} */ rel, { associations = {} } = {}) {
+  const language = associatedLanguage(rel, associations);
+  if (language) {
+    return COMMENTS[language] ?? NO_COMMENT;
+  }
   const name = rel.split("/").pop()?.toLowerCase() ?? "";
   if (COMMENTS_BY_NAME[name]) {
     return COMMENTS_BY_NAME[name];
   }
-  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
-  return COMMENTS[ext] ?? NO_COMMENT;
+  return COMMENTS[extensionOf(rel)] ?? NO_COMMENT;
 }
 
 function layout(/** @type {string} */ text) {
@@ -639,21 +642,56 @@ const PRETTIER = 'B=node_modules/.bin/prettier; [ -x "$B" ] || B=prettier; comma
 const PYTHON = 'if command -v ruff >/dev/null 2>&1; then printf %s "$1" | ruff format -q --stdin-filename "$2" -; elif command -v black >/dev/null 2>&1; then printf %s "$1" | black -q --stdin-filename "$2" -; else exit 127; fi';
 const GOFMT = 'command -v gofmt >/dev/null 2>&1 || exit 127; printf %s "$1" | gofmt';
 const RUSTFMT = 'command -v rustfmt >/dev/null 2>&1 || exit 127; printf %s "$1" | rustfmt --edition 2021 --emit stdout';
+/** Formatters by id: the values of editor.defaultFormatter. "auto" picks the formatter by extension. */
+/** @type {Record<string, { name: string, script: string }>} */
+const FORMATTER_BY_ID = {
+  prettier: { name: "prettier", script: PRETTIER },
+  python: { name: "ruff or black", script: PYTHON },
+  gofmt: { name: "gofmt", script: GOFMT },
+  rustfmt: { name: "rustfmt", script: RUSTFMT },
+};
 /** @type {Record<string, { name: string, script: string }>} */
 const FORMATTERS = {};
-const formattersFor = (/** @type {string} */ exts, /** @type {string} */ name, /** @type {string} */ script) => exts.split(" ").forEach((ext) => {
-  FORMATTERS[ext] = { name, script };
+const formattersFor = (/** @type {string} */ exts, /** @type {{ name: string, script: string }} */ formatter) => exts.split(" ").forEach((ext) => {
+  FORMATTERS[ext] = formatter;
 });
-formattersFor("js jsx mjs cjs ts tsx mts cts json jsonc json5 css scss less html htm vue md markdown mdx yml yaml graphql gql", "prettier", PRETTIER);
-formattersFor("py pyi", "ruff or black", PYTHON);
-formattersFor("go", "gofmt", GOFMT);
-formattersFor("rs", "rustfmt", RUSTFMT);
+formattersFor("js jsx mjs cjs ts tsx mts cts json jsonc json5 css scss less html htm vue md markdown mdx yml yaml graphql gql", FORMATTER_BY_ID.prettier);
+formattersFor("py pyi", FORMATTER_BY_ID.python);
+formattersFor("go", FORMATTER_BY_ID.gofmt);
+formattersFor("rs", FORMATTER_BY_ID.rustfmt);
 
-/** The formatter for a file by its extension: { name, script }, or null. */
-export function formatterFor(/** @type {string} */ rel) {
+/** Lowercase extension of a file name, or "". */
+function extensionOf(/** @type {string} */ rel) {
   const name = rel.split("/").pop()?.toLowerCase() ?? "";
-  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
-  return FORMATTERS[ext] ?? null;
+  return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
+}
+
+/** Glob match for a files.associations pattern: "*" and "?" match within a name; a pattern with "/" matches the whole path. */
+function globMatches(/** @type {string} */ pattern, /** @type {string} */ rel) {
+  const subject = pattern.includes("/") ? rel : rel.split("/").pop() ?? "";
+  const source = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+  return new RegExp(`^${source}$`, "i").test(subject);
+}
+
+/** The language (extension) a files.associations entry maps the file to, lowercase, or null. */
+function associatedLanguage(/** @type {string} */ rel, /** @type {Record<string, unknown>} */ associations) {
+  for (const [pattern, language] of Object.entries(associations ?? {})) {
+    if (typeof language === "string" && globMatches(pattern, rel)) {
+      return language.trim().replace(/^\./, "").toLowerCase();
+    }
+  }
+  return null;
+}
+
+/**
+ * The formatter for a file: { name, script }, or null. editor.defaultFormatter (not "auto") wins for every file;
+ * otherwise the file's language (files.associations, else its extension) picks it.
+ */
+export function formatterFor(/** @type {string} */ rel, { defaultFormatter = "auto", associations = {} } = {}) {
+  if (FORMATTER_BY_ID[defaultFormatter]) {
+    return FORMATTER_BY_ID[defaultFormatter];
+  }
+  return FORMATTERS[associatedLanguage(rel, associations) ?? extensionOf(rel)] ?? null;
 }
 
 /** Reads a formatter run: { status: "ok", text } | { status: "missing" } | { status: "error", error }. */

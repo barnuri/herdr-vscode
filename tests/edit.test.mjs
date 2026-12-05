@@ -262,3 +262,16 @@ test("trimTrailingWhitespace removes spaces and tabs at each line end and keeps 
   assert.equal(trimTrailingWhitespace("a  \nb\t\n  c \r\n", at(0)).text, "a\nb\n  c\r\n");
   assert.deepEqual(trimTrailingWhitespace("a\nb", at(1)), { text: "a\nb", start: 1, end: 1 });
 });
+
+test("editor.defaultFormatter and files.associations pick the formatter and comment language", () => {
+  assert.equal(formatterFor("a.py").name, "ruff or black");
+  assert.equal(formatterFor("a.py", { defaultFormatter: "prettier" }).name, "prettier");
+  assert.equal(formatterFor("a.py", { defaultFormatter: "auto" }).name, "ruff or black");
+  assert.equal(formatterFor("site/page.tpl", { associations: { "*.tpl": "md" } }).name, "prettier");
+  assert.equal(formatterFor("a/b.tpl", { associations: { "a/*.tpl": "go" } }).name, "gofmt");
+  assert.equal(formatterFor("b/b.tpl", { associations: { "a/*.tpl": "go" } }), null);
+  assert.equal(formatterFor("x.tpl", { associations: { "*.tpl": "py", "x.tpl": "go" } }).name, "ruff or black");
+  assert.equal(commentTokensFor("x.tpl").line, null);
+  assert.equal(commentTokensFor("x.tpl", { associations: { "*.tpl": "py" } }).line, "#");
+  assert.equal(commentTokensFor("Dockerfile").line, "#");
+});
