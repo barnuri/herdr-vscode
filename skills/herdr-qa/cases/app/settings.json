@@ -50,6 +50,9 @@
       "steps": [
         "scripts/app-do.sh herdr-vscode-activity.settings",
         "sleep 1.2",
+        "scripts/app-shot.sh app-set-03-search",
+        "scripts/app-click.sh X Y  # X Y: center of the Settings search box in app-set-03-search.png",
+        "sleep 0.5",
         "scripts/app-key.sh type 'tab size'",
         "sleep 1",
         "scripts/app-shot.sh app-set-03"
@@ -109,6 +112,9 @@
       "steps": [
         "scripts/app-do.sh herdr-vscode-activity.settings",
         "sleep 1.2",
+        "scripts/app-shot.sh app-set-06-search",
+        "scripts/app-click.sh X Y  # X Y: center of the Settings search box in app-set-06-search.png",
+        "sleep 0.5",
         "scripts/app-key.sh type 'word wrap'",
         "sleep 1",
         "scripts/app-shot.sh app-set-06-a",
@@ -133,6 +139,9 @@
       "steps": [
         "scripts/app-do.sh herdr-vscode-activity.settings",
         "sleep 1.2",
+        "scripts/app-shot.sh app-set-07-search",
+        "scripts/app-click.sh X Y  # X Y: center of the Settings search box in app-set-07-search.png",
+        "sleep 0.5",
         "scripts/app-key.sh type zzqq_none",
         "sleep 1",
         "scripts/app-shot.sh app-set-07"
