@@ -316,6 +316,8 @@ mods/*/web-rpc-core.js
 */mods/*/web-rpc-core.js
 mods/*/web-search-settings-core.js
 */mods/*/web-search-settings-core.js
+mods/*/web-settings-coverage.js
+*/mods/*/web-settings-coverage.js
 mods/*/web-shell-core.js
 */mods/*/web-shell-core.js
 mods/*/web-terminal-core.js
