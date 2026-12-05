@@ -94,7 +94,7 @@ export function mountFiles(element, context) {
     root.append(code);
     parts.lines = lines;
     patch(state);
-    if (state.line > 1 && !state.loading) {
+    if ((state.line > 1 || state.column > 1) && !state.loading) {
       const target = editor;
       requestAnimationFrame(() => {
         const offset = (state.line - 1) * 20;
