@@ -12,6 +12,7 @@ import { logError, toast } from "./log.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
 import { partialEditor } from "./blocked-features.js";
 import { formatEditCapability, partialFeatureWiring } from "./partial-feature-core.js";
+import { saveActionKinds } from "./lsp-feature-core.js";
 
 const MOD = "herdr-vscode-files";
 const TOAST_MS = 4000;
@@ -215,20 +216,24 @@ export const editMethods = {
     });
   },
 
-  // files.formatOnSave: the text to write on ⌘S. Like VS Code, auto save (quiet) does not format.
-  // A missing formatter or an error keeps the text as it is.
-  /** @param {any} file @param {string} text @param {boolean} quiet */
-  async formatForSave(file, text, quiet) {
-    if (quiet || getSetting("files", "formatOnSave", false) !== true) {
+  // files.codeActionsOnSave runs first, then files.formatOnSave: the text to write on ⌘S. Like VS Code, auto save (quiet)
+  // runs neither. A missing formatter or an error keeps the text as it is.
+  /** @param {any} file @param {string} text @param {boolean} quiet @param {any} cx */
+  async formatForSave(file, text, quiet, cx) {
+    if (quiet) {
       return text;
     }
-    const out = await formatText(file, text);
+    const actioned = await this.lspSourceActionsForSave(cx, file, text, saveActionKinds(getSetting("files", "codeActionsOnSave", {})));
+    if (getSetting("files", "formatOnSave", false) !== true) {
+      return actioned;
+    }
+    const out = await formatText(file, actioned);
     if (out.status === "ok") {
       return /** @type {{ status: "ok", text: string }} */ (out).text;
     }
     if (out.status === "error") {
       formatToast(out, file.rel);
     }
-    return text;
+    return actioned;
   },
 };

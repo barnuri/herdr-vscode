@@ -1385,7 +1385,7 @@ export const previewMethods = /** @type {any} */ ({
           this.saveFailure(typed, choice.kind);
           return;
         }
-        const formatted = await this.formatForSave(file, typed, quiet || withoutFormatting);
+        const formatted = await this.formatForSave(file, typed, quiet || withoutFormatting, cx);
         const activeLine = trigger === "delay" && this.editorFocused
           ? lineAtOffset(typed, this.editor === editor && editor.value() === typed ? editor.selected_range().end : selection.end) : undefined;
         const options = this.saveTransformOptions();
