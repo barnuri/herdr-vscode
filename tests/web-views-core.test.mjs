@@ -112,6 +112,23 @@ test("search vm uses the server app root when no workspace is shared", async () 
   assert.deepEqual(vm.state.files.map((file) => file.rel), ["src/a.js", "src/b.md"]);
 });
 
+test("search vm reports a failed exec as an error, not as no results", async () => {
+  const host = createFakeHost({ app: { cwd: "/repo" }, exec: () => ({ code: 128, stdout: "", stderr: "fatal: not a git repository" }) });
+  const vm = createSearchVm(host);
+  await vm.search("t");
+  assert.equal(vm.state.error, "fatal: not a git repository");
+  assert.equal(vm.state.busy, false);
+  assert.deepEqual(vm.state.results, []);
+});
+
+test("search vm treats git grep exit 1 as no matches, without an error", async () => {
+  const host = createFakeHost({ app: { cwd: "/repo" }, exec: () => ({ code: 1, stdout: "", stderr: "" }) });
+  const vm = createSearchVm(host);
+  await vm.search("zzz");
+  assert.equal(vm.state.error, "");
+  assert.deepEqual(vm.state.files, []);
+});
+
 test("quick open vm loads files and ranks the query", async () => {
   const host = createFakeHost({ ...seed, exec: () => ({ stdout: "./src/a.js\n./src/b.md\n" }) });
   const vm = createQuickOpenVm(host);

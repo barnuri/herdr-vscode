@@ -210,8 +210,9 @@ export function createSearchVm(host) {
     try {
       const groups = await Promise.all(roots.map(async (root) => {
         const result = await host.exec("git", grepArgs(query, options), { cwd: root.path, on: root.on ?? null, timeout: 15_000 });
+        // git grep exits 1 for no match; a higher code is a failed search, shown as an error.
         if (result.code > 1) {
-          return [];
+          throw new Error(result.stderr || `git grep failed with code ${result.code}`);
         }
         return parseGrep(result.stdout, { maxMatches: MAX_RESULTS }).files.map((file) => ({ ...file, root }));
       }));
