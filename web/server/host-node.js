@@ -7,7 +7,8 @@ import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { decodeBytes, encodeText } from "../../shared/encoding-core.js";
-import { createSharedHub, sortEntries, toTerminalInfo } from "../../shared/host.js";
+import { createSharedHub, parseListing, sortEntries, toTerminalInfo } from "../../shared/host.js";
+import { LIST_SCRIPT, writeRemoteFile } from "../../shared/remote-files-core.js";
 import { mergeSettingsText, parseSettings, readSetting } from "../../shared/settings-core.js";
 import { resolveHc } from "./hc-path.mjs";
 
@@ -20,13 +21,6 @@ const SUPPORTED = new Set(["exec", "fs", "watch", "terminals"]);
 /** @typedef {import("../../shared/host.js").Host} Host */
 /** @typedef {import("../../shared/host.js").ExecResult} ExecResult */
 /** @typedef {(event: string, payload: unknown) => void} Emit */
-
-/** @param {string} what @param {string | null | undefined} on */
-function localOnly(what, on) {
-  if (on) {
-    throw new Error(`${what}: the web host runs on this machine only (on: ${on})`);
-  }
-}
 
 /** @param {string} folder */
 function isFolder(folder) {
@@ -55,14 +49,18 @@ function run(command, args, { cwd, timeout } = {}) {
   });
 }
 
-/** @param {string} file @param {string} [encoding] "base64" returns the bytes as base64 text; any other value is a shared/encoding-core.js encoding, UTF-8 by default */
+/** @param {Buffer} bytes @param {string} encoding "base64" returns the bytes as base64 text; any other value is a shared/encoding-core.js encoding */
+function bytesToText(bytes, encoding) {
+  if (encoding === "base64") {
+    return bytes.toString("base64");
+  }
+  return encoding === "utf8" ? bytes.toString("utf8") : decodeBytes(bytes, encoding);
+}
+
+/** @param {string} file @param {string} [encoding] see bytesToText */
 async function readOrNull(file, encoding = "utf8") {
   try {
-    const bytes = await readFile(file);
-    if (encoding === "base64") {
-      return bytes.toString("base64");
-    }
-    return encoding === "utf8" ? bytes.toString("utf8") : decodeBytes(bytes, encoding);
+    return bytesToText(await readFile(file), encoding);
   } catch (error) {
     if (/** @type {any} */ (error)?.code === "ENOENT") {
       return null;
@@ -106,6 +104,48 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
     return result.stdout;
   }
 
+  /**
+   * Runs a program on another machine with `hc exec --on`, which prints one JSON object whose
+   * stdout and stderr are base64. Resolves with the raw bytes; rejects when hc itself fails.
+   * @param {string} on @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} [options]
+   * @returns {Promise<{ code: number, stdout: Buffer, stderr: Buffer, truncated: boolean }>}
+   */
+  async function execOnRaw(on, command, args, { cwd, timeout } = {}) {
+    const seconds = Math.min(Math.ceil((timeout ?? MAX_TIMEOUT) / 1000), MAX_TIMEOUT / 1000);
+    const result = await run(hc, ["exec", "--json", "--on", on, ...(cwd ? ["--cwd", cwd] : []), "--timeout", String(seconds), "--", command, ...args]);
+    /** @type {any} */
+    let parsed = null;
+    try {
+      parsed = JSON.parse(result.stdout);
+    } catch {}
+    if (!parsed || parsed.error || typeof parsed.code !== "number") {
+      throw new Error(parsed?.error?.message ?? (result.stderr.trim() || `hc exec on ${on} exited with code ${result.code}`));
+    }
+    return { code: parsed.code, stdout: Buffer.from(parsed.stdout ?? "", "base64"), stderr: Buffer.from(parsed.stderr ?? "", "base64"), truncated: Boolean(parsed.truncated) };
+  }
+
+  /** @param {string} on @param {string} command @param {string[]} args @param {{ cwd?: string, timeout?: number }} [options] @returns {Promise<ExecResult>} */
+  async function execOn(on, command, args, options) {
+    const { code, stdout, stderr } = await execOnRaw(on, command, args, options);
+    return { code, stdout: stdout.toString("utf8"), stderr: stderr.toString("utf8") };
+  }
+
+  /** The file's text on another machine, or null when it is absent. @param {string} on @param {string} file @param {string} encoding */
+  async function readOnOrNull(on, file, encoding) {
+    const result = await execOnRaw(on, "cat", ["--", file]);
+    if (result.code !== 0) {
+      const message = result.stderr.toString("utf8").trim();
+      if (/no such file/i.test(message)) {
+        return null;
+      }
+      throw new Error(message || `cat ${file} on ${on} exited with code ${result.code}`);
+    }
+    if (result.truncated) {
+      throw new Error(`${file} on ${on} is too large to read`);
+    }
+    return bytesToText(result.stdout, encoding);
+  }
+
   async function refreshTerminals() {
     try {
       const raw = JSON.parse(await hcRun(["ls", "--json"]));
@@ -117,29 +157,33 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
   }
 
   return {
-    exec: (command, args = [], { cwd, on = null, timeout } = {}) => {
-      localOnly("exec", on);
-      return run(command, args, { cwd, timeout });
-    },
+    exec: (command, args = [], { cwd, on = null, timeout } = {}) => (on ? execOn(on, command, args, { cwd, timeout }) : run(command, args, { cwd, timeout })),
     fs: {
-      read: async (file, { on = null, encoding = "utf8" } = {}) => {
-        localOnly("fs.read", on);
-        return readOrNull(file, encoding);
-      },
-      write: async (file, text, expected, { encoding = "utf8", expectedEncoding = encoding } = {}) => {
-        const current = await readOrNull(file, expectedEncoding);
+      read: (file, { on = null, encoding = "utf8" } = {}) => (on ? readOnOrNull(on, file, encoding) : readOrNull(file, encoding)),
+      write: async (file, text, expected, { encoding = "utf8", expectedEncoding = encoding, on = null } = {}) => {
+        const current = on ? await readOnOrNull(on, file, expectedEncoding) : await readOrNull(file, expectedEncoding);
         if (current !== expected) {
           throw new Error(`${file} changed on disk since it was read`);
         }
         // Encode first: a character the encoding cannot hold must fail before the file is touched.
         const bytes = encodeText(text, encoding);
+        if (on) {
+          await writeRemoteFile((command, args) => execOn(on, command, args), file, bytes);
+          return;
+        }
         await mkdir(path.dirname(file), { recursive: true });
         const temp = `${file}.${process.pid}.tmp`;
         await writeFile(temp, bytes);
         await rename(temp, file);
       },
       list: async (folder, { on = null } = {}) => {
-        localOnly("fs.list", on);
+        if (on) {
+          const result = await execOn(on, "sh", ["-c", LIST_SCRIPT, "herdr-vscode-host", folder]);
+          if (result.code !== 0) {
+            throw new Error(result.stderr.trim() || `list ${folder} on ${on} exited with code ${result.code}`);
+          }
+          return parseListing(result.stdout);
+        }
         const entries = await readdir(folder, { withFileTypes: true });
         return sortEntries(entries.slice(0, MAX_LIST_ENTRIES).map((entry) => ({ name: entry.name, dir: entry.isDirectory() })));
       },
