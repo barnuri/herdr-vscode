@@ -240,7 +240,7 @@ export const lspMethods = {
     const text = this.editor ? this.editor.value() : this.text;
     const offset = this.editor ? this.editor.selected_range().start : null;
     if (offset === null && command !== "workspaceSymbols") {
-      toast(MOD, /** @type {any} */ ({ title: "Language server", body: "Edit the file (⌘E) to place the caret: the viewer has no caret outside the editor." }));
+      toast(MOD, /** @type {any} */ ({ title: "Language server", body: "Run File: Edit / Stop Editing (⌘⇧P) to place the caret: the viewer has no caret outside the editor." }));
       return;
     }
     this.lspSend(didChange(this.lsp.doc, ++this.lsp.version, text));
