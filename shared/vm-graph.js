@@ -53,11 +53,29 @@ export function graphToolArgs(tool, hash, { name = "", repo = "" } = {}) {
   }
 }
 
+const WORKSPACE_KEY = "herdr-vscode.workspace";
+
+// The local folders open in the workbench, each marked active when it is the shown repository.
+// A folder is the shown repository when it is the repo, inside it or holds it. `picked` is the folder chosen
+// in the picker: it wins, so two folders of one repository do not both look active.
+/** @param {Array<{ name?: string, path: string, on?: string | null }> | null | undefined} roots @param {string} repo @param {string | null} [picked] */
+export function graphRoots(roots, repo, picked = null) {
+  const local = (roots ?? []).filter((root) => root?.path && !root.on);
+  const inRepo = (root) => repo && (root.path === repo || root.path.startsWith(`${repo}/`) || repo.startsWith(`${root.path}/`));
+  const chosen = picked && local.some((root) => root.path === picked) ? picked : null;
+  let marked = false;
+  return local.map((root) => {
+    const active = !marked && (chosen ? root.path === chosen : Boolean(inRepo(root)));
+    marked ||= active;
+    return { name: root.name || root.path.split("/").pop() || root.path, path: root.path, active };
+  });
+}
+
 /** @param {import("./host.js").Host} host @param {{ repo: string }} options */
 export function createVm(host, { repo }) {
   const listeners = new Set();
   const state = {
-    repo, query: "", all: Boolean(host.settings.get("graph", "allBranches", true)), busy: false,
+    repo, picked: /** @type {string | null} */ (null), query: "", all: Boolean(host.settings.get("graph", "allBranches", true)), busy: false,
     error: /** @type {string | null} */ (null), commits: [], rows: [], width: 0,
     selected: /** @type {any} */ (null),
     toolName: "", compareBase: /** @type {any} */ (null), compare: /** @type {any} */ (null),
@@ -112,6 +130,13 @@ export function createVm(host, { repo }) {
         }
       }
       emit();
+    },
+    // Shows the history of another open folder: its repository top level, or the folder itself outside a repository.
+    async setRoot(folder) {
+      const top = await host.exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder }).catch(() => null);
+      repo = top?.code === 0 && top.stdout.trim() ? top.stdout.trim() : folder;
+      Object.assign(state, { repo, picked: folder, selected: null, compare: null, compareBase: null, pending: null, commits: [], rows: [], width: 0 });
+      await actions.refresh();
     },
     close: () => { state.selected = null; state.compare = null; emit(); },
     setToolName(text) { state.toolName = text; },
@@ -188,7 +213,7 @@ export function createVm(host, { repo }) {
   function rows(current) {
     const indexes = filterGraphCommits(current.commits, current.query);
     return {
-      repo: current.repo ? current.repo.split("/").pop() : "No repository", all: current.all, query: current.query, busy: current.busy, error: current.error,
+      repo: current.repo ? current.repo.split("/").pop() : "No repository", roots: graphRoots(host.shared.get(WORKSPACE_KEY)?.roots, current.repo, current.picked), all: current.all, query: current.query, busy: current.busy, error: current.error,
       commits: indexes.map((index) => {
         const commit = current.commits[index];
         return { ...commit, short: commit.hash.slice(0, 8), age: timeAgo(commit.at * 1000), labels: refLabels(commit.refs), lane: current.rows[index] };

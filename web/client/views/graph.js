@@ -26,6 +26,19 @@ export default {
       refresh.onclick = () => void vm.actions.refresh();
       header.append(search, all, refresh);
       view.append(header);
+      if (model.roots.length > 1) {
+        const picker = element("div", "view-filters graph-roots");
+        picker.setAttribute("role", "group");
+        picker.setAttribute("aria-label", "Repository");
+        for (const folder of model.roots) {
+          const chip = element("button", `view-chip${folder.active ? " active" : ""}`, folder.name);
+          chip.title = folder.path;
+          chip.setAttribute("aria-pressed", String(folder.active));
+          chip.onclick = () => void vm.actions.setRoot(folder.path);
+          picker.append(chip);
+        }
+        view.append(picker);
+      }
       if (model.error) view.append(element("div", "view-error", model.error));
       const body = element("div", "graph-body");
       const list = element("div", "graph-list");
