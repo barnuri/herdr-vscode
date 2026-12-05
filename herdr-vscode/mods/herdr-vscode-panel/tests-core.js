@@ -8,7 +8,6 @@
  * @typedef {{ id: string, name: string, suite: string[], file: string, line: number, status: TestStatus, duration: number, message: string }} TestResult
  */
 
-export const RUNNERS = ["vitest", "jest", "node", "pytest"];
 const PYTEST_FILES = ["pytest.ini", "conftest.py", "tox.ini", "setup.cfg"];
 const NODE_TEST = /\bnode\b[^&|;]*--test\b/;
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };

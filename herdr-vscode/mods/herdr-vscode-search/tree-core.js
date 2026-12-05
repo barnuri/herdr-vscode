@@ -337,12 +337,28 @@ export function excludedPath(matches, rel, showHidden, hasSibling) {
   return false;
 }
 
-/** @param {ReturnType<typeof excludeMatcher>} matches @param {string} parent @param {{name: string, dir: boolean}[]} entries @param {boolean} showHidden */
-export function visibleTreeEntries(matches, parent, entries, showHidden) {
+/** @param {ReturnType<typeof excludeMatcher>} matches @param {string} parent @param {{name: string, dir: boolean}[]} entries @param {boolean} showHidden @param {((rel: string) => boolean)|null} [ignored] git-ignored check; ignored rows are dropped when given */
+export function visibleTreeEntries(matches, parent, entries, showHidden, ignored = null) {
   const prefix = parent ? `${parent}/` : "";
   const names = new Set(entries.map((entry) => entry.name));
   return entries.filter(({ name, dir }) => (showHidden || !name.startsWith("."))
-    && !matches(prefix + name, dir, (path) => names.has(path.slice(prefix.length))));
+    && !matches(prefix + name, dir, (path) => names.has(path.slice(prefix.length)))
+    && !(ignored?.(prefix + name)));
+}
+
+const naturalName = (left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
+
+// explorer.sortOrder: "default" lists folders first, "mixed" sorts folders and files together by
+// name, "filesFirst" lists files first. Any other value behaves as "default".
+/** @param {{name: string, dir: boolean}[]} entries @param {string} order @returns {{name: string, dir: boolean}[]} */
+export function sortTreeEntries(entries, order) {
+  const group = (dir) => {
+    if (order === "mixed") {
+      return 0;
+    }
+    return dir === (order !== "filesFirst") ? 0 : 1;
+  };
+  return [...entries].sort((a, b) => group(a.dir) - group(b.dir) || naturalName(a.name, b.name));
 }
 
 // VS Code's problem decorations: shared("herdr-vscode.checks") ({ [repoTop]: { items: [{ rel,

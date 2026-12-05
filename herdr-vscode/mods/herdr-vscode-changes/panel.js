@@ -5,18 +5,20 @@ import { theme, shared, setShared, exec, readTextFile, writeTextFile, hc, panes,
 import { ctx, spaceCtx, focusInfo, active, contextKey, git, gitStatus, repoTop, changedAt, bump, baseName, writeText } from "./ws.js";
 import { chooseContext } from "./ws-core.js";
 import { MERGE, STATUS_ARGS, NUMSTAT_ARGS, OPERATION_SCRIPT, OPERATIONS, plural, stagedLetter, unstagedLetter, syncDetail, discardDetail, discardSteps, buildTree, filesUnder, foldSingleChildren, groupsOf, indexArgs, stashArgs, statusState } from "./vm-scm.js";
+import { diffTabName } from "./vm-diff.js";
 import { primaryAction, discardPlan, addGitIgnore, subjectInfo, bodyWarning, repoRows, hasConflictMarkers, commitKeyAction, enterNewlineUndone } from "./scm-core.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, Button, stateLook, tint as tintRaw, SPIN_MS, viewRoot } from "./ui.js";
 import { cloneFolderName, pushMessageHistory, stepHistory } from "./gitops-core.js";
 import { aiHandoffPrompt, COMMIT_MESSAGE_FILE, commitDraftFile, commitMessageBuffer, sameCommitRepo, undoCommitMessage } from "./gitops-c3-core.js";
 import { isLight } from "./icons-core.js";
+import { applySmartCommit, autofetchDue, commitArgs, fetchArgs, postCommitThen, prefixedBranchName, pullArgs, pushArgs, readGitSettings, stashRestoreArgs } from "./git-settings-core.js";
 import { workspace, setActive } from "./ws.js";
 import { keptTabs, showInViewer } from "./tabs.js";
 import { DIRTY_EDITORS_KEY } from "./untitled-core.js";
 import { RepoButton } from "./repo-picker.js";
 import { askConfirm as askConfirmRaw, runAction } from "./actions.js";
 import { openScmMenu, openScmAsk } from "./scm-popups.js";
-import { toast as toastRaw, logError, progress } from "./log.js";
+import { toast as toastRaw, logError, logInfo, progress } from "./log.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { treeKey } from "./tree-core.js";
@@ -69,8 +71,10 @@ const ID_SUFFIX_START = 2;
 const ID_SUFFIX_END = 7;
 const TRANSPARENT = "#00000000";
 const PRESSED_TINT = "#ffffff";
-const REMOTE_COMMANDS = new Set(["fetch", "pull", "push", "sync", "publish"]);
+const REMOTE_COMMANDS = new Set(["fetch", "fetchAll", "pull", "push", "forcePush", "sync", "publish"]);
 const CONFLICT_SCOPE = "conflict";
+
+const gitSettings = () => readGitSettings(getSetting);
 
 const tone = (/** @type {any} */ colors) => (isLight(colors.background) ? "light" : "dark");
 const decorationColor = (/** @type {any} */ colors, /** @type {any} */ letter, /** @type {any} */ conflict) => /** @type {any} */ (DECORATION)[tone(colors)][conflict ? "conflict" : letter] ?? colors.foreground;
@@ -275,6 +279,9 @@ export const panelMethods = /** @type {any} */ ({
       return;
     }
     this.loading = true;
+    if (polled) {
+      this.autofetchIfDue(cx);
+    }
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
         await this.readRepo(context, key, cx);
@@ -288,6 +295,39 @@ export const panelMethods = /** @type {any} */ ({
           this.refreshAgain = false;
           this.refresh(cx);
         }
+      }
+    });
+  },
+
+  // git.autofetch: the Source Control timer calls refresh(cx, true), so a fetch runs when the period
+  // has passed since the last one. The first sight of a repo starts the clock; a hidden window never polls.
+  autofetchIfDue(/** @type {any} */ cx) {
+    const settings = gitSettings();
+    const root = this.root;
+    if (!root || this.busy || this.fetching || this.operation || !this.upstream) {
+      return;
+    }
+    const now = Date.now();
+    this.autofetchAt ??= {};
+    this.autofetchAt[root] ??= now;
+    if (!autofetchDue({ enabled: settings.autofetch, periodSeconds: settings.autofetchPeriod, lastAt: this.autofetchAt[root], now })) {
+      return;
+    }
+    this.autofetchAt[root] = now;
+    this.fetching = true;
+    const on = this.on;
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        const result = await git(fetchArgs({ prune: settings.pruneOnFetch }), { cwd: root, on, timeout: WRITE_TIMEOUT_MS });
+        if (result.code !== 0) {
+          logError("herdr-vscode-changes", "autofetch failed", commandFailure(result).message);
+        }
+        bump(root);
+      } catch (error) {
+        logError("herdr-vscode-changes", "autofetch failed", String(/** @type {any} */ (error)?.message ?? error));
+      } finally {
+        this.fetching = false;
+        cx.notify();
       }
     });
   },
@@ -448,6 +488,8 @@ export const panelMethods = /** @type {any} */ ({
       case VIEW_COMMAND: return this.setView(command.value, cx);
       case "stashAsk": return openScmAsk(this.uid, /** @type {any} */ ({ kind: "stash", staged: Boolean(command.staged) }));
       case "stashPush": return this.stashPush(command, cx);
+      case "stashPop": return this.runWrite(stashRestoreArgs("pop"), { doing: "Pop stash", done: "Popped latest stash" }, cx);
+      case "stashApply": return this.runWrite(stashRestoreArgs("apply"), { doing: "Apply stash", done: "Applied latest stash" }, cx);
       case "aiCommit": return this.handoffAi("commit");
       case "aiConflict": return this.handoffAi("conflict", command.path);
       case "commitEditor": return this.openCommitEditor(cx);
@@ -497,22 +539,24 @@ export const panelMethods = /** @type {any} */ ({
     if (!command.value) {
       return;
     }
-    const args = command.switch ? ["switch", "-c", command.value] : ["branch", command.value];
-    this.runWrite(args, { doing: "New branch", done: command.switch ? `On ${command.value}` : `Created ${command.value}` }, cx);
+    const name = prefixedBranchName(gitSettings().branchPrefix, command.value);
+    const args = command.switch ? ["switch", "-c", name] : ["branch", name];
+    this.runWrite(args, { doing: "New branch", done: command.switch ? `On ${name}` : `Created ${name}` }, cx);
   },
 
   gitAction(/** @type {any} */ args, /** @type {any} */ doing, /** @type {any} */ done) {
     return { cmd: "git", args, cwd: this.root, on: this.on ?? null, doing, done, root: this.root };
   },
 
-  // Sync pulls, then pushes, with git's own config (no --rebase / --ff-only flags), like VS Code.
+  // Sync pulls, then pushes, with git's own config (no --rebase / --ff-only flags), like VS Code. git.autoStash and git.followTagsWhenSync add --autostash and --follow-tags.
   syncSpec(/** @type {any} */ branch, /** @type {any} */ upstream, /** @type {any} */ ahead, /** @type {any} */ afterCommit) {
+    const settings = gitSettings();
     const steps = [];
     if (this.behind || !afterCommit) {
-      steps.push({ cmd: "git", args: ["pull"] });
+      steps.push({ cmd: "git", args: pullArgs({ autoStash: settings.autoStash }) });
     }
     if (ahead) {
-      steps.push({ cmd: "git", args: ["push"] });
+      steps.push({ cmd: "git", args: pushArgs({ followTags: settings.followTagsWhenSync }) });
     }
     return {
       title: `Sync ${branch} with ${upstream}?`,
@@ -528,14 +572,20 @@ export const panelMethods = /** @type {any} */ ({
     const branch = this.branch ?? "HEAD";
     const upstream = this.upstream ?? "its upstream";
     const ahead = this.ahead + (afterCommit ? 1 : 0);
-    if (kind === "fetch") {
-      return { title: `Fetch ${name}?`, detail: "Downloads new commits and branches from the remote. Nothing local changes.", label: "Fetch", action: this.gitAction(["fetch", "--prune"], "Fetching", `Fetched ${name}`) };
+    const settings = gitSettings();
+    if (kind === "fetch" || kind === "fetchAll") {
+      const all = kind === "fetchAll";
+      return { title: `Fetch ${all ? "all remotes of " : ""}${name}?`, detail: "Downloads new commits and branches from the remote. Nothing local changes.", label: "Fetch", action: this.gitAction(fetchArgs({ prune: settings.pruneOnFetch, all }), "Fetching", `Fetched ${name}`) };
     }
     if (kind === "pull") {
-      return { title: `Pull into ${branch}?`, detail: `From ${upstream}, as your git config says.`, label: "Pull", action: this.gitAction(["pull"], "Pulling", `Pulled ${name}`) };
+      return { title: `Pull into ${branch}?`, detail: `From ${upstream}, as your git config says.${settings.autoStash ? " Local changes are stashed first and restored after." : ""}`, label: "Pull", action: this.gitAction(pullArgs({ autoStash: settings.autoStash }), "Pulling", `Pulled ${name}`) };
     }
     if (kind === "push") {
-      return { title: `Push ${branch}?`, detail: `${afterCommit ? "Your new commit and any others" : plural(ahead, "commit")} go to ${upstream}. Other people will see them.`, label: "Push", danger: true, action: this.gitAction(["push"], "Pushing", `Pushed ${branch}`) };
+      return { title: `Push ${branch}?`, detail: `${afterCommit ? "Your new commit and any others" : plural(ahead, "commit")} go to ${upstream}. Other people will see them.`, label: "Push", danger: true, action: this.gitAction(pushArgs({ followTags: settings.followTagsWhenSync }), "Pushing", `Pushed ${branch}`) };
+    }
+    if (kind === "forcePush") {
+      const lease = settings.useForcePushWithLease;
+      return { title: `Force push ${branch}?`, detail: `Overwrites ${upstream} with your branch${lease ? ", unless it has commits you have not fetched" : ". Anything on the remote that you do not have is lost"}. Other people will see it.`, label: "Force Push", danger: true, action: this.gitAction(pushArgs({ followTags: settings.followTagsWhenSync, force: true, withLease: lease }), "Force pushing", `Force pushed ${branch}`) };
     }
     if (kind === "publish") {
       return { title: `Publish ${branch}?`, detail: "Pushes the branch to origin and tracks it there. Other people will see it.", label: "Publish", danger: true, action: this.gitAction(["push", "-u", "origin", branch], "Publishing", `Published ${branch}`) };
@@ -549,6 +599,10 @@ export const panelMethods = /** @type {any} */ ({
       return;
     }
     const needsUpstream = (kind === "push" || kind === "sync") && !this.upstream;
+    if (kind === "forcePush" && !this.upstream) {
+      this.note = "No upstream to force push to. Publish the branch first.";
+      return;
+    }
     const resolvedKind = needsUpstream ? "publish" : kind;
     if (resolvedKind === "publish" && !this.branch) {
       this.note = "Detached HEAD: make a branch first.";
@@ -597,7 +651,8 @@ export const panelMethods = /** @type {any} */ ({
     const root = this.root;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        await this.runIndex(action, files);
+        const count = await this.runIndex(action, files);
+        logInfo("herdr-vscode-changes", `${action === STAGE ? "Staged" : "Unstaged"} ${count} ${count === 1 ? "file" : "files"}`);
         bump(root);
       } catch (error) {
         logError("herdr-vscode-changes", "stage/unstage failed", String(/** @type {any} */ (error)?.message ?? error));
@@ -797,11 +852,11 @@ export const panelMethods = /** @type {any} */ ({
 
   primary() {
     const groups = this.groups();
-    return primaryAction({
+    return applySmartCommit(primaryAction({
       amend: this.amend, staged: groups.staged.length, unstaged: groups.unstaged.length, conflicts: groups.conflicts.length, merging: this.operation === MERGE,
       ahead: this.ahead, behind: this.behind, upstream: this.upstream, branch: this.branch, head: this.head,
       message: this.message.value().trim() || (this.activeCommitDraft() ? "draft" : ""), busy: this.busy || !this.root || this.openingCommitEditor,
-    });
+    }), gitSettings().enableSmartCommit);
   },
 
   commitMode(/** @type {any} */ primary, /** @type {any} */ kind) {
@@ -840,7 +895,7 @@ export const panelMethods = /** @type {any} */ ({
     if (!this.currentCommitRepo(repo, key)) {
       throw new Error("The selected repository changed. Try again.");
     }
-    const result = await git([COMMIT, ...(mode === AMEND ? ["--amend"] : []), "-m", message], { ...options, timeout: WRITE_TIMEOUT_MS });
+    const result = await git(commitArgs({ amend: mode === AMEND, signOff: gitSettings().alwaysSignOff, message }), { ...options, timeout: WRITE_TIMEOUT_MS });
     if (result.code !== 0) {
       throw commandFailure(result);
     }
@@ -912,8 +967,9 @@ export const panelMethods = /** @type {any} */ ({
         this.busy = false;
         this.refresh(cx);
       }
-      if (committed && then && this.currentCommitRepo(repo, key)) {
-        this.askGit(then, { afterCommit: true }, cx);
+      const followUp = then ?? (mode === AMEND ? null : postCommitThen(gitSettings().postCommitCommand));
+      if (committed && followUp && this.currentCommitRepo(repo, key)) {
+        this.askGit(followUp, { afterCommit: true }, cx);
       }
     });
     return undefined;
@@ -966,7 +1022,7 @@ export const panelMethods = /** @type {any} */ ({
   },
 
   openDiff(/** @type {any} */ file, /** @type {any} */ scope) {
-    showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, scope, untracked: file.untracked }, baseName(file.path));
+    showInViewer(MOD, { root: this.root, on: this.on ?? null, path: file.path, scope, untracked: file.untracked }, diffTabName(file.path, { scope, untracked: file.untracked }));
   },
 
   openFile(/** @type {any} */ path) {
@@ -1018,9 +1074,13 @@ export const panelMethods = /** @type {any} */ ({
       { id: "push", icon: "arrow-up", color: colors.ansi6, label: upstream ? "Push" : "Publish Branch", sub: this.ahead ? `↑${this.ahead}` : "", subColor: colors.ansi6, cmd: { cmd: upstream ? "push" : "publish" }, disabled: !this.branch },
       { id: "sync", icon: "sync", color: colors.accent, label: "Sync…", sub: "pull, then push", cmd: { cmd: "sync" }, disabled: !upstream },
       { id: "fetch", icon: "cloud", color: colors.muted, label: "Fetch…", cmd: { cmd: "fetch" } },
+      { id: "fetch-all", icon: "cloud", color: colors.muted, label: "Fetch From All Remotes…", cmd: { cmd: "fetchAll" } },
+      { id: "force-push", icon: "arrow-up", color: colors.ansi1, label: "Push (Force)…", sub: gitSettings().useForcePushWithLease ? "with lease" : "force", cmd: { cmd: "forcePush" }, disabled: !upstream },
       { header: "Stash", id: "h2" },
       { id: "stash", icon: "archive", color: colors.ansi5, label: "Stash Changes…", cmd: { cmd: "stashAsk" }, disabled: !this.files.length },
       { id: "stash-staged", icon: "archive", color: colors.ansi5, label: "Stash Staged…", cmd: { cmd: "stashAsk", staged: true }, disabled: !this.groups().staged.length },
+      { id: "stash-pop", icon: "archive", color: colors.ansi5, label: "Pop Latest Stash", cmd: { cmd: "stashPop" } },
+      { id: "stash-apply", icon: "archive", color: colors.ansi5, label: "Apply Latest Stash", cmd: { cmd: "stashApply" } },
       { header: "Branch", id: "h3" },
       { id: "checkout", icon: "branch", color: colors.ansi2, label: "Checkout to…", sub: this.branch ?? "", cmd: { cmd: "checkout" } },
       { id: "branch", icon: "branch-plus", color: colors.ansi2, label: "New Branch…", cmd: { cmd: "branchAsk" } },
@@ -1461,7 +1521,7 @@ export const panelMethods = /** @type {any} */ ({
   renderPanel() {
     const colors = theme();
     const groups = this.groups();
-    const panel = v_flex().id(MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (colors).background).text_color(/** @type {any} */ (colors).foreground).child(this.panelHead());
+    const panel = viewRoot(MOD, "Source Control").size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (colors).background).text_color(/** @type {any} */ (colors).foreground).child(this.panelHead());
     if (!this.root) {
       return panel.child(Message(this.error ?? "Pick a repo in Workspace, or focus a terminal inside one."))
         .when(Boolean(this.noRepo?.cwd), (el) => el.child(this.noRepoActions()));

@@ -79,41 +79,6 @@ export const matchIndexAt = (matches, start, end) => matches.findIndex((match) =
 /** @param {{start: number, end: number}[]} matches @param {number} active */
 export const findHighlights = (matches, active) => matches.map((match, index) => ({ start: match.start, end: match.end, current: index === active }));
 
-// $1, $&, $$, $`, $' and $<name> in a regular-expression replacement, with the rules of JS
-// String.prototype.replace: $nn only when group nn exists (else $n then the digit), $0 and a
-// missing $n stay literal, $<name> stays literal when the pattern has no named groups.
-/** @param {string} template @param {RegExpExecArray} found */
-export function expandTemplate(template, found) {
-  const groupCount = found.length - 1;
-  const input = found.input ?? "";
-  return template.replace(/\$(\$|&|`|'|(\d)(\d)?|<([^>]*)>)/g, (all, token, first, second, name) => {
-    if (token === "$") {
-      return "$";
-    }
-    if (token === "&") {
-      return found[0];
-    }
-    if (token === "`") {
-      return input.slice(0, found.index);
-    }
-    if (token === "'") {
-      return input.slice(found.index + found[0].length);
-    }
-    if (name !== undefined) {
-      return found.groups ? found.groups[name] ?? "" : all;
-    }
-    const two = second === undefined ? 0 : Number(first + second);
-    if (two >= 1 && two <= groupCount) {
-      return found[two] ?? "";
-    }
-    const one = Number(first);
-    if (one >= 1 && one <= groupCount) {
-      return (found[one] ?? "") + (second ?? "");
-    }
-    return all;
-  });
-}
-
 // The replacement for the match starting at `start`: a literal, or the template expanded in regex mode
 // (with VS Code's \\u \\l \\U \\L case operators). `preserveCase` (ED-20) gives it the matched text's case.
 /**

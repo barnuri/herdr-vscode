@@ -113,6 +113,20 @@ export function imageDropMarkdown(metadata) {
   };
 }
 
+/**
+ * Plan for a clipboard image pasted into a Markdown file: the image is saved next to the file.
+ * @param {string} fileRel path of the Markdown file inside its root
+ * @param {Date} now
+ * @returns {{ rel: string, name: string, markdown: string }}
+ */
+export function pasteImagePlan(fileRel, now) {
+  const stamp = now.toISOString().replace(/\D/g, "").slice(0, 17);
+  const name = `image-${stamp}.png`;
+  const slash = String(fileRel ?? "").lastIndexOf("/");
+  const directory = slash < 0 ? "" : fileRel.slice(0, slash + 1);
+  return { rel: `${directory}${name}`, name, markdown: `![${name.slice(0, -4)}](${markdownDestination(name)})` };
+}
+
 /** @param {string} markdown @returns {{ text: string, descriptors: Array<{ type: "mermaid"|"math", source: string, start: number, end: number }> }} */
 export function parseMarkdownRenderBlocks(markdown) {
   const value = String(markdown ?? "");

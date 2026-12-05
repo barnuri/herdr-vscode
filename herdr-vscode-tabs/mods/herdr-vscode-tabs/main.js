@@ -1,10 +1,11 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, run, openOverlay, closeOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
+import { spaces, panes, focused, run, machines, openOverlay, closeOverlay, theme, window, layout, settings, checking, props, shared, setShared, nextCommand, home, readTextFile } from "herdr";
 import { randomUUID } from "crypto";
+import { machineMenuItems } from "./blocked-workbench-core.js";
 import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } from "./ws.js";
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
-import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView } from "./ui.js";
+import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView, viewRoot } from "./ui.js";
 import { createFileEditor, editorLine, fileEditors, keptTabs, pruneFileEditors, recordEditorLocation, routeFileOpen, showInViewer, tabFileEditor, updateFileEditor, viewerValue } from "./tabs.js";
 import { nativeDropIndex, resourceKey } from "./editor-tabs-core.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
@@ -18,6 +19,7 @@ import { featureEnabled, whenSettings, terminalsInPanel, getSetting } from "./se
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { runBlockedCommand } from "./blocked-wiring-core.js";
 import { editorTabs } from "./terminal-core.js";
+import { timeAgo } from "./git-core.js";
 import { sameLocation, stepLocation, closedPush, closedPop, closedSince, NAV_KEY, CLOSED_KEY } from "./nav-core.js";
 import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
 import { partialEditorGroups } from "./blocked-features.js";
@@ -59,6 +61,7 @@ class HerdrVscodeTabs extends View {
   static MAX_SCRIPT_ROWS = 16;
   static SCRIPTS_MENU_BASE_HEIGHT = 112;
   static SCRIPTS_MENU_ROW_HEIGHT = 36;
+  static MENU_ROW_HEIGHT = 28;
   static KEY_MRU = "herdr-vscode.tabs.mru";
   static KEY_CMD = "herdr-vscode.tabs.cmd";
   static KEY_KEPT = "herdr-vscode.tabs.kept";
@@ -190,6 +193,26 @@ class HerdrVscodeTabs extends View {
     run("pane.go", { direction });
   }
 
+  /** G52: open the visible editor tab at 1-based index n (9 opens the last one). @param {Space | undefined} space @param {number} n */
+  static openEditorAt(space, n) {
+    const tabs = visibleTabs(space);
+    const tab = n === 9 ? tabs.at(-1) : tabs[n - 1];
+    if (tab) {
+      run("tab.select", { id: tab.id });
+    }
+  }
+
+  /** G52: step to the next (1) or previous (-1) visible editor tab, wrapping at the ends. @param {Space | undefined} space @param {number} step */
+  static stepEditor(space, step) {
+    const tabs = visibleTabs(space);
+    const index = tabs.findIndex((candidate) => candidate.active);
+    if (index < 0) {
+      return;
+    }
+    const tab = tabs[(index + step + tabs.length) % tabs.length];
+    run("tab.select", { id: tab.id });
+  }
+
   static activeSpace() {
     return /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
   }
@@ -292,6 +315,19 @@ class HerdrVscodeTabs extends View {
         }
         if (command === "reopenClosed") {
           this.reopenClosed();
+        }
+        if (command === "closeAll" || command === "closeSaved") {
+          /** @type {any} */ (this).closeTabs(visibleTabs(HerdrVscodeTabs.activeSpace()), `command ${command}`, command === "closeSaved");
+        }
+        const openIndex = /^openEditor([1-9])$/.exec(command);
+        if (openIndex) {
+          HerdrVscodeTabs.openEditorAt(HerdrVscodeTabs.activeSpace(), Number(openIndex[1]));
+        }
+        if (command === "nextEditor") {
+          HerdrVscodeTabs.stepEditor(HerdrVscodeTabs.activeSpace(), 1);
+        }
+        if (command === "prevEditor") {
+          HerdrVscodeTabs.stepEditor(HerdrVscodeTabs.activeSpace(), -1);
         }
         // A terminal in the bottom panel has the keyboard: ⌘W closes no editor tab.
         const inPanelTerminal = Boolean(focused()?.terminal) && !focused()?.pane;
@@ -698,15 +734,17 @@ class HerdrVscodeTabs extends View {
     return null;
   }
 
-  /** @param {any} described @param {any} pinned @param {any} italic */
-  static tabTooltip(described, pinned, italic) {
+  /** @param {any} described @param {any} pinned @param {any} italic @param {number | null | undefined} changedAt */
+  static tabTooltip(described, pinned, italic, changedAt) {
     let hint = "";
     if (pinned) {
       hint = "pinned";
     } else if (italic) {
       hint = "preview: double-click to keep";
     }
-    return [described.label, described.context, hint].filter(Boolean).join("\n");
+    const age = changedAt ? timeAgo(changedAt) : null;
+    const changed = age === null ? "" : age === "now" ? "changed just now" : `changed ${age} ago`;
+    return [described.label, described.context, changed, hint].filter(Boolean).join("\n");
   }
 
   /** @param {any} event @param {any} cx @param {any} tab @param {any} index @param {any} italic */
@@ -812,14 +850,14 @@ class HerdrVscodeTabs extends View {
       .when(sizing.shrink, (/** @type {any} */ inner) => inner.flex_shrink_1().min_w(HerdrVscodeTabs.SHRINK_MIN_WIDTH))
       .when(Boolean(sizing.width) && !pinned, (/** @type {any} */ inner) => inner.w(/** @type {number} */ (sizing.width)))
       .when(index <= active, (/** @type {any} */ inner) => inner.on_size_change((/** @type {any} */ _s, /** @type {any} */ cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
-      .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic))
+      .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic, tab.changed_at))
       .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx, index))
       .on_mouse_move((/** @type {any} */ event, /** @type {any} */ cx) => this.moveOverTab(event, cx, index))
       .on_mouse_down("left", (/** @type {any} */ event, /** @type {any} */ cx) => this.pressTab(event, cx, tab, index, italic))
       .on_mouse_up("left", () => this.releaseTab(tab, index, shown))
       .on_mouse_down("right", (/** @type {any} */ _e, /** @type {any} */ cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 300, props: { menu: { tab: tab.id, preview: italic } } });
+        openOverlay({ mod: HerdrVscodeTabs.MOD, kind: "popup", width: 240, height: 340 + machineMenuItems(machines()).length * HerdrVscodeTabs.MENU_ROW_HEIGHT, props: { menu: { tab: tab.id, preview: italic } } });
       });
     // WB-08: while a tab is dragged, an accent bar marks where it lands.
     const dropSide = this.dropOver === index ? tabDropTarget(this.pressed, index, this.dropSide)?.side ?? null : null;
@@ -1083,7 +1121,7 @@ class HerdrVscodeTabs extends View {
         run("layout.resize", { id: "tabs", px: HerdrVscodeTabs.TAB_ROW_HEIGHT });
       }
     }
-    return h_flex().size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
+    return viewRoot("herdr-vscode-tabs", "Tabs", "region", h_flex).size_full().min_w(0).pl(lights).pr(vs ? 6 : 10).gap(vs ? 0 : 3).items_center().bg(t.chrome).when(vs, (el) => el.rounded_t(11)).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => {
         if (this.pressed !== null && this.dropOver !== null) {
           this.releaseTab(shown[this.dropOver], this.dropOver, shown);

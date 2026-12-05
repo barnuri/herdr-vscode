@@ -15,12 +15,15 @@ import { conflictMethods } from "./conflicts.js";
 import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
 import { lspMethods } from "./lsp.js";
-import { featureEnabled, whenSettings } from "./settings.js";
+import { debugMethods } from "./debug.js";
+import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import * as blockedHost from "herdr";
 import { blockedEditorNavigation, blockedInlineAi, blockedLanguageService, blockedLanguageUi, blockedSemanticTokens, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { languageRegistrations, preparedLanguageRuntime, preparedPeekRuntime } from "./blocked-feature-wiring.js";
 import { preparedCommandRuntime } from "./blocked-feature-palettes.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
+import { encodingCommand } from "./encoding-core.js";
+import { openFilePicker } from "./link.js";
 
 class HerdrVscodeFiles extends View {
   static FOLLOW_MS = 400;
@@ -29,6 +32,7 @@ class HerdrVscodeFiles extends View {
   static MODE_VIEW = "view";
   static MODE_TIMELINE = "timeline";
   static MODE_OPEN_EDITORS = "openEditors";
+  static MODE_DEBUG = "debug";
 
   /** @param {any} given @param {any} cx */
   init(given, cx) {
@@ -53,6 +57,13 @@ class HerdrVscodeFiles extends View {
     if (initProps.section === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
       this.mode = HerdrVscodeFiles.MODE_OPEN_EDITORS;
       /** @type {any} */ (this).initOpenEditors(initProps, cx);
+      return;
+    }
+    if (initProps.section === HerdrVscodeFiles.MODE_DEBUG) {
+      this.mode = HerdrVscodeFiles.MODE_DEBUG;
+      if (!checking()) {
+        /** @type {any} */ (this).initDebug(initProps, cx);
+      }
       return;
     }
     if (initProps.section === HerdrVscodeFiles.MODE_TIMELINE) {
@@ -118,6 +129,21 @@ class HerdrVscodeFiles extends View {
       }
       return;
     }
+    if (this.mode === HerdrVscodeFiles.MODE_VIEW && /** @type {any} */ (this).debugPalette(command, cx)) {
+      return;
+    }
+    const encoded = encodingCommand(command);
+    if (encoded) {
+      const view = /** @type {any} */ (this);
+      if (view.receivesActiveFileCommand()) {
+        if (encoded.action === "reopen") {
+          view.reopenWithEncoding(cx, encoded.encoding);
+        } else {
+          view.save(cx, { encoding: encoded.encoding });
+        }
+      }
+      return;
+    }
     const editor = blockedOwnerRegistration("editorIntegrations", herdr, featureEnabled);
     if (editor?.commands.some((item) => item.id === command)) {
       /** @type {any} */ (this).preparedEditorCommand = { command, at: Date.now() };
@@ -128,6 +154,10 @@ class HerdrVscodeFiles extends View {
     if (notebook?.commands.some((item) => item.id === command)) {
       /** @type {any} */ (this).preparedNotebookCommand = { command, at: Date.now() };
       cx.notify();
+      return;
+    }
+    if (command === "openFile") {
+      openFilePicker();
       return;
     }
     if (command === "edit") {
@@ -151,6 +181,9 @@ class HerdrVscodeFiles extends View {
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "find" || command === "replace")) {
       /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });
+    }
+    if (command === "toggleWordWrap") {
+      setSetting("editor", "wordWrap", getSetting("editor", "wordWrap", false) !== true);
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "findNext" || command === "findPrev")) {
       if (this.findOpen) {
@@ -222,6 +255,9 @@ class HerdrVscodeFiles extends View {
     if (this.mode === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
       return /** @type {any} */ (this).renderOpenEditors();
     }
+    if (this.mode === HerdrVscodeFiles.MODE_DEBUG) {
+      return /** @type {any} */ (this).renderDebug();
+    }
     if (this.mode === HerdrVscodeFiles.MODE_TIMELINE) {
       return /** @type {any} */ (this).renderTimeline();
     }
@@ -229,5 +265,5 @@ class HerdrVscodeFiles extends View {
   }
 }
 
-Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods, lspMethods);
+Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods, lspMethods, debugMethods);
 export default HerdrVscodeFiles;

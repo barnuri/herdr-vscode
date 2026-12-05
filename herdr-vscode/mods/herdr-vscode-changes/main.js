@@ -40,6 +40,9 @@ class HerdrVscodeChanges extends View {
 
   /** @type {Record<string, string>} */
   static VIEW_COMMANDS = { viewAsTree: "tree", viewAsList: "flat" };
+  // F7 and ⌥F5 move to the next or previous change in the diff view (goHunk).
+  /** @type {Record<string, number>} */
+  static CHANGE_STEPS = { nextChange: 1, prevChange: -1 };
 
   /** @param {ViewOptions} given @param {any} cx @returns {void} */
   init(given, cx) {
@@ -71,6 +74,14 @@ class HerdrVscodeChanges extends View {
         if (navigation && featureEnabled("reviewDecorations")) {
           preparedReviewRuntime(navigation, options.reviews ?? []);
         }
+        cx.spawn(async (/** @type {any} */ cx) => {
+          for (;;) {
+            const step = HerdrVscodeChanges.CHANGE_STEPS[/** @type {string} */ (await nextCommand())];
+            if (step) {
+              /** @type {any} */ (this).goHunk(step, cx);
+            }
+          }
+        });
       }
       return;
     }

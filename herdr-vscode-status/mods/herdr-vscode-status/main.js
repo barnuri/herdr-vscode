@@ -8,7 +8,7 @@ import { PollPacer } from "./poll-core.js";
 import { workspaceProblems, countProblems } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
 import { confirmMethods, runAction } from "./actions.js";
-import { TEXT, Icon, ConfirmView, stateLook } from "./ui.js";
+import { TEXT, Icon, ConfirmView, stateLook, viewRoot } from "./ui.js";
 import { findNode } from "./layout-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } from "./fileops-core.js";
 import { featureEnabled, getSetting, pollInterval, setSetting, whenSettings } from "./settings.js";
@@ -523,7 +523,7 @@ class HerdrVscodeStatus extends View {
     if (vs) {
       this.addVscodeChips(t, mid, left, right);
     }
-    return h_flex().id(HerdrVscodeStatus.MOD).size_full().px(vs ? 6 : 10).gap(vs ? 2 : 4).items_center().overflow_hidden().bg(vs ? t.canvas ?? t.chrome : t.chrome).when(!vs, (el) => el.border_t(1).border_color(t.border))
+    return viewRoot(HerdrVscodeStatus.MOD, "Status bar", "region", h_flex).size_full().px(vs ? 6 : 10).gap(vs ? 2 : 4).items_center().overflow_hidden().bg(vs ? t.canvas ?? t.chrome : t.chrome).when(!vs, (el) => el.border_t(1).border_color(t.border))
       .text_size(TEXT.small).text_color(t.muted)
       .on_size_change((size, cx) => {
         if (Math.abs(size.width - this.width) > HerdrVscodeStatus.RESIZE_THRESHOLD) {

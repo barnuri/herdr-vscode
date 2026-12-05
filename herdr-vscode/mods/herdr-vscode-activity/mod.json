@@ -2,6 +2,8 @@
   "place": "none",
   "title": "Activity bar",
   "palette": [
+    { "title": "View: Apply Layout...", "command": "herdr-vscode-activity.applyLayout", "args": {}, "words": "view layout switch apply workbench" },
+    { "title": "Dev Containers: Open Folder in Container...", "command": "herdr-vscode-activity.openInContainer", "args": {}, "words": "dev container docker open folder remote attach exec" },
     { "title": "Preferences: Open Settings (UI)", "command": "herdr-vscode-activity.settings", "args": {}, "words": "settings preferences configuration options editor" },
     { "title": "Preferences: Open User Settings (JSON)", "command": "herdr-vscode-activity.settingsJson", "args": {}, "words": "settings json preferences configuration" },
     { "title": "Preferences: Export Settings", "command": "herdr-vscode-activity.settingsExport", "args": {}, "words": "settings export backup sync" },

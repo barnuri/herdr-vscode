@@ -1,15 +1,16 @@
 import * as herdr from "herdr";
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes } from "herdr";
+import { theme, layout, run, shared, setShared, agents, nextCommand, checking, props, openOverlay, closeOverlay, watchFolder, spaces, panes, exec, settings, themes, layouts } from "herdr";
 import { OS_SCHEME_ARGS, osScheme, themeForScheme, applyColorOverrides } from "./theme-core.js";
 import { ctx, repoTop, baseName, workspace } from "./ws.js";
 import { showInViewer } from "./tabs.js";
-import { IconAt } from "./ui.js";
+import { IconAt, viewRoot } from "./ui.js";
 import { findNode, zenToggle, withPanelAt, withViewMoved, withViewMovedTo, stackOf, SECONDARY } from "./layout-core.js";
 import { extensions, scanExtensions, publishExtensions, modsDir } from "./extensions.js";
 import { mergeViews, badgeText, stackChild, withStackChild } from "./extensions-core.js";
 import { toast } from "./log.js";
+import { layoutChoices } from "./blocked-workbench-core.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { blockedAccessibilityView, runBlockedCommand } from "./blocked-wiring-core.js";
 import { loadSettings, getSetting, setSetting, setSettings, watchSettings, featureEnabled, pollInterval } from "./settings.js";
@@ -21,6 +22,7 @@ import { partialExtensions } from "./blocked-features.js";
 import { partialFeatureWiring } from "./partial-feature-core.js";
 import { ACTIVITY_ITEMS } from "./web-mods-core.js";
 import { panelRestoreTarget } from "./panel-core.js";
+import { containerSpaceArgs, listRunningContainers } from "./container-target-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -43,7 +45,7 @@ class HerdrVscodeActivity extends View {
   static BADGE_REFRESH_MS = 1500;
   static PANEL_ACTION_DELAY_MS = 600;
   static BADGE_MAX = 999;
-  static PANEL_VIEWS = ["problems", "terminal", "ports", "tests"];
+  static PANEL_VIEWS = ["problems", "terminal", "ports", "tests", "output"];
   static WAITING_STATUSES = ["blocked", "done"];
   static WORKING_STATUS = "working";
   static EXPLORER_SECTIONS = [
@@ -102,6 +104,14 @@ class HerdrVscodeActivity extends View {
     }
     if (options.visibilityMenu) {
       this.visibilityMenu = true;
+      return;
+    }
+    if (options.layoutMenu) {
+      this.layoutMenu = true;
+      return;
+    }
+    if (options.containerMenu) {
+      this.containerMenu = /** @type {string[]} */ (options.containerMenu.names);
       return;
     }
     if (options.title) {
@@ -271,6 +281,12 @@ class HerdrVscodeActivity extends View {
     }
     if (command === "visibility") {
       this.openVisibilityMenu();
+    }
+    if (command === "applyLayout") {
+      HerdrVscodeActivity.openLayoutMenu();
+    }
+    if (command === "openInContainer") {
+      HerdrVscodeActivity.openContainerMenu();
     }
     if (command === "panel") {
       this.togglePanel();
@@ -600,6 +616,70 @@ class HerdrVscodeActivity extends View {
     openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { visibilityMenu: true } });
   }
 
+  // View: Apply Layout...: a popup of `layouts()`; a click runs `layout.switch {name}`.
+  static openLayoutMenu() {
+    const rows = layoutChoices(layouts(), shared("layout")).length;
+    if (!rows) {
+      return toast("herdr-vscode-activity", { title: "No layouts found", body: "layouts/ has no layout to apply." });
+    }
+    const height = rows * HerdrVscodeActivity.MENU_ROW_PX + HerdrVscodeActivity.MENU_PAD_PX * 2;
+    openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { layoutMenu: true } });
+  }
+
+  // Dev Containers: Open Folder in Container...: a popup of the running containers (`docker ps`); a click
+  // opens a space with a shell inside it (`docker exec`).
+  static async openContainerMenu() {
+    const names = await listRunningContainers((command, args) => exec(command, args)).catch((/** @type {Error} */ error) => {
+      toast("herdr-vscode-activity", { title: "Cannot list containers", body: error.message, level: "error" });
+      return /** @type {string[] | null} */ (null);
+    });
+    if (!names) {
+      return;
+    }
+    if (!names.length) {
+      return toast("herdr-vscode-activity", { title: "No running containers", body: "docker ps lists none." });
+    }
+    const height = names.length * HerdrVscodeActivity.MENU_ROW_PX + HerdrVscodeActivity.MENU_PAD_PX * 2;
+    openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { containerMenu: { names } } });
+  }
+
+  renderContainerMenu() {
+    const t = theme();
+    return v_flex().id("herdr-vscode-activity-container-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
+      .children(this.containerMenu.map((name) => div().id(`container-${name}`).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).flex().items_center()
+        .rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
+        .on_click(() => {
+          closeOverlay(props()?.overlay);
+          run("space.new", containerSpaceArgs(name));
+        })
+        .child(div().flex_1().child(name))))
+      .on_key_down((event) => {
+        if (/** @type {{ key?: string }} */ (event).key === "escape") {
+          closeOverlay(props()?.overlay);
+        }
+      });
+  }
+
+  renderLayoutMenu() {
+    const t = theme();
+    return v_flex().id("herdr-vscode-activity-layout-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
+      .children(layoutChoices(layouts(), shared("layout")).map((row) => div().id(row.id).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).gap(8).flex().items_center()
+        .rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
+        .on_click(() => {
+          closeOverlay(props()?.overlay);
+          if (!row.active) {
+            run("layout.switch", { name: row.name });
+          }
+        })
+        .child(div().w(14).flex_none().child(row.active ? "✓" : ""))
+        .child(div().flex_1().child(row.name))))
+      .on_key_down((event) => {
+        if (/** @type {{ key?: string }} */ (event).key === "escape") {
+          closeOverlay(props()?.overlay);
+        }
+      });
+  }
+
   /** @param {Theme} t @param {string} id @param {string} icon @param {string} name @param {boolean} checked @param {() => void} onClick */
   menuRow(t, id, icon, name, checked, onClick) {
     return div().id(`vis-${id}`).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).gap(8).flex().items_center()
@@ -737,6 +817,12 @@ class HerdrVscodeActivity extends View {
     if (this.visibilityMenu) {
       return this.renderVisibilityMenu();
     }
+    if (this.layoutMenu) {
+      return this.renderLayoutMenu();
+    }
+    if (this.containerMenu) {
+      return this.renderContainerMenu();
+    }
     if (this.title) {
       return this.renderTitle();
     }
@@ -748,7 +834,7 @@ class HerdrVscodeActivity extends View {
     const shownIds = [this.shown(), this.shownSecondary()];
     const badges = this.badges(t);
     const hidden = new Set(HerdrVscodeActivity.prefs().hidden);
-    return v_flex().id("herdr-vscode-activity").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
+    return viewRoot("herdr-vscode-activity", "Activity Bar").size_full().items_center().bg(/** @type {`#${string}`} */ (t.canvas ?? t.chrome))
       .when(Boolean(this.blockedA11y), (el) => el.opacity(this.blockedA11y.opacity))
       .on_window_mouse_up("left", (/** @type {any} */ _e, /** @type {HostContext} */ cx) => {
         if (this.drag) {

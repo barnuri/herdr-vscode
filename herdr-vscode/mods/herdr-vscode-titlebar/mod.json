@@ -12,6 +12,7 @@
     { "title": "Terminal: Run Selected Text In Active Terminal", "command": "herdr-vscode-titlebar.runSelectedText", "args": {}, "words": "terminal run selected text editor execute" },
     { "title": "Terminal: Run Recent Command…", "command": "herdr-vscode-panel.recent", "args": {}, "words": "terminal history recent command rerun ctrl-r" },
     { "title": "Preferences: Toggle Auto Detect Color Scheme (Follow OS)", "command": "herdr-vscode-activity.followos", "args": {}, "words": "theme dark light os appearance auto detect color scheme" },
-    { "title": "Terminal: Go to Recent Directory…", "command": "herdr-vscode-panel.recentDir", "args": {}, "words": "terminal history recent directory cd folder" }
+    { "title": "Terminal: Go to Recent Directory…", "command": "herdr-vscode-panel.recentDir", "args": {}, "words": "terminal history recent directory cd folder" },
+    { "title": "File: Open Recent…", "command": "herdr-vscode-titlebar.openRecent", "args": {}, "words": "recent open history files folders reopen" }
   ]
 }

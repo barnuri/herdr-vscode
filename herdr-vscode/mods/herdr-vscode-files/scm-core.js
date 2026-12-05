@@ -1,7 +1,6 @@
 // Source Control decisions as plain data: what the Commit button does, what Discard touches, one
 // diff hunk as a patch git can apply.
 
-const STAT_BLOCK_COUNT = 5;
 const SUBJECT_SOFT_LIMIT = 50;
 const SUBJECT_HARD_LIMIT = 72;
 const PATCH_HEADER = /^(diff --git |index |--- |\+\+\+ |old mode |new mode )/;
@@ -290,34 +289,6 @@ export function initials(name) {
     return words[0].slice(0, 2).toUpperCase();
   }
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
-}
-
-/**
- * @param {number} add
- * @param {number} del
- * @param {number} filled
- * @param {number} total
- */
-function plusBlocks(add, del, filled, total) {
-  const rounded = Math.round((filled * add) / total);
-  const plus = add && !rounded ? 1 : rounded;
-  return del && plus === filled ? Math.max(add ? 1 : 0, filled - 1) : plus;
-}
-
-// GitHub's five little blocks for +add -del: ["+", "+", "-", " ", " "].
-/**
- * @param {number | null | undefined} add
- * @param {number | null | undefined} del
- * @param {number} [n]
- */
-export function statBlocks(add, del, n = STAT_BLOCK_COUNT) {
-  const total = (add ?? 0) + (del ?? 0);
-  if (!total) {
-    return Array(n).fill(" ");
-  }
-  const filled = Math.min(n, Math.max(add && del ? 2 : 1, Math.ceil(Math.log2(total + 1) / 2)));
-  const plus = plusBlocks(add, del, filled, total);
-  return [...Array(plus).fill("+"), ...Array(filled - plus).fill("-"), ...Array(n - filled).fill(" ")];
 }
 
 /** @param {number} length */

@@ -1,4 +1,4 @@
-import { offsetAt, positionParams } from "./lsp-core.js";
+import { applyEdits, locationRows, positionParams, workspaceEditFiles } from "./lsp-core.js";
 
 const MARKUP_KIND = Object.freeze({ plain: "plaintext", markdown: "markdown" });
 
@@ -66,11 +66,11 @@ export function markupText(value) {
   return { kind: MARKUP_KIND.plain, value: "" };
 }
 
-export function codeActionParams(path, range, diagnostics = [], triggerKind = 1) {
+export function codeActionParams(path, range, diagnostics = [], triggerKind = 1, only = []) {
   return {
     textDocument: positionParams(path, range.start).textDocument,
     range,
-    context: { diagnostics, triggerKind },
+    context: { diagnostics, triggerKind, ...(only.length ? { only } : {}) },
   };
 }
 
@@ -78,6 +78,7 @@ export function codeActions(result) {
   return list(result).map((action) => ({
     title: String(action.title ?? ""),
     kind: String(action.kind ?? ""),
+    isPreferred: Boolean(action.isPreferred),
     diagnostics: action.diagnostics ?? [],
     disabledReason: String(action.disabled?.reason ?? ""),
     edit: action.edit ?? null,
@@ -135,13 +136,86 @@ export function hierarchyRows(root, result) {
   }));
 }
 
-export function completionEditAt(text, item) {
-  if (!item?.textEdit?.range) {
-    return null;
-  }
+const CODE_ACTION_KINDS = ["quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"];
+
+// What the client says it can do, merged into the initialize request. Without these a server such as
+// typescript-language-server answers codeAction with bare commands only.
+export function withFeatureCapabilities(message) {
+  const capabilities = message.params.capabilities;
   return {
-    start: offsetAt(text, item.textEdit.range.start),
-    end: offsetAt(text, item.textEdit.range.end),
-    newText: String(item.textEdit.newText ?? item.insertText ?? item.label ?? ""),
+    ...message,
+    params: {
+      ...message.params,
+      capabilities: {
+        ...capabilities,
+        workspace: { ...capabilities.workspace, applyEdit: true },
+        textDocument: {
+          ...capabilities.textDocument,
+          typeDefinition: {},
+          callHierarchy: {},
+          codeAction: {
+            isPreferredSupport: true,
+            disabledSupport: true,
+            dataSupport: true,
+            resolveSupport: { properties: ["edit"] },
+            codeActionLiteralSupport: { codeActionKind: { valueSet: CODE_ACTION_KINDS } },
+          },
+        },
+      },
+    },
   };
+}
+
+// Incoming ({from}) or outgoing ({to}) calls -> list rows that open the caller or callee.
+export function callRows(root, direction, result) {
+  return list(result).flatMap((call) => {
+    const item = direction === "incoming" ? call.from : call.to;
+    if (!item?.uri) {
+      return [];
+    }
+    const [row] = locationRows(root, { uri: item.uri, range: item.selectionRange ?? item.range });
+    return [{ ...row, label: String(item.name ?? ""), detail: `${item.detail ? `${item.detail} · ` : ""}${row.rel}:${row.line}` }];
+  });
+}
+
+function before(first, second) {
+  return first.line < second.line || (first.line === second.line && first.character <= second.character);
+}
+
+// The diagnostics whose range touches `range` (the quick fix context).
+export function diagnosticsAt(diagnostics, range) {
+  return list(diagnostics).filter((item) => item?.range && before(item.range.start, range.end) && before(range.start, item.range.end));
+}
+
+// Code actions -> overlay rows. `index` is the action's place in the list the viewer keeps.
+export function quickFixRows(actions) {
+  return actions.map((action, index) => ({
+    index,
+    label: action.title,
+    detail: action.kind,
+    preferred: Boolean(action.isPreferred),
+  })).toSorted((first, second) => Number(second.preferred) - Number(first.preferred) || first.index - second.index);
+}
+
+// codeActionsOnSave -> kinds to run. VS Code values: true / "always" / "explicit" run on save,
+// false / "never" / "notAvailable" do not. The old array form lists the kinds.
+export function saveActionKinds(setting) {
+  if (Array.isArray(setting)) {
+    return setting.filter((kind) => typeof kind === "string" && kind);
+  }
+  if (!setting || typeof setting !== "object") {
+    return [];
+  }
+  return Object.entries(setting).filter(([, value]) => value === true || value === "always" || value === "explicit").map(([kind]) => kind);
+}
+
+// The edits a set of resolved code actions makes to one file.
+export function actionEditsFor(actions, path) {
+  return actions.flatMap((action) => workspaceEditFiles(action.edit)[path] ?? []);
+}
+
+// The text after applying one kind's actions to the file; actions with only a command are skipped.
+export function applySaveActions(text, actions, path) {
+  const edits = actionEditsFor(actions, path);
+  return edits.length ? applyEdits(text, edits) : text;
 }

@@ -100,9 +100,6 @@ function blockOf(source, open, end) {
   };
 }
 
-/** @param {string} text */
-export const hasConflicts = (text) => parseConflicts(text).length > 0;
-
 // The text that replaces the block for a choice. A block that ends the file without a line break
 // keeps the file without a trailing line break.
 /** @param {string} text @param {Conflict} conflict @param {string} choice */

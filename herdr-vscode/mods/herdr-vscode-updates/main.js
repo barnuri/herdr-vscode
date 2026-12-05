@@ -1,9 +1,9 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, updates, agents, checking, nextCommand } from "herdr";
-import { TEXT, Icon, Button, Badge, SectionHead } from "./ui.js";
+import { theme, updates, agents, checking, nextCommand, presentUpdateNotes, shared, setShared } from "herdr";
+import { TEXT, Icon, Button, Badge, SectionHead, viewRoot } from "./ui.js";
 import { timeAgo } from "./git-core.js";
-import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
+import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, appPlan, corePlan, waitingNotes, newSpotlightVersions, busyAgents } from "./updates-core.js";
 import UpdatesWorker from "./updates-worker.js";
 import { featureEnabled } from "./settings.js";
 
@@ -11,6 +11,8 @@ class HerdrVscodeUpdates extends View {
   static MOD = "herdr-vscode-updates";
   static REFRESH_MS = 2000;
   static MS_PER_SECOND = 1000;
+  // Spotlight versions already presented; kept in shared state so every copy of the view sees it.
+  static PRESENTED_KEY = "herdr-vscode.updates.presented";
   static TOGGLE_LABELS = {
     autoUpdateApp: "Restart into app updates",
     autoUpdateCore: "Install herdr-core updates",
@@ -137,8 +139,13 @@ class HerdrVscodeUpdates extends View {
     const core = corePlan(info, config);
     const busy = busyAgents(agents() ?? []).length;
     const notes = waitingNotes(info);
+    const fresh = newSpotlightVersions(notes, shared(HerdrVscodeUpdates.PRESENTED_KEY));
+    if (fresh.length > 0) {
+      setShared(HerdrVscodeUpdates.PRESENTED_KEY, [...(/** @type {string[]} */ (shared(HerdrVscodeUpdates.PRESENTED_KEY) ?? [])), ...fresh]);
+      presentUpdateNotes(fresh);
+    }
     const status = /** @type {{text: string}|null|undefined} */ (UpdatesWorker.status())?.text ?? "";
-    return v_flex().id(HerdrVscodeUpdates.MOD).size_full().bg(t.chrome).text_size(TEXT.small).text_color(t.foreground).overflow_y_scrollbar()
+    return viewRoot(HerdrVscodeUpdates.MOD, "Updates").size_full().bg(t.chrome).text_size(TEXT.small).text_color(t.foreground).overflow_y_scrollbar()
       .child(div().h(6).flex_none())
       .child(this.versionRow(t, "App", info.app?.version, app, info.app?.ready))
       .child(this.versionRow(t, "Core", info.core?.version, core, info.core?.ready))

@@ -9,7 +9,7 @@ import { ciListDue } from "./perf-core.js";
 import { findNode } from "./layout-core.js";
 import { resolveProject } from "./providers.js";
 import { askConfirm, confirmMethods } from "./actions.js";
-import { TEXT, Icon, IconButton, Badge, Button, Message, ConfirmView, stateLook, codeFont } from "./ui.js";
+import { TEXT, Icon, IconButton, Badge, Button, Message, ConfirmView, stateLook, codeFont, viewRoot } from "./ui.js";
 import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { loadIcons } from "./icons.js";
 import { toast, logError } from "./log.js";
@@ -775,7 +775,7 @@ export default class HerdrVscodeCi extends View {
     const project = this.project && !this.project.error ? this.project : null;
     const body = v_flex().id("ci-body").flex_1().min_h(0);
     this.fillBody(t, body, project);
-    return v_flex().id(HerdrVscodeCi.MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.body)
+    return viewRoot(HerdrVscodeCi.MOD, "CI / CD").size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground)).text_size(TEXT.body)
       .child(this.header(t, project)).child(body);
   }
 }

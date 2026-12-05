@@ -4,12 +4,12 @@ import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
 import { linesPatch, lineKey, pickLines, hunkPatch, ratioFromPointer } from "./scm-core.js";
 import { lineStartOffset } from "./git-core.js";
-import { MAX_ROWS, HUNK_ROW, ADDED, REMOVED, CONTEXT, FULL_CONTEXT, LOCAL_SCOPE, SAVE_PATCH, diffOk, applyPatchArgs, diffArgs, scopeLabel, changeRuns, lineNumber, editableTarget, targetKey, untrackedDiff, fullContextLines, trackedDiff, buildDiffView, stepHunk, hunkFirstLine } from "./vm-diff.js";
+import { MAX_ROWS, HUNK_ROW, ADDED, REMOVED, CONTEXT, FULL_CONTEXT, LOCAL_SCOPE, SAVE_PATCH, diffOk, applyPatchArgs, diffArgs, scopeLabel, changeRuns, lineNumber, editableTarget, targetKey, untrackedDiff, fullContextLines, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, headCompareable, diffTabName, hunkStageable, textCompareable, textCompareTarget, isCompareTemp, COMPARE_TEMP_SCRIPT } from "./vm-diff.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
 import { TEXT, Icon, IconButton, FileIcon, Message, Badge, codeFont, codeSize, codeLineHeight, tabSpaces, codeWrap, tint, SPIN_MS } from "./ui.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, autoSaveDue } from "./fileops-core.js";
 import { linksIn, watchLinks, linkedRunChildren } from "./links.js";
-import { viewerValue, viewerTab, keptTabs } from "./tabs.js";
+import { viewerValue, viewerTab, keptTabs, showInViewer } from "./tabs.js";
 import { toast } from "./log.js";
 import { askConfirm } from "./actions.js";
 import { getSetting, setSetting, whenSettings } from "./settings.js";
@@ -58,6 +58,14 @@ const RULER_ALPHA = "cc";
 // here; hunks are not stageable while it is on, because the shown patch differs from the file.
 const ignoreWhitespace = () => getSetting("diffEditor", "ignoreTrimWhitespace", false) === true;
 const diffOptions = () => ({ ignoreTrimWhitespace: ignoreWhitespace() });
+
+// The previous diff's compare temp folder goes to the Trash (never rm) once the tab shows a different one.
+/** @param {DiffTarget|null|undefined} previous @param {DiffTarget} next */
+function trashCompareTemp(previous, next) {
+  if (previous?.temp && previous.temp !== next.temp && isCompareTemp(previous.temp)) {
+    exec("trash", [previous.temp]).catch(() => null);
+  }
+}
 
 /** @param {any} colors @param {string} scope @returns {`#${string}`} */
 function scopeColor(colors, scope) {
@@ -141,6 +149,7 @@ export const diffMethods = /** @type {any} */ ({
       this.diffKey = key;
       const abs = `${target.root}/${target.path}`;
       this.linkBase = target.on ? null : { fileDir: abs.slice(0, abs.lastIndexOf("/")), root: target.root };
+      trashCompareTemp(this.target, target);
       this.target = target;
       this.rows = null;
       this.problem = null;
@@ -423,7 +432,7 @@ export const diffMethods = /** @type {any} */ ({
   /** @this {DiffState} @param {any} cx */
   applyHunk(cx) {
     const hunk = this.hunks?.hunks[this.hunk];
-    if (hunk) {
+    if (hunk && hunkStageable(this.target)) {
       this.applyPatch(hunkPatch(this.hunks.head, hunk), "Hunk", cx);
     }
   },
@@ -507,7 +516,7 @@ export const diffMethods = /** @type {any} */ ({
   /** @this {any} @param {string} patch @param {string} what @param {any} cx */
   applyPatch(patch, what, cx) {
     const target = this.target;
-    if (!target || this.applying) {
+    if (!target || this.applying || !hunkStageable(target)) {
       return;
     }
     const unstage = target.scope === "staged";
@@ -671,6 +680,41 @@ export const diffMethods = /** @type {any} */ ({
     cx.notify();
   },
 
+  // Compare with HEAD opens this file's diff against its last commit in its own tab.
+  /** @param {any} target */
+  compareWithHead(target) {
+    showInViewer(MOD, { root: target.root, on: target.on ?? null, path: target.path, scope: "head" }, diffTabName(target.path, { scope: "head" }));
+  },
+
+  // Compare with Saved / Clipboard: the text goes to a temp folder, then the diff tab shows the file against it.
+  // The folder goes to the Trash when the tab shows another diff.
+  /** @this {any} @param {"saved"|"clipboard"} kind @param {string|null|undefined} text @param {any} cx */
+  compareText(kind, text, cx) {
+    const target = this.target;
+    if (!target || typeof text !== "string" || !text) {
+      toast(MOD, /** @type {any} */ ({ title: kind === "clipboard" ? "Clipboard has no text to compare" : "Nothing to compare", level: "warning", timeout: ERROR_TIMEOUT_MS }));
+      return;
+    }
+    cx.spawn(async () => {
+      let dir = "";
+      try {
+        const made = await exec("sh", ["-c", COMPARE_TEMP_SCRIPT]);
+        dir = made.stdout.trim();
+        if (made.code !== 0 || !isCompareTemp(dir)) {
+          throw new Error((made.stderr || "mktemp failed").trim());
+        }
+        const spec = textCompareTarget({ kind, root: target.root, path: target.path, dir });
+        await writeTextFile(`${dir}/${spec.path}`, text, null);
+        showInViewer(MOD, spec, diffTabName(spec.path, spec));
+      } catch (/** @type {any} */ error) {
+        if (isCompareTemp(dir)) {
+          exec("trash", [dir]).catch(() => null);
+        }
+        toast(MOD, /** @type {any} */ ({ title: "Compare failed", body: String(error?.message ?? error), level: "error", timeout: ERROR_TIMEOUT_MS }));
+      }
+    });
+  },
+
   /** @param {any} colors @param {any} target */
   diffHeader(colors, target) {
     const name = target.path.split("/").pop();
@@ -684,10 +728,13 @@ export const diffMethods = /** @type {any} */ ({
         .child(this.workingDirty() ? "● edited (⌘S)" : "editable")))
       .when(Boolean(target.subject), (el) => el.child(div().max_w(260).truncate().text_color(colors.muted).child(target.subject)))
       .when(Boolean(this.rows), (el) => el.child(div().text_color(colors.ansi2).child(`+${this.adds}`)).child(div().text_color(colors.ansi1).child(`−${this.dels}`)))
-      .when(Boolean(this.rows && this.hunks?.hunks.length && this.picked?.size), (el) => el.child(this.pickBar(colors)))
-      .when(Boolean(this.rows && this.hunks?.hunks.length && !this.picked?.size), (el) => el.child(this.hunkBar(colors)))
+      .when(Boolean(this.rows && this.hunks?.hunks.length && hunkStageable(target) && this.picked?.size), (el) => el.child(this.pickBar(colors)))
+      .when(Boolean(this.rows && this.hunks?.hunks.length && hunkStageable(target) && !this.picked?.size), (el) => el.child(this.hunkBar(colors)))
       .when(Boolean(this.markdownDiffEnabled && markdownDiffFor(target.path) && !this.truncated), (el) => el.child(IconButton({ id: "d-markdown", icon: "eye", label: this.markdownDiff ? "Show source diff" : "Show rendered Markdown", active: this.markdownDiff, size: 22, onClick: (cx) => this.toggleMarkdownDiff(cx) })))
       .when(this.canEdit(target), (el) => el.child(IconButton({ id: "d-edit", icon: "pencil", label: this.editing ? "Back to the aligned diff (read-only)" : "Edit the working file (not aligned with the left side)", active: this.editing, size: 22, onClick: (cx) => this.setEditing(!this.editing, cx) })))
+      .when(headCompareable(target), (el) => el.child(IconButton({ id: "d-head", icon: "compare", label: "Compare with HEAD", size: 22, onClick: () => this.compareWithHead(target) })))
+      .when(textCompareable(target) && Boolean(this.editor) && this.workingDirty(), (el) => el.child(IconButton({ id: "d-saved", icon: "compare", label: "Compare with Saved", size: 22, onClick: (cx) => this.compareText("saved", this.editor.value(), cx) })))
+      .when(textCompareable(target), (el) => el.child(IconButton({ id: "d-clip", icon: "copy", label: "Compare with Clipboard", size: 22, onClick: (cx) => this.compareText("clipboard", cx.read_from_clipboard(), cx) })))
       .child(div().id("d-ws").h(22).min_w(22).px(4).flex().items_center().justify_center().rounded(4).cursor_pointer().text_size(TEXT.caption).font_medium()
         .tooltip(ignoreWhitespace() ? "Show Leading/Trailing Whitespace Differences" : "Hide Leading/Trailing Whitespace Differences")
         .when(ignoreWhitespace(), (el) => el.bg(/** @type {any} */ (tint(/** @type {any} */ (colors.accent), "33"))).text_color(colors.foreground))

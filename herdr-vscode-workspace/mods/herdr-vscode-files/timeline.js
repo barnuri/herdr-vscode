@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, spaces } from "herdr";
 import { loadHistory, restoreEntry } from "./local-history.js";
-import { mergeTimeline, entryFile, sourceLabel } from "./history-core.js";
+import { mergeTimeline, entryFile, sourceLabel, filterTimeline } from "./history-core.js";
 import { toast } from "./log.js";
 import { git, baseName, bump, changedAt } from "./ws.js";
 import { parseLog, LOG_FORMAT, timeAgo } from "./git-core.js";
@@ -17,11 +17,12 @@ const MAX_COMMITS = 60;
 const ROW_HEIGHT = 22;
 const MS_PER_SECOND = 1000;
 const FOLLOWED_KINDS = new Set(["preview", "diff"]);
+const SOURCE_FILTERS = [["all", "All"], ["commit", "Commits"], ["local", "Local saves"]];
 
 const RESTORE_TOAST_MS = 3000;
 const RESTORE_ERROR_TOAST_MS = 8000;
 
-/** @typedef {{ section?: string, tlFile: any, tlItems: any[] | null, tlRows: any[] | null, tlDir?: string | null, tlBusy?: boolean, tlHot?: string | null, tlChanged?: number, followTimeline: (cx: any) => void, loadTimeline: (cx: any) => void, timelineRow: (t: any, file: TimelineFile, commit: TimelineCommit) => any, localRow: (t: any, file: TimelineFile, entry: TimelineEntry) => any, restoreLocal: (file: TimelineFile, entry: TimelineEntry, cx: any) => void }} TimelineThis */
+/** @typedef {{ section?: string, tlFile: any, tlItems: any[] | null, tlRows: any[] | null, tlDir?: string | null, tlBusy?: boolean, tlHot?: string | null, tlChanged?: number, tlSource?: string, followTimeline: (cx: any) => void, loadTimeline: (cx: any) => void, timelineRow: (t: any, file: TimelineFile, commit: TimelineCommit) => any, localRow: (t: any, file: TimelineFile, entry: TimelineEntry) => any, restoreLocal: (file: TimelineFile, entry: TimelineEntry, cx: any) => void }} TimelineThis */
 /** @typedef {{ root: string, on: string | null, rel: string }} TimelineFile */
 /** @typedef {{ hash: string, short: string, author: string, subject: string, at: number }} TimelineCommit */
 /** @typedef {{ id: string, at: number, source: string }} TimelineEntry */
@@ -55,6 +56,7 @@ export const timelineMethods = {
     this.tlFile = null;
     this.tlItems = null;
     this.tlRows = null;
+    this.tlSource = "all";
     cx.timer.every(FOLLOW_MS, (/** @type {any} */ cx) => this.followTimeline(cx));
     cx.timer.every(RELOAD_MS, (/** @type {any} */ cx) => {
       if (this.tlFile) {
@@ -119,7 +121,21 @@ export const timelineMethods = {
       .on_click(() => showInViewer("herdr-vscode-changes", { root: file.root, on: file.on, path: file.rel, scope: "commit", sha: commit.hash, subject: commit.subject }, `${baseName(file.rel)} @ ${commit.short}`))
       .child(Icon("git-commit", 12).text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.small).child(commit.subject))
-      .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(`${commit.author.split(" ")[0]} · ${timeAgo(commit.at * MS_PER_SECOND)}`));
+      .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(`${commit.author.split(" ")[0]} · ${timeAgo(commit.at * MS_PER_SECOND)}`))
+      .child(IconButton({ id: `tl-copy-${commit.hash}`, icon: "copy", label: "Copy Commit Id", size: 18, onClick: (/** @type {any} */ cx) => cx.write_to_clipboard(commit.hash) }));
+  },
+
+  // The source filter row: All, Commits (git) or Local saves. The choice lives in tlSource (view state).
+  /** @this {TimelineThis} @param {any} t @returns {any} */
+  sourceFilter(t) {
+    return h_flex().id("tl-source").h(ROW_HEIGHT).flex_none().px(20).gap(10).items_center().text_size(TEXT.caption)
+      .children(SOURCE_FILTERS.map(([source, label]) => div().id(`tl-src-${source}`).cursor_pointer()
+        .text_color(this.tlSource === source ? t.foreground : t.dim)
+        .on_click((/** @type {any} */ _e, /** @type {any} */ cx) => {
+          this.tlSource = source;
+          cx.notify();
+        })
+        .child(label)));
   },
 
   // GH-04: a local save. Click compares that copy with the file now; the button restores it (GH-05).
@@ -177,7 +193,8 @@ export const timelineMethods = {
     if (!this.tlRows.length) {
       return root.child(hint(t, "No commits or local saves for this file yet."));
     }
-    return root.child(v_flex().id("tl-rows").flex_1().min_h(0).overflow_y_scrollbar()
-      .children(this.tlRows.map((row) => (row.type === "local" ? this.localRow(t, file, row.entry) : this.timelineRow(t, file, row.commit)))));
+    const rows = filterTimeline(this.tlRows, this.tlSource);
+    return root.child(this.sourceFilter(t)).child(v_flex().id("tl-rows").flex_1().min_h(0).overflow_y_scrollbar()
+      .children(rows.map((row) => (row.type === "local" ? this.localRow(t, file, row.entry) : this.timelineRow(t, file, row.commit)))));
   },
 };

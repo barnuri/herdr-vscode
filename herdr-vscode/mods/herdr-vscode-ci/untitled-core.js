@@ -18,9 +18,6 @@ export const untitledDirtyKey = (id) => `untitled:${id}`;
 /** @param {{id: string, name: string, folder: string}} spec */
 export const untitledFile = ({ id, name, folder }) => ({ root: folder, rel: name, untitled: true, bufferId: id });
 
-/** @param {{bufferId?: string, untitled?: boolean}} file @param {string} id */
-export const matchesUntitledBuffer = (file, id) => Boolean(id && file?.bufferId === id);
-
 /** @param {string} captured @param {string} current @param {string} written */
 export function finishSaveAs(captured, current, written) {
   const replace = captured === current && current !== written;

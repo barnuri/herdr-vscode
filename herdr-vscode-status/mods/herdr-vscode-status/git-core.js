@@ -37,13 +37,13 @@ function applyBranchHeader(status, header) {
 
 /** @typedef {{ branch: string | null, detached: boolean, upstream: string | null, ahead: number, behind: number, noCommits: boolean, files: any[], staged: number, unstaged: number, untracked: number, conflicts: number, changed?: number }} GitStatus */
 
-// One letter for a row: A new, D gone, U conflict, M otherwise.
+// One letter for a row, same as Source Control: U untracked or conflict, A new, D gone, M otherwise.
 /** @param {string} indexState @param {string} worktreeState @param {boolean} untracked @param {boolean} conflict */
 function markOf(indexState, worktreeState, untracked, conflict) {
-  if (conflict) {
+  if (conflict || untracked) {
     return "U";
   }
-  if (untracked || indexState === "A") {
+  if (indexState === "A") {
     return "A";
   }
   if (indexState === "D" || worktreeState === "D") {

@@ -6,7 +6,7 @@ import { RepoButton, RepoMenu } from "./repo-picker.js";
 import { parseGraphLog, refLabels, GRAPH_FORMAT } from "./graph-core.js";
 import { timeAgo } from "./git-core.js";
 import { graphSelection, graphSnapshot } from "./vm-graph.js";
-import { TEXT, Icon, IconButton, FileIcon, Message, markColor, codeFont, Button, ConfirmView } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Message, markColor, codeFont, Button, ConfirmView, viewRoot } from "./ui.js";
 import { askConfirm, confirmMethods } from "./actions.js";
 import { badBranchName } from "./scm-core.js";
 import { viewerValue, showInViewer } from "./tabs.js";
@@ -576,7 +576,7 @@ class HerdrVscodeGraph extends View {
     }
     const t = theme();
     const repo = this.target();
-    const root = v_flex().id(HerdrVscodeGraph.MOD).size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (t.background)).text_color(/** @type {any} */ (t.foreground))
+    const root = viewRoot(HerdrVscodeGraph.MOD, "Git History").size_full().min_w(0).min_h(0).overflow_hidden().bg(/** @type {any} */ (t.background)).text_color(/** @type {any} */ (t.foreground))
       .child(this.header(t, repo));
     if (!repo) {
       return root.child(Message("Open the graph from the Commits section in Changes."));

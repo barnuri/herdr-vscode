@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, props, openOverlay, closeOverlay, exec, home, checking, nextCommand } from "herdr";
 import { ctx, contextKey, repoTop } from "./ws.js";
-import { TEXT, Icon, IconButton, codeFont } from "./ui.js";
+import { TEXT, Icon, IconButton, codeFont, viewRoot } from "./ui.js";
 import { SectionHead, sectionOpen } from "./side-sections.js";
 import { PM_ICON, store, save, findProject, pmOf, keyOf, allScripts, chosenOf, runScript } from "./scripts.js";
 import { TaskCommands, TasksPicker } from "./tasks-picker.js";
@@ -326,7 +326,7 @@ export default class HerdrVscodeScripts extends View {
     }
     const t = theme();
     const project = this.project;
-    const root = h_flex().id(HerdrVscodeScripts.MOD).size_full().px(8).gap(2).items_center().justify_end().bg(/** @type {any} */ (t.chrome)).border_b(1).border_color(/** @type {any} */ (t.border));
+    const root = viewRoot(HerdrVscodeScripts.MOD, "NPM Scripts", "region", h_flex).size_full().px(8).gap(2).items_center().justify_end().bg(/** @type {any} */ (t.chrome)).border_b(1).border_color(/** @type {any} */ (t.border));
     if (!project) {
       return root;
     }

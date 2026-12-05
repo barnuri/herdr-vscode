@@ -5,6 +5,7 @@
     { "title": "Terminal: Kill Active Terminal", "command": "herdr-vscode-panel.kill", "args": {}, "words": "terminal close stop kill" },
     { "title": "Terminal: Split Terminal", "command": "herdr-vscode-panel.split", "args": {}, "words": "terminal split side by side" },
     { "title": "Terminal: Restart Active Terminal", "command": "herdr-vscode-panel.restart", "args": {}, "words": "terminal restart shell" },
+    { "title": "Terminal: Find", "command": "herdr-vscode-panel.terminal.find", "args": {}, "words": "terminal find search text scrollback" },
     { "title": "Terminal: Duplicate Active Terminal", "command": "herdr-vscode-panel.duplicate", "args": {}, "words": "terminal duplicate shell" }
   ]
 }

@@ -330,6 +330,3 @@ export function tabDropTarget(from, over, side = "before") {
   const index = Math.max(0, insertion - (from < insertion ? 1 : 0));
   return index === from ? null : { index, side };
 }
-
-/** @param {number | null | undefined} from @param {number} over @param {"before" | "after"} [side] */
-export const tabDropSide = (from, over, side = "before") => tabDropTarget(from, over, side)?.side ?? null;

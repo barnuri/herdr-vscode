@@ -39,6 +39,14 @@ export class PollPacer {
   }
 }
 
+// The base refresh interval from `polling.sourceControlMs`: a number is clamped to `minimumMs`,
+// anything else (unset, NaN) falls back to `fallbackMs`.
+/** @param {unknown} configured @param {number} fallbackMs @param {number} [minimumMs] */
+export function configuredPollMs(configured, fallbackMs, minimumMs = 1000) {
+  const value = Number(configured);
+  return Number.isFinite(value) ? Math.max(minimumMs, value) : fallbackMs;
+}
+
 // Up to `limit` keys to refresh now: never fetched first, then the oldest fetch that is at least
 // `minAgeMs` old. `fetchedAt` maps key -> ms.
 /**

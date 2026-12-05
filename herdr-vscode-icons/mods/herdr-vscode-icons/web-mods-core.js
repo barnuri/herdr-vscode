@@ -1,6 +1,7 @@
 import { workspaceProblems, countProblems, parsePorts } from "./panel-core.js";
 import { portVisible } from "./ports-core.js";
 import { channelLines, outputPath, OUTPUT_MAX_LINES } from "./output-core.js";
+import { mergeLspChecks } from "./lsp-core.js";
 
 export const ACTIVITY_ITEMS = Object.freeze([
   { id: "explorer", icon: "files", title: "Explorer (⌘⇧E)", name: "Explorer" },
@@ -44,11 +45,18 @@ const CI_KEY = "herdr-vscode.ci.summary";
 const CHECKS_KEY = "herdr-vscode.checks";
 const LSP_KEY = "herdr-vscode.lsp.diagnostics";
 
-/** @param {import("./host.js").Host} host */
-export function activityModel(host) {
+/**
+ * Activity bar badges. The web client has no app git state, so it passes `live` ({ changed }) from its own git RPC.
+ * @param {import("./host.js").Host} host
+ * @param {{ changed?: number } | null} [live]
+ */
+export function activityModel(host, live = null) {
   const roots = /** @type {Array<{ path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, { changed?: number }>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
-  const changed = roots.reduce((total, root) => total + (git[root.path]?.changed ?? 0), 0);
+  const appRoots = roots.filter((root) => git[root.path]);
+  const changed = appRoots.length
+    ? appRoots.reduce((total, root) => total + (git[root.path]?.changed ?? 0), 0)
+    : Number(live?.changed ?? 0) || 0;
   const ci = /** @type {Record<string, { kind?: string }>} */ (host.shared.get(CI_KEY) ?? {});
   const failed = roots.some((root) => ci[root.path]?.kind === "failure");
   const running = roots.some((root) => ci[root.path]?.kind === "running");
@@ -64,22 +72,40 @@ export function activityModel(host) {
   };
 }
 
-/** @param {import("./host.js").Host} host */
-export function statusModel(host) {
+/**
+ * Change count label for the status bar: null while the count is unknown, "clean" for 0, else "N changes".
+ * @param {number | null | undefined} changed
+ */
+export function changesLabel(changed) {
+  if (changed === null || changed === undefined || !Number.isFinite(Number(changed))) {
+    return null;
+  }
+  const count = Number(changed);
+  if (count === 0) {
+    return "clean";
+  }
+  return `${count} ${count === 1 ? "change" : "changes"}`;
+}
+
+/**
+ * @param {import("./host.js").Host} host
+ * @param {{ branch?: string | null, ahead?: number, behind?: number, changed?: number } | null} [live] git state read by the web client when the app has not written GIT_STATUS_KEY
+ */
+export function statusModel(host, live = null) {
   const roots = /** @type {Array<{ name?: string, path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, any>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
   const ci = /** @type {Record<string, any>} */ (host.shared.get(CI_KEY) ?? {});
-  const checks = /** @type {Record<string, any>} */ ({ ...host.shared.get(CHECKS_KEY), ...host.shared.get(LSP_KEY) });
+  const checks = mergeLspChecks(/** @type {Record<string, any>} */ (host.shared.get(CHECKS_KEY) ?? {}), /** @type {Record<string, any>} */ (host.shared.get(LSP_KEY) ?? {}));
   const problems = countProblems(workspaceProblems(roots, git, ci), checks);
   const root = roots[0];
-  const repo = root ? git[root.path] : null;
+  const repo = root ? (git[root.path] ?? live) : null;
   const ports = Number(host.shared.get("herdr-vscode.ports") ?? 0) || 0;
   return {
     folder: root?.name ?? null,
     branch: repo?.branch ?? null,
     ahead: Number(repo?.ahead ?? 0) || 0,
     behind: Number(repo?.behind ?? 0) || 0,
-    changed: Number(repo?.changed ?? 0) || 0,
+    changed: repo?.changed === undefined || repo?.changed === null ? null : Number(repo.changed) || 0,
     errors: problems.errors,
     warnings: problems.warnings,
     ports,
@@ -101,7 +127,7 @@ export async function panelModel(host) {
   const roots = /** @type {Array<{ name: string, path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, any>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
   const ci = /** @type {Record<string, any>} */ (host.shared.get(CI_KEY) ?? {});
-  const checks = /** @type {Record<string, any>} */ (host.shared.get(CHECKS_KEY) ?? {});
+  const checks = mergeLspChecks(/** @type {Record<string, any>} */ (host.shared.get(CHECKS_KEY) ?? {}), /** @type {Record<string, any>} */ (host.shared.get(LSP_KEY) ?? {}));
   const problems = workspaceProblems(roots, git, ci);
   for (const [root, entry] of Object.entries(checks)) {
     for (const item of /** @type {{ rel: string, line?: number, level?: string, message?: string }[]} */ (entry?.items ?? [])) {

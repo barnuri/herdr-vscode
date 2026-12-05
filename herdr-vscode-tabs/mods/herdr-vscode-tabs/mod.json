@@ -8,6 +8,8 @@
     { "title": "View: Focus Editor Group Above", "command": "herdr-vscode-tabs.groupUp" },
     { "title": "View: Focus Editor Group Below", "command": "herdr-vscode-tabs.groupDown" },
     { "title": "View: Swap Editor Group Left", "command": "herdr-vscode-tabs.swapGroupLeft" },
-    { "title": "View: Swap Editor Group Right", "command": "herdr-vscode-tabs.swapGroupRight" }
+    { "title": "View: Swap Editor Group Right", "command": "herdr-vscode-tabs.swapGroupRight" },
+    { "title": "View: Close All Editors", "command": "herdr-vscode-tabs.closeAll" },
+    { "title": "View: Close Saved", "command": "herdr-vscode-tabs.closeSaved" }
   ]
 }

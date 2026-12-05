@@ -1,7 +1,8 @@
 // LSP client for the file viewer (P4 spike). The language server runs in a hidden hc terminal behind
 // lsp-bridge.mjs on 127.0.0.1; this connects with net.connect, frames JSON-RPC (lsp-core.js), keeps the
 // open file in sync (didOpen / didChange) and runs Go to Definition, Find References, Workspace Symbols
-// and Rename on the editor's selected_range. Diagnostics go to shared LSP_KEY, which the Problems panel
+// Rename, Go to Type Definition, Call Hierarchy and Quick Fix on the editor's selected_range. codeActionsOnSave
+// runs through lspSourceActionsForSave. Diagnostics go to shared LSP_KEY, which the Problems panel
 // and the status bar merge with the check runs.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
@@ -11,8 +12,11 @@ import net from "net";
 import {
   serverFor, encodeMessage, FrameDecoder, initializeRequest, request, didOpen, didChange, positionParams,
   positionAt, wordAt, diagnosticsToItems, locationRows, symbolRows, workspaceEditFiles, applyEdits,
-  lspRootFor, lspFailed, lspMayStart,
+  lspRootFor, lspFailed, lspMayConnect, LSP_OFF_MESSAGE, pathToUri,
 } from "./lsp-core.js";
+import {
+  withFeatureCapabilities, codeActionParams, codeActions, callRows, diagnosticsAt, quickFixRows, applySaveActions,
+} from "./lsp-feature-core.js";
 import { workspace, active, spaceCtx } from "./ws.js";
 import { TEXT } from "./ui.js";
 import { showInViewer } from "./tabs.js";
@@ -22,6 +26,7 @@ const MOD = "herdr-vscode-files";
 export const LSP_KEY = "herdr-vscode.lsp.diagnostics";
 const PORTS_KEY = "herdr-vscode.lsp.ports";
 const RENAME_KEY = "herdr-vscode.lsp.rename";
+const PICK_KEY = "herdr-vscode.lsp.pick";
 const BRIDGE_LABEL = "herdr-vscode.lsp";
 const START_WAIT_MS = 90000;
 const START_POLL_MS = 200;
@@ -32,9 +37,13 @@ const LIST_MAX_ROWS = 14;
 const LIST_PADDING = 44;
 const RENAME_HEIGHT = 84;
 const ID_RADIX = 36;
+const SAVE_ACTION_MS = 3000;
 /** @type {Map<string, number>} Failed starts per server key, this session. */
 const failures = new Map();
-const commands = /** @type {const} */ (["goToDefinition", "goToImplementation", "findReferences", "workspaceSymbols", "rename"]);
+const commands = /** @type {const} */ ([
+  "goToDefinition", "goToImplementation", "goToTypeDefinition", "findReferences", "workspaceSymbols", "rename",
+  "callHierarchyIncoming", "callHierarchyOutgoing", "quickFix",
+]);
 
 /** @param {any} cx @param {number} ms @returns {Promise<void>} */
 const sleep = (cx, ms) => new Promise((resolve) => {
@@ -55,7 +64,7 @@ function publishDiagnostics(root, key, files) {
 /** @param {string} key @param {string} root @param {any} server @param {any} cx */
 async function bridgePort(key, root, server, cx) {
   if (!featureEnabled("lsp")) {
-    throw new Error("Language-server integration is disabled in Settings");
+    throw new Error(LSP_OFF_MESSAGE);
   }
   const known = /** @type {Record<string, number>} */ (shared(PORTS_KEY) ?? {})[key];
   if (known) {
@@ -116,7 +125,7 @@ export const lspMethods = {
     }
     const key = `${server.id}:${file.root}`;
     if (!this.lsp || this.lsp.key !== key) {
-      if (!lspMayStart(failures, key)) {
+      if (!lspMayConnect(featureEnabled("lsp"), failures, key)) {
         return;
       }
       this.lspConnect(key, file.root, server, cx);
@@ -145,7 +154,7 @@ export const lspMethods = {
   /** @param {string} key @param {string} root @param {any} server @param {any} cx */
   lspConnect(key, root, server, cx) {
     this.lsp?.socket?.close();
-    const lsp = { key, root, server, ready: false, socket: /** @type {any} */ (null), nextId: 1, waiting: new Map(), doc: "", sent: "", version: 0 };
+    const lsp = { key, root, server, ready: false, socket: /** @type {any} */ (null), nextId: 1, waiting: new Map(), doc: "", sent: "", version: 0, diagnostics: /** @type {Map<string, any[]>} */ (new Map()) };
     this.lsp = lsp;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
@@ -183,7 +192,12 @@ export const lspMethods = {
 
   /** @param {any} lsp @param {any} msg @param {any} cx */
   lspMessage(lsp, msg, cx) {
-    if (msg.id !== undefined && lsp.waiting.has(msg.id)) {
+    if (msg.method === "workspace/applyEdit") {
+      this.lspApplyEdit(msg.params?.edit).then(() => true, () => false)
+        .then((/** @type {boolean} */ applied) => this.lspSend({ jsonrpc: "2.0", id: msg.id, result: { applied } }));
+      return;
+    }
+    if (msg.method === undefined && msg.id !== undefined && lsp.waiting.has(msg.id)) {
       lsp.waiting.get(msg.id)(msg);
       lsp.waiting.delete(msg.id);
       return;
@@ -195,6 +209,7 @@ export const lspMethods = {
         logInfo(MOD, "lsp first diagnostics ms", Date.now() - this.lspOpenedAt);
         this.lspOpenedAt = 0;
       }
+      lsp.diagnostics.set(String(msg.params.uri), msg.params.diagnostics ?? []);
       publishDiagnostics(lsp.root, lsp.key, { [rel]: items });
       cx.notify();
     }
@@ -220,7 +235,7 @@ export const lspMethods = {
         }
         return msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
       });
-      const body = method === "initialize" ? initializeRequest(id, lsp.root) : request(id, method, params);
+      const body = method === "initialize" ? withFeatureCapabilities(initializeRequest(id, lsp.root)) : request(id, method, params);
       lsp.socket.write(encodeMessage(body)).catch(reject);
     });
   },
@@ -234,7 +249,7 @@ export const lspMethods = {
   /** @param {string} command @param {any} cx */
   lspCommand(command, cx) {
     if (!this.lsp?.ready || !this.lsp.doc) {
-      toast(MOD, /** @type {any} */ ({ title: "Language server", body: this.file && serverFor(this.file.rel) ? "The language server is still starting." : "No language server for this file (TypeScript, JavaScript and Python only)." }));
+      toast(MOD, /** @type {any} */ ({ title: "Language server", body: !featureEnabled("lsp") ? LSP_OFF_MESSAGE : this.file && serverFor(this.file.rel) ? "The language server is still starting." : "No language server for this file (TypeScript, JavaScript and Python only)." }));
       return;
     }
     const text = this.editor ? this.editor.value() : this.text;
@@ -257,6 +272,19 @@ export const lspMethods = {
           const rows = locationRows(root, await this.lspRequest("textDocument/implementation", where));
           this.lspShow("Implementations", rows, true);
         }
+        if (command === "goToTypeDefinition") {
+          const rows = locationRows(root, await this.lspRequest("textDocument/typeDefinition", where));
+          this.lspShow("Type definitions", rows, true);
+        }
+        if (command === "callHierarchyIncoming" || command === "callHierarchyOutgoing") {
+          const direction = command === "callHierarchyIncoming" ? "incoming" : "outgoing";
+          const [item] = (await this.lspRequest("textDocument/prepareCallHierarchy", where)) ?? [];
+          const calls = item ? await this.lspRequest(`callHierarchy/${direction}Calls`, { item }) : [];
+          this.lspShow(`${direction === "incoming" ? "Incoming" : "Outgoing"} calls: ${wordAt(text, offset ?? 0)}`, callRows(root, direction, calls), false);
+        }
+        if (command === "quickFix") {
+          await this.lspQuickFix(text);
+        }
         if (command === "findReferences") {
           const rows = locationRows(root, await this.lspRequest("textDocument/references", { ...where, context: { includeDeclaration: true } }));
           this.lspShow(`References: ${wordAt(text, offset ?? 0)}`, rows, false);
@@ -276,6 +304,94 @@ export const lspMethods = {
     });
   },
 
+  // Quick Fix: the code actions for the selection and the diagnostics on it, in an overlay list.
+  /** @param {string} text */
+  async lspQuickFix(text) {
+    const selection = this.editor.selected_range();
+    const range = { start: positionAt(text, selection.start), end: positionAt(text, selection.end) };
+    const diagnostics = diagnosticsAt(this.lsp.diagnostics.get(pathToUri(this.lsp.doc)), range);
+    const actions = codeActions(await this.lspRequest("textDocument/codeAction", codeActionParams(this.lsp.doc, range, diagnostics)));
+    if (!actions.length) {
+      toast(MOD, /** @type {any} */ ({ title: "Quick Fix", body: "No code actions at the caret." }));
+      return;
+    }
+    this.lspPick = { id: Date.now().toString(ID_RADIX), actions };
+    this.lspListOverlay("Quick Fix", quickFixRows(actions), this.lspPick.id);
+  },
+
+  // The popup posts the chosen row (shared PICK_KEY); the viewer that asked runs the action.
+  /** @param {any} cx */
+  takeLspPick(cx) {
+    const posted = /** @type {{target: string, index: number} | null} */ (shared(PICK_KEY));
+    const pick = this.lspPick;
+    if (!posted || !pick || posted.target !== pick.id) {
+      return;
+    }
+    this.lspPick = null;
+    const action = pick.actions[posted.index];
+    cx.spawn(async (/** @type {any} */ cx) => {
+      try {
+        const done = await this.lspRunAction(action);
+        toast(MOD, /** @type {any} */ ({ title: "Quick Fix", body: done ? action.title : `${action.title}: the server returned no change.` }));
+      } catch (error) {
+        toast(MOD, /** @type {any} */ ({ title: "Quick Fix", body: String(error) }));
+      }
+      cx.notify();
+    });
+  },
+
+  // codeAction/resolve fills in the edit a server leaves out of the list.
+  /** @param {any} action @returns {Promise<any>} */
+  async lspResolveAction(action) {
+    if (action.edit || action.command || action.data === undefined) {
+      return action;
+    }
+    const resolved = await this.lspRequest("codeAction/resolve", { title: action.title, kind: action.kind, diagnostics: action.diagnostics, data: action.data });
+    return { ...action, edit: resolved?.edit ?? null, command: resolved?.command ?? null };
+  },
+
+  // Applies the action's edit, then runs its command. Returns whether anything ran.
+  /** @param {any} action */
+  async lspRunAction(action) {
+    const resolved = await this.lspResolveAction(action);
+    if (resolved.edit) {
+      await this.lspApplyEdit(resolved.edit);
+    }
+    if (resolved.command && typeof resolved.command === "object") {
+      await this.lspRequest("workspace/executeCommand", { command: resolved.command.command, arguments: resolved.command.arguments });
+    }
+    return Boolean(resolved.edit || resolved.command);
+  },
+
+  // files.codeActionsOnSave: the text to write after the source actions of `kinds` (for example
+  // source.organizeImports) edited it. Edits only: a command-only action is skipped. A slow or failing
+  // server keeps the text so far, so a save never waits more than SAVE_ACTION_MS per kind.
+  /** @param {any} cx @param {any} file @param {string} text @param {string[]} kinds @returns {Promise<string>} */
+  async lspSourceActionsForSave(cx, file, text, kinds) {
+    const lsp = this.lsp;
+    const path = `${file.root}/${file.rel}`;
+    if (!kinds.length || !lsp?.ready || lsp.doc !== path) {
+      return text;
+    }
+    let next = text;
+    try {
+      for (const kind of kinds) {
+        this.lspSend(didChange(path, ++lsp.version, next));
+        lsp.sent = next;
+        const range = { start: { line: 0, character: 0 }, end: positionAt(next, next.length) };
+        const answer = await Promise.race([
+          this.lspRequest("textDocument/codeAction", codeActionParams(path, range, [], 2, [kind])),
+          sleep(cx, SAVE_ACTION_MS).then(() => Promise.reject(new Error(`${kind} took more than ${SAVE_ACTION_MS / 1000} s`))),
+        ]);
+        const actions = await Promise.all(codeActions(answer).filter((action) => action.kind.startsWith(kind)).map((action) => this.lspResolveAction(action)));
+        next = applySaveActions(next, actions, path);
+      }
+    } catch (error) {
+      logError(MOD, "lsp codeActionsOnSave", String(error));
+    }
+    return next;
+  },
+
   /** @param {string} title @param {any[]} rows @param {boolean} jumpOne */
   lspShow(title, rows, jumpOne) {
     if (!rows.length) {
@@ -286,13 +402,20 @@ export const lspMethods = {
       lspOpenRow(rows[0]);
       return;
     }
+    this.lspListOverlay(title, rows, "");
+  },
+
+  // `pick` is empty for a list of places to open, else the id the chosen row is posted under.
+  /** @param {string} title @param {any[]} rows @param {string} pick */
+  lspListOverlay(title, rows, pick) {
     const height = Math.min(rows.length, LIST_MAX_ROWS) * ROW + LIST_PADDING;
-    openOverlay({ mod: MOD, kind: "popup", width: LIST_WIDTH, height, props: { lspList: { title, rows } } });
+    openOverlay({ mod: MOD, kind: "popup", width: LIST_WIDTH, height, props: { lspList: { title, rows, pick } } });
   },
 
   // The rename popup posts the new name (shared RENAME_KEY); the viewer that asked applies the edit.
   /** @param {any} cx */
   takeLspRename(cx) {
+    this.takeLspPick(cx);
     const posted = /** @type {{target: string, name: string} | null} */ (shared(RENAME_KEY));
     const target = this.lspRenameTarget;
     if (!posted || !target || posted.target !== target.id) {
@@ -301,31 +424,37 @@ export const lspMethods = {
     this.lspRenameTarget = null;
     cx.spawn(async (/** @type {any} */ cx) => {
       try {
-        const files = workspaceEditFiles(await this.lspRequest("textDocument/rename", { ...target.where, newName: posted.name }));
-        let changed = 0;
-        for (const [path, edits] of Object.entries(files)) {
-          if (path === this.lsp?.doc && this.editor) {
-            const before = this.editor.value();
-            const next = applyEdits(before, edits);
-            const range = this.editor.selected_range();
-            this.editor.set_selected_range({ start: 0, end: before.length });
-            this.editor.replace(next);
-            this.editor.set_selected_range({ start: Math.min(range.start, next.length), end: Math.min(range.end, next.length) });
-          } else {
-            const before = await readTextFile(path);
-            if (before === null) {
-              continue;
-            }
-            await writeTextFile(path, applyEdits(before, edits), before);
-          }
-          changed += 1;
-        }
+        const changed = await this.lspApplyEdit(await this.lspRequest("textDocument/rename", { ...target.where, newName: posted.name }));
         toast(MOD, /** @type {any} */ ({ title: "Rename", body: `Renamed to ${posted.name} in ${changed} file${changed === 1 ? "" : "s"}.` }));
       } catch (error) {
         toast(MOD, /** @type {any} */ ({ title: "Rename", body: String(error) }));
       }
       cx.notify();
     });
+  },
+
+  // A WorkspaceEdit: the open file through the editor, other files on disk. Returns the files changed.
+  /** @param {any} edit @returns {Promise<number>} */
+  async lspApplyEdit(edit) {
+    let changed = 0;
+    for (const [path, edits] of Object.entries(workspaceEditFiles(edit))) {
+      if (path === this.lsp?.doc && this.editor) {
+        const before = this.editor.value();
+        const next = applyEdits(before, edits);
+        const range = this.editor.selected_range();
+        this.editor.set_selected_range({ start: 0, end: before.length });
+        this.editor.replace(next);
+        this.editor.set_selected_range({ start: Math.min(range.start, next.length), end: Math.min(range.end, next.length) });
+      } else {
+        const before = await readTextFile(path);
+        if (before === null) {
+          continue;
+        }
+        await writeTextFile(path, applyEdits(before, edits), before);
+      }
+      changed += 1;
+    }
+    return changed;
   },
 
   // Popup copies: the result list and the rename box.
@@ -361,11 +490,15 @@ export const lspMethods = {
       .child(v_flex().id("lsp-rows").flex_1().min_h(0).overflow_y_scrollbar().children(list.rows.map((/** @type {any} */ row, /** @type {number} */ index) => h_flex()
         .id(`lsp-${index}`).h(ROW).flex_none().px(6).gap(8).items_center().rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
         .on_click(() => {
-          lspOpenRow(row);
+          if (list.pick) {
+            setShared(PICK_KEY, { target: list.pick, index: row.index, at: Date.now() });
+          } else {
+            lspOpenRow(row);
+          }
           closeOverlay(props()?.overlay);
         })
         .child(div().flex_none().max_w(260).truncate().child(row.label))
-        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(row.detail || `Col ${row.col}`)))));
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(row.detail || (row.col ? `Col ${row.col}` : ""))))));
   },
 };
 

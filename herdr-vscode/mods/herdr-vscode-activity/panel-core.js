@@ -3,7 +3,6 @@
 
 const TYPE_CHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "types", "tsc"];
 const LINT_SCRIPTS = ["lint:check", "lint"];
-export const CHECK_SCRIPTS = [...TYPE_CHECK_SCRIPTS, ...LINT_SCRIPTS];
 
 // oxlint-disable-next-line no-control-regex -- matches the ANSI escape byte on purpose
 const ANSI_ESCAPE = /\x1b\[[0-9;]*[A-Za-z]/g;
@@ -170,6 +169,49 @@ export function countProblems(list, checks = {}) {
   const errors = levels.filter((level) => level === "error").length;
   return { errors, warnings: levels.length - errors };
 }
+// A terminal tab's colour and icon: VS Code's 8 terminal colours as the theme's ANSI colours, and
+// terminal-like icons from herdr-vscode-icons/ui. "none" clears a choice.
+export const TAB_COLORS = [
+  { id: "black", key: "ansi0" },
+  { id: "red", key: "ansi1" },
+  { id: "green", key: "ansi2" },
+  { id: "yellow", key: "ansi3" },
+  { id: "blue", key: "ansi4" },
+  { id: "magenta", key: "ansi5" },
+  { id: "cyan", key: "ansi6" },
+  { id: "white", key: "ansi7" },
+];
+export const TAB_ICONS = ["terminal", "play", "file-code", "bot", "cloud", "globe", "plug", "pipeline"];
+
+// Stored per terminal address: { [address]: { color?: id, icon?: name } }. An empty value clears
+// that kind, and an address with neither is dropped.
+/** @param {Record<string, {color?: string, icon?: string}> | null | undefined} styles @param {string} address @param {"color"|"icon"} kind @param {string | undefined} value */
+export function setTabStyle(styles, address, kind, value) {
+  const next = { ...styles };
+  const style = { ...next[address] };
+  if (value) {
+    style[kind] = value;
+  } else {
+    delete style[kind];
+  }
+  if (!style.color && !style.icon) {
+    delete next[address];
+  } else {
+    next[address] = style;
+  }
+  return next;
+}
+
+// Stored choice -> what to draw: the theme colour key and icon name, null when unset or unknown.
+/** @param {Record<string, {color?: string, icon?: string}> | null | undefined} styles @param {string} address */
+export function tabStyleOf(styles, address) {
+  const style = styles?.[address] ?? {};
+  return {
+    color: TAB_COLORS.find((color) => color.id === style.color)?.key ?? null,
+    icon: TAB_ICONS.includes(/** @type {string} */ (style.icon)) ? /** @type {string} */ (style.icon) : null,
+  };
+}
+
 /** @param {{view?:string,shown?:string|null}|null} state */
 export function panelRestoreTarget(state) {
   return state?.view === "terminal" ? state.shown ?? null : null;

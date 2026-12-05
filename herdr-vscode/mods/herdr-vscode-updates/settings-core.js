@@ -65,8 +65,6 @@ export function withSettings(settings, section, values) {
  * @param {string} key
  * @param {unknown} value
  */
-export const withSetting = (settings, section, key, value) => withSettings(settings, section, { [key]: value });
-
 /** @param {unknown} settings */
 export const formatSettings = (settings) => `${JSON.stringify(settings, null, 2)}\n`;
 

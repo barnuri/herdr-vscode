@@ -16,8 +16,6 @@ mods/*/blame-core.js
 */mods/*/blame-core.js
 mods/*/blocked-accessibility-core.js
 */mods/*/blocked-accessibility-core.js
-mods/*/blocked-capabilities.js
-*/mods/*/blocked-capabilities.js
 mods/*/blocked-editor-core.js
 */mods/*/blocked-editor-core.js
 mods/*/blocked-extension-core.js
@@ -30,10 +28,6 @@ mods/*/blocked-features.js
 */mods/*/blocked-features.js
 mods/*/blocked-icons-core.js
 */mods/*/blocked-icons-core.js
-mods/*/blocked-merge-core.js
-*/mods/*/blocked-merge-core.js
-mods/*/blocked-terminal-core.js
-*/mods/*/blocked-terminal-core.js
 mods/*/blocked-wiring-core.js
 */mods/*/blocked-wiring-core.js
 mods/*/blocked-wiring.js
@@ -114,6 +108,8 @@ mods/*/colors-core.js
 */mods/*/colors-core.js
 mods/*/conflict-core.js
 */mods/*/conflict-core.js
+mods/*/container-target-core.js
+*/mods/*/container-target-core.js
 mods/*/context-menu.js
 */mods/*/context-menu.js
 mods/*/debug-core.js
@@ -134,6 +130,10 @@ mods/*/editor-tabs-core.js
 */mods/*/editor-tabs-core.js
 mods/*/editor-wiring-core.js
 */mods/*/editor-wiring-core.js
+mods/*/encoding-core.js
+*/mods/*/encoding-core.js
+mods/*/encoding-io.js
+*/mods/*/encoding-io.js
 mods/*/explorer-core.js
 */mods/*/explorer-core.js
 mods/*/extensions-core.js
@@ -158,18 +158,20 @@ mods/*/hidden.js
 */mods/*/hidden.js
 mods/*/history-core.js
 */mods/*/history-core.js
-mods/*/host-herdr.js
-*/mods/*/host-herdr.js
 mods/*/host.js
 */mods/*/host.js
 mods/*/icons-core.js
 */mods/*/icons-core.js
 mods/*/icons.js
 */mods/*/icons.js
+mods/*/json-problems-core.js
+*/mods/*/json-problems-core.js
 mods/*/jsonc.js
 */mods/*/jsonc.js
 mods/*/keybindings-core.js
 */mods/*/keybindings-core.js
+mods/*/keymap-core.js
+*/mods/*/keymap-core.js
 mods/*/kinds.js
 */mods/*/kinds.js
 mods/*/layout-core.js
@@ -192,8 +194,6 @@ mods/*/markdown-diff-core.js
 */mods/*/markdown-diff-core.js
 mods/*/nav-core.js
 */mods/*/nav-core.js
-mods/*/notebook-core.js
-*/mods/*/notebook-core.js
 mods/*/notify-core.js
 */mods/*/notify-core.js
 mods/*/output-core.js
@@ -220,6 +220,8 @@ mods/*/prune-core.js
 */mods/*/prune-core.js
 mods/*/quickopen-core.js
 */mods/*/quickopen-core.js
+mods/*/remote-files-core.js
+*/mods/*/remote-files-core.js
 mods/*/remote-url.js
 */mods/*/remote-url.js
 mods/*/repo-picker.js
@@ -242,8 +244,6 @@ mods/*/settings-core.js
 */mods/*/settings-core.js
 mods/*/settings-editor-core.js
 */mods/*/settings-editor-core.js
-mods/*/settings-runtime-core.js
-*/mods/*/settings-runtime-core.js
 mods/*/settings-schema.js
 */mods/*/settings-schema.js
 mods/*/settings.js
@@ -260,6 +260,8 @@ mods/*/tasksjson-core.js
 */mods/*/tasksjson-core.js
 mods/*/terminal-core.js
 */mods/*/terminal-core.js
+mods/*/terminal-find-core.js
+*/mods/*/terminal-find-core.js
 mods/*/tests-core.js
 */mods/*/tests-core.js
 mods/*/text-core.js
@@ -292,6 +294,8 @@ mods/*/vscode-syntax-core.js
 */mods/*/vscode-syntax-core.js
 mods/*/web-connection-core.js
 */mods/*/web-connection-core.js
+mods/*/web-editor-core.js
+*/mods/*/web-editor-core.js
 mods/*/web-keys-core.js
 */mods/*/web-keys-core.js
 mods/*/web-link-core.js

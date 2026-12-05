@@ -16,7 +16,7 @@ import {
 import { logInfo, toast, logError } from "./log.js";
 import { featureEnabled, getSetting, loadSettings, setWorkspaceSettings, setSetting } from "./settings.js";
 import { readWorkspaceLayers, workspaceSources, workspaceRequests } from "./settings-core.js";
-import { TEXT, Icon, IconButton, ConfirmView } from "./ui.js";
+import { TEXT, Icon, IconButton, ConfirmView, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { createFileEditor, showInViewer } from "./tabs.js";
 import { explorerMethods } from "./explorer.js";
@@ -105,6 +105,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   static KEY_COMMANDS = {
     undoDrop: "commandUndoDrop",
     collapseFolders: "commandCollapseFolders",
+    revealActiveFile: "commandRevealActiveFile",
     refresh: "commandRefresh",
     newFileHere: "commandNewFileHere",
     newFolderHere: "commandNewFolderHere",
@@ -769,8 +770,12 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     const action = { doing: copy ? "Copying" : "Moving", done: `${copy ? "Copied" : "Moved"} ${what}`, on, root: command.folder, steps, toast: HerdrVscodeWorkspace.undoToast() };
     const record = { label: copy ? "Copy" : "Move", moves: plan.moves.map(({ from, to }) => ({ from, to })), copy, on };
     if (!plan.conflicts.length) {
-      await runAction(action);
-      await this.finishDrop(record, cx);
+      if (getSetting("explorer", "confirmDragAndDrop", true) === false) {
+        await runAction(action);
+        await this.finishDrop(record, cx);
+        return;
+      }
+      this.confirmThen({ title: `${copy ? "Copy" : "Move"} ${what}?`, detail: `Into ${command.folder}.`, label: copy ? "Copy" : "Move", action }, (/** @type {any} */ doneCx) => this.finishDrop(record, doneCx));
       return;
     }
     // A replacement trashes the old destination; keep Undo to moves that did not replace anything.
@@ -828,34 +833,45 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     }
   }
 
-  // Moves the paths to the Trash at once, with no confirm dialog. Undo moves them back from the Trash.
+  // Moves the paths to the Trash, one machine at a time. With explorer.confirmDelete on, each group asks first.
+  // Undo moves them back from the Trash.
   async commandDelete(/** @type {any} */ command, /** @type {any} */ cx) {
     const paths = trashTargets(command.paths ?? [command.path]);
     if (!paths.length) {
       return;
     }
     // One trash per machine: a selection can span roots on different machines.
-    /** @type {Map<string|null, string[]>} */
-    const byMachine = new Map();
-    for (const path of paths) {
-      const on = this.onFor(path);
-      byMachine.set(on, [...(byMachine.get(on) ?? []), path]);
-    }
-    for (const [on, group] of byMachine) {
-      const done = group.length === 1 ? `Moved ${baseName(group[0])} to the Trash` : `Moved ${group.length} items to the Trash`;
-      // trash -v prints each item's new place in the Trash (macOS, this Mac only); a remote trash runs without it.
-      const result = await runAction({ doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: ["-v", ...group] }], toast: on ? undefined : HerdrVscodeWorkspace.undoToast() });
-      const moves = parseTrashMoves(result?.stdout, group);
-      if (moves.length) {
-        await this.finishDrop({ label: "Delete", copy: false, on, moves, select: false }, cx);
+    const on = this.onFor(paths[0]);
+    const group = paths.filter((path) => this.onFor(path) === on);
+    const rest = paths.filter((path) => this.onFor(path) !== on);
+    const done = group.length === 1 ? `Moved ${baseName(group[0])} to the Trash` : `Moved ${group.length} items to the Trash`;
+    // trash -v prints each item's new place in the Trash (macOS, this Mac only); a remote trash runs without it.
+    const action = { doing: "Deleting", done, on, root: parentOf(group[0]), steps: [{ cmd: "trash", args: ["-v", ...group] }], toast: on ? undefined : HerdrVscodeWorkspace.undoToast() };
+    const finish = async (/** @type {any} */ doneCx) => {
+      await this.finishTrash(on, group, this.confirmResult, doneCx);
+      if (rest.length) {
+        await this.commandDelete({ ...command, paths: rest }, doneCx);
       }
-      if (result?.code === 0) {
-        this.pruneSelection(group);
-        for (const path of group) {
-          const root = rootFor(path, this.ws?.roots ?? []);
-          if (root) {
-            this.index.delete(root.path);
-          }
+    };
+    if (getSetting("explorer", "confirmDelete", true) === false) {
+      this.confirmResult = await runAction(action);
+      return finish(cx);
+    }
+    this.confirmThen({ title: group.length === 1 ? `Move ${baseName(group[0])} to the Trash?` : `Move ${group.length} items to the Trash?`, detail: `From ${parentOf(group[0])}.`, label: "Move to Trash", danger: true, action }, finish);
+  }
+
+  // Journals what the trash moved (for Undo), then drops the removed paths from the tree.
+  async finishTrash(/** @type {string|null} */ on, /** @type {string[]} */ group, /** @type {any} */ result, /** @type {any} */ cx) {
+    const moves = parseTrashMoves(result?.stdout, group);
+    if (moves.length) {
+      await this.finishDrop({ label: "Delete", copy: false, on, moves, select: false }, cx);
+    }
+    if (result?.code === 0) {
+      this.pruneSelection(group);
+      for (const path of group) {
+        const root = rootFor(path, this.ws?.roots ?? []);
+        if (root) {
+          this.index.delete(root.path);
         }
       }
     }
@@ -949,6 +965,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   commandCollapseFolders(/** @type {any} */ _command, /** @type {any} */ cx) {
     this.collapseAll(cx);
+  }
+
+  commandRevealActiveFile(/** @type {any} */ _command, /** @type {any} */ cx) {
+    this.revealActiveFile(cx);
   }
 
   commandRefresh(/** @type {any} */ _command, /** @type {any} */ cx) {
@@ -1228,7 +1248,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   renderPanel() {
     const t = theme();
     const narrow = this.width < HerdrVscodeWorkspace.NARROW_WIDTH;
-    const root = v_flex().id(HerdrVscodeWorkspace.MOD).size_full().min_h(0).bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground))
+    const root = viewRoot(HerdrVscodeWorkspace.MOD, "Explorer").size_full().min_h(0).bg(/** @type {`#${string}`} */ (t.background)).text_color(/** @type {`#${string}`} */ (t.foreground))
       .on_size_change((size, cx) => this.resize(size, cx))
       .on_mouse_up("left", () => {
         this.drag = null;
@@ -1295,7 +1315,7 @@ const markedConfirmMethods = {
     this.confirmBusy = true;
     cx.notify();
     try {
-      await runAction(this.confirmSpec.action);
+      this.confirmResult = await runAction(this.confirmSpec.action);
     } finally {
       HerdrVscodeWorkspace.markConfirmed(token);
       closeOverlay(props()?.overlay ?? this.confirmOverlay);

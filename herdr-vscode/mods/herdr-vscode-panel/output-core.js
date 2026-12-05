@@ -28,6 +28,16 @@ export function channelLines(text, channel, max = OUTPUT_MAX_LINES) {
   return picked.slice(-max);
 }
 
+/**
+ * The child index that Following scrolls to: the newest line, which is the last child of the rows.
+ * ScrollHandle.scroll_to_item takes a child index, not Infinity.
+ * @param {number} lineCount
+ */
+export const followIndex = (lineCount) => Math.max(0, lineCount - 1);
+
+/** A repo changed (bump) after the Output log was last read: read the log again now. @param {number} changedAt @param {number} readAt */
+export const outputRefreshDue = (changedAt, readAt) => changedAt > readAt;
+
 /** @param {string[]} lines @param {string|null|undefined} clearedAfter */
 export function linesAfterClear(lines, clearedAfter) {
   if (!clearedAfter) {

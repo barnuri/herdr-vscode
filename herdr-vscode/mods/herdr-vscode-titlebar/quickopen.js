@@ -1,11 +1,13 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, run, closeOverlay, props, shared, setShared, spaces, panes, readTextFile, commands, keys, window, exec } from "herdr";
+import { theme, run, closeOverlay, props, shared, setShared, spaces, panes, readTextFile, commands, keys, window, exec, appHome, checking } from "herdr";
 import { TERMINAL_ACTION_KEY, requestEditorSelection } from "./terminal-core.js";
 import { toast } from "./log.js";
 import { workspace, git, baseName, ctx, rootFor } from "./ws.js";
 import { describeTab } from "./kinds.js";
-import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles } from "./quickopen-core.js";
+import { spaceFor } from "./projects-web-core.js";
+import { rankFiles, matchPath, runsOf, parseQuery, symbolsOf, workspaceSymbols, commandLabel, keyLabel, actionToRun, prepareFiles, scoreSlice, topFiles, queryWords, withRecent, FIND_FILES_SCRIPT, parseFindFiles, rankedFilesFor, currentQuickRow, discoverableFiles, addPaletteCommands, withoutMissingRecent, mergeRecent, withRecentFolder, RECENT_FOLDERS_KEY } from "./quickopen-core.js";
+import { paletteAction, parseManifests } from "./keybindings-core.js";
 import { grepArgs, parseGrep, matchSnippet, searchExcludeMap } from "./search-core.js";
 import { CHECK_SIBLINGS_SCRIPT, excludeMatcher, excludedPath, hasSiblingExcludes, probeSiblings, requiredSiblings } from "./tree-core.js";
 import { Icon, FileIcon, tint } from "./ui.js";
@@ -22,6 +24,8 @@ const RECENT_KEY = "herdr-vscode.goto.recent";
 const CMD_RECENT_KEY = "herdr-vscode.cmd.recent";
 const PLACEHOLDER = "Search files by name, or type a path (/abs, ~/x, ../x) (append : to go to line or @ to go to symbol)";
 const PATH_SCRIPT = 'p="$1"; case "$p" in "~"|"~/"*) p="$HOME${p#\\~}";; /*) ;; *) p="$2/$p";; esac; d=$(dirname -- "$p") && [ -f "$p" ] && cd -- "$d" && printf "%s/%s" "$(pwd -P)" "$(basename -- "$p")"';
+// Prints the 1-based index of each path argument that does not exist.
+const RECENT_CHECK_SCRIPT = 'n=0; for p in "$@"; do n=$((n+1)); [ -e "$p" ] || printf "%s\\n" "$n"; done';
 const SLICE = 2500;
 const MAX_FILE_HITS = 200;
 const MAX_TEXT_HITS = 200;
@@ -35,6 +39,9 @@ const TEXT_SEARCH_TIMEOUT_MS = 15000;
 const SNIPPET = { before: 20, width: 90 };
 const KEY_SECTIONS = ["layout:herdr-vscode", "global"];
 const MIN_THUMB_HEIGHT = 18;
+// Prints the folder name of every installed mod with a mod.json (as keybindings-editor does).
+const MANIFEST_LIST_SCRIPT = 'for d in "$1"/*/; do if [ -f "$d$2" ]; then basename "$d"; fi; done; exit 0';
+const MANIFEST_SCAN_TIMEOUT_MS = 10000;
 
 /** @typedef {{ name: string, path: string, on?: string|null }} QuickRoot */
 /** @typedef {{ root: QuickRoot, rel: string, on?: any }} QuickFile */
@@ -42,7 +49,8 @@ const MIN_THUMB_HEIGHT = 18;
 /** @typedef {{ text: string, file?: QuickFile, line?: number|null, col?: number|null, kind?: string, key?: string, group?: string|null, label?: TextRun[], desc?: TextRun[], icon?: any, right?: string, tip?: string, keys?: string, prefix?: string, action?: string, recent?: boolean }} QuickRow */
 /** @typedef {{root: QuickRoot, paths: string[]}} QuickListing */
 
-// herdr-vscode's own commands: mods' commands aren't in commands().
+// herdr-vscode's own commands. The installed mods' mod.json palette entries are added at runtime
+// (loadManifests), since mods' commands aren't in commands().
 const VX_COMMANDS = [
   ["herdr-vscode-titlebar.goto", "Go to File…"],
   ["herdr-vscode-activity.explorer", "View: Show Explorer"],
@@ -54,6 +62,7 @@ const VX_COMMANDS = [
   ["herdr-vscode-activity.panel", "View: Toggle Panel"],
   ["herdr-vscode-activity.zen", "View: Toggle Zen Mode"],
   ["herdr-vscode-activity.problems", "View: Show Problems"],
+  ["herdr-vscode-activity.output", "View: Show Output"],
   ["herdr-vscode-activity.terminal", "View: Show Terminal"],
   ["herdr-vscode-activity.ports", "View: Show Ports"],
   ["herdr-vscode-activity.tests", "View: Show Testing"],
@@ -106,6 +115,13 @@ const VX_COMMANDS = [
   ["herdr-vscode-activity.settingsJson", "Preferences: Open User Settings (JSON)"],
   ["herdr-vscode-activity.keybindings", "Preferences: Open Keyboard Shortcuts"],
   ["herdr-vscode-activity.keybindingsJson", "Preferences: Open Keyboard Shortcuts (JSON)"],
+  // VS Code names for Herdr's app commands (herdr.d.ts: app.zoom_in, app.welcome, app.whats_new, app.settings {section}).
+  ["app.zoom_in", "View: Zoom In"],
+  ["app.zoom_out", "View: Zoom Out"],
+  ["app.zoom_reset", "View: Reset Zoom"],
+  ["app.settings:look", "Preferences: Color Theme"],
+  ["app.welcome", "Help: Welcome"],
+  ["app.whats_new", "Help: Release Notes"],
   ["herdr-vscode-activity.secondary", "View: Toggle Secondary Side Bar Visibility"],
   ["herdr-vscode-activity.moveview", "View: Move View to Secondary Side Bar"],
   ["herdr-vscode-activity.moveback", "View: Move View to Primary Side Bar"],
@@ -139,6 +155,11 @@ const SYMBOL_LOOK = {
 };
 const DEFAULT_SYMBOL_LOOK = ["•", "muted"];
 
+// A command matches on its label and on its mod.json `words`; only label letters are highlighted.
+const matchCommand = (/** @type {any} */ command, /** @type {string} */ text) => {
+  const found = matchPath(`${command.label} ${command.words ?? ""}`, text);
+  return found && { score: found.score, at: found.at.filter((/** @type {number} */ index) => index < command.label.length) };
+};
 const sameFile = (/** @type {any} */ a, /** @type {any} */ b) => (a.root.on ?? a.on ?? null) === (b.root.on ?? b.on ?? null) && a.root.path === b.root.path && a.rel === b.rel;
 const plain = (/** @type {any} */ text) => [{ text, hit: false }];
 const note = (/** @type {any} */ text, /** @type {any} */ desc = []) => [{ kind: "note", key: "n", label: plain(text), desc }];
@@ -149,6 +170,7 @@ const withoutFile = (/** @type {any} */ list, /** @type {any} */ file) => list.f
 export const quickMethods = {
   initQuick(/** @type {any} */ options, /** @type {any} */ cx) {
     this.quick = true;
+    this.recentOnly = Boolean(options.goto?.recent);
     this.editorTarget = options.goto?.pane ?? null;
     const panel = /** @type {{shown?:string|null}|null} */ (shared("herdr-vscode.panel"));
     this.terminalTarget = options.goto?.terminal ?? panel?.shown ?? null;
@@ -181,7 +203,10 @@ export const quickMethods = {
     });
     this.query.focus();
     this.current = this.currentFile();
+    this.manifests = [];
     this.loadFiles(cx);
+    this.pruneRecent(cx);
+    this.loadManifests(cx);
     this.changed(cx);
     cx.timer.every(DISCOVERY_SETTINGS_MS, (/** @type {any} */ cx) => this.applyDiscoverySettings(cx));
   },
@@ -209,6 +234,49 @@ export const quickMethods = {
       }));
       this.files = lists;
       this.applyDiscoverySettings(cx);
+    });
+  },
+
+  // Removes recent files that were deleted or moved since they were opened. One shell call per remote host.
+  pruneRecent(/** @type {any} */ cx) {
+    const entries = /** @type {any[]} */ (shared(RECENT_KEY) ?? []);
+    if (!entries.length || checking()) {
+      return;
+    }
+    /** @type {Map<string|null, any[]>} */
+    const byHost = new Map();
+    for (const entry of entries) {
+      const on = entry?.on ?? null;
+      byHost.set(on, [...(byHost.get(on) ?? []), entry]);
+    }
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const missing = (await Promise.all([...byHost].map(async ([on, group]) => {
+        const paths = group.map((/** @type {any} */ entry) => `${entry.root.path}/${entry.rel}`);
+        const result = await exec("sh", ["-c", RECENT_CHECK_SCRIPT, "herdr-vscode-recent", ...paths], { on }).catch(/** @returns {any} */ () => null);
+        if (result?.code !== 0) {
+          return [];
+        }
+        return String(result.stdout).split("\n").map((/** @type {string} */ line) => group[Number(line) - 1]).filter(Boolean);
+      }))).flat();
+      if (!missing.length) {
+        return;
+      }
+      setShared(RECENT_KEY, withoutMissingRecent(/** @type {any[]} */ (shared(RECENT_KEY) ?? []), missing));
+      this.refresh(cx);
+    });
+  },
+
+  // Reads the palette of every installed mod (`palette` in its mod.json) once; the rows appear when it is read.
+  loadManifests(/** @type {any} */ cx) {
+    if (checking()) {
+      return;
+    }
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const listing = await exec("sh", ["-c", MANIFEST_LIST_SCRIPT, "herdr-vscode-mods", `${appHome()}/mods`, "mod.json"], { timeout: MANIFEST_SCAN_TIMEOUT_MS }).catch(/** @returns {null} */ () => null);
+      const mods = (listing?.stdout ?? "").split("\n").filter(Boolean);
+      const files = await Promise.all(mods.map(async (/** @type {string} */ mod) => ({ mod, text: await readTextFile(`${appHome()}/mods/${mod}/mod.json`).catch(/** @returns {null} */ () => null) })));
+      this.manifests = parseManifests(files).palettes;
+      this.refresh(cx);
     });
   },
 
@@ -489,7 +557,7 @@ export const quickMethods = {
   recentFiles() {
     const live = new Map(this.roots().map((/** @type {any} */ root) => [root.path, root]));
     return /** @type {any[]} */ (shared(RECENT_KEY) ?? []).filter((/** @type {any} */ entry) => entry?.root?.path && entry.rel && (live.size === 0 || live.has(entry.root.path)))
-      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? live.get(entry.root.path) ?? entry.root, rel: entry.rel, on: live.get(entry.root.path)?.on ?? entry.on ?? null }));
+      .map((/** @type {any} */ entry) => ({ root: rootFor(entry.root.path, workspace()?.roots) ?? live.get(entry.root.path) ?? entry.root, rel: entry.rel, on: live.get(entry.root.path)?.on ?? entry.on ?? null, at: entry.at ?? 0 }));
   },
 
   // The rows for the current query: { kind, group?, label runs, description runs, icon, … }.
@@ -542,7 +610,7 @@ export const quickMethods = {
         items.set(binding.action, { action: binding.action, label: commandLabel(binding.action) });
       }
     }
-    return items;
+    return addPaletteCommands(items, this.manifests ?? [], paletteAction);
   },
 
   commandRows(/** @type {any} */ query) {
@@ -553,7 +621,7 @@ export const quickMethods = {
     const recent = (/** @type {any[]} */ (shared(CMD_RECENT_KEY) ?? [])).filter((/** @type {any} */ action) => items.has(action));
     const all = [...items.values()];
     const scored = query.text
-      ? all.map((command) => ({ command, match: matchPath(command.label, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
+      ? all.map((command) => ({ command, match: matchCommand(command, query.text) })).filter((entry) => entry.match).sort((a, b) => b.match.score - a.match.score)
       : [
         ...recent.map((/** @type {any} */ action) => items.get(action)).filter(Boolean).map((/** @type {any} */ command) => ({ command, match: /** @type {any} */ (null) })),
         ...all.filter((command) => !recent.includes(command.action)).sort((a, b) => a.label.localeCompare(b.label)).map((command) => ({ command, match: /** @type {any} */ (null) })),
@@ -633,6 +701,21 @@ export const quickMethods = {
     });
   },
 
+  // File: Open Recent: the last 10 files and folders together, newest first.
+  recentRows(/** @type {QuickFile[]} */ files, /** @type {any} */ query) {
+    const rows = mergeRecent(files, shared(RECENT_FOLDERS_KEY) ?? []);
+    if (!rows.length) {
+      return note("No recently opened files or folders.");
+    }
+    return rows.map((/** @type {any} */ row, /** @type {number} */ index) => {
+      const group = index === 0 ? "recently opened" : null;
+      if (row.kind === "folder") {
+        return { kind: "folder", key: row.key, folder: row.entry, group, icon: { ui: "folder" }, label: plain(row.entry.name ?? baseName(row.entry.path)), desc: plain(row.entry.path), recent: true };
+      }
+      return { ...this.fileRow(row.entry, group, [], query), recent: true };
+    });
+  },
+
   fileRows(/** @type {any} */ query) {
     const recent = this.recentFiles().filter((/** @type {QuickFile} */ file) => {
       const rule = this.discoveryRules.get(JSON.stringify([file.root.path, file.on ?? null]));
@@ -640,6 +723,9 @@ export const quickMethods = {
       return !excludedPath(matches, file.rel, true, rule?.hasSibling ?? (() => false));
     });
     if (!query.text) {
+      if (this.recentOnly) {
+        return this.recentRows(recent, query);
+      }
       if (!recent.length) {
         return note("No recently opened files. Type to search every repo, or ? for help.");
       }
@@ -669,12 +755,23 @@ export const quickMethods = {
 
   remember(/** @type {any} */ file) {
     const rest = withoutFile(shared(RECENT_KEY) ?? [], file);
-    setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel, on: file.on ?? null }, ...rest].slice(0, MAX_RECENT_FILES));
+    setShared(RECENT_KEY, [{ root: { name: file.root.name, path: file.root.path }, rel: file.rel, on: file.on ?? null, at: Date.now() }, ...rest].slice(0, MAX_RECENT_FILES));
   },
 
   forget(/** @type {any} */ file, /** @type {any} */ cx) {
     setShared(RECENT_KEY, withoutFile(shared(RECENT_KEY) ?? [], file));
     this.refresh(cx);
+  },
+
+  // The same action as Projects: the space already working in the folder, else a new space.
+  openFolder(/** @type {any} */ folder) {
+    setShared(RECENT_FOLDERS_KEY, withRecentFolder(shared(RECENT_FOLDERS_KEY) ?? [], { path: folder.path, name: folder.name ?? baseName(folder.path) }, Date.now()));
+    const space = spaceFor(folder, spaces());
+    if (space) {
+      run("space.select", { id: space.id });
+      return;
+    }
+    run("space.new", { folder: folder.path, name: folder.name ?? baseName(folder.path) });
   },
 
   openFile(/** @type {any} */ file, /** @type {any} */ line, /** @type {any} */ col, /** @type {any} */ side) {
@@ -699,6 +796,9 @@ export const quickMethods = {
     this.close();
     if (row.kind === "file" || row.kind === "line") {
       return this.openFile(row.file, row.line, row.col, side);
+    }
+    if (row.kind === "folder") {
+      return this.openFolder(row.folder);
     }
     if (row.kind !== "command") {
       return;

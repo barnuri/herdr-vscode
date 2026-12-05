@@ -3,6 +3,7 @@ import { shared, spaces } from "herdr";
 import { REVEAL_KEY } from "./links.js";
 import { parentDirs } from "./links-core.js";
 import { describeTab } from "./kinds.js";
+import { getSetting } from "./settings.js";
 
 /** @typedef {{at: number, abs: string}} RevealState */
 /** @typedef {{path: string, name: string, on?: string|null}} RevealRoot */
@@ -48,8 +49,23 @@ export const revealMethods = {
   // Reveals the active file only when it changed. Refresh does not reveal: it keeps the user's collapsed folders collapsed.
   /** @param {any} cx @this {any} */
   followActiveFile(cx) {
+    if (getSetting("explorer", "autoReveal", true) === false) {
+      return;
+    }
     const active = activeFilePath();
     if (!active || active.abs === this.activeFileSeen) {
+      return;
+    }
+    if (this.revealPath(active.abs, cx, active.on)) {
+      this.activeFileSeen = active.abs;
+    }
+  },
+
+  // The palette "Reveal Active File in Explorer": reveals the active file whatever explorer.autoReveal says.
+  /** @param {any} cx @this {any} */
+  revealActiveFile(cx) {
+    const active = activeFilePath();
+    if (!active) {
       return;
     }
     if (this.revealPath(active.abs, cx, active.on)) {

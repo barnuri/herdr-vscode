@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, props, closeOverlay, spaces, panes, run, shared, setShared } from "herdr";
+import { theme, props, closeOverlay, openOverlay, machines, spaces, panes, run, shared, setShared, exec } from "herdr";
+import { floatingEditorOverlay, machineMenuItems } from "./blocked-workbench-core.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { TEXT, Icon } from "./ui.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } from "./fileops-core.js";
@@ -144,18 +145,38 @@ export const popupMethods = {
     const right = tabs.slice(index + 1);
     const pinned = Boolean(/** @type {{ [key: string]: unknown }} */ (shared(PINNED_KEY) ?? {})[menu.tab]);
     const autoSaveOn = autoSaveMode(getSetting("files", "autoSave", AUTOSAVE_DEFAULT)) !== AUTOSAVE_OFF;
+    const current = tabs[index];
+    const described = current && space ? describeTab(/** @type {any} */ (current), space.id) : null;
+    const filePath = described?.value?.root && (described.value.rel ?? described.value.path) ? `${described.value.root}/${described.value.rel ?? described.value.path}` : null;
+    const floating = described?.value ? floatingEditorOverlay({ root: described.value.root, rel: described.value.rel ?? described.value.path }, space?.id, {}) : null;
+    const remotes = machineMenuItems(machines());
     return [
       menu.preview && { id: "keep", icon: "check", label: "Keep Open", run: () => postTabs({ cmd: "keep", tab: menu.tab }) },
       { id: "pin", icon: pinned ? "minus" : "up", label: pinned ? "Unpin" : "Pin", run: () => postTabs({ cmd: pinned ? "unpin" : "pin", tab: menu.tab }) },
       { id: "rename", icon: "pencil", label: "Rename…", run: () => run("tab.rename", { id: menu.tab }) },
+      filePath && { id: "copyPath", icon: "copy", label: "Copy Path", copy: filePath },
+      filePath && { id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", filePath]).catch(/** @returns {void} */ () => {}) },
+      floating && { id: "floatEditor", icon: "external", label: "Open in Floating Window", run: () => openOverlay(floating) },
+      // Split acts on the active tab, so the row shows only for it.
+      current?.active && { id: "splitDown", icon: "split", label: "Split Down", run: () => /** @type {any} */ (this.constructor).splitEditor("down") },
       { sep: true, id: "s1" },
       { id: "close", icon: "x", label: "Close", run: () => { const tab = tabs.find((candidate) => candidate.id === menu.tab); if (tab) /** @type {any} */ (this.constructor).closeTab(tab, "menu Close"); } },
       others.length && { id: "others", icon: "x", label: `Close Others (${others.length})`, twice: true, run: () => others.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close Others")) },
       right.length && { id: "right", icon: "x", label: `Close to the Right (${right.length})`, twice: true, run: () => right.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close to the Right")) },
+      { id: "closeAll", icon: "x", label: "Close All", twice: true, run: () => this.closeTabs(tabs, "menu Close All") },
+      { id: "closeSaved", icon: "x", label: "Close Saved", twice: true, run: () => this.closeTabs(tabs, "menu Close Saved", true) },
       { id: "settle", icon: "archive", label: "Put Away (keeps running)", run: () => run("tab.settle", { id: menu.tab }) },
+      remotes.length && { sep: true, id: "s3" },
+      ...remotes.map((remote) => ({ id: remote.id, icon: "remote", label: remote.label, run: () => remote.ready && run("space.new", { machine: remote.machine }) })),
       { sep: true, id: "s2" },
       { id: "autosave", icon: autoSaveOn ? "check" : "minus", label: autoSaveOn ? "Auto Save: on (after delay)" : "Auto Save: off", run: () => setSetting("files", "autoSave", autoSaveOn ? AUTOSAVE_OFF : AUTOSAVE_AFTER_DELAY) },
     ].filter(Boolean);
+  },
+
+  // Closing several tabs ends their terminals: the first click arms it, the second does it.
+  /** @param {Tab[]} tabs @param {string} reason @param {boolean} [savedOnly] Close Saved: keep the tabs with unsaved changes. */
+  closeTabs(tabs, reason, savedOnly = false) {
+    tabs.filter((tab) => !savedOnly || !(/** @type {any} */ (this.constructor)).dirtyPane(tab)).forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, reason));
   },
 
   // Closing several tabs ends their terminals: the first click arms it, the second does it.
@@ -165,7 +186,11 @@ export const popupMethods = {
       this.armed = item.id;
       return cx.notify();
     }
-    item.run();
+    if (item.copy) {
+      cx.write_to_clipboard(item.copy);
+    } else {
+      item.run();
+    }
     closeOverlay(props()?.overlay);
   },
 

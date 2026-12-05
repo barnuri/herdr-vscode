@@ -4,7 +4,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, spaces, panes, run, exec, home, readTextFile, writeTextFile, checking, nextCommand, props } from "herdr";
 import { focusInfo } from "./ws.js";
 import { showInViewer } from "./tabs.js";
-import { TEXT, Icon, IconButton, FileIcon, Dot } from "./ui.js";
+import { TEXT, Icon, IconButton, FileIcon, Dot, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import ProjectsMenu from "./projects-menu.js";
 import {
@@ -340,7 +340,7 @@ class HerdrVscodeProjects extends View {
     const shown = this.shown();
     const allSpaces = spaces();
     const context = { colors, allSpaces, busy: busyPaths(shown, panes()) };
-    return v_flex().id(HerdrVscodeProjects.MOD).size_full().bg(colors.chrome).text_size(TEXT.small).text_color(colors.foreground)
+    return viewRoot(HerdrVscodeProjects.MOD, "Projects").size_full().bg(colors.chrome).text_size(TEXT.small).text_color(colors.foreground)
       .on_key_down((event, cx) => this.onKey(event, cx))
       .child(this.toolbar(colors))
       .when(Boolean(this.error), (el) => el.child(div().px(12).py(6).text_size(TEXT.caption).text_color(colors.ansi1).whitespace_normal().child(this.error)))

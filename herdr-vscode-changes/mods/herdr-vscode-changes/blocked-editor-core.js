@@ -35,8 +35,3 @@ export function conflictDecorations(text) {
   }
   return decorations;
 }
-
-/** @param {string[]} chunks */
-export function concatTerminalOutput(chunks) {
-  return chunks.map(cleanText).join("");
-}

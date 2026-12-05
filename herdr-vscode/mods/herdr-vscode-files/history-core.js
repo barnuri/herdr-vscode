@@ -114,5 +114,11 @@ export function mergeTimeline(commits, entries) {
   return rows.sort((a, b) => b.at - a.at);
 }
 
+// The Timeline source filter: every row, git commits only, or local saves only.
+/** @param {any[]} rows @param {string} source */
+export function filterTimeline(rows, source) {
+  return source === "commit" || source === "local" ? rows.filter((row) => row.type === source) : rows;
+}
+
 /** @param {string} source */
 export const sourceLabel = (source) => ({ save: "File Saved", autosave: "File Auto Saved", restore: "Before Restore" })[source] ?? "File Saved";

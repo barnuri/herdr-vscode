@@ -145,11 +145,6 @@ export function matchPath(path, query, alsoName = "") {
   return { score, at: [...at].sort((a, b) => a - b) };
 }
 
-/** @param {string} path @param {string} query */
-export function scorePath(path, query) {
-  return matchPath(path, query)?.score ?? NO_MATCH;
-}
-
 // Paths are lowercased once here, every file gets a cheap score (no positions), and only the
 // best `limit` get their matched letters (matchPath).
 /** @param {FileItem[]} items */
@@ -361,6 +356,29 @@ export function commandLabel(action) {
   return arg ? `${label} (${arg})` : label;
 }
 
+// Adds every mod.json palette entry (title, command, words) to the command items. An action already
+// in items (herdr-vscode's own list, Herdr's commands, a key binding) keeps its row, so each action
+// appears once. Entries without a command or title are skipped.
+/**
+ * @param {Map<string, any>} items
+ * @param {{entries?: any[]}[]} palettes
+ * @param {(entry: any) => string} actionOf
+ */
+export function addPaletteCommands(items, palettes, actionOf) {
+  for (const { entries } of palettes) {
+    for (const entry of entries ?? []) {
+      if (!entry?.command || !entry.title) {
+        continue;
+      }
+      const action = actionOf(entry);
+      if (!items.has(action)) {
+        items.set(action, { action, label: entry.title, words: entry.words ?? "" });
+      }
+    }
+  }
+  return items;
+}
+
 // "cmd--" is cmd + minus: the empty part after the last dash is the "-" key.
 /** @param {unknown} keys */
 function keyParts(keys) {
@@ -436,4 +454,42 @@ export function enclosingSymbol(symbols, line) {
 /** @param {string[]} recent @param {string} action @param {number} max */
 export function withRecent(recent, action, max) {
   return [action, ...recent.filter((candidate) => candidate !== action)].slice(0, max);
+}
+
+// Identity of a recent-file entry: the same file in the same root and remote host.
+export function recentKey(entry) {
+  return JSON.stringify([entry?.root?.path ?? null, entry?.rel ?? null, entry?.on ?? null]);
+}
+
+// Recent files without the entries in `missing` (files that no longer exist).
+export function withoutMissingRecent(recent, missing) {
+  const gone = new Set(missing.map(recentKey));
+  return recent.filter((entry) => !gone.has(recentKey(entry)));
+}
+
+export const RECENT_FOLDERS_KEY = "herdr-vscode.goto.recentFolders";
+export const MAX_RECENT_ROWS = 10;
+
+// Folders opened as a space: the folder first, no repeats, at most `max`. Entries: { path, name, at }.
+/** @param {{path: string, name?: string, at?: number}[]} recent @param {{path: string, name?: string}} folder @param {number} now @param {number} [max] */
+export function withRecentFolder(recent, folder, now, max = MAX_RECENT_ROWS) {
+  return [{ path: folder.path, name: folder.name, at: now }, ...recent.filter((entry) => entry.path !== folder.path)].slice(0, max);
+}
+
+// Open Recent: files and folders in one list, newest first (`at` in ms; an entry without it is oldest),
+// no repeats, at most `max` rows. Each row: { kind: "file" | "folder", entry, at, key }.
+/** @param {any[]} files @param {any[]} folders @param {number} [max] */
+export function mergeRecent(files, folders, max = MAX_RECENT_ROWS) {
+  const rows = [
+    ...files.map((entry) => ({ kind: "file", entry, at: entry?.at ?? 0, key: recentKey(entry) })),
+    ...folders.map((entry) => ({ kind: "folder", entry, at: entry?.at ?? 0, key: JSON.stringify(["folder", entry?.path ?? null]) })),
+  ];
+  const seen = new Set();
+  return rows.sort((a, b) => b.at - a.at).filter((row) => {
+    if (seen.has(row.key)) {
+      return false;
+    }
+    seen.add(row.key);
+    return true;
+  }).slice(0, max);
 }

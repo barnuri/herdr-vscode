@@ -1,6 +1,3 @@
-/** @type {Record<string, number>} */
-const LEVEL_RANK = { warning: 1, error: 2 };
-
 /** @param {unknown} problems @param {unknown} lsp */
 export function mergeProblemChecks(problems, lsp) {
   const checks = problems && typeof problems === "object" ? /** @type {Record<string, any>} */ (problems) : {};
@@ -63,10 +60,4 @@ export function accessibleDiffText(items) {
     }
   }
   return lines.join("\n");
-}
-
-/** @param {Map<string, {level: string, count: number}>} marks @param {string} path */
-export function markPriority(marks, path) {
-  const mark = marks.get(path);
-  return mark ? LEVEL_RANK[mark.level] ?? 0 : 0;
 }

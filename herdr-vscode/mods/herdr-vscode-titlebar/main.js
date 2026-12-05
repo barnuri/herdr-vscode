@@ -4,7 +4,7 @@ import { theme, layout, run, window, settings, openOverlay, props, nextCommand, 
 import { workspace, ctx } from "./ws.js";
 import { quickMethods, QO_ROW, QO_ROWS, QO_HEAD, QUICK_FILE_KEY } from "./quickopen.js";
 import { createFileEditor, fileEditors, showInViewer } from "./tabs.js";
-import { TEXT, Icon } from "./ui.js";
+import { TEXT, Icon, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { findNode } from "./layout-core.js";
 import { versionsLabel, UPDATES_VIEW } from "./updates-core.js";
@@ -79,6 +79,10 @@ class HerdrVscodeTitlebar extends View {
       setShared(SAVE_ALL_KEY, Number(shared(SAVE_ALL_KEY) ?? 0) + 1);
       return;
     }
+    if (command === "openRecent") {
+      this.openGoto("", true);
+      return;
+    }
     if (Object.hasOwn(HerdrVscodeTitlebar.GOTO_PREFIXES, command)) {
       this.openGoto(/** @type {Record<string, string>} */ (HerdrVscodeTitlebar.GOTO_PREFIXES)[command]);
     }
@@ -108,14 +112,14 @@ class HerdrVscodeTitlebar extends View {
   }
 
   // Quick Open sits over the command center, like VS Code's.
-  openGoto(query = "") {
+  openGoto(query = "", recent = false) {
     const width = Math.round(Math.min(HerdrVscodeTitlebar.QUICK_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.QUICK_MIN_WIDTH, /** @type {any} */ (this).width * HerdrVscodeTitlebar.QUICK_WIDTH_RATIO)));
     const height = QO_HEAD + QO_ROWS * QO_ROW + HerdrVscodeTitlebar.QUICK_PADDING;
     const center = getSetting("quickOpen", "position", "top") === "center";
     const focus = focused();
     openOverlay({
       mod: HerdrVscodeTitlebar.MOD, kind: "popup", width, height,
-      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query, pane: focus?.pane ?? null, terminal: focus?.shown ?? focus?.terminal ?? null } },
+      at: { x: Math.round((this.width - width) / 2), y: center ? Math.round((/** @type {any} */ (window()))?.height / 2 - height / 2) : HerdrVscodeTitlebar.QUICK_TOP }, props: { goto: { query, recent, pane: focus?.pane ?? null, terminal: focus?.shown ?? focus?.terminal ?? null } },
     });
   }
 
@@ -183,7 +187,7 @@ class HerdrVscodeTitlebar extends View {
     const bottom = findNode(root, "bottom");
     const right = findNode(root, "panel");
     const center = Math.min(HerdrVscodeTitlebar.CENTER_MAX_WIDTH, Math.max(HerdrVscodeTitlebar.CENTER_MIN_WIDTH, this.width * HerdrVscodeTitlebar.CENTER_WIDTH_RATIO));
-    return h_flex().id("herdr-vscode-titlebar").size_full().items_center().bg(t.canvas ?? t.chrome).text_size(TEXT.small)
+    return viewRoot("herdr-vscode-titlebar", "Title bar", "region", h_flex).size_full().items_center().bg(t.canvas ?? t.chrome).text_size(TEXT.small)
       .on_size_change((size, cx) => {
         if (Math.abs(size.width - this.width) > HerdrVscodeTitlebar.RESIZE_THRESHOLD) {
           this.width = size.width;

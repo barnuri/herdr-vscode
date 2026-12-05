@@ -41,17 +41,6 @@ export function markdownAnchor(heading) {
   return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").replace(/-+/g, "-");
 }
 
-/** @param {string} text @param {string} oldHeading @param {string} newHeading */
-export function renameMarkdownHeading(text, oldHeading, newHeading) {
-  const oldAnchor = markdownAnchor(oldHeading);
-  const newAnchor = markdownAnchor(newHeading);
-  const escaped = oldHeading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const heading = new RegExp(`^(#{1,6}\\s+)${escaped}(\\s*)$`, "gm");
-  const renamed = String(text).replace(heading, `$1${newHeading}$2`);
-  const link = new RegExp(`(\\[[^\\]]*\\]\\([^)]*#)${oldAnchor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}((?:\\s+["'][^)]*["'])?\\))`, "g");
-  return renamed.replace(link, `$1${newAnchor}$2`);
-}
-
 // VS Code's buildReplaceStringWithCasePreserved (src/vs/base/common/search.ts): the replacement
 // takes the case shape of the matched text (UPPER, lower, Title, and per part of a-b / a_b).
 /** @param {string} matched @param {string} replacement @returns {string} */
@@ -175,10 +164,6 @@ export function diffOptionArgs({ ignoreTrimWhitespace = false, ignoreAllWhitespa
   return ignoreTrimWhitespace ? ["--ignore-space-at-eol", "--ignore-space-change"] : [];
 }
 
-// Compare Selected / Compare with Selected: two paths outside the index. git exits 1 when they differ.
-/** @param {string} left @param {string} right @param {{ ignoreTrimWhitespace?: boolean, ignoreAllWhitespace?: boolean }} [options] */
-export const compareArgs = (left, right, options = {}) => ["git", "diff", "--no-index", "--no-color", "--no-ext-diff", ...diffOptionArgs(options), "--", left, right];
-
 // Explorer "Compare with Selected" (ED-30): the herdr-vscode-changes viewer target for two files,
 // the same shape hv --diff opens. Null when there is no selection or it is the same file.
 /** @param {string|null|undefined} left @param {string} root @param {string} rel */
@@ -188,8 +173,6 @@ export function compareFilesTarget(left, root, rel) {
   }
   return { scope: "files", left, root, path: rel };
 }
-
-export const LINE_NUMBER_MODES = ["on", "off", "relative", "interval"];
 
 // editor.lineNumbers -> the editor's boolean line_numbers option. gpui's editor has no relative or
 // interval mode, so both show absolute numbers.

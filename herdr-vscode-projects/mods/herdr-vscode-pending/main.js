@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, run, spaces, layout, props, setShared, shared, checking, nextCommand, home, appHome, readTextFile } from "herdr";
 import { setActive, baseName } from "./ws.js";
-import { TEXT, IconButton, FileIcon, Message } from "./ui.js";
+import { TEXT, IconButton, FileIcon, Message, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { timeAgo } from "./git-core.js";
 import { findNode } from "./layout-core.js";
@@ -259,7 +259,7 @@ class HerdrVscodePending extends View {
     }
     const t = theme();
     const repos = this.result && "repos" in this.result ? this.result.repos : [];
-    return v_flex().id(HerdrVscodePending.MOD).size_full().bg(/** @type {`#${string}`} */ (t.chrome)).text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (t.foreground))
+    return viewRoot(HerdrVscodePending.MOD, "Pending Repos").size_full().bg(/** @type {`#${string}`} */ (t.chrome)).text_size(TEXT.small).text_color(/** @type {`#${string}`} */ (t.foreground))
       .child(this.header(t))
       .when(Boolean(this.error), (el) => el.child(Message(this.error, true)))
       .child(v_flex().id("pending-body").flex_1().min_h(0).overflow_y_scrollbar()

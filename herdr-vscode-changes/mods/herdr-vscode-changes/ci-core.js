@@ -57,6 +57,10 @@ export function branchOf(stdout) {
 /** @param {string} kind */
 export const isDone = (kind) => !ACTIVE_KINDS.includes(kind);
 
+// A setup notice (not a git repo, no origin remote) is a state to fix, not an error: it renders muted.
+/** @param {string} message */
+export const isSetupNotice = (message) => message.startsWith("Not a git") || message === "This repo has no origin remote.";
+
 // Worst first: the combined state of several runs is the first kind in this list that any run has.
 const HEAD_KIND_ORDER = ["failure", "running", "queued", "manual", "warning", "canceled", "success", "skipped"];
 

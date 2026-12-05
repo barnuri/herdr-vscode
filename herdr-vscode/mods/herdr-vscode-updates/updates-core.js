@@ -159,3 +159,10 @@ export function waitingNotes(info) {
   const current = info?.app?.version;
   return (info?.notes ?? []).filter((/** @type {any} */ note) => updateKind(current, note.version) !== null);
 }
+
+// Spotlight versions among the shown notes that are not presented yet: presentUpdateNotes takes each version once.
+/** @param {any[]} notes @param {unknown} presented @returns {string[]} */
+export function newSpotlightVersions(notes, presented) {
+  const done = new Set(Array.isArray(presented) ? presented : []);
+  return notes.filter((note) => note.spotlight && !done.has(note.version)).map((note) => note.version);
+}

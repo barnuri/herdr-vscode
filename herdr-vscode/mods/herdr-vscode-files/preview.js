@@ -23,8 +23,9 @@ import { findHighlights, findMatches } from "./find-core.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
-import { encodingLabel, normalizeEncoding } from "./encoding-core.js";
-import { readEncoded, writeEncoded } from "./encoding-io.js";
+import { encodeText, encodingLabel, normalizeEncoding } from "./encoding-core.js";
+import { execOn, readEncoded, writeEncoded } from "./encoding-io.js";
+import { writeRemoteFile } from "./remote-files-core.js";
 import { bufferRecoveryKey, recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
 import { latestRecovery, loadRecovery, writeRecovery } from "./local-buffer-recovery.js";
 import { trackEditorChanges } from "./edit-core.js";
@@ -502,7 +503,7 @@ export const previewMethods = /** @type {any} */ ({
   /** @param {any} file @param {boolean|null} [writable] */
   editability(file, writable) {
     return previewEditability({
-      kind: filePreviewKind(file.rel), remote: Boolean(file.on), markdownSource: Boolean(this.mdCode),
+      kind: filePreviewKind(file.rel), remote: false, markdownSource: Boolean(this.mdCode),
       hasText: typeof this.text === "string" && !this.problem, truncated: Boolean(this.truncated),
       writable: writable === undefined ? this.writable : writable,
     });
@@ -513,7 +514,7 @@ export const previewMethods = /** @type {any} */ ({
     if (!file || file.untitled || !this.currentPreview(file, generation) || this.editability(file, null) !== "unchecked") {
       return false;
     }
-    const check = await exec("test", ["-w", `${file.root}/${file.rel}`]).catch(/** @returns {any} */ () => null);
+    const check = await execOn("test", ["-w", `${file.root}/${file.rel}`], { on: file.on }).catch(/** @returns {any} */ () => null);
     if (!this.currentPreview(file, generation) || this.editability(file, null) !== "unchecked") {
       return false;
     }
@@ -1162,7 +1163,7 @@ export const previewMethods = /** @type {any} */ ({
 
   startEdit(/** @type {any} */ cx, { auto = false, checkRecovery = true, recoveryOnly = false } = {}) {
     const file = this.file;
-    if (!file || file.on || (!file.untitled && checkRecovery && !recoveryOnly && this.editability(file) !== "editable")) {
+    if (!file || (!file.untitled && checkRecovery && !recoveryOnly && this.editability(file) !== "editable")) {
       return;
     }
     const disk = this.problem ? undefined : this.text;
@@ -1385,14 +1386,19 @@ export const previewMethods = /** @type {any} */ ({
           this.saveFailure(typed, choice.kind);
           return;
         }
-        const formatted = await this.formatForSave(file, typed, quiet || withoutFormatting);
+        const formatted = await this.formatForSave(file, typed, quiet || withoutFormatting, cx);
         const activeLine = trigger === "delay" && this.editorFocused
           ? lineAtOffset(typed, this.editor === editor && editor.value() === typed ? editor.selected_range().end : selection.end) : undefined;
         const options = this.saveTransformOptions();
         // The native editor inserts LF. Apply the default only before the file has line endings.
         const prepared = applyDefaultEol(formatted, saved, this.defaultEol);
         const next = saveTransform(prepared, { ...options, activeLine });
-        await writeEncoded(path, next, choice.expected, { from, to });
+        if (file.on) {
+          // The conflict check above compared the remote copy with the one read; the file goes over as bytes.
+          await writeRemoteFile((command, args) => execOn(command, args, { on: file.on }), path, encodeText(next, to));
+        } else {
+          await writeEncoded(path, next, choice.expected, { from, to });
+        }
         this.encoding = to;
         succeeded = true;
         logInfo(MOD, quiet ? "auto saved" : "saved", path);

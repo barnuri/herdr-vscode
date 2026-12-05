@@ -2,7 +2,7 @@ import {
   completionItems, completionParams, codeActionParams, codeActions, hoverModel, inlayHints,
   codeLenses, semanticTokens, signatureHelpItems, sourceFixKinds, hierarchyRows,
 } from "./lsp-feature-core.js";
-import { ghostTextState, insertGhostText, peekLocations, reviewDecorations } from "./editor-cap-core.js";
+import { ghostTextState, peekLocations, reviewDecorations } from "./editor-cap-core.js";
 
 export const ASSIGNED_LANGUAGE_COMMANDS = Object.freeze([
   "showCompletions", "showCompletionDetails", "completionSettings", "showSignatureHelp", "showHover",
@@ -100,11 +100,6 @@ export function preparedQuickFixRuntime(capability, problem, editor) {
     applyPreparedLanguageEdit(editor, actions[0]);
   }
   return actions;
-}
-
-export function preparedGhostEdit(text, selection, suggestion) {
-  const ghost = ghostTextState(text, suggestion);
-  return ghost.accepts ? insertGhostText(text, selection, ghost.suffix) : { text, selection: selection?.start ?? 0 };
 }
 
 export function preparedPeekRuntime(capability, rows) {

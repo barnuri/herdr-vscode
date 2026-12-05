@@ -4,30 +4,34 @@
 import { exec } from "herdr";
 import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
-  expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
+  expandLineSelection, insertLine, deleteDuplicateLines, reverseLines, transposeCharacters, deleteAllSide, duplicateSelection, transformWords,
+  trimTrailingWhitespace, expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
 } from "./edit-core.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import { logError, toast } from "./log.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
-import { partialEditor, partialPathCompletion } from "./blocked-features.js";
-import { formatEditCapability, markdownPathCompletion, partialFeatureWiring } from "./partial-feature-core.js";
+import { partialEditor } from "./blocked-features.js";
+import { formatEditCapability, partialFeatureWiring } from "./partial-feature-core.js";
+import { saveActionKinds } from "./lsp-feature-core.js";
 
 const MOD = "herdr-vscode-files";
 const TOAST_MS = 4000;
 const NO_FORMATTER = "Supported: prettier (JS, TS, JSON, CSS, HTML, Markdown, YAML), ruff or black (Python), gofmt (Go), rustfmt (Rust).";
+/** The language settings that pick a file's formatter and comment style. */
+const languageSettings = () => ({ defaultFormatter: getSetting("editor", "defaultFormatter", "auto"), associations: getSetting("files", "associations", {}) });
 
 /** @typedef {{ text: string, sel: { start: number, end: number }, rel: string, unit: string }} EditInput */
 /** @type {Record<string, (input: EditInput) => { text: string, start: number, end: number } | null>} */
 const TRANSFORMS = {
   toggleLineComment: ({ text, sel, rel }) => {
-    const { line, block } = commentTokensFor(rel);
+    const { line, block } = commentTokensFor(rel, languageSettings());
     if (line) {
       return toggleLineComment(text, sel, line);
     }
     return block ? toggleBlockComment(text, sel, block) : null;
   },
   toggleBlockComment: ({ text, sel, rel }) => {
-    const { block } = commentTokensFor(rel);
+    const { block } = commentTokensFor(rel, languageSettings());
     return block ? toggleBlockComment(text, sel, block) : null;
   },
   moveLinesUp: ({ text, sel }) => moveLines(text, sel, -1),
@@ -43,12 +47,25 @@ const TRANSFORMS = {
   transformToTitlecase: ({ text, sel }) => transformCase(text, sel, "title"),
   sortLinesAscending: ({ text, sel }) => sortLines(text, sel, false),
   sortLinesDescending: ({ text, sel }) => sortLines(text, sel, true),
+  expandLineSelection: ({ text, sel }) => expandLineSelection(text, sel),
+  insertLineBelow: ({ text, sel }) => insertLine(text, sel, 1),
+  insertLineAbove: ({ text, sel }) => insertLine(text, sel, -1),
+  deleteDuplicateLines: ({ text, sel }) => deleteDuplicateLines(text, sel),
+  reverseLines: ({ text, sel }) => reverseLines(text, sel),
+  transposeCharacters: ({ text, sel }) => transposeCharacters(text, sel),
+  deleteAllLeft: ({ text, sel }) => deleteAllSide(text, sel, -1),
+  deleteAllRight: ({ text, sel }) => deleteAllSide(text, sel, 1),
+  duplicateSelection: ({ text, sel }) => duplicateSelection(text, sel),
+  transformToSnakeCase: ({ text, sel }) => transformWords(text, sel, "snake"),
+  transformToKebabCase: ({ text, sel }) => transformWords(text, sel, "kebab"),
+  transformToCamelCase: ({ text, sel }) => transformWords(text, sel, "camel"),
+  trimTrailingWhitespace: ({ text, sel }) => trimTrailingWhitespace(text, sel),
 };
 const SELECTION_STEPS = { expandSelection, shrinkSelection };
 
 /** Runs the file's formatter on text: { status: "ok", text } | { status: "none" | "missing" } | { status: "error", error }. */
 async function formatText(/** @type {any} */ file, /** @type {string} */ text) {
-  const formatter = formatterFor(file.rel);
+  const formatter = formatterFor(file.rel, languageSettings());
   if (!formatter || file.on) {
     return { status: "none" };
   }
@@ -113,17 +130,6 @@ export const editMethods = {
       const result = formatEditCapability(partialEditor(), editor.value(), editor.selected_range());
       if (result) {
         this.applyEdit(editor.value(), result, cx);
-      }
-      return;
-    }
-    if (command === "completeMarkdownPath") {
-      const completion = partialFeatureWiring("MD-04", partialPathCompletion());
-      if (completion.render) {
-        const items = markdownPathCompletion(partialPathCompletion(), editor.value(), editor.selected_range());
-        if (items.length > 0) {
-          this.pathCompletions = items;
-          cx.notify();
-        }
       }
       return;
     }
@@ -210,20 +216,24 @@ export const editMethods = {
     });
   },
 
-  // files.formatOnSave: the text to write on ⌘S. Like VS Code, auto save (quiet) does not format.
-  // A missing formatter or an error keeps the text as it is.
-  /** @param {any} file @param {string} text @param {boolean} quiet */
-  async formatForSave(file, text, quiet) {
-    if (quiet || getSetting("files", "formatOnSave", false) !== true) {
+  // files.codeActionsOnSave runs first, then files.formatOnSave: the text to write on ⌘S. Like VS Code, auto save (quiet)
+  // runs neither. A missing formatter or an error keeps the text as it is.
+  /** @param {any} file @param {string} text @param {boolean} quiet @param {any} cx */
+  async formatForSave(file, text, quiet, cx) {
+    if (quiet) {
       return text;
     }
-    const out = await formatText(file, text);
+    const actioned = await this.lspSourceActionsForSave(cx, file, text, saveActionKinds(getSetting("files", "codeActionsOnSave", {})));
+    if (getSetting("files", "formatOnSave", false) !== true) {
+      return actioned;
+    }
+    const out = await formatText(file, actioned);
     if (out.status === "ok") {
       return /** @type {{ status: "ok", text: string }} */ (out).text;
     }
     if (out.status === "error") {
       formatToast(out, file.rel);
     }
-    return text;
+    return actioned;
   },
 };

@@ -187,8 +187,8 @@ export const TAB_ICONS = ["terminal", "play", "file-code", "bot", "cloud", "glob
 // that kind, and an address with neither is dropped.
 /** @param {Record<string, {color?: string, icon?: string}> | null | undefined} styles @param {string} address @param {"color"|"icon"} kind @param {string | undefined} value */
 export function setTabStyle(styles, address, kind, value) {
-  const next = { ...(styles ?? {}) };
-  const style = { ...(next[address] ?? {}) };
+  const next = { ...styles };
+  const style = { ...next[address] };
   if (value) {
     style[kind] = value;
   } else {

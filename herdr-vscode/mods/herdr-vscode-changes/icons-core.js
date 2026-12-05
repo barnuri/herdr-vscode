@@ -3,6 +3,12 @@
 
 export const ICON_DIR = "mods/herdr-vscode-icons/icons";
 
+// settings.json "icons.theme": "vscode-icons" draws the colored file icons; "plain" draws the mods' outline glyphs.
+/** @param {unknown} value @returns {"vscode-icons" | "plain"} */
+export function resolveIconTheme(value) {
+  return value === "plain" ? "plain" : "vscode-icons";
+}
+
 const PATH_RULE_DEPTH = 3;
 const LUMA_WEIGHTS = [0.299, 0.587, 0.114];
 const HEX_CHANNEL_OFFSETS = [0, 2, 4];

@@ -1,8 +1,16 @@
-import { readTextFile } from "herdr";
+import { pickFiles, readTextFile } from "herdr";
 import { filePreviewKind } from "./fileops-core.js";
 import { nativeFileTarget } from "./links-core.js";
 import { openPath } from "./links.js";
 import { featureEnabled } from "./settings.js";
+
+// File: Open File…: pick files, then open each one in a kept (non-preview) editor tab.
+export async function openFilePicker() {
+  const paths = await pickFiles({ prompt: "Open File", multiple: true });
+  for (const path of paths ?? []) {
+    await openPath(path, null, null, null, { keep: true });
+  }
+}
 
 /** @type {import('herdr').HandleLink} */
 export async function handleLink(click) {
