@@ -95,9 +95,9 @@ export function watchLinks(cx, everyMs = 300) {
   }, 100);
 }
 
-// Opens `abs` in the file editor at `line` and asks the Explorer to reveal it.
-/** @param {string} abs @param {number|null} [line] @param {number|null} [col] @param {string|null} [spaceId] */
-export async function openPath(abs, line = null, col = null, spaceId = null) {
+// Opens `abs` in the file editor at `line` and asks the Explorer to reveal it. `keep` pins the tab, not a preview.
+/** @param {string} abs @param {number|null} [line] @param {number|null} [col] @param {string|null} [spaceId] @param {{keep?: boolean}} [options] */
+export async function openPath(abs, line = null, col = null, spaceId = null, options = {}) {
   const space = spaces().find((candidate) => spaceId ? candidate.id === spaceId : candidate.active);
   if (!space) {
     return false;
@@ -109,7 +109,7 @@ export async function openPath(abs, line = null, col = null, spaceId = null) {
   if (top && spaces().some((candidate) => candidate.id === space.id && candidate.active) && cwd !== root && !cwd?.startsWith(`${root}/`)) {
     setActive({ path: root, name: baseName(root) }, "pick");
   }
-  const opened = await showInViewer(FILES_MOD, { root, on: null, rel, line, col }, baseName(rel), { space: space.id });
+  const opened = await showInViewer(FILES_MOD, { root, on: null, rel, line, col }, baseName(rel), { space: space.id, keep: options.keep });
   if (!opened) {
     return false;
   }

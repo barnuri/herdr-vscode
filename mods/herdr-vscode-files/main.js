@@ -22,6 +22,7 @@ import { languageRegistrations, preparedLanguageRuntime, preparedPeekRuntime } f
 import { preparedCommandRuntime } from "./blocked-feature-palettes.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
 import { encodingCommand } from "./encoding-core.js";
+import { openFilePicker } from "./link.js";
 
 class HerdrVscodeFiles extends View {
   static FOLLOW_MS = 400;
@@ -141,6 +142,10 @@ class HerdrVscodeFiles extends View {
     if (notebook?.commands.some((item) => item.id === command)) {
       /** @type {any} */ (this).preparedNotebookCommand = { command, at: Date.now() };
       cx.notify();
+      return;
+    }
+    if (command === "openFile") {
+      openFilePicker();
       return;
     }
     if (command === "edit") {
