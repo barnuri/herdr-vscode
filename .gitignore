@@ -36,6 +36,10 @@ mods/*/blocked-workbench-core.js
 */mods/*/blocked-workbench-core.js
 mods/*/browser-core.js
 */mods/*/browser-core.js
+mods/*/browser-favorites-core.js
+*/mods/*/browser-favorites-core.js
+mods/*/browser-stream-core.js
+*/mods/*/browser-stream-core.js
 mods/*/buffer-recovery-core.js
 */mods/*/buffer-recovery-core.js
 mods/*/caps-blocked-accessibility.js
@@ -292,6 +296,8 @@ mods/*/vm-scm.js
 */mods/*/vm-scm.js
 mods/*/vscode-syntax-core.js
 */mods/*/vscode-syntax-core.js
+mods/*/web-chrome-settings-core.js
+*/mods/*/web-chrome-settings-core.js
 mods/*/web-connection-core.js
 */mods/*/web-connection-core.js
 mods/*/web-editor-core.js
@@ -304,10 +310,14 @@ mods/*/web-mods-core.js
 */mods/*/web-mods-core.js
 mods/*/web-rpc-core.js
 */mods/*/web-rpc-core.js
+mods/*/web-search-settings-core.js
+*/mods/*/web-search-settings-core.js
 mods/*/web-shell-core.js
 */mods/*/web-shell-core.js
 mods/*/web-terminal-core.js
 */mods/*/web-terminal-core.js
+mods/*/web-theme-core.js
+*/mods/*/web-theme-core.js
 mods/*/web-view-models.js
 */mods/*/web-view-models.js
 mods/*/web-views-core.js

@@ -10,6 +10,8 @@
 // plain value says too little) and docRow (consecutive
 // entries with the same docRow share one table row that uses the first entry's text).
 
+import { FAVORITES_SEED } from "./browser-favorites-core.js";
+
 /**
  * @typedef {{
  *   section: string, key: string, type: "boolean" | "number" | "string" | "enum" | "array" | "object",
@@ -53,6 +55,7 @@ export const SECTION_TITLES = Object.freeze({
   window: "Window",
   diffEditor: "Diff Editor",
   icons: "Icons",
+  browser: "Web Browser",
 });
 
 const IMPORTED = "Imported from VS Code; not applied (gpui's editor has no such options)";
@@ -233,6 +236,8 @@ export const SETTINGS = Object.freeze([
   { section: "polling", key: "outputMs", type: "number", default: 2000, min: 500, max: 300000, step: 500, description: "Output log refresh interval in milliseconds" },
   { section: "polling", key: "appearanceMs", type: "number", default: 3000, min: 500, max: 300000, step: 500, description: "macOS appearance detection interval in milliseconds" },
   { section: "polling", key: "linksMs", type: "number", default: 300, min: 100, max: 30000, step: 100, description: "File-link existence check interval in milliseconds" },
+  { section: "browser", key: "enabled", type: "boolean", default: true, description: "Web Browser: stream a Chromium browser in the web workbench. Off closes active browser sessions" },
+  { section: "browser", key: "favPages", type: "array", default: FAVORITES_SEED, hidden: true, docDefault: "3 starter favorites", description: "Browser favorites `{id, name, url}`. Edited in the Browser view, not in the Settings editor; a direct edit of settings.json counts as an external change" },
   { section: "diffEditor", key: "ignoreTrimWhitespace", type: "boolean", default: false, description: "Diffs hide leading/trailing whitespace changes (¶ button in the diff header); hunk staging is off while on" },
   { section: "window", key: "title", type: "string", default: "", description: "Native window title template. Use VS Code variables like `${activeEditorShort}`, `${separator}`, and `${rootName}`. Empty uses the Herdr default." },
   { section: "window", key: "titleSeparator", type: "string", default: null, docDefault: "`\" — \"` on macOS, `\" - \"` elsewhere", description: "Text for `${separator}` between nonempty parts of the window title" },

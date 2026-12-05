@@ -39,6 +39,32 @@ export const ICON_SAMPLES = Object.freeze([
   ["main.ts", false], ["main.spec.ts", false], ["Dockerfile", false],
 ]);
 
+// Web activity button ids whose app id differs: the web "changes" button is the app's "scm" view, and so on.
+const WEB_TO_APP_ACTIVITY = Object.freeze({ changes: "scm", graph: "history", pending: "ext-pending", updates: "ext-updates" });
+
+/**
+ * Activity buttons in activity.order, without activity.hidden. An id missing from activity.order keeps its
+ * built-in position after the ordered ids. Hidden and order use the app ids (ext-pending, scm, history).
+ * @param {readonly string[]} ids web button ids in built-in order
+ * @param {{ order?: unknown, hidden?: unknown }} prefs the activity section of the settings
+ * @returns {string[]}
+ */
+export function orderActivity(ids, prefs) {
+  const order = Array.isArray(prefs.order) ? prefs.order : [];
+  const hidden = new Set(Array.isArray(prefs.hidden) ? prefs.hidden : []);
+  const appId = (/** @type {string} */ id) => WEB_TO_APP_ACTIVITY[/** @type {keyof typeof WEB_TO_APP_ACTIVITY} */ (id)] ?? id;
+  const position = (/** @type {string} */ id) => {
+    const index = order.indexOf(appId(id));
+    return index === -1 ? order.length + ids.indexOf(id) : index;
+  };
+  return ids.filter((id) => !hidden.has(appId(id))).toSorted((left, right) => position(left) - position(right));
+}
+
+/** @param {import("./host.js").Host} host */
+export function activityPrefs(host) {
+  return { order: host.settings.get("activity", "order", []), hidden: host.settings.get("activity", "hidden", []) };
+}
+
 const BADGE_MAX = 999;
 const GIT_STATUS_KEY = "herdr-vscode.git";
 const CI_KEY = "herdr-vscode.ci.summary";
@@ -122,6 +148,25 @@ export function titlebarModel(host) {
   };
 }
 
+/**
+ * Bottom panel layout from the panel and terminal settings: height in px, and the terminal list side and width.
+ * terminal.scope is not returned: TerminalInfo carries no space, so the web cannot filter by space.
+ * @param {import("./host.js").Host} host
+ */
+export function panelLayoutModel(host) {
+  const side = host.settings.get("terminal", "tabs.location", "left") === "right" ? "right" : "left";
+  return {
+    height: clampedNumber(host.settings.get("panel", "height", 260), 80, 2000, 260),
+    terminalTabs: { location: side, width: clampedNumber(host.settings.get("terminal", "tabs.width", 170), 40, 600, 170) },
+  };
+}
+
+/** @param {unknown} value @param {number} min @param {number} max @param {number} fallback */
+function clampedNumber(value, min, max, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+}
+
 /** @param {import("./host.js").Host} host */
 export async function panelModel(host) {
   const roots = /** @type {Array<{ name: string, path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
@@ -144,6 +189,7 @@ export async function panelModel(host) {
     ports: parsePorts(portResult?.stdout).filter((port) => portVisible(visible, { ...port, pid: port.pid ?? 0, cmd: port.cmd ?? "" })),
     outputChannel,
     output: channelLines(typeof outputResult === "string" ? outputResult : "", outputChannel, OUTPUT_MAX_LINES),
+    ...panelLayoutModel(host),
   };
 }
 
