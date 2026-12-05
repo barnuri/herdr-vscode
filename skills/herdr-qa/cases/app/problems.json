@@ -51,7 +51,7 @@
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
-        "scripts/app-click.sh 135 712",
+        "scripts/app-click.sh 208 712",
         "sleep 1",
         "scripts/app-shot.sh app-prb-03"
       ],

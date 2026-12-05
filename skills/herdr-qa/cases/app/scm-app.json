@@ -95,7 +95,8 @@
       "expect": "Changes show as a folder tree (src › util.js).",
       "judge": "pass if so, else fail",
       "cleanup": [
-        "scripts/app-do.sh herdr-vscode-changes.viewAsList"
+        "scripts/app-do.sh herdr-vscode-changes.viewAsList",
+        "node -e 'const fs=require(\"node:fs\"),f=process.env.HOME+\"/.config/herdr-vscode/settings.json\",s=JSON.parse(fs.readFileSync(f,\"utf8\"));s.scm={...s.scm,view:\"flat\"};fs.writeFileSync(f,JSON.stringify(s,null,2)+\"\\n\")'"
       ]
     },
     {

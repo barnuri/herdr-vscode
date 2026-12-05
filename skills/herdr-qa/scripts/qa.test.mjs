@@ -150,3 +150,10 @@ test("empty-editor setup closes tabs with a selector that matches one element", 
     }
   }
 });
+
+test("app-scm-05 cleanup restores scm.view to flat, and app-prb-03 clicks the status bar counts", () => {
+  const scm = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", "scm-app.json"), "utf8")).cases.find((item) => item.id === "app-scm-05");
+  assert.ok(scm.cleanup.some((line) => line.includes('view:"flat"')), "app-scm-05 cleanup does not set scm.view to flat");
+  const prb = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", "problems.json"), "utf8")).cases.find((item) => item.id === "app-prb-03");
+  assert.ok(prb.steps.includes("scripts/app-click.sh 208 712"), "app-prb-03 does not click the status bar counts at 208 712");
+});
