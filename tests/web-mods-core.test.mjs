@@ -1,7 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
-import { activityModel, EMPTY_SHORTCUTS, ICON_SAMPLES, panelModel, panelViewTabs, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
+import { activityModel, changesLabel, EMPTY_SHORTCUTS, ICON_SAMPLES, panelModel, panelViewTabs, runWebAction, statusModel, titlebarModel } from "../shared/web-mods-core.js";
+
+test("status change label shows clean only for a known zero", () => {
+  assert.equal(changesLabel(0), "clean");
+  assert.equal(changesLabel(null), null);
+  assert.equal(changesLabel(undefined), null);
+  assert.equal(changesLabel(4), "4 changes");
+  assert.equal(changesLabel(1), "1 change");
+});
+
+test("status model falls back to live git state when the app shared key is missing", () => {
+  const host = createFakeHost({ shared: { "herdr-vscode.workspace": { name: "one", roots: [{ name: "one", path: "/one" }] } } });
+  assert.equal(statusModel(host).changed, null);
+  assert.equal(statusModel(host).branch, null);
+  const live = statusModel(host, { branch: "main", ahead: 0, behind: 0, changed: 4 });
+  assert.equal(live.branch, "main");
+  assert.equal(changesLabel(live.changed), "4 changes");
+  const appWins = createFakeHost({ shared: { "herdr-vscode.workspace": { roots: [{ path: "/one" }] }, "herdr-vscode.git": { "/one": { branch: "dev", changed: 1 } } } });
+  assert.equal(statusModel(appWins, { branch: "main", changed: 4 }).branch, "dev");
+});
 
 test("panel view tabs list every view once", () => {
   const ids = panelViewTabs().map(([id]) => id);

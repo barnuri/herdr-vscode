@@ -64,22 +64,40 @@ export function activityModel(host) {
   };
 }
 
-/** @param {import("./host.js").Host} host */
-export function statusModel(host) {
+/**
+ * Change count label for the status bar: null while the count is unknown, "clean" for 0, else "N changes".
+ * @param {number | null | undefined} changed
+ */
+export function changesLabel(changed) {
+  if (changed === null || changed === undefined || !Number.isFinite(Number(changed))) {
+    return null;
+  }
+  const count = Number(changed);
+  if (count === 0) {
+    return "clean";
+  }
+  return `${count} ${count === 1 ? "change" : "changes"}`;
+}
+
+/**
+ * @param {import("./host.js").Host} host
+ * @param {{ branch?: string | null, ahead?: number, behind?: number, changed?: number } | null} [live] git state read by the web client when the app has not written GIT_STATUS_KEY
+ */
+export function statusModel(host, live = null) {
   const roots = /** @type {Array<{ name?: string, path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, any>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
   const ci = /** @type {Record<string, any>} */ (host.shared.get(CI_KEY) ?? {});
   const checks = /** @type {Record<string, any>} */ ({ ...host.shared.get(CHECKS_KEY), ...host.shared.get(LSP_KEY) });
   const problems = countProblems(workspaceProblems(roots, git, ci), checks);
   const root = roots[0];
-  const repo = root ? git[root.path] : null;
+  const repo = root ? (git[root.path] ?? live) : null;
   const ports = Number(host.shared.get("herdr-vscode.ports") ?? 0) || 0;
   return {
     folder: root?.name ?? null,
     branch: repo?.branch ?? null,
     ahead: Number(repo?.ahead ?? 0) || 0,
     behind: Number(repo?.behind ?? 0) || 0,
-    changed: Number(repo?.changed ?? 0) || 0,
+    changed: repo?.changed === undefined || repo?.changed === null ? null : Number(repo.changed) || 0,
     errors: problems.errors,
     warnings: problems.warnings,
     ports,
