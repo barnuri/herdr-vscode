@@ -3,7 +3,6 @@
 
 const TYPE_CHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "types", "tsc"];
 const LINT_SCRIPTS = ["lint:check", "lint"];
-export const CHECK_SCRIPTS = [...TYPE_CHECK_SCRIPTS, ...LINT_SCRIPTS];
 
 // oxlint-disable-next-line no-control-regex -- matches the ANSI escape byte on purpose
 const ANSI_ESCAPE = /\x1b\[[0-9;]*[A-Za-z]/g;
