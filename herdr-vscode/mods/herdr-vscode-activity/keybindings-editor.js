@@ -30,6 +30,9 @@ const MOD_FILE = "mod.json";
 // Prints the folder name of every installed mod with a mod.json.
 const LIST_SCRIPT = 'for d in "$1"/*/; do if [ -f "$d$2" ]; then basename "$d"; fi; done; exit 0';
 
+/** @param {{action: string, keys: string | null, when: string | null} | undefined} row @param {number} index The virtual list key and the row element id: they must match. */
+const rowKey = (row, index) => `kb-row-${index}-${row?.action}|${row?.keys}|${row?.when}`;
+
 /** @param {string} label @param {number} width */
 const heading = (label, width) => div().w(width).flex_none().child(label);
 
@@ -135,7 +138,7 @@ export const keybindingsEditorMethods = {
 
   /** @param {any} t @param {import("./keybindings-core.js").ShortcutRow} row @param {boolean} mac @param {number} index */
   shortcutRow(t, row, mac, index) {
-    return h_flex().id(`kb-row-${index}-${row.action}-${row.keys}`).cursor_pointer().on_click((/** @type {any} */ _e, /** @type {any} */ cx) => this.startKeyEdit(row, cx)).w_full().h(ROW_HEIGHT).px(16).gap(8).items_center().hover((/** @type {any} */ style) => style.bg(t.hover))
+    return h_flex().id(rowKey(row, index)).cursor_pointer().w_full().h(ROW_HEIGHT).px(16).gap(8).items_center().hover((/** @type {any} */ style) => style.bg(t.hover))
       .tooltip(`${row.action}${row.words ? `\n${row.words}` : ""}\nClick to change the key (writes keys.json)`)
       .child(h_flex().flex_1().min_w(0).gap(8).items_center()
         .child(div().flex_none().max_w(360).truncate().text_color(t.foreground).child(cell(row.title)))
@@ -166,8 +169,14 @@ export const keybindingsEditorMethods = {
       .child(h_flex().flex_none().h(ROW_HEIGHT).px(16).gap(8).items_center().border_b_1().border_color(t.border).text_size(TEXT.caption).font_semibold().text_color(t.muted)
         .child(div().flex_1().child("Command")).child(heading("Keybinding", KEY_COLUMN)).child(heading("When", WHEN_COLUMN)).child(heading("Source", SOURCE_COLUMN)))
       .child(div().id("kb-rows").flex_1().min_h(0).relative()
-        .child(v_virtual_list(listId, rows.length, ROW_HEIGHT, (index) => `${rows[index]?.action}|${rows[index]?.keys}|${rows[index]?.when}|${index}`,
-          (range) => rows.slice(range.start, range.end).map((row, offset) => this.shortcutRow(t, row, mac, range.start + offset))).size_full())
+        .child(v_virtual_list(listId, rows.length, ROW_HEIGHT, (index) => rowKey(rows[index], index),
+          (range) => rows.slice(range.start, range.end).map((row, offset) => this.shortcutRow(t, row, mac, range.start + offset)))
+          .on_item_click((/** @type {string} */ key, /** @type {any} */ cx) => {
+            const row = rows.find((candidate, index) => rowKey(candidate, index) === key);
+            if (row) {
+              this.startKeyEdit(row, cx);
+            }
+          }).size_full())
         .child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0()));
   },
 };
