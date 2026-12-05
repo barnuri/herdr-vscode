@@ -312,18 +312,6 @@ class HerdrVscodeActivity extends View {
     if (command === "newterm") {
       this.panelView("terminal", "herdr-vscode-panel.new", cx);
     }
-    if (command === "runfile") {
-      this.panelView("terminal", "herdr-vscode-panel.runFile", cx);
-    }
-    if (command === "clearterm") {
-      this.panelView("terminal", "herdr-vscode-panel.clear", cx);
-    }
-    if (command === "recentcmd") {
-      this.panelView("terminal", "herdr-vscode-panel.recent", cx);
-    }
-    if (command === "recentdir") {
-      this.panelView("terminal", "herdr-vscode-panel.recentDir", cx);
-    }
   }
 
   // TH-02: with window.autoDetectColorScheme on, switch to the preferred light or dark theme when

@@ -3,6 +3,7 @@
   "title": "Status bar",
   "palette": [
     { "title": "Change Language Mode", "command": "herdr-vscode-status.changeLanguageMode", "args": {}, "words": "editor language mode syntax" },
+    { "title": "Select Indentation", "command": "herdr-vscode-status.selectIndentation", "args": {}, "words": "editor indentation select spaces tabs tab size" },
     { "title": "Indent Using Spaces", "command": "herdr-vscode-status.indentUsingSpaces", "args": {}, "words": "editor indentation spaces tab size" },
     { "title": "Indent Using Tabs", "command": "herdr-vscode-status.indentUsingTabs", "args": {}, "words": "editor indentation tabs tab size" },
     { "title": "Change Tab Display Size", "command": "herdr-vscode-status.changeTabDisplaySize", "args": {}, "words": "editor indentation tab size" },
