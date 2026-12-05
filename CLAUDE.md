@@ -100,7 +100,8 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `find.caseSensitive`, `find.word`, `find.regex` | `false` | File find bar (⌘F): match case, whole word, regular expression |
 | `graph.allBranches` | `true` | Git History: all branches (`false`: current branch) |
 | `ci.filter` | `"all"` | CI / CD: run filter |
-| `ci.mine` | `true` | CI / CD: only my runs |
+| `ci.mine` | `true` | CI / CD: only the current branch's runs |
+| `ci.onlyMe` | `false` | CI / CD: only runs started by the signed-in GitHub or GitLab account |
 | `panel.view` | `"terminal"` | Bottom panel tab: `"problems"`, `"terminal"`, `"ports"` or `"output"` |
 | `panel.outputChannel` | `"git"` | Output tab channel: `"git"`, `"all"` or `"web"` |
 | `panel.visible` | `true` | Bottom panel shown (⌘J / ⌃` toggle it) |

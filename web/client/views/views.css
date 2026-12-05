@@ -137,3 +137,7 @@
 .graph-tool-name { width: 100%; margin-top: 8px; }
 .graph-confirm { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 .graph-compare { margin: 8px 0; padding-top: 6px; border-top: 1px solid var(--border); }
+.ci-dispatch { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.ci-dispatch-ref { flex: 1 1 100%; }
+.view-notice { padding: 6px 10px; color: var(--accent); }
+.ci-retry, .ci-cancel { margin: 6px 6px 0 0; }
