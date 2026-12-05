@@ -1,3 +1,4 @@
+import { parseBrowserHandoff } from "/shared/browser-favorites-core.js";
 import activity from "./activity.js";
 import * as browser from "./browser.js";
 import connection from "./connection.js";
@@ -28,9 +29,42 @@ const rendererMount = (render) => async (element, ctx) => render({
   mount: (node) => element.replaceChildren(node),
 });
 
+// An ID that no favorite can have (favorite IDs are lowercase letters, digits and hyphens): the Browser
+// opens a blank tab with its "no longer exists" notice. It stands for a favorite ID that is malformed.
+const UNKNOWN_FAVORITE_ID = "!";
+let pendingHandoff = null;
+
+// Reads the Browser handoff `#view=browser&favorite=<id>` from a location hash and keeps it for the next
+// Browser mount. A hash for another view, or without a favorite, keeps nothing. The shell calls this
+// before it rewrites the fragment: setRoute drops the favorite.
+export function captureBrowserHandoff(hash) {
+  pendingHandoff = null;
+  const text = String(hash ?? "");
+  if (!/(?:^|#|&)view=browser(?:&|$)/u.test(text) || !/(?:^|#|&)favorite=/u.test(text)) { return; }
+  const parsed = parseBrowserHandoff(text);
+  pendingHandoff = parsed.ok ? parsed.favoriteId : UNKNOWN_FAVORITE_ID;
+}
+
+// The Browser mount takes the captured favorite ID once: a second call returns null.
+export function takeBrowserHandoff() {
+  const favoriteId = pendingHandoff;
+  pendingHandoff = null;
+  return favoriteId;
+}
+
+// The Browser sets its own class on the container (the editor body) and its disposer clears it: the mount
+// restores the class so the next view in that body keeps its layout.
 const browserMount = (element, ctx) => {
-  browser.browserView({ container: element, onTitle: ctx.onTitle });
-  return () => element.replaceChildren();
+  const favoriteId = takeBrowserHandoff();
+  const className = element.className;
+  const disposeBrowser = browser.browserView({ container: element, favoriteId, onTitle: ctx.onTitle });
+  // The favorite is consumed: the route goes back to plain #view=browser, so a reload does not open it again.
+  if (favoriteId !== null) { ctx.setRoute?.("browser"); }
+  return () => {
+    disposeBrowser();
+    element.className = className;
+    element.replaceChildren();
+  };
 };
 
 const objectMount = (view) => (element, ctx) => view.mount(element, {

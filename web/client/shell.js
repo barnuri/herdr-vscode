@@ -8,7 +8,7 @@ import { LAYOUT_THEME, overrideCssVars, pickThemeName, themeFromCssVars, xtermTh
 import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shared/untitled-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon, setIconThemeSource } from "./icons.js";
-import { viewById as indexedViewById } from "./views/index.js";
+import { captureBrowserHandoff, viewById as indexedViewById } from "./views/index.js";
 import { mountKeyboardShortcuts } from "./views/quick-open.js";
 import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
 
@@ -274,6 +274,7 @@ function context(extra = {}) {
     openFile,
     closeTab,
     openView,
+    setRoute,
     openEditor: (id, tab) => {
       const view = viewById(id);
       if (view) { openEditor(view, tab); }
@@ -667,6 +668,7 @@ window.addEventListener("keydown", (event) => {
   }
 }, true);
 window.addEventListener("hashchange", () => {
+  captureBrowserHandoff(location.hash);
   const id = routeView();
   if (id) { openView(id, { restore: true }); }
 });
@@ -710,6 +712,8 @@ element("statusbar").addEventListener("click", (event) => {
   if (action === "model" || action === "sessions" || action === "tools" || action === "review") { void agentCommand(action); }
 });
 
+// Keep #view=browser&favorite=<id> for the Browser mount, which takes it once.
+captureBrowserHandoff(location.hash);
 const initialView = routeView();
 const initialViewDef = initialView ? viewById(initialView) : null;
 if (initialViewDef?.area === "editor") {
