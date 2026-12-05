@@ -9,7 +9,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/fixture-port.sh start",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-shot.sh panel-before",
+        "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
         "scripts/fixture-port.sh port",
@@ -30,6 +31,7 @@
       "expect": "The Ports tab shows a table of ports with their process, and a row for the port that `fixture-port.sh port` printed (process node, 127.0.0.1).",
       "judge": "pass if rows show and the fixture port is one of them, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"
       ]
     },
@@ -41,7 +43,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/fixture-port.sh start",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-shot.sh panel-before",
+        "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
         "scripts/fixture-port.sh port",
@@ -62,6 +65,7 @@
       "expect": "The number next to 'Ports' equals the row count (scroll if needed). The fixture port that `fixture-port.sh port` printed is one of the rows.",
       "judge": "pass if they match, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"
       ]
     },
@@ -73,7 +77,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/fixture-port.sh start",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-shot.sh panel-before",
+        "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
         "scripts/fixture-port.sh stop",
@@ -96,6 +101,7 @@
       "expect": "The new port that `fixture-port.sh port` printed shows within 4 s (process node). The run owns the listener: nothing is typed into a terminal.",
       "judge": "pass if the new port shows, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"
       ]
     },
@@ -107,7 +113,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/fixture-port.sh start",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-shot.sh panel-before",
+        "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
         "scripts/fixture-port.sh port",
@@ -142,6 +149,7 @@
       "expect": "The first shot (app-prt-04-before) lists the port that `fixture-port.sh port` printed. After `fixture-port.sh stop` the last shot no longer lists it.",
       "judge": "pass if the port is listed before and not listed after, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/fixture-port.sh start",
         "scripts/app-key.sh escape"
       ]
@@ -154,7 +162,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/fixture-port.sh start",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-shot.sh panel-before",
+        "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
         "scripts/fixture-port.sh port",
@@ -175,6 +184,7 @@
       "expect": "Each row names its process. The fixture port that `fixture-port.sh port` printed names `node`.",
       "judge": "pass if so, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"
       ]
     },
@@ -208,7 +218,8 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/fixture-port.sh start",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-shot.sh panel-before",
+        "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
         "scripts/fixture-port.sh port",
@@ -229,6 +240,7 @@
       "expect": "The status bar port icon count equals the Ports tab count. The fixture port that `fixture-port.sh port` printed is one of the rows.",
       "judge": "pass if equal, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"
       ]
     },

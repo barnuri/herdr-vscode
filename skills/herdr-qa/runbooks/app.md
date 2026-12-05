@@ -44,6 +44,13 @@ The Output view reads `~/Library/Logs/herdr-vscode/herdr-vscode.log` and has no 
 - Never start another listener, never type into a terminal to start one, and never kill a process by port.
 - `app-prt-04` stops the listener and restarts it in its cleanup. If a case was interrupted, run `scripts/fixture-port.sh start` (it does nothing when the listener runs).
 
+## Bottom panel height
+
+The user's bottom panel can be as short as 103 px (`panel.height` in `~/.config/herdr-vscode/settings.json`, kept from the last drag). Then Ports shows one row and Problems shows only its first group row, so a case that reads either table sees no fixture port and no bad.json. This is the panel size, not a product bug: at 300 px and more both tables show their rows and the Problems group lists bad.json.
+
+- `scripts/app-panel-size.sh grow [PX]` saves the height once, then resizes the bottom panel to PX (200 to 600, default 360). The Ports cases grow it to 520 px.
+- `scripts/app-panel-size.sh restore` resizes back to the saved height. Every case that grows the panel restores it in its cleanup. After an interrupted run, run `restore` before `app-space.sh close`.
+
 ## Projects and Pending Repos sources
 
 Both views scan the user's real folders by default (Projects: the globs in `projects.json`, Pending Repos: `~/code`). The `app-prj` and `app-pen` cases read only fixture data.
