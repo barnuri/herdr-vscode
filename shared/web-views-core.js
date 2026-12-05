@@ -1,5 +1,6 @@
 import { grepArgs, parseGrep } from "./search-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles, rankFiles } from "./quickopen-core.js";
+import { AUTOSAVE_AFTER_DELAY, AUTOSAVE_DELAY_MS, AUTOSAVE_ON_FOCUS_CHANGE, autoSaveMode } from "./fileops-core.js";
 
 const WORKSPACE_KEY = "herdr-vscode.workspace";
 const ACTIVE_KEY = "herdr-vscode.active";
@@ -102,6 +103,23 @@ export function fileViewKey(state) {
 
 export function fileEditorText(state) {
   return state.loading ? "Loading…" : state.text;
+}
+
+/**
+ * Delay in ms before the web Auto Save timer writes an edit, or null when the mode does not save on a timer.
+ * @param {unknown} mode files.autoSave
+ * @param {unknown} delay files.autoSaveDelay
+ */
+export function autoSaveTimerDelay(mode, delay) {
+  if (autoSaveMode(mode) !== AUTOSAVE_AFTER_DELAY) {
+    return null;
+  }
+  return typeof delay === "number" && Number.isFinite(delay) && delay >= 0 ? delay : AUTOSAVE_DELAY_MS;
+}
+
+/** @param {unknown} mode files.autoSave */
+export function autoSaveOnBlur(mode) {
+  return autoSaveMode(mode) === AUTOSAVE_ON_FOCUS_CHANGE;
 }
 
 export function createFilesVm(host) {

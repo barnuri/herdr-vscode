@@ -1,4 +1,4 @@
-import { createFilesVm, fileEditorText, fileViewKey } from "/shared/web-views-core.js";
+import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, fileEditorText, fileViewKey } from "/shared/web-views-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -13,10 +13,34 @@ export function mountFiles(element, context) {
   element.append(root);
   let editor = null;
 
-  const save = async () => {
+  const save = async ({ quiet = false } = {}) => {
+    cancelAutoSave();
     const saved = await vm.save();
-    if (saved) {
+    if (saved && !quiet) {
       context.host.notify({ title: "File saved", body: vm.state.file.rel || vm.state.file.path });
+    }
+  };
+
+  // Auto Save: files.autoSave "afterDelay" writes files.autoSaveDelay ms after the last edit, and
+  // "onFocusChange" writes when the editor loses focus. Both call the same save path as Cmd+S.
+  let autoSaveTimer = null;
+  const cancelAutoSave = () => {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+  };
+  const autoSaveSetting = (key, fallback) => context.host.settings.get("files", key, fallback);
+  const autoSaveLater = () => {
+    cancelAutoSave();
+    const delay = autoSaveTimerDelay(autoSaveSetting("autoSave", "afterDelay"), autoSaveSetting("autoSaveDelay", 1000));
+    if (delay !== null) {
+      autoSaveTimer = setTimeout(() => {
+        autoSaveTimer = null;
+        if (vm.state.saving) {
+          autoSaveLater();
+        } else if (vm.state.dirty) {
+          void save({ quiet: true });
+        }
+      }, delay);
     }
   };
 
@@ -83,7 +107,15 @@ export function mountFiles(element, context) {
     editor.setAttribute("aria-label", `Edit ${state.file.rel || state.file.path}`);
     editor.disabled = state.loading;
     editor.spellcheck = false;
-    editor.addEventListener("input", () => vm.edit(editor.value));
+    editor.addEventListener("input", () => {
+      vm.edit(editor.value);
+      autoSaveLater();
+    });
+    editor.addEventListener("blur", () => {
+      if (autoSaveOnBlur(autoSaveSetting("autoSave", "afterDelay")) && vm.state.dirty) {
+        void save({ quiet: true });
+      }
+    });
     editor.addEventListener("keydown", (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -132,6 +164,7 @@ export function mountFiles(element, context) {
   context.files.mount = (file) => vm.open(file, context.tabs.draft(file.id));
   return () => {
     unsubscribe();
+    cancelAutoSave();
     delete context.files.mount;
   };
 }

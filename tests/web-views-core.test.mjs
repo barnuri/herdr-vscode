@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey } from "../shared/web-views-core.js";
+import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey } from "../shared/web-views-core.js";
 import { createFakeHost } from "./fake-host.mjs";
 
 const root = { name: "repo", path: "/repo", on: null };
@@ -160,4 +160,17 @@ test("a diff open adds one diff tab per repo, path and side, and keeps file tabs
   vm.open(diffTab({ repo: "/repo", path: "src/util.js" }));
   assert.deepEqual(vm.state.tabs.map((tab) => tab.id), [file.id, index.id, work.id]);
   assert.equal(vm.state.active, work.id);
+});
+
+test("web auto save writes after files.autoSaveDelay for afterDelay only (X-ed-2)", () => {
+  assert.equal(autoSaveTimerDelay(undefined, 1000), 1000);
+  assert.equal(autoSaveTimerDelay("afterDelay", 1000), 1000);
+  assert.equal(autoSaveTimerDelay("afterDelay", 250), 250);
+  assert.equal(autoSaveTimerDelay("afterDelay", undefined), 1000);
+  assert.equal(autoSaveTimerDelay("afterDelay", -5), 1000);
+  assert.equal(autoSaveTimerDelay("onFocusChange", 1000), null);
+  assert.equal(autoSaveTimerDelay("off", 1000), null);
+  assert.equal(autoSaveOnBlur("onFocusChange"), true);
+  assert.equal(autoSaveOnBlur("afterDelay"), false);
+  assert.equal(autoSaveOnBlur("off"), false);
 });
