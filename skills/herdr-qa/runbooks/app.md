@@ -1,7 +1,7 @@
 # Native QA
 
 Run in the user's running Herdr app. The run opens ONE space of its own (`qa-<id>`, on `$QA_FIXTURE/one`) and a fixture workspace. Drive only that space. Never select, type into or close another space, terminal or file.
-`scripts/app-space.sh open` saves the active space, the layout theme and both settings files (`~/.config/herdr-vscode/settings.json`, `~/.config/herdr-app/settings.json`) before it makes the space. `scripts/app-space.sh close` restores them and selects the saved space again.
+`scripts/app-space.sh open` saves the active space, the layout theme, both settings files (`~/.config/herdr-vscode/settings.json`, `~/.config/herdr-app/settings.json`) and the Output log (`~/Library/Logs/herdr-vscode/herdr-vscode.log`) before it makes the space. It then replaces the Output log with `$QA_FIXTURE/output.log`. `scripts/app-space.sh close` restores them and selects the saved space again. The Output log gets the saved lines back, followed by any line the app appended during the run.
 
 ## Set up
 
@@ -16,6 +16,15 @@ Run in the user's running Herdr app. The run opens ONE space of its own (`qa-<id
 | 7 | Follow **Workspace actions** for `open`. | The last screenshot shows `qa (Workspace)`, `one` and `two`. |
 
 Continue with **Run cases** in `SKILL.md`. Never start, quit or restart Herdr. Never send input to a terminal the run did not create.
+
+## Output log
+
+The Output view reads `~/Library/Logs/herdr-vscode/herdr-vscode.log` and has no path setting. `fixture-create.sh` writes `$QA_FIXTURE/output.log` (80 lines dated `2000-01-01`, each with `qa-fixture-log`, even lines are Git channel lines). `app-space.sh open` installs it as that log, so the Output cases read no user line.
+
+- Every Output case runs `scripts/app-output-log.sh check` in its setup. `FAIL` means the log is not the fixture log: record `blocked` and do not open the Output tab.
+- A line dated today was appended by the app during the run and is part of the result. A line dated before the run without `qa-fixture-log` is a user line: record `blocked` and keep that text out of the evidence.
+- Never select the **Web server** channel. It reads the real `~/Library/Logs/herdr-vscode-web.log`, which is not swapped.
+- `scripts/app-output-log.sh lines` prints the log's line count, for before and after evidence.
 
 ## Missing dependencies
 
@@ -49,7 +58,7 @@ A black screenshot or Accessibility failure is a blocked case, not a product fai
 
 1. Cancel the run's open folder panel, if any. Check `app-panel.js count` prints `0`.
 2. Run `scripts/app-workspace.sh close` if the fixture workspace is open. Follow **Workspace actions** and check the title.
-3. Run `scripts/app-space.sh close`. Check it prints `OK space … closed, restored …, shown …`. It closes only the run's space, restores the changed settings files and the layout theme, and selects the space that was active at `open`.
+3. Run `scripts/app-space.sh close`. Check it prints `OK space … closed, restored …, shown …`. It closes only the run's space, restores the changed settings files, the Output log and the layout theme, and selects the space that was active at `open`.
 4. Run `scripts/fixture-reset.sh --remove`. Check `test ! -e "$QA_FIXTURE"`.
 
 If a clean-up line prints `FAIL`:

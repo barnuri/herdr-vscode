@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # fixture-create.sh: make the disposable QA workspace. Never touches real work files.
 # Layout: $QA_FIXTURE/one (git repo with staged, modified, deleted and untracked files),
-#         $QA_FIXTURE/two (git repo), $QA_FIXTURE/qa.code-workspace (both folders).
+#         $QA_FIXTURE/two (git repo), $QA_FIXTURE/qa.code-workspace (both folders),
+#         $QA_FIXTURE/output.log (the Output view's fixture log, see app-output-log.sh).
 set -u
 . "$(dirname "$0")/lib.sh"
 
@@ -99,6 +100,18 @@ sys.argv[0] = "repo_pending_audit.py"
 runpy.run_path("$PENDING_AUDIT", run_name="__main__")
 EOF
 chmod +x "$QA_FIXTURE/audit.py"
+
+# Fixture Output log. app-space.sh open installs it as the log the Output view reads, so the Output cases
+# never show the user's log. Dated 2000-01-01 (older than any real line); every line has the qa-fixture-log marker.
+# Even lines are Git channel lines ([herdr-vscode-changes]), odd lines are not.
+for i in $(seq 1 80); do
+  stamp="$(printf '2000-01-01T00:%02d:%02dZ' $((i / 60)) $((i % 60)))"
+  if [ $((i % 2)) -eq 0 ]; then
+    echo "$stamp INFO [herdr-vscode-changes] git status --porcelain qa-fixture-log line $i"
+  else
+    echo "$stamp INFO [herdr-vscode-files] opened src/app.js qa-fixture-log line $i"
+  fi
+done > "$QA_FIXTURE/output.log"
 
 cat > "$QA_FIXTURE/qa.code-workspace" <<'EOF'
 {

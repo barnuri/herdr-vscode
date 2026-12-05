@@ -8,6 +8,7 @@
       "setup": [
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
+        "scripts/app-output-log.sh check",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
@@ -15,8 +16,8 @@
         "sleep 1.2",
         "scripts/app-shot.sh app-out-01"
       ],
-      "expect": "The Output tab shows log lines and a channel picker (git, all, web). The panel tab X Y here are for the default layout (Problems 358,318; Terminal 407,318; Ports 448,318; Output 504,318). If the shot shows them elsewhere, read X Y off it.",
-      "judge": "pass if it shows, else fail",
+      "expect": "The Output tab shows fixture log lines ('qa-fixture-log') and a channel picker (git, all, web). The panel tab X Y here are for the default layout (Problems 358,318; Terminal 407,318; Ports 448,318; Output 504,318). If the shot shows them elsewhere, read X Y off it. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "judge": "pass if it shows fixture lines and the picker, else fail. Blocked if a non-fixture line shows. Do not select the web channel: it reads the real web log.",
       "cleanup": [
         "scripts/app-key.sh escape"
       ]
@@ -45,18 +46,19 @@
       "setup": [
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
+        "scripts/app-output-log.sh check",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
         "scripts/app-click.sh 504 318",
         "sleep 1",
         "scripts/app-shot.sh app-out-03-a",
-        "Read the channel picker X Y off app-out-03-a.png, click it, choose 'Log (herdr-vscode)'",
+        "Read the channel picker X Y off app-out-03-a.png, click it, choose 'Log (herdr-vscode)' (never 'Web server')",
         "sleep 1",
         "scripts/app-shot.sh app-out-03"
       ],
-      "expect": "The channel shows 'Log (herdr-vscode)' with log lines.",
-      "judge": "pass if the channel reads 'Log (herdr-vscode)' with log lines, else fail",
+      "expect": "The channel shows 'Log (herdr-vscode)' with fixture log lines, odd and even. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "judge": "pass if the channel reads 'Log (herdr-vscode)' with fixture lines, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"
       ]
@@ -68,16 +70,19 @@
       "setup": [
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
+        "scripts/app-output-log.sh check",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
+        "scripts/app-output-log.sh lines > \"$QA_OUT/evidence/app-out-04-before.txt\"; cat \"$QA_OUT/evidence/app-out-04-before.txt\"",
         "scripts/app-click.sh 504 318",
         "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
         "sleep 3",
-        "scripts/app-shot.sh app-out-04"
+        "scripts/app-shot.sh app-out-04",
+        "scripts/app-output-log.sh lines > \"$QA_OUT/evidence/app-out-04-after.txt\"; cat \"$QA_OUT/evidence/app-out-04-after.txt\""
       ],
-      "expect": "New git lines show in the git channel.",
-      "judge": "pass if git lines show, else fail",
+      "expect": "The git channel shows the fixture git lines ('git status --porcelain qa-fixture-log'). The log line count after is at least the count before; a higher count means the app appended lines. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "judge": "pass if fixture git lines show in the git channel and the count did not drop, else fail",
       "cleanup": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
@@ -89,6 +94,7 @@
       "setup": [
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
+        "scripts/app-output-log.sh check",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
@@ -96,7 +102,7 @@
         "sleep 1",
         "scripts/app-shot.sh app-out-05"
       ],
-      "expect": "If a 2nd Output tab exists, it shows something different from the first.",
+      "expect": "If a 2nd Output tab exists, it shows something different from the first, and only fixture or run-dated lines. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
       "judge": "pass if it differs or there is only 1 tab, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"
@@ -109,6 +115,7 @@
       "setup": [
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
+        "scripts/app-output-log.sh check",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
@@ -117,8 +124,8 @@
         "sleep 0.5",
         "scripts/app-shot.sh app-out-06"
       ],
-      "expect": "The log scrolls up.",
-      "judge": "pass if the text moved, else fail",
+      "expect": "The fixture log (80 lines, more than one screen) scrolls up: older fixture lines come into view. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "judge": "pass if the text moved to older fixture lines, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"
       ]

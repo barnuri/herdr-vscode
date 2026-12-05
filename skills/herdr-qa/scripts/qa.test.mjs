@@ -157,3 +157,56 @@ test("app-scm-05 cleanup restores scm.view to flat, and app-prb-03 clicks the st
   const prb = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", "problems.json"), "utf8")).cases.find((item) => item.id === "app-prb-03");
   assert.ok(prb.steps.includes("scripts/app-click.sh 208 712"), "app-prb-03 does not click the status bar counts at 208 712");
 });
+
+test("app Output log: the fixture replaces the user log, restore keeps user lines and app lines", () => {
+  const { tmp, out, start } = fixture();
+  start();
+  const log = path.join(tmp, "Library", "herdr-vscode.log");
+  const env = { ...process.env, QA_OUT: out, QA_OUTPUT_LOG: log, QA_CACHE: path.join(tmp, "cache") };
+  const sh = (script, args = []) => spawnSync(path.join(path.dirname(cli), script), args, { encoding: "utf8", env, timeout: 60000 });
+  const made = sh("fixture-create.sh");
+  assert.equal(made.status, 0, made.stdout + made.stderr);
+  const fixtureLog = fs.readFileSync(path.join(out, "fixture", "output.log"), "utf8");
+  assert.equal(fixtureLog.split("\n").filter(Boolean).length, 80);
+  assert.match(sh("app-output-log.sh", ["check"]).stdout, /^FAIL no Output log/);
+
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.writeFileSync(log, "user line one\nuser line two\n");
+  assert.match(sh("app-output-log.sh", ["check"]).stdout, /^FAIL the Output log is not the fixture log/);
+  const saved = path.join(tmp, "saved");
+  fs.mkdirSync(saved);
+  assert.match(sh("app-output-log.sh", ["install", saved]).stdout, /^OK fixture log installed \(80 lines\)/);
+  assert.equal(fs.readFileSync(log, "utf8"), fixtureLog, "the log is the fixture log, no user line");
+  assert.match(sh("app-output-log.sh", ["check"]).stdout, /^OK/);
+  fs.appendFileSync(log, "2026-12-05T10:00:00Z INFO [app] appended during the run\n");
+  assert.equal(sh("app-output-log.sh", ["lines"]).stdout.trim(), "81");
+
+  assert.match(sh("app-output-log.sh", ["restore", saved]).stdout, /^OK log restored \(1 lines the app appended kept\)/);
+  assert.equal(fs.readFileSync(log, "utf8"), "user line one\nuser line two\n2026-12-05T10:00:00Z INFO [app] appended during the run\n");
+  assert.match(sh("app-output-log.sh", ["restore", saved]).stdout, /^OK log already restored/);
+});
+
+test("app Output log: restore of a log that did not exist keeps only the app's lines, and a replaced log is refused", () => {
+  const { tmp, out, start } = fixture();
+  start();
+  const log = path.join(tmp, "Library", "herdr-vscode.log");
+  const env = { ...process.env, QA_OUT: out, QA_OUTPUT_LOG: log, QA_CACHE: path.join(tmp, "cache") };
+  const sh = (script, args = []) => spawnSync(path.join(path.dirname(cli), script), args, { encoding: "utf8", env, timeout: 60000 });
+  assert.equal(sh("fixture-create.sh").status, 0);
+  const saved = path.join(tmp, "saved");
+  fs.mkdirSync(saved);
+  assert.match(sh("app-output-log.sh", ["install", saved]).stdout, /^OK fixture log installed/);
+  fs.appendFileSync(log, "app line\n");
+  assert.match(sh("app-output-log.sh", ["restore", saved]).stdout, /^OK log restored/);
+  assert.equal(fs.readFileSync(log, "utf8"), "app line\n");
+
+  const saved2 = path.join(tmp, "saved2");
+  fs.mkdirSync(saved2);
+  fs.writeFileSync(log, "user line\n");
+  assert.match(sh("app-output-log.sh", ["install", saved2]).stdout, /^OK fixture log installed/);
+  fs.writeFileSync(log, "somebody replaced the log\n");
+  const refused = sh("app-output-log.sh", ["restore", saved2]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /^FAIL .* no longer starts with the fixture log/);
+  assert.equal(fs.readFileSync(path.join(saved2, "output.log"), "utf8"), "user line\n", "the saved user lines stay in the backup");
+});

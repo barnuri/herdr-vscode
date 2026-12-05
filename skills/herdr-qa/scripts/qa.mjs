@@ -626,6 +626,18 @@ function cmdSelftest() {
   check("bugs.md is written", fs.existsSync(path.join(out1, "bugs.md")));
   check("one bug per defect (same-as merges)", bugs1.bugs.length === 1, `${bugs1.bugs.length} bugs`);
 
+  // The app fixture writes an Output log with fixture-only lines, so the Output cases never read the user's log.
+  const made = spawnSync(path.join(SCRIPTS, "fixture-create.sh"), { env: { ...env, QA_OUT: out1 }, encoding: "utf8", timeout: 60000 });
+  check("fixture-create.sh makes the fixture", made.status === 0, made.stdout.trim());
+  const outputLog = path.join(out1, "fixture", "output.log");
+  const logLines = fs.existsSync(outputLog) ? fs.readFileSync(outputLog, "utf8").split("\n").filter(Boolean) : [];
+  check("fixture Output log has 80 dated, marked lines", logLines.length === 80 && logLines.every((line) => line.startsWith("2000-01-01T") && line.includes("qa-fixture-log")), `${logLines.length} lines`);
+  const outputCore = path.join(SKILL, "..", "..", "shared", "output-core.js");
+  if (fs.existsSync(outputCore) && logLines.length) {
+    const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `import { channelLines } from ${JSON.stringify(outputCore)}; import fs from "node:fs"; const t = fs.readFileSync(${JSON.stringify(outputLog)}, "utf8"); process.stdout.write(channelLines(t, "git").length + " " + channelLines(t, "all").length);`], { encoding: "utf8", timeout: 5000 });
+    check("fixture Output log fills the git and all channels (git has fewer lines)", probe.stdout.trim() === "40 80", probe.stdout.trim() || probe.stderr.trim());
+  }
+
   // Run 2: recheck where st-fail now passes, then diff.
   const out2 = path.join(tmp, "run2");
   check("recheck starts a session", run(out2, ["recheck", path.join(out1, "bugs.json"), "--by", "selftest", "--out", out2]).status === 0);
