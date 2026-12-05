@@ -190,6 +190,26 @@ class HerdrVscodeTabs extends View {
     run("pane.go", { direction });
   }
 
+  /** G52: open the visible editor tab at 1-based index n (9 opens the last one). @param {Space | undefined} space @param {number} n */
+  static openEditorAt(space, n) {
+    const tabs = visibleTabs(space);
+    const tab = n === 9 ? tabs.at(-1) : tabs[n - 1];
+    if (tab) {
+      run("tab.select", { id: tab.id });
+    }
+  }
+
+  /** G52: step to the next (1) or previous (-1) visible editor tab, wrapping at the ends. @param {Space | undefined} space @param {number} step */
+  static stepEditor(space, step) {
+    const tabs = visibleTabs(space);
+    const index = tabs.findIndex((candidate) => candidate.active);
+    if (index < 0) {
+      return;
+    }
+    const tab = tabs[(index + step + tabs.length) % tabs.length];
+    run("tab.select", { id: tab.id });
+  }
+
   static activeSpace() {
     return /** @type {Space | undefined} */ (/** @type {unknown} */ (spaces().find((s) => s.active)));
   }
@@ -295,6 +315,16 @@ class HerdrVscodeTabs extends View {
         }
         if (command === "closeAll" || command === "closeSaved") {
           /** @type {any} */ (this).closeTabs(visibleTabs(HerdrVscodeTabs.activeSpace()), `command ${command}`, command === "closeSaved");
+        }
+        const openIndex = /^openEditor([1-9])$/.exec(command);
+        if (openIndex) {
+          HerdrVscodeTabs.openEditorAt(HerdrVscodeTabs.activeSpace(), Number(openIndex[1]));
+        }
+        if (command === "nextEditor") {
+          HerdrVscodeTabs.stepEditor(HerdrVscodeTabs.activeSpace(), 1);
+        }
+        if (command === "prevEditor") {
+          HerdrVscodeTabs.stepEditor(HerdrVscodeTabs.activeSpace(), -1);
         }
         // A terminal in the bottom panel has the keyboard: ⌘W closes no editor tab.
         const inPanelTerminal = Boolean(focused()?.terminal) && !focused()?.pane;

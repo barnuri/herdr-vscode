@@ -9,6 +9,9 @@ export const CARDS = {
   "herdr-vscode-projects": ["herdr-vscode-projects", "herdr-vscode-pending"],
 };
 
+// ⌃1 to ⌃9: herdr-vscode-tabs.openEditor1 to openEditor9 (⌃9 opens the last editor).
+const EDITOR_INDEX_KEYS = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`ctrl-${n}`, `herdr-vscode-tabs.openEditor${n}`]));
+
 export const LAYOUT_CARDS = {
   "herdr-vscode": {
     layout: "herdr-vscode",
@@ -42,6 +45,10 @@ export const LAYOUT_CARDS = {
         "cmd-shift-b": "herdr-vscode-scripts.buildTask",
         "f8": "herdr-vscode-panel.nextProblem",
         "shift-f8": "herdr-vscode-panel.prevProblem",
+        // G52: ⌃1-9 open the editor tab at that index, next and previous editor step through the tabs.
+        ...EDITOR_INDEX_KEYS,
+        "cmd-alt-right": "herdr-vscode-tabs.nextEditor",
+        "cmd-alt-left": "herdr-vscode-tabs.prevEditor",
       },
       terminal: {
         "ctrl-shift-`": "herdr-vscode-panel.new",
