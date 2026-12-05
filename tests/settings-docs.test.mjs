@@ -43,6 +43,8 @@ test("settings-schema: ids are unique, sections are titled, enums hold the defau
   }
   assert.equal(findSetting("terminal.tabs.location")?.default, "left");
   assert.equal(findSetting("nope.nope"), null);
+  assert.deepEqual(findSetting("editor.lineNumbers")?.enum, ["on", "off", "relative", "interval"]);
+  assert.equal(findSetting("editor.lineNumbers")?.default, "on");
 });
 
 // Every getSetting / setSetting key the mods use must be in the schema, so the editor shows it.

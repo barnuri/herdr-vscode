@@ -84,6 +84,7 @@ export const SETTINGS = Object.freeze([
   { section: "editor", key: "insertSpaces", type: "boolean", default: true, description: "File editor: Tab inserts spaces when the file's indentation is not detected" },
   { section: "editor", key: "detectIndentation", type: "boolean", default: true, description: "File editor: detect each file's tabs or spaces and size (status bar \"Spaces: N\" / \"Tab Size: N\")" },
   { section: "editor", key: "wordWrap", type: "boolean", default: false, description: "Soft wrap in the file editor" },
+  { section: "editor", key: "lineNumbers", type: "enum", enum: ["on", "off", "relative", "interval"], default: "on", description: "Line numbers in the file editor: `\"on\"` or `\"off\"`. `\"relative\"` and `\"interval\"` show absolute numbers. Applies when a file opens in the editor" },
   { section: "editor", key: "formatOnPaste", type: "boolean", default: false, applied: false, description: "Imported from VS Code; not applied because editor change events do not identify paste input" },
   { section: "editor", key: "formatOnType", type: "boolean", default: false, applied: false, description: "Imported from VS Code; not applied because editor change events do not identify typed characters" },
   { section: "editor", key: "fontLigatures", type: "boolean", default: false, docRow: "editor.imported", docDefault: "VS Code's", applied: false, description: IMPORTED },

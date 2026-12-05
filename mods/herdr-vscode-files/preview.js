@@ -12,7 +12,7 @@ import { editorLine, fileEditors, filePaneIdentity, keptTabs, recordEditorLocati
 import { resourceKey } from "./editor-tabs-core.js";
 import { NAV_LINE_KEY, navFileKey, lineAtOffset } from "./nav-core.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_DELAY_MS, SAVE_ALL_KEY, autoSaveDue, filePreviewKind, isCurrentPreview, previewEditability, previewTextResult, windowDeactivated } from "./fileops-core.js";
-import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol, fileLocation, currentFileJump, editorPosition } from "./text-core.js";
+import { saveTransform, saveSelection, applyDefaultEol, eolLabel, convertEol, fileLocation, currentFileJump, editorPosition, lineNumbersOn } from "./text-core.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import { logInfo, logError, progress, toast } from "./log.js";
 import { EDITOR_RUN_SELECTION_KEY, EDITOR_RUN_SELECTION_MAX_AGE_MS, explicitSelection } from "./terminal-core.js";
@@ -1130,7 +1130,7 @@ export const previewMethods = /** @type {any} */ ({
     const colors = syntaxColors(/** @type {any} */ (theme()));
     const context = this.settingsContext();
     this.editor = EditorState.new({
-      language: this.editorLanguage(), ...this.editorIndentOptions(), value: initial, font_family: codeFont(context), font_size: codeSize(context), soft_wrap: codeWrap(context), folding: featureEnabled("editorFolding"),
+      language: this.editorLanguage(), ...this.editorIndentOptions(), value: initial, font_family: codeFont(context), font_size: codeSize(context), soft_wrap: codeWrap(context), line_numbers: lineNumbersOn(getSetting("editor", "lineNumbers", "on", context)), folding: featureEnabled("editorFolding"),
       syntax: editorSyntax(colors),
     });
     this.saved = initial;

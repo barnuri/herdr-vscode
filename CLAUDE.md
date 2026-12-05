@@ -63,6 +63,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `editor.insertSpaces` | `true` | File editor: Tab inserts spaces when the file's indentation is not detected |
 | `editor.detectIndentation` | `true` | File editor: detect each file's tabs or spaces and size (status bar "Spaces: N" / "Tab Size: N") |
 | `editor.wordWrap` | `false` | Soft wrap in the file editor |
+| `editor.lineNumbers` | `"on"` | Line numbers in the file editor: `"on"` or `"off"`. `"relative"` and `"interval"` show absolute numbers. Applies when a file opens in the editor |
 | `editor.formatOnPaste` | `false` | Imported from VS Code; not applied because editor change events do not identify paste input |
 | `editor.formatOnType` | `false` | Imported from VS Code; not applied because editor change events do not identify typed characters |
 | `editor.fontLigatures`, `editor.renderWhitespace`, `editor.cursorStyle`, `editor.cursorBlink`, `editor.minimap` | VS Code's | Imported from VS Code; not applied (gpui's editor has no such options) |
