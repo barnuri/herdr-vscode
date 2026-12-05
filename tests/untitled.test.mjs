@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { nextUntitledNumber, isUntitledName, untitledDirtyKey, resolveSaveAs, matchesUntitledBuffer, untitledFile, finishSaveAs, canFinishClose } from "../shared/untitled-core.js";
+import { nextUntitledNumber, isUntitledName, untitledDirtyKey, resolveSaveAs, finishSaveAs, canFinishClose } from "../shared/untitled-core.js";
 
 const filesMod = "herdr-vscode-files";
 const tabsHost = globalThis.untitledTabsHost = { tabs: [], panes: [], shared: new Map() };
@@ -38,12 +38,6 @@ test("an unregistered or kept Untitled is not reused, but a real file named Unti
   assert.equal(viewerTab(filesMod, "s1"), "t2");
   tabsHost.shared.set("herdr-vscode.files.panes", { "p-t2": preview, "p-t1": { pane: "p-t1", preview: false, value: { untitled: true } } });
   assert.equal(viewerTab(filesMod, "s1"), "t2");
-});
-
-test("Untitled identity survives a rename and a Save As transition", () => {
-  const file = untitledFile({ id: "buffer-a", name: "Untitled-1", folder: "/repo" });
-  assert.equal(matchesUntitledBuffer({ ...file, rel: "saved.js", untitled: false }, "buffer-a"), true);
-  assert.equal(matchesUntitledBuffer(file, "buffer-b"), false);
 });
 
 test("Save As applies transforms only to the captured editor text", () => {

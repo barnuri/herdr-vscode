@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, statBlocks, subjectInfo, commitUrl, badBranchName, commitSearchArgs, hasConflictMarkers, commitKeyAction, ratioFromPointer } from "../shared/scm-core.js";
+import { primaryAction, discardPlan, addGitIgnore, gitIgnorePattern, splitHunks, hunkPatch, initials, subjectInfo, commitUrl, badBranchName, commitSearchArgs, hasConflictMarkers, commitKeyAction, ratioFromPointer } from "../shared/scm-core.js";
 import { parseNameStatus } from "../shared/git-core.js";
 
 const base = { amend: false, staged: 0, unstaged: 0, conflicts: 0, ahead: 0, behind: 0, upstream: "origin/main", branch: "main", head: "abc", message: "" };
@@ -48,16 +48,11 @@ test("splitHunks + hunkPatch: one hunk as an applicable patch", () => {
   assert.equal(hunkPatch(head, hunks[1]), "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n@@ -9 +9 @@\n-y\n+z\n\\ No newline at end of file\n");
 });
 
-test("initials, statBlocks, subjectInfo", () => {
+test("initials, subjectInfo", () => {
   assert.equal(initials("Maya Chen"), "MC");
   assert.equal(initials("leo"), "LE");
   assert.equal(initials("sam.rivera"), "SR");
   assert.equal(initials(""), "?");
-  assert.deepEqual(statBlocks(0, 0), [" ", " ", " ", " ", " "]);
-  assert.deepEqual(statBlocks(3, 0), ["+", " ", " ", " ", " "]);
-  const big = statBlocks(400, 400);
-  assert.equal(big.filter((block) => block === "+").length + big.filter((block) => block === "-").length, 5);
-  assert.ok(statBlocks(1, 1).includes("-"));
   assert.deepEqual(subjectInfo("fix: short"), { len: 10, level: "ok" });
   assert.equal(subjectInfo("x".repeat(60)).level, "long");
   assert.equal(subjectInfo(`${"x".repeat(80)}\nbody`).level, "over");

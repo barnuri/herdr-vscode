@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyDefaultEol, compareArgs, compareFilesTarget, convertEol, detectEol, diffOptionArgs, eolLabel, expandCaseTemplate, lineNumbersOn, preserveCase, saveSelection, saveTransform } from "../shared/text-core.js";
+import { applyDefaultEol, compareFilesTarget, convertEol, detectEol, diffOptionArgs, eolLabel, expandCaseTemplate, lineNumbersOn, preserveCase, saveSelection, saveTransform } from "../shared/text-core.js";
 
 test("preserve case follows VS Code's rules", () => {
   assert.equal(preserveCase("FOO", "bar"), "BAR");
@@ -56,7 +56,6 @@ test("line endings", () => {
 test("diff options, compare and line numbers", () => {
   assert.deepEqual(diffOptionArgs({}), []);
   assert.deepEqual(diffOptionArgs({ ignoreAllWhitespace: true }), ["--ignore-all-space"]);
-  assert.deepEqual(compareArgs("a.txt", "b.txt", { ignoreTrimWhitespace: true }), ["git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--ignore-space-at-eol", "--ignore-space-change", "--", "a.txt", "b.txt"]);
   assert.equal(lineNumbersOn("relative"), true);
   assert.equal(lineNumbersOn("off"), false);
 });

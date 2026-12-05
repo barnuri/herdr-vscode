@@ -16,8 +16,3 @@ export function connectionState(current, event) {
   const attempt = (current.attempt ?? 0) + 1;
   return { state: "retrying", attempt, delay: reconnectDelay(attempt) };
 }
-
-/** @param {string | null | undefined} previous @param {string | null | undefined} next */
-export function versionChanged(previous, next) {
-  return Boolean(previous && next && previous !== next);
-}

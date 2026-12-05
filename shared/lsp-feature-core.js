@@ -1,4 +1,4 @@
-import { applyEdits, locationRows, offsetAt, positionParams, workspaceEditFiles } from "./lsp-core.js";
+import { applyEdits, locationRows, positionParams, workspaceEditFiles } from "./lsp-core.js";
 
 const MARKUP_KIND = Object.freeze({ plain: "plaintext", markdown: "markdown" });
 
@@ -134,17 +134,6 @@ export function hierarchyRows(root, result) {
     detail: String(item.detail ?? ""),
     data: item.data,
   }));
-}
-
-export function completionEditAt(text, item) {
-  if (!item?.textEdit?.range) {
-    return null;
-  }
-  return {
-    start: offsetAt(text, item.textEdit.range.start),
-    end: offsetAt(text, item.textEdit.range.end),
-    newText: String(item.textEdit.newText ?? item.insertText ?? item.label ?? ""),
-  };
 }
 
 const CODE_ACTION_KINDS = ["quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"];

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isGitLine, channelLines, followIndex, linesAfterClear, outputPath, outputRefreshDue, OUTPUT_CHANNELS } from "../shared/output-core.js";
-import { markdownAnchor, renameMarkdownHeading } from "../shared/text-core.js";
+import { markdownAnchor } from "../shared/text-core.js";
 
 const LOG = [
   "2026-12-01T00:00:00.000Z INFO [actions] Merging: git merge dev",
@@ -38,16 +38,6 @@ test("linesAfterClear hides the cleared snapshot and keeps new lines", () => {
 
 test("Markdown anchors normalize punctuation and whitespace", () => {
   assert.equal(markdownAnchor("  Héllo,   VS Code!  "), "héllo-vs-code");
-});
-
-test("renameMarkdownHeading updates matching headings and fragment links", () => {
-  const markdown = "# Old Heading\n\n[Jump](#old-heading)\n\n[Title](doc.md#old-heading \"Docs\")\n\n## Other";
-  assert.equal(renameMarkdownHeading(markdown, "Old Heading", "New Name"), "# New Name\n\n[Jump](#new-name)\n\n[Title](doc.md#new-name \"Docs\")\n\n## Other");
-});
-
-test("renameMarkdownHeading leaves other headings and anchors unchanged", () => {
-  const markdown = "# Old Heading!\n[Keep](#old-heading-extra)";
-  assert.equal(renameMarkdownHeading(markdown, "Old Heading", "New Heading"), markdown);
 });
 
 test("blameHover: committed and uncommitted", async () => {

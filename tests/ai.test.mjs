@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, attachmentText, harnessOf, sessionHistory, installedAgents, knownAgentArgv, agentOrder, attentionBadge } from "../shared/ai-core.js";
+import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, harnessOf, sessionHistory, installedAgents, knownAgentArgv, agentOrder, attentionBadge } from "../shared/ai-core.js";
 
 test("detects agent sessions without treating shells as agents", () => {
   assert.equal(harnessOf("Claude Code"), "claude");
@@ -19,8 +19,7 @@ test("builds launch args and harness actions", () => {
   assert.equal(agentSlashCommand({ harness: "codex", command: "sessions" }), "resume");
 });
 
-test("builds context attachments and review prompts", () => {
-  assert.equal(attachmentText(["one.js", "", "two.js"]), "@one.js @two.js");
+test("builds review prompts", () => {
   assert.match(aiReviewPrompt({ root: "/repo", files: ["src/a.js"] }), /Repository: \/repo/u);
   assert.match(aiReviewPrompt({ files: [] }), /unstaged and staged/u);
 });

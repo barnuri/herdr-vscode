@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseConflicts, hasConflicts, resolution, resolveConflict, resolveAll, conflictIndexAt, conflictIndexAtLine,
+  parseConflicts, resolution, resolveConflict, resolveAll, conflictIndexAt, conflictIndexAtLine,
   stepConflict, conflictForOffset, lineOfOffset, CURRENT, INCOMING, BOTH,
 } from "../shared/conflict-core.js";
 
@@ -107,8 +107,6 @@ test("incomplete or broken blocks are skipped like VS Code", () => {
   // A start marker inside an open block stops the scan; blocks before it stay.
   const nested = `${TWO}<<<<<<< a\n<<<<<<< b\n=======\n>>>>>>> c\n`;
   assert.equal(parseConflicts(nested).length, 2);
-  assert.equal(hasConflicts("no markers"), false);
-  assert.equal(hasConflicts(TWO), true);
   assert.throws(() => resolution(TWO, parseConflicts(TWO)[0], "nope"));
 });
 

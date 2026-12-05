@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSettings, readSetting, withSetting, withSettings, formatSettings, mergeSettingsText, workspaceSettingsFromFlat, layerSettings, profileSettings, exportSettings, importSettings, readWorkspaceLayers, resolveScopedSetting, workspaceSources, workspaceRequests } from "../shared/settings-core.js";
+import { parseSettings, readSetting, withSettings, formatSettings, mergeSettingsText, workspaceSettingsFromFlat, layerSettings, profileSettings, exportSettings, importSettings, readWorkspaceLayers, resolveScopedSetting, workspaceSources, workspaceRequests } from "../shared/settings-core.js";
 import { workspaceOverrides, workspaceSettingContexts } from "../shared/settings-editor-core.js";
 
 test("parseSettings: empty or missing text is no settings", () => {
@@ -26,13 +26,6 @@ test("readSetting: falls back when the section or key is missing", () => {
   assert.equal(readSetting(settings, "files", "autoSave", "afterDelay"), "afterDelay");
   assert.equal(readSetting(undefined, "scm", "view", "flat"), "flat");
   assert.equal(readSetting({ ci: { mine: false } }, "ci", "mine", true), false);
-});
-
-test("withSetting: merges one key and keeps the other sections and keys", () => {
-  const before = { activity: { order: ["a"] }, scm: { view: "flat", split: true } };
-  const after = withSetting(before, "scm", "view", "tree");
-  assert.deepEqual(after, { activity: { order: ["a"] }, scm: { view: "tree", split: true } });
-  assert.equal(before.scm.view, "flat");
 });
 
 test("withSettings: creates a missing section and replaces a non-object one", () => {

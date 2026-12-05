@@ -6,7 +6,6 @@ import { shortAge, heat, NOT_COMMITTED, blameHover } from "./blame-core.js";
 
 // A file longer than this is shown without colours: lexing it on every key would stall typing.
 export const MAX_HIGHLIGHT_CHARS = 300000;
-const LINE_HEIGHT = 20;
 
 /** @param {unknown} text */
 export const escapeHtml = (text) => String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -80,10 +79,6 @@ export function lineOfOffset(text, offset) {
   }
   return line;
 }
-
-// The scrollTop that puts `offset` near the middle of a viewport of `height` px.
-/** @param {string} text @param {number} offset @param {number} height */
-export const scrollTopForOffset = (text, offset, height) => Math.max(0, lineOfOffset(text, offset) * LINE_HEIGHT - Math.floor(height / 2));
 
 // "3 of 12", "No results" or "" for the find bar.
 /** @param {number} count @param {number} active @param {string} query @param {string | null} [error] */

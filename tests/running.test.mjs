@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, markAttachCopies, duplicateCopies, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses, folderInSpace } from "../shared/running-web-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses, folderInSpace } from "../shared/running-web-core.js";
 import { pruneEntries } from "../shared/perf-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../shared/running-web-core.js";
 
@@ -41,32 +41,6 @@ test("findShownPane finds the pane that shows a terminal, with or without its ho
   assert.equal(findShownPane(panes, "host/t2").pane, "p2");
   assert.equal(findShownPane(panes, "t3"), null);
   assert.equal(findShownPane(undefined, "t1"), null);
-});
-
-test("markAttachCopies prefixes copies only when the original terminal is listed too", () => {
-  const original = { terminal: "t1", title: "orig", labels: {} };
-  const copy1 = { terminal: "t2", title: "a", labels: { attach: "t1" } };
-  const copy2 = { terminal: "t3", title: "b", labels: { attach: "t1" } };
-  const marked = markAttachCopies([original, copy1, copy2]);
-  assert.equal(marked[0].title, "orig");
-  assert.equal(marked[1].title, "↳ t1 · a");
-  assert.equal(marked[2].title, "↳ t1 · b");
-  assert.equal(markAttachCopies([original, copy1])[1].title, "↳ t1 · a");
-  assert.equal(markAttachCopies([copy1, copy2])[0].title, "a");
-  assert.equal(markAttachCopies([copy1])[0].title, "a");
-  assert.equal(markAttachCopies([original])[0].title, "orig");
-});
-
-test("duplicateCopies lists copies only when their original is listed", () => {
-  const rows = [
-    { pane: "p0", terminal: "t1", labels: {} },
-    { pane: "p1", terminal: "t2", labels: { attach: "t1" } },
-    { pane: "p2", terminal: "t3", labels: { attach: "t1" } },
-    { pane: "p3", terminal: "t9", labels: { attach: "t8" } },
-    { pane: "p4", terminal: "t4", labels: {} },
-  ];
-  assert.deepEqual(duplicateCopies(rows).map((row) => row.pane), ["p1", "p2"]);
-  assert.deepEqual(duplicateCopies(rows.slice(2, 4)), []);
 });
 
 test("resolveAttachRow focuses a listed copy instead of attaching again", () => {

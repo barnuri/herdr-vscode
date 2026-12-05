@@ -39,8 +39,6 @@ const paths = Object.freeze({
   "key-camera": "M2.5 5h3l1-1.5h3l1 1.5h3v8.5h-11z M10.5 9.2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
 });
 
-export const iconNames = Object.freeze(Object.keys(paths));
-
 export function icon(name, { size = 16, className = "icon", label = "" } = {}) {
   const path = paths[name];
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

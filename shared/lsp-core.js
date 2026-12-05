@@ -348,10 +348,3 @@ export function applyEdits(text, edits) {
   }
   return out;
 }
-
-// The bridge prints one line with the port it listens on.
-/** @param {string} output @returns {number | null} */
-export function portFromOutput(output) {
-  const match = /LSP_BRIDGE_PORT=(\d+)/.exec(String(output ?? ""));
-  return match ? Number(match[1]) : null;
-}

@@ -109,22 +109,3 @@ export function withStackChild(tree, stackId, child) {
   const next = walk(tree);
   return changed ? next : null;
 }
-
-/** @param {any[]} manifests @param {unknown} installed @returns {any[]} */
-export function recommendedExtensions(manifests, installed) {
-  const installedIds = new Set(Array.isArray(installed) ? installed.map(String) : []);
-  return manifests.filter((manifest) => manifest.recommended === true && !installedIds.has(manifest.id));
-}
-
-/** @param {any[]} manifests @param {string} id @returns {any} */
-export const extensionById = (manifests, id) => manifests.find((manifest) => manifest.id === id) ?? null;
-
-/** @param {unknown} ids @param {unknown} split @returns {string[][]} */
-export function bisectExtensions(ids, split = 0) {
-  const values = Array.isArray(ids) ? [...new Set(ids.map(String).filter(Boolean))] : [];
-  if (values.length < 2) {
-    return values.length ? [values] : [];
-  }
-  const middle = Math.max(0, Math.min(values.length - 1, Number(split) || Math.ceil(values.length / 2)));
-  return [values.slice(0, middle), values.slice(middle)].filter((group) => group.length > 0);
-}

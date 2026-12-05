@@ -61,11 +61,6 @@ export function agentSlashCommand({ harness, command }) {
   return words.join(" ");
 }
 
-/** @param {string[]} paths */
-export function attachmentText(paths) {
-  return paths.filter(Boolean).map((path) => `@${path}`).join(" ");
-}
-
 /** @param {{files?: string[], root?: string}} input */
 export function aiReviewPrompt({ files = [], root = "" } = {}) {
   const scope = files.filter(Boolean).map((path) => `- ${path}`).join("\n");

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyKeyState, press } from "../shared/web-keys-core.js";
-import { connectionState, reconnectDelay, versionChanged } from "../shared/web-connection-core.js";
+import { connectionState, reconnectDelay } from "../shared/web-connection-core.js";
 import { phoneLink, webBaseUrl, webServerItem } from "../shared/web-link-core.js";
 import { imageExtension, putArgs } from "../shared/web-terminal-core.js";
 import { interruptArgs } from "../shared/running-web-core.js";
@@ -17,13 +17,11 @@ test("terminal keys toggle ctrl once and preserve text uploads", () => {
   assert.deepEqual(press(changed.state, "interrupt").send, [{ type: "keys", keys: ["ctrl+c"] }]);
 });
 
-test("connection state backs off and notices deployed version changes", () => {
+test("connection state backs off", () => {
   assert.equal(reconnectDelay(1), 1000);
   assert.equal(reconnectDelay(4), 8000);
   assert.deepEqual(connectionState({ state: "connected", attempt: 0 }, "lost"), { state: "lost", attempt: 0, delay: 1000 });
   assert.deepEqual(connectionState({ state: "lost", attempt: 0 }, "retry"), { state: "retrying", attempt: 1, delay: 1000 });
-  assert.equal(versionChanged("a", "b"), true);
-  assert.equal(versionChanged("a", "a"), false);
 });
 
 test("phone links use an override first and otherwise MagicDNS", () => {

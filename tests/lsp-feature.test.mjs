@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { initializeRequest } from "../shared/lsp-core.js";
 import {
   actionEditsFor, applySaveActions, callRows, diagnosticsAt, quickFixRows, saveActionKinds, withFeatureCapabilities,
-  codeActionParams, codeActions, codeLenses, completionEditAt, completionItems, completionParams,
+  codeActionParams, codeActions, codeLenses, completionItems, completionParams,
   hierarchyRows, hoverModel, inlayHints, semanticTokens, signatureHelpItems, sourceFixKinds,
 } from "../shared/lsp-feature-core.js";
 
@@ -15,11 +15,6 @@ test("completion maps candidates and request context", () => {
     label: "map", kind: 2, detail: "Array.map", documentation: { kind: "plaintext", value: "" },
     insertText: "map", textEdit: null, additionalTextEdits: [], command: null, data: undefined,
   });
-});
-
-test("completion edit uses UTF-16 LSP ranges", () => {
-  const item = completionItems([{ label: "cat", textEdit: { range: { start: { line: 0, character: 2 }, end: { line: 0, character: 4 } }, newText: "cat" } }])[0];
-  assert.deepEqual(completionEditAt("abxx", item), { start: 2, end: 4, newText: "cat" });
 });
 
 test("signature and hover responses become display models", () => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { blameRows, findStatus, highlightHtml, isMarkdownPath, lineOfOffset, renderMarkdown, safeUrl, scrollTopForOffset, tokenColorCss } from "../shared/web-editor-core.js";
+import { blameRows, findStatus, highlightHtml, isMarkdownPath, lineOfOffset, renderMarkdown, safeUrl, tokenColorCss } from "../shared/web-editor-core.js";
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
 
@@ -41,11 +41,9 @@ test("tokenColorCss lists the token colours", () => {
   assert.match(tokenColorCss("#nope"), /--tok-string:/);
 });
 
-test("lineOfOffset and scrollTopForOffset", () => {
+test("lineOfOffset", () => {
   assert.equal(lineOfOffset("a\nb\nc", 4), 2);
   assert.equal(lineOfOffset("a\nb\nc", 0), 0);
-  assert.equal(scrollTopForOffset("a\n".repeat(100), 100, 200), 900);
-  assert.equal(scrollTopForOffset("a\nb", 0, 400), 0);
 });
 
 test("findStatus", () => {

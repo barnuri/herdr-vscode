@@ -104,44 +104,6 @@ export function liveTerminalAddresses(herdrTerminals, probeTerminals) {
   return [...herdrTerminals, ...probeTerminals].map((terminal) => terminalAddress(terminal.address));
 }
 
-// A copy is a row with label attach=<address>. Its original is the real terminal row at that address
-// (no attach label). Copies count only when the original is in the list: then the copies are marked
-// and may be closed. Copies without an original, or an original alone, are left as they are.
-/** @param {RunningRow[]} rows @returns {Map<string, {original: boolean, copies: RunningRow[]}>} */
-function attachGroups(rows) {
-  const groups = new Map();
-  for (const row of rows) {
-    const target = row.labels?.attach;
-    if (!target) {
-      continue;
-    }
-    if (!groups.has(target)) {
-      groups.set(target, { original: false, copies: [] });
-    }
-    groups.get(target).copies.push(row);
-  }
-  for (const row of rows) {
-    const group = !row.labels?.attach && groups.get(terminalAddress(row.terminal));
-    if (group) {
-      group.original = true;
-    }
-  }
-  return groups;
-}
-
-/** @param {RunningRow[]} rows @returns {RunningRow[]} */
-export function markAttachCopies(rows) {
-  const marked = new Map();
-  for (const [target, group] of attachGroups(rows)) {
-    if (group.original) {
-      for (const row of group.copies) {
-        marked.set(row, { ...row, title: `↳ ${target} · ${row.title || row.label || ""}`.trim() });
-      }
-    }
-  }
-  return rows.map((row) => marked.get(row) ?? row);
-}
-
 // The original row has no title of its own (hc ls gives none). Its copies mirror its screen and
 // title, so a copy's title is the original's title. `known` (target address -> title) keeps it
 // after the copies close, until the mod reloads.
@@ -171,13 +133,6 @@ export function resolveAttachRow(row, rows) {
   }
   const address = terminalAddress(row.terminal);
   return rows.find((candidate) => candidate.pane && !candidate.attachOnly && candidate.labels?.attach === address) ?? row;
-}
-
-// The copies to close: only when their original terminal is in the list, so closing never removes
-// the last way into a terminal.
-/** @param {RunningRow[]} rows @returns {RunningRow[]} */
-export function duplicateCopies(rows) {
-  return [...attachGroups(rows).values()].filter((group) => group.original).flatMap((group) => group.copies);
 }
 
 // The pane that already shows this terminal, or null.

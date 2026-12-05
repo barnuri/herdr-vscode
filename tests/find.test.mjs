@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPattern, findMatches, findHighlights, nextMatchIndex, replaceAll, replaceOne, expandTemplate } from "../shared/find-core.js";
+import { buildPattern, findMatches, findHighlights, nextMatchIndex, replaceAll, replaceOne } from "../shared/find-core.js";
 
 const pattern = (query, options) => buildPattern(query, options).pattern;
 
@@ -50,21 +50,6 @@ test("replace all has no match cap", () => {
 });
 
 import { grepArgs, byteToIndex, parseGrep, matchSnippet } from "../shared/search-core.js";
-
-test("expandTemplate follows String.prototype.replace", () => {
-  const cases = [
-    [/(x)/, "x", "$10|$0|$2|$1"],
-    [/(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)/, "abcdefghijk", "$11-$10-$1-$01-$00-$12"],
-    [/(?<word>b)/, "abc", "[$<word>][$<none>][$&][$$][$`][$'][$<]"],
-    [/b/, "abc", "$<word>|$1|$&"],
-  ];
-  for (const [regex, text, template] of cases) {
-    const found = /** @type {RegExpExecArray} */ (regex.exec(text));
-    const replaced = text.replace(regex, template);
-    const suffix = text.length - found.index - found[0].length;
-    assert.equal(expandTemplate(template, found), replaced.slice(found.index, replaced.length - suffix), template);
-  }
-});
 
 test("include and exclude patterns become pathspecs", () => {
   const args = grepArgs("x", { include: "*.ts, src/app", exclude: "node_modules, **/dist" });

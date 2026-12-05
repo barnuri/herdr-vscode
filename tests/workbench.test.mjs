@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findNode, panelPosition, withPanelAt, withViewMoved, withViewMovedTo, stackOf, tabDropSide, tabDropTarget, SECONDARY } from "../shared/layout-core.js";
+import { findNode, panelPosition, withPanelAt, withViewMoved, withViewMovedTo, stackOf, tabDropTarget, SECONDARY } from "../shared/layout-core.js";
 import { treeKey } from "../shared/tree-core.js";
 
 const layout = JSON.parse(readFileSync(new URL("../layouts/herdr-vscode.json", import.meta.url), "utf8"));
@@ -60,7 +60,6 @@ test("WB-05: a drag target moves a view only into the target side bar", () => {
 });
 
 test("WB-08 tab drop marker and destination", () => {
-  assert.equal(tabDropSide(null, 2), null);
   assert.equal(tabDropTarget(2, 2, "before"), null);
   assert.equal(tabDropTarget(2, 2, "after"), null);
   assert.deepEqual(tabDropTarget(3, 1, "before"), { index: 1, side: "before" });

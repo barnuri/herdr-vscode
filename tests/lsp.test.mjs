@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   encodeMessage, FrameDecoder, positionAt, offsetAt, wordAt, serverFor, diagnosticsToItems, mergeLspChecks,
-  locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, portFromOutput, didChange, initializeRequest, normalizeTextEdits,
+  locationRows, symbolRows, utf8Encode, utf8Decode, workspaceEditFiles, applyEdits, pathToUri, uriToPath, didChange, initializeRequest, normalizeTextEdits,
   lspRootFor, lspFailed, lspMayStart, lspMayConnect, LSP_OFF_MESSAGE,
 } from "../shared/lsp-core.js";
 
@@ -98,9 +98,7 @@ test("workspaceEditFiles and applyEdits rename in place", () => {
   assert.deepEqual(normalizeTextEdits("x", [{ kind: "create" }, null, {}]), []);
 });
 
-test("portFromOutput and request bodies", () => {
-  assert.equal(portFromOutput("x\nLSP_BRIDGE_PORT=5123\n"), 5123);
-  assert.equal(portFromOutput("nothing"), null);
+test("request bodies", () => {
   assert.equal(didChange("/r/a.ts", 3, "x").params.contentChanges[0].text, "x");
   const initialize = initializeRequest(1, "/r");
   assert.equal(initialize.params.rootUri, "file:///r");
