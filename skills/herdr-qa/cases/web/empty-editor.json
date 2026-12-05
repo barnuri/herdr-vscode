@@ -7,7 +7,7 @@
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view explorer",
-        "for i in 1 2 3 4 5 6 7 8 9 10; do scripts/web-do.sh count '#tabs .tab' | grep -q '= 0$' && break; scripts/web-do.sh click '#tabs .tab-close'; sleep 0.3; done",
+        "for i in 1 2 3 4 5 6 7 8 9 10; do scripts/web-do.sh count '#tabs .tab' | grep -q '= 0$' && break; scripts/web-do.sh click '#tabs .tab-close >> nth=0'; sleep 0.3; done",
         "scripts/web-do.sh count '#tabs .tab' web-emp-01-tabs"
       ],
       "steps": [
@@ -24,7 +24,7 @@
       "tag": "full",
       "setup": [
         "scripts/web-do.sh view explorer",
-        "for i in 1 2 3 4 5 6 7 8 9 10; do scripts/web-do.sh count '#tabs .tab' | grep -q '= 0$' && break; scripts/web-do.sh click '#tabs .tab-close'; sleep 0.3; done"
+        "for i in 1 2 3 4 5 6 7 8 9 10; do scripts/web-do.sh count '#tabs .tab' | grep -q '= 0$' && break; scripts/web-do.sh click '#tabs .tab-close >> nth=0'; sleep 0.3; done"
       ],
       "steps": [
         "scripts/web-do.sh click '#editor-body .empty-shortcut:has-text(\"Quick Open\")'",

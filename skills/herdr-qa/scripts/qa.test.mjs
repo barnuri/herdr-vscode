@@ -139,3 +139,14 @@ test("a duplicate case left blocked prevents a false fixed verdict", () => {
   assert.match(diff, /fixed: 0\n/u);
   assert.match(diff, /not rechecked .*: 1/u);
 });
+
+test("empty-editor setup closes tabs with a selector that matches one element", () => {
+  const cases = JSON.parse(fs.readFileSync(path.join(skill, "cases", "web", "empty-editor.json"), "utf8")).cases;
+  for (const testCase of cases.filter((item) => item.id === "web-emp-01" || item.id === "web-emp-02")) {
+    const closes = testCase.setup.filter((line) => line.includes("tab-close"));
+    assert.ok(closes.length > 0, `${testCase.id} setup closes no tab`);
+    for (const line of closes) {
+      assert.ok(line.includes("'#tabs .tab-close >> nth=0'"), `${testCase.id} has a strict-mode-unsafe selector: ${line}`);
+    }
+  }
+});
