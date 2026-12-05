@@ -108,7 +108,15 @@ export function mountFiles(element, context) {
     }
   };
 
+  // Keep the unsaved buffer with the tab so a tab switch or remount restores it.
+  const keepDraft = (state) => {
+    if (state.file?.id && !state.loading) {
+      context.tabs.setDraft(state.file.id, state.dirty ? { text: state.text, savedText: state.savedText } : null);
+    }
+  };
+
   const render = (state) => {
+    keepDraft(state);
     const next = fileViewKey(state);
     if (next !== key) {
       key = next;
@@ -121,7 +129,7 @@ export function mountFiles(element, context) {
   };
 
   const unsubscribe = vm.subscribe(render);
-  context.files.mount = (file) => vm.open(file);
+  context.files.mount = (file) => vm.open(file, context.tabs.draft(file.id));
   return () => {
     unsubscribe();
     delete context.files.mount;

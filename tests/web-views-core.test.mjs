@@ -105,3 +105,42 @@ test("tabs vm opens, preserves navigation, activates and closes persistent tabs"
   assert.equal(vm.state.tabs.length, 1);
   assert.deepEqual(host.shared.get("herdr-vscode.web.tabs").tabs.map((tab) => tab.rel), ["src/a.js"]);
 });
+
+test("tabs vm keeps an unsaved buffer per tab and restores it into a new files vm", async () => {
+  const host = createFakeHost(seed);
+  const tabs = createTabsVm(host);
+  const a = tabs.open({ root, rel: "src/a.js" });
+  const b = tabs.open({ root, rel: "src/b.md" });
+  let files = createFilesVm(host);
+  await files.open(a, tabs.draft(a.id));
+  files.edit("unsaved");
+  tabs.setDraft(a.id, { text: files.state.text, savedText: files.state.savedText });
+  assert.equal(tabs.isDirty(a.id), true);
+  assert.equal(tabs.state.dirty[a.id], true);
+  // Switch to b, then back to a with a fresh files vm (the remount).
+  tabs.activate(b.id);
+  files = createFilesVm(host);
+  await files.open(b, tabs.draft(b.id));
+  assert.equal(files.state.text, "beta");
+  files = createFilesVm(host);
+  await files.open(a, tabs.draft(a.id));
+  assert.equal(files.state.text, "unsaved");
+  assert.equal(files.state.dirty, true);
+  assert.equal(await files.save(), true);
+  tabs.setDraft(a.id, null);
+  assert.equal(tabs.isDirty(a.id), false);
+  assert.equal(host.files.get("/repo/src/a.js"), "unsaved");
+});
+
+test("tabs vm drops the draft when the tab closes and ignores drafts of closed tabs", () => {
+  const tabs = createTabsVm(createFakeHost(seed));
+  const a = tabs.open({ root, rel: "src/a.js" });
+  tabs.setDraft(a.id, { text: "x", savedText: "y" });
+  assert.equal(tabs.isDirty(a.id), true);
+  tabs.close(a.id);
+  assert.equal(tabs.isDirty(a.id), false);
+  assert.deepEqual(tabs.state.dirty, {});
+  tabs.setDraft(a.id, { text: "x", savedText: "y" });
+  assert.equal(tabs.isDirty(a.id), false);
+  assert.equal(tabs.draft(a.id), null);
+});

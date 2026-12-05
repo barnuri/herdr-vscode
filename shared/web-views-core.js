@@ -108,11 +108,17 @@ export function createFilesVm(host) {
   const model = createModel({ file: null, text: "", savedText: "", line: 1, column: 1, error: "", loading: false, saving: false, dirty: false });
   let generation = 0;
 
-  async function open(file) {
+  // A draft ({ text, savedText }) is the unsaved buffer of this file kept by the tabs vm.
+  // It restores the edit and skips the disk read.
+  async function open(file, draft = null) {
     const current = ++generation;
     const rel = file.rel || file.path;
     const root = file.root || { name: rootName(file.path || ""), path: file.path ? file.path.replace(/\/[^/]+$/, "") || "/" : "", on: file.on ?? null };
     const path = file.path || joinPath(root.path, rel);
+    if (draft) {
+      model.set({ loading: false, saving: false, dirty: draft.text !== draft.savedText, error: "", text: draft.text, savedText: draft.savedText, file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
+      return;
+    }
     model.set({ loading: true, saving: false, dirty: false, error: "", text: "", savedText: "", file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
     try {
       const text = await host.fs.read(path, { on: root.on ?? null });
@@ -217,7 +223,10 @@ export function createQuickOpenVm(host) {
 
 export function createTabsVm(host, key = TABS_KEY) {
   const stored = host.shared.get(key);
-  const model = createModel({ tabs: Array.isArray(stored?.tabs) ? stored.tabs : [], active: stored?.active || null });
+  const model = createModel({ tabs: Array.isArray(stored?.tabs) ? stored.tabs : [], active: stored?.active || null, dirty: {} });
+  // Unsaved buffers live here, not in the DOM, so a tab switch or remount keeps them.
+  // They are not persisted: only the dirty flag per tab id is state, so a keystroke does not redraw the tab bar.
+  const drafts = new Map();
 
   function persist(patch) {
     model.set(patch);
@@ -240,7 +249,34 @@ export function createTabsVm(host, key = TABS_KEY) {
     return tab;
   }
 
+  function setDraft(id, buffer) {
+    const dirty = Boolean(buffer) && buffer.text !== buffer.savedText;
+    if (dirty && model.state.tabs.some((tab) => tab.id === id)) {
+      drafts.set(id, { text: buffer.text, savedText: buffer.savedText });
+    } else {
+      drafts.delete(id);
+    }
+    if (Boolean(model.state.dirty[id]) !== drafts.has(id)) {
+      const next = { ...model.state.dirty };
+      if (drafts.has(id)) {
+        next[id] = true;
+      } else {
+        delete next[id];
+      }
+      model.set({ dirty: next });
+    }
+  }
+
+  function draft(id) {
+    return drafts.get(id) ?? null;
+  }
+
+  function isDirty(id) {
+    return drafts.has(id);
+  }
+
   function close(id) {
+    setDraft(id, null);
     const tabs = model.state.tabs.filter((tab) => tab.id !== id);
     const active = model.state.active === id ? tabs.at(-1)?.id || null : model.state.active;
     persist({ tabs, active });
@@ -252,7 +288,7 @@ export function createTabsVm(host, key = TABS_KEY) {
     }
   }
 
-  return Object.assign(model, { open, close, activate });
+  return Object.assign(model, { open, close, activate, setDraft, draft, isDirty });
 }
 
 export function fileViewValue(host, spaceId = "web") {
