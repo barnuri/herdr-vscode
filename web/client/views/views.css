@@ -80,6 +80,7 @@
   .tree-row::before { left: calc(12px + (var(--depth) - 1) * 16px); }
   .tab-close { width: 44px; min-width: 44px; min-height: 44px; }
   .tabs { overflow-x: auto; overflow-y: hidden; }
+  .tabs .tab { flex: 0 0 auto; min-width: calc(16px + 6px + 8ch + 12px + 44px); }
   .graph-body { flex-direction: column; }
   .graph-detail { width: 100%; max-height: 45%; border-left: 0; border-top: 1px solid var(--border); }
   .graph-row { grid-template-columns: 20px minmax(120px, 1fr) 60px; }
