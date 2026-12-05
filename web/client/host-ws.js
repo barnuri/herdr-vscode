@@ -1,6 +1,6 @@
 import { createSharedHub } from "../../shared/host.js";
 import { connectionState, reconnectDelay } from "../../shared/web-connection-core.js";
-import { CANCEL_METHOD, rpcRequest } from "../../shared/web-rpc-core.js";
+import { CANCEL_METHOD, rpcRequest, rpcTimeoutMs } from "../../shared/web-rpc-core.js";
 
 /** @typedef {import("../../shared/host.js").Host} Host */
 /** @typedef {import("../../shared/host.js").Notification} Notification */
@@ -103,6 +103,7 @@ export async function connectWsHost(url, hooks = {}) {
       hub.sync();
     } else if (method === "settings") {
       settings = params ?? {};
+      hooks.settings?.(settings);
     } else if (method === "notify") {
       hooks.notify?.(params);
     } else if (method === "openFile") {
@@ -186,7 +187,7 @@ export async function connectWsHost(url, hooks = {}) {
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error(`web host: ${method} timed out`));
-      }, 15_000);
+      }, rpcTimeoutMs(method, params));
       pending.set(id, { resolve, reject, timer });
       socket.send(JSON.stringify(rpcRequest(id, method, params)));
     });

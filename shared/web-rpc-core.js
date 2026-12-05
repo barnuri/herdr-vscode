@@ -36,6 +36,23 @@ export const RPC_METHODS = Object.freeze([
 // Client → server: cancels an earlier `fs.watch` request by its id.
 export const CANCEL_METHOD = "$cancel";
 
+// How long the client waits for a reply. An `exec` with its own timeout (params[2].timeout, ms) waits that
+// long plus a slack, so the server's own timeout reports first. The server caps `exec` at MAX_EXEC_TIMEOUT_MS
+// (web/server/host-node.js), so the wait is capped the same way.
+export const RPC_TIMEOUT_MS = 15_000;
+const MAX_EXEC_TIMEOUT_MS = 10 * 60 * 1000;
+const RPC_TIMEOUT_SLACK_MS = 5000;
+
+/** @param {string} method @param {unknown[]} params @returns {number} */
+export function rpcTimeoutMs(method, params) {
+  const options = method === "exec" && Array.isArray(params) ? params[2] : null;
+  const timeout = /** @type {{ timeout?: unknown } | null} */ (options)?.timeout;
+  if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= 0) {
+    return RPC_TIMEOUT_MS;
+  }
+  return Math.min(timeout, MAX_EXEC_TIMEOUT_MS) + RPC_TIMEOUT_SLACK_MS;
+}
+
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 
 /** @param {string} host */

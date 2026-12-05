@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
 import { createVm as createGraphVm } from "../shared/vm-graph.js";
 import { createVm as createCiVm } from "../shared/vm-ci.js";
+import { createProjectsVm } from "../shared/web-view-models.js";
+import { CONFIG_FILE } from "../shared/projects-web-core.js";
 
 const COMMIT = "abc1234567890123456789012345678901234567";
 
@@ -47,4 +49,23 @@ test("ci vm resolves GitHub and loads runs and jobs through a host", async () =>
   assert.equal(vm.rows(vm.state).detail.jobs[0].jobs[0].name, "test");
   await vm.actions.openUrl("https://github.com/owner/repo/actions/runs/7");
   assert.equal(host.calls.find((call) => call.type === "openUrl").args[0], "https://github.com/owner/repo/actions/runs/7");
+});
+
+test("projects vm: a root whose lookup fails keeps the other root's projects and names the failed root", async () => {
+  const home = "/home/u";
+  const config = { globs: ["/root1/*/.git", "/root2/*/.git"] };
+  const host = createFakeHost({
+    shared: { "herdr-vscode.home": home },
+    files: { [`${home}/${CONFIG_FILE}`]: JSON.stringify(config) },
+    exec: (command, args) => {
+      if (command === "find" && args[0] === "/root1") throw new Error("find: /root1: timed out");
+      if (command === "find" && args[0] === "/root2") return { stdout: "/root2/proj/.git\n" };
+      return { stdout: "" };
+    },
+  });
+  const vm = createProjectsVm(host);
+  await vm.refresh();
+  assert.deepEqual(vm.state.projects.map((project) => project.path), ["/root2/proj"]);
+  assert.equal(vm.state.error, "Discovery failed: /root1: find: /root1: timed out");
+  assert.ok(host.calls.filter((call) => call.type === "exec").every((call) => call.args[2].timeout === 300000));
 });

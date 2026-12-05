@@ -140,6 +140,9 @@ async function loadScriptsProject(host, start) {
   return null;
 }
 
+// A project root may take minutes to walk (`find` over a large folder), so each lookup gets this long.
+const DISCOVERY_TIMEOUT_MS = 300_000;
+
 export function createProjectsVm(host) {
   const state = { ...baseState(), projects: [], query: "" };
   const listeners = new Set();
@@ -162,9 +165,21 @@ export function createProjectsVm(host) {
         if (parsed.error) throw new Error(`projects.json: ${parsed.error}`);
         const config = normalizeConfig(parsed.raw, home);
         const plan = discoveryPlan(config.globs, config.excludes, home);
-        const matches = (await Promise.all(plan.finds.map(async (find) => findMatches((await host.exec("find", findArgs(find.root, plan.prunes))).stdout, find.glob)))).flat();
-        const shell = (await Promise.all(plan.shell.map((glob) => host.exec("zsh", ["-fc", "setopt null_glob extended_glob; print -rl -- ${~1}", "projects", glob])))).flatMap((result) => result.stdout.split("\n").filter(Boolean));
-        state.projects = mergeProjects(config.projects, discovered([...matches, ...shell], config.excludes, home));
+        // One lookup per root: a slow or failing root must not fail the others, so each settles on its own.
+        const lookups = [
+          ...plan.finds.map((find) => ({ root: find.root, run: async () => findMatches((await host.exec("find", findArgs(find.root, plan.prunes), { timeout: DISCOVERY_TIMEOUT_MS })).stdout, find.glob) })),
+          ...plan.shell.map((glob) => ({ root: glob, run: async () => (await host.exec("zsh", ["-fc", "setopt null_glob extended_glob; print -rl -- ${~1}", "projects", glob], { timeout: DISCOVERY_TIMEOUT_MS })).stdout.split("\n").filter(Boolean) })),
+        ];
+        const settled = await Promise.allSettled(lookups.map((lookup) => lookup.run()));
+        const failures = settled.flatMap((result, index) => (result.status === "rejected" ? [`Discovery failed: ${lookups[index].root}: ${messageOf(result.reason)}`] : []));
+        const found = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+        // Every root failed: keep the list shown before (the cache), and report why.
+        if (lookups.length && failures.length === lookups.length) {
+          state.error = failures.join("\n");
+          return;
+        }
+        state.projects = mergeProjects(config.projects, discovered(found, config.excludes, home));
+        state.error = failures.length ? failures.join("\n") : null;
         state.updatedAt = Date.now();
       } catch (error) {
         state.error = messageOf(error);

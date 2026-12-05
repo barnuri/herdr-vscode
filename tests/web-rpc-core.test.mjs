@@ -12,6 +12,7 @@ import {
   parseRequest,
   requestToken,
   resolveBindHost,
+  rpcTimeoutMs,
   sameToken,
   staticFile,
   tokenCookie,
@@ -84,4 +85,13 @@ test("parseRequest validates JSON-RPC requests against the method list", () => {
   assert.equal(parseRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "constructor" })).error?.error.code, METHOD_NOT_FOUND);
   assert.deepEqual(parseRequest(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "fs.read", params: ["/x"] })).request, { jsonrpc: "2.0", id: 2, method: "fs.read", params: ["/x"] });
   assert.equal(parseRequest(JSON.stringify({ jsonrpc: "2.0", id: 3, method: CANCEL_METHOD, params: [2] })).request?.method, CANCEL_METHOD);
+});
+
+test("rpcTimeoutMs: exec waits its own timeout plus slack, capped; other calls keep 15 s", () => {
+  assert.equal(rpcTimeoutMs("exec", ["find", ["/x"], {}]), 15000);
+  assert.equal(rpcTimeoutMs("exec", ["find", ["/x"]]), 15000);
+  assert.equal(rpcTimeoutMs("exec", ["find", ["/x"], { timeout: 300000 }]), 305000);
+  assert.equal(rpcTimeoutMs("exec", ["find", ["/x"], { timeout: 10 * 60 * 1000 * 4 }]), 10 * 60 * 1000 + 5000);
+  assert.equal(rpcTimeoutMs("fs.read", ["/x", { timeout: 300000 }]), 15000);
+  assert.equal(rpcTimeoutMs("fs.read", ["/x"]), 15000);
 });
