@@ -77,6 +77,8 @@
         "scripts/app-key.sh type notes.txt",
         "scripts/app-key.sh enter",
         "sleep 1.2",
+        "scripts/app-key.sh cmd-e  # Edit mode: the viewer is read-only until Edit starts (⌘E, see mods/herdr-vscode-files/lsp.js:228)",
+        "sleep 1",
         "scripts/app-key.sh cmd-end",
         "scripts/app-key.sh type qa-app-save",
         "scripts/app-key.sh cmd-s",

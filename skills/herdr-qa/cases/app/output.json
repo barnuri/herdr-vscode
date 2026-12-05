@@ -51,12 +51,12 @@
         "scripts/app-click.sh 504 318",
         "sleep 1",
         "scripts/app-shot.sh app-out-03-a",
-        "Read the channel picker X Y off app-out-03-a.png, click it, choose 'all'",
+        "Read the channel picker X Y off app-out-03-a.png, click it, choose 'Log (herdr-vscode)'",
         "sleep 1",
         "scripts/app-shot.sh app-out-03"
       ],
-      "expect": "The channel shows 'all' with lines from many sources.",
-      "judge": "pass if so, else fail",
+      "expect": "The channel shows 'Log (herdr-vscode)' with log lines.",
+      "judge": "pass if the channel reads 'Log (herdr-vscode)' with log lines, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"
       ]

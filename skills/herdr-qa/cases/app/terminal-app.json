@@ -25,7 +25,6 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
-        "scripts/app-key.sh escape",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
