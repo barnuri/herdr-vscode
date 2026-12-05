@@ -212,3 +212,69 @@ test("app Output log: restore of a log that did not exist keeps only the app's l
   assert.equal(fs.readFileSync(path.join(saved2, "output.log"), "utf8"), "user line\n", "the saved user lines stay in the backup");
   assert.match(sh("fixture-port.sh", ["stop"]).stdout, /^OK listener pid \d+ stopped/);
 });
+
+test("app guard: user-scope files are saved and restored byte for byte, a file the user lacked is trashed", () => {
+  const { tmp, out, start } = fixture();
+  start();
+  const home = path.join(tmp, "home");
+  const bin = path.join(tmp, "bin");
+  const trashed = path.join(tmp, "trashed");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "trash"), `#!/bin/sh\nfor f in "$@"; do mkdir -p "${trashed}" && mv "$f" "${trashed}/$(basename "$f")" || exit 1; done\n`, { mode: 0o755 });
+  const env = { ...process.env, QA_OUT: out, QA_GUARD_HOME: home, PATH: `${bin}:${process.env.PATH}` };
+  const sh = (args) => spawnSync(path.join(path.dirname(cli), "app-guard.sh"), args, { encoding: "utf8", env, timeout: 30000 });
+  const vs = path.join(home, ".config", "herdr-vscode", "settings.json");
+  const exp = path.join(home, ".config", "herdr-vscode", "settings-export.json");
+  const keys = path.join(home, ".config", "herdr-app", "keys.json");
+  fs.mkdirSync(path.dirname(vs), { recursive: true });
+  fs.mkdirSync(path.dirname(keys), { recursive: true });
+  const original = Buffer.from('{\n  "editor": { "wordWrap": false },\r\n  "x": "\u00e9"\n}  \n');
+  fs.writeFileSync(vs, original);
+  fs.writeFileSync(keys, "[]\n");
+
+  assert.match(sh(["check", "never"]).stdout, /^FAIL guard never was not saved/);
+  assert.match(sh(["save", "bad/tag"]).stdout, /^FAIL usage/);
+  assert.match(sh(["save", "app-set-06"]).stdout, /^OK guard app-set-06 saved 4 files/);
+  assert.match(sh(["check", "app-set-06"]).stdout, /^OK guard app-set-06 unchanged/);
+
+  fs.writeFileSync(vs, '{"editor":{"wordWrap":true}}\n');
+  fs.writeFileSync(exp, "exported\n");
+  fs.unlinkSync(keys);
+  const changed = sh(["check", "app-set-06"]);
+  assert.equal(changed.status, 1);
+  assert.match(changed.stdout, /^FAIL guard app-set-06: changed .*settings\.json .*settings-export\.json .*keys\.json/);
+
+  const restored = sh(["restore", "app-set-06"]);
+  assert.equal(restored.status, 0, restored.stdout);
+  assert.match(restored.stdout, /^OK guard app-set-06 restored .*SHA-256 matches/);
+  assert.ok(fs.readFileSync(vs).equals(original), "settings.json is byte for byte the original");
+  assert.equal(fs.readFileSync(keys, "utf8"), "[]\n");
+  assert.ok(!fs.existsSync(exp), "settings-export.json did not exist before the case");
+  assert.equal(fs.readFileSync(path.join(trashed, "settings-export.json"), "utf8"), "exported\n");
+  assert.match(sh(["restore", "app-set-06"]).stdout, /^OK guard app-set-06 not saved/);
+
+  // A restore that cannot reach the saved checksum fails and keeps the backup.
+  assert.match(sh(["save", "stuck"]).stdout, /^OK guard stuck saved/);
+  fs.writeFileSync(vs, "changed\n");
+  fs.writeFileSync(path.join(bin, "trash"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(exp, "again\n");
+  const stuck = sh(["restore", "stuck"]);
+  assert.equal(stuck.status, 1);
+  assert.match(stuck.stdout, /^FAIL guard stuck: SHA-256 still differs after restore: .*settings-export\.json/);
+  assert.ok(fs.existsSync(path.join(out, "native", "guard-stuck", "manifest")), "the backup stays after a failed restore");
+  assert.ok(fs.readFileSync(vs).equals(original), "the other files are restored even when one fails");
+});
+
+test("app cases that write user-scope files save and restore them through app-guard.sh", () => {
+  const ids = { "keybindings.json": ["app-key-02"], "settings.json": ["app-set-05", "app-set-06", "app-set-08", "app-set-10"], "ports.json": ["app-prt-08"] };
+  for (const [file, list] of Object.entries(ids)) {
+    const cases = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", file), "utf8")).cases;
+    for (const id of list) {
+      const item = cases.find((c) => c.id === id);
+      assert.ok(item.setup.some((l) => l.startsWith(`scripts/app-guard.sh save ${id}`)), `${id} setup does not save the guard`);
+      assert.ok(item.cleanup.some((l) => l.startsWith(`scripts/app-guard.sh restore ${id}`)), `${id} cleanup does not restore the guard`);
+    }
+  }
+  const space = fs.readFileSync(path.join(path.dirname(cli), "app-space.sh"), "utf8");
+  assert.ok(space.includes("app-guard.sh\" save run") && space.includes("app-guard.sh\" restore run"), "app-space.sh open/close do not use the guard");
+});

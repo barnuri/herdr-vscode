@@ -88,6 +88,7 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
+        "scripts/app-guard.sh save app-set-05",
         "scripts/app-key.sh escape"
       ],
       "steps": [
@@ -98,7 +99,8 @@
       "expect": "settings.json opens in an editor tab.",
       "judge": "pass if a settings.json tab shows, else fail",
       "cleanup": [
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh restore app-set-05  # puts every user-scope file back byte for byte (SHA-256 checked); FAIL means record the case blocked"
       ]
     },
     {
@@ -107,6 +109,7 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
+        "scripts/app-guard.sh save app-set-06",
         "scripts/app-key.sh escape"
       ],
       "steps": [
@@ -125,7 +128,8 @@
       "expect": "editor.wordWrap in settings.json flips.",
       "judge": "pass if app-set-06.txt shows wordWrap changed, else fail",
       "cleanup": [
-        "Click the same checkbox again to restore it (fixture-reset.sh at the end also restores settings.json)"
+        "Click the same checkbox again to undo the toggle",
+        "scripts/app-guard.sh restore app-set-06  # puts every user-scope file back byte for byte (SHA-256 checked); FAIL means record the case blocked"
       ]
     },
     {
@@ -158,6 +162,7 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
+        "scripts/app-guard.sh save app-set-08",
         "scripts/app-key.sh escape"
       ],
       "steps": [
@@ -168,7 +173,8 @@
       "expect": "Herdr's own settings show.",
       "judge": "pass if it shows, else fail",
       "cleanup": [
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh restore app-set-08  # puts every user-scope file back byte for byte (SHA-256 checked); FAIL means record the case blocked"
       ]
     },
     {
@@ -198,6 +204,7 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
+        "scripts/app-guard.sh save app-set-10",
         "scripts/app-key.sh escape"
       ],
       "steps": [
@@ -209,7 +216,8 @@
       "judge": "pass if a panel or confirmation shows and no error toast, else fail",
       "cleanup": [
         "osascript -l JavaScript scripts/app-panel.js cancel",
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh restore app-set-10  # puts every user-scope file back byte for byte (SHA-256 checked); FAIL means record the case blocked"
       ]
     }
   ]

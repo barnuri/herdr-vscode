@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# app-space.sh open    save the active space, the settings files, the layout theme and the Output log, install the
+# app-space.sh open    save the active space, the user-scope files (app-guard.sh), the layout theme and the Output log, install the
 #                      fixture Output log, then make and show this run's space (qa-<id>) on $QA_FIXTURE/one
 # app-space.sh show    show this run's space again (after a case switched away)
-# app-space.sh close   close this run's space, restore the saved settings, theme and Output log, show the saved space
+# app-space.sh close   close this run's space, restore the user-scope files (SHA-256 checked), theme and Output log, show the saved space
 # Only closes the space whose ID this run saved. Never touches the user's other spaces or terminals.
 set -u
 . "$(dirname "$0")/lib.sh"
@@ -10,8 +10,6 @@ require_app
 app() { timeout 12 herdr-app "$@"; }
 name="qa-$(printf '%s' "$QA_OUT" | shasum | cut -c1-12)"
 saved="$QA_CACHE/restore"
-vscode_settings="$HOME/.config/herdr-vscode/settings.json"
-app_settings="$HOME/.config/herdr-app/settings.json"
 owned() {
   app ls | node -e 'const [name, folder]=process.argv.slice(1); const rows=JSON.parse(require("node:fs").readFileSync(0)).spaces.filter(s=>s.name===name&&s.folder===folder&&!s.machine); if(rows.length>1)process.exit(1); if(rows.length)console.log(rows[0].id)' "$name" "$QA_FIXTURE/one"
 }
@@ -28,8 +26,7 @@ save_state() {
   printf '%s\n' "$prev" > "$tmp/space" || fail "cannot save the active space"
   printf '%s\n' "$layout" > "$tmp/layout"
   layout_theme "$layout" > "$tmp/theme.json" || fail "cannot read the theme of layout $layout"
-  [ ! -f "$vscode_settings" ] || cp "$vscode_settings" "$tmp/herdr-vscode-settings.json" || fail "cannot back up $vscode_settings"
-  [ ! -f "$app_settings" ] || cp "$app_settings" "$tmp/herdr-app-settings.json" || fail "cannot back up $app_settings"
+  line="$("$QA_SCRIPTS/app-guard.sh" save run)" || fail "${line#FAIL }"
   line="$("$QA_SCRIPTS/app-output-log.sh" install "$tmp")" || fail "${line#FAIL }"
   mv "$tmp" "$saved" || fail "cannot save $saved"
 }
@@ -40,14 +37,8 @@ restore_state() {
   [ -d "$saved" ] || { echo "nothing saved"; return 0; }
   line="$("$QA_SCRIPTS/app-output-log.sh" restore "$saved")" || fail "${line#FAIL }"
   case "$line" in "OK log restored"*) done="$done output-log" ;; esac
-  if [ -f "$saved/herdr-vscode-settings.json" ] && ! cmp -s "$saved/herdr-vscode-settings.json" "$vscode_settings"; then
-    cp "$saved/herdr-vscode-settings.json" "$vscode_settings" || fail "cannot restore $vscode_settings (backup: $saved)"
-    done="$done herdr-vscode-settings"
-  fi
-  if [ -f "$saved/herdr-app-settings.json" ] && ! cmp -s "$saved/herdr-app-settings.json" "$app_settings"; then
-    cp "$saved/herdr-app-settings.json" "$app_settings" || fail "cannot restore $app_settings (backup: $saved)"
-    done="$done herdr-app-settings"
-  fi
+  line="$("$QA_SCRIPTS/app-guard.sh" restore run)" || fail "${line#FAIL }"
+  case "$line" in *" restored "*) done="$done user-files" ;; esac
   layout="$(cat "$saved/layout")"
   want="$(cat "$saved/theme.json")"
   got="$(layout_theme "$layout")" || fail "cannot read the theme of layout $layout"

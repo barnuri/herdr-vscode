@@ -1,7 +1,7 @@
 # Native QA
 
 Run in the user's running Herdr app. The run opens ONE space of its own (`qa-<id>`, on `$QA_FIXTURE/one`) and a fixture workspace. Drive only that space. Never select, type into or close another space, terminal or file.
-`scripts/app-space.sh open` saves the active space, the layout theme, both settings files (`~/.config/herdr-vscode/settings.json`, `~/.config/herdr-app/settings.json`) and the Output log (`~/Library/Logs/herdr-vscode/herdr-vscode.log`) before it makes the space. It then replaces the Output log with `$QA_FIXTURE/output.log`. `scripts/app-space.sh close` restores them and selects the saved space again. The Output log gets the saved lines back, followed by any line the app appended during the run.
+`scripts/app-space.sh open` saves the active space, the layout theme, the user-scope files (below) and the Output log (`~/Library/Logs/herdr-vscode/herdr-vscode.log`) before it makes the space. It then replaces the Output log with `$QA_FIXTURE/output.log`. `scripts/app-space.sh close` restores them, compares the SHA-256 of every user-scope file with the saved one, and selects the saved space again. The Output log gets the saved lines back, followed by any line the app appended during the run.
 
 ## Set up
 
@@ -16,6 +16,15 @@ Run in the user's running Herdr app. The run opens ONE space of its own (`qa-<id
 | 7 | Follow **Workspace actions** for `open`. | The last screenshot shows `qa (Workspace)`, `one` and `two`. |
 
 Continue with **Run cases** in `SKILL.md`. Never start, quit or restart Herdr. Never send input to a terminal the run did not create.
+
+## User-scope files
+
+The app has no setting or environment variable for another config folder, so the run guards the real files with `scripts/app-guard.sh`: `~/.config/herdr-vscode/settings.json`, `~/.config/herdr-vscode/settings-export.json`, `~/.config/herdr-app/settings.json` and `~/.config/herdr-app/keys.json`.
+
+- `app-space.sh open` runs `app-guard.sh save run`. `close` runs `app-guard.sh restore run`: it copies back every changed file (a file the user did not have goes to the Trash), compares the SHA-256 of every file again and fails on a difference. A `FAIL` at close leaves the backup in `$QA_OUT/native/guard-run`: copy the files back by hand and compare them before you go on.
+- A case that opens or writes one of these files runs `app-guard.sh save <case id>` in setup and `app-guard.sh restore <case id>` in cleanup: `app-key-02`, `app-set-05`, `app-set-06`, `app-set-08`, `app-set-10`, `app-prt-08`. A `FAIL` from the restore means record the case `blocked`.
+- `app-guard.sh check <tag>` lists the files that changed since `save <tag>`.
+- Never edit these files by hand during a run. A case that needs a setting changes it through the UI, then restores.
 
 ## Output log
 

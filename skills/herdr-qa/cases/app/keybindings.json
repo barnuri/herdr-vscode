@@ -26,6 +26,7 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
+        "scripts/app-guard.sh save app-key-02",
         "scripts/app-key.sh escape"
       ],
       "steps": [
@@ -36,7 +37,8 @@
       "expect": "keys.json (or keybindings.json) opens in an editor tab.",
       "judge": "pass if it shows, else fail",
       "cleanup": [
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh restore app-key-02  # puts every user-scope file back byte for byte (SHA-256 checked); FAIL means record the case blocked"
       ]
     },
     {
