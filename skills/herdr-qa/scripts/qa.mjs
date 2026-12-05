@@ -172,9 +172,31 @@ function startSession({ surface, by, out, only = null, prev = null }) {
   return dir;
 }
 
+// Cases of the session. A recheck also lists each X id in `only` as a pseudo case, with the title and
+// steps of its entry in the previous bugs.json. An X id with no such entry keeps its id and says so in the title.
 function sessionCases(session) {
   const cases = loadCases(session.surface);
-  return session.only ? cases.filter((item) => session.only.includes(item.id)) : cases;
+  if (!session.only) return cases;
+  const listed = cases.filter((item) => session.only.includes(item.id));
+  const previous = session.prev && fs.existsSync(session.prev) ? readJson(session.prev).bugs || [] : [];
+  const pseudo = session.only.filter((id) => isExplore(id) && !cases.some((item) => item.id === id)).map((id) => {
+    const bug = previous.find((entry) => entry.case_ids?.includes(id));
+    const known = Boolean(bug?.title);
+    return {
+      id,
+      surface: session.surface,
+      area: bug?.area || areaOf(id),
+      title: known ? bug.title : `${id}: no entry in the previous bugs.json`,
+      tag: "exploration",
+      setup: [],
+      steps: known && bug.steps ? bug.steps : [],
+      cleanup: [],
+      expect: bug?.expected || "",
+      judge: known ? "re-run the steps of this bug" : "no previous steps: record with --title and --steps",
+      severity: bug?.severity,
+    };
+  });
+  return [...listed, ...pseudo];
 }
 
 function readResults(dir) {
@@ -697,6 +719,12 @@ function cmdSelftest() {
   const xBug = bugsX.find((bug) => bug.case_id === "X-tab-1");
   check("X bug lands in bugs.json with area and title", xBug && xBug.area === "tab" && xBug.title === "Tab opens blank" && xBug.surface === "selftest" && xBug.id === "BUG-001", JSON.stringify(bugsX));
   check("show X prints the recorded title", run(out3, ["show", "X-tab-1"]).stdout.includes("Tab opens blank"));
+
+  // Run 4: recheck the X bug from run 3. todo lists it from the previous bugs.json entry.
+  const out4 = path.join(tmp, "run4");
+  check("recheck of an X bug starts a session", run(out4, ["recheck", path.join(out3, "bugs.json"), "--by", "selftest", "--out", out4]).status === 0);
+  const todoX = run(out4, ["todo"]).stdout;
+  check("recheck todo lists X-tab-1 with its title", todoX.includes("X-tab-1  exploration  tab  Tab opens blank"), todoX);
 
   for (const item of checks) {
     console.log(`${item.ok ? "ok  " : "FAIL"} ${item.name}${item.ok || !item.detail ? "" : `: ${item.detail}`}`);
