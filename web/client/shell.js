@@ -1,9 +1,10 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { READ, parseStatus } from "/shared/git-core.js";
 import { WEB_ACTIVITY_BAR, activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
-import { activityModel } from "/shared/web-mods-core.js";
+import { activityModel, activityPrefs, orderActivity, panelLayoutModel } from "/shared/web-mods-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createEditorGroupsVm, diffTab } from "/shared/web-views-core.js";
+import { LAYOUT_THEME, overrideCssVars, pickThemeName, themeFromCssVars, xtermTheme } from "/shared/web-theme-core.js";
 import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shared/untitled-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon, setIconThemeSource } from "./icons.js";
@@ -17,11 +18,11 @@ const mac = /Mac/u.test(navigator.platform);
 // The Keyboard Shortcuts editor view lives here, next to the commands it lists.
 const SHORTCUTS_VIEW = Object.freeze({ id: "keyboard-shortcuts", title: "Keyboard Shortcuts", icon: "search", area: "editor", mount: mountKeyboardShortcuts });
 // The Chat sidebar view lists the agent sessions among the terminals and shows the transcript of one.
-const CHAT_VIEW = Object.freeze({ id: "chat", title: "Chat", icon: "output", area: "activity", mount: (target) => mountChat(target) });
+const CHAT_VIEW = Object.freeze({ id: "chat", title: "Chat", icon: "sparkles", area: "activity", mount: (target) => mountChat(target) });
 const shellViews = Object.freeze({ [SHORTCUTS_VIEW.id]: SHORTCUTS_VIEW, [CHAT_VIEW.id]: CHAT_VIEW });
 const viewById = (id) => shellViews[id] ?? indexedViewById(id);
 // The Browser view is an editor tab in views/index.js, with the CI icon: the bar shows its own icon.
-const BAR_ICONS = Object.freeze({ browser: "ports" });
+const BAR_ICONS = Object.freeze({ browser: "globe" });
 const isCompact = () => matchMedia("(max-width: 720px)").matches;
 const setViewportHeight = () => document.documentElement.style.setProperty("--vh", `${window.innerHeight * 0.01}px`);
 const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -47,9 +48,34 @@ const connectHost = () => connectWsHost(socketUrl, {
     }
   },
   connection: publishConnection,
+  settings: () => applyTheme(),
 });
 const host = await connectHost();
 reconnectHost = () => host.reconnect();
+
+// Theme: the layout's dark / light theme, the OS scheme and the preferred themes when window.autoDetectColorScheme
+// is on, and workbench.colorCustomizations on top as inline variables. The values live in /theme.css.
+const colorScheme = matchMedia("(prefers-color-scheme: dark)");
+const themeRoot = document.documentElement;
+let appliedOverrides = [];
+let retheme = () => {};
+function applyTheme() {
+  const windowSettings = {
+    autoDetect: host.settings.get("window", "autoDetectColorScheme", false),
+    preferredDark: host.settings.get("window", "preferredDarkColorTheme", ""),
+    preferredLight: host.settings.get("window", "preferredLightColorTheme", ""),
+  };
+  themeRoot.dataset.theme = pickThemeName(windowSettings, colorScheme.matches);
+  // A name theme.css has no block for leaves the variables empty: fall back to the layout's dark theme.
+  if (!getComputedStyle(themeRoot).getPropertyValue("--bg").trim()) { themeRoot.dataset.theme = LAYOUT_THEME.dark; }
+  for (const name of appliedOverrides) { themeRoot.style.removeProperty(name); }
+  const overrides = overrideCssVars(host.settings.get("workbench", "colorCustomizations", {}));
+  for (const [name, value] of Object.entries(overrides)) { themeRoot.style.setProperty(name, value); }
+  appliedOverrides = Object.keys(overrides);
+  retheme();
+}
+applyTheme();
+colorScheme.addEventListener("change", applyTheme);
 const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
 let shell = initialShell(isCompact());
 let terminals = [];
@@ -67,7 +93,9 @@ let root = null;
 let quickOpenSeed = "";
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
-const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: { background: "#1f1f1f" } });
+const terminalTheme = () => xtermTheme(themeFromCssVars((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: terminalTheme() });
+retheme = () => { term.options.theme = terminalTheme(); };
 const terminalElement = element("terminal-host");
 const terminalList = element("terminal-list");
 const editorBody = element("editor-body");
@@ -315,7 +343,7 @@ async function refreshScmBadge() {
 
 function renderActivity() {
   const activity = element("activitybar");
-  const entries = WEB_ACTIVITY_BAR.map((id) => viewById(id));
+  const entries = orderActivity(WEB_ACTIVITY_BAR, activityPrefs(host)).map((id) => viewById(id));
   const openButton = shell.sidebar ? activityButtonOf(shell.view) : null;
   const badges = activityModel(host, scmLive).badges;
   activity.replaceChildren(...entries.filter(Boolean).map((view) => {
@@ -652,6 +680,9 @@ panelResize.setAttribute("aria-orientation", "horizontal");
 panelResize.setAttribute("aria-label", "Resize panel");
 panelResize.tabIndex = 0;
 panel.prepend(panelResize);
+// panel.height from settings applies on a wide screen; a phone keeps the stylesheet height.
+if (!isCompact()) { panel.style.height = `${panelLayoutModel(host).height}px`; }
+const savePanelHeight = () => { void host.settings.set("panel", "height", Math.round(panel.clientHeight)).catch(() => {}); };
 let resizingPanel = false;
 const resizePanelTo = (clientY) => {
   const nextHeight = Math.max(150, Math.min(window.innerHeight - 180, window.innerHeight - clientY - 22));
@@ -660,13 +691,14 @@ const resizePanelTo = (clientY) => {
 };
 panelResize.addEventListener("pointerdown", (event) => { resizingPanel = true; panelResize.setPointerCapture(event.pointerId); event.preventDefault(); });
 panelResize.addEventListener("pointermove", (event) => { if (resizingPanel) { resizePanelTo(event.clientY); } });
-panelResize.addEventListener("pointerup", () => { resizingPanel = false; });
-panelResize.addEventListener("pointercancel", () => { resizingPanel = false; });
+panelResize.addEventListener("pointerup", () => { if (resizingPanel) { savePanelHeight(); } resizingPanel = false; });
+panelResize.addEventListener("pointercancel", () => { if (resizingPanel) { savePanelHeight(); } resizingPanel = false; });
 panelResize.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") { return; }
   event.preventDefault();
   const delta = event.key === "ArrowUp" ? 20 : -20;
   panel.style.height = `${Math.max(150, Math.min(window.innerHeight - 180, panel.clientHeight + delta))}px`;
+  savePanelHeight();
   fitTerminal();
 });
 element("term-new").addEventListener("click", commands["workbench.action.terminal.new"]);
