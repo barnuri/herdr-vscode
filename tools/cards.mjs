@@ -50,6 +50,9 @@ export const LAYOUT_CARDS = {
       },
       // Editor commands, only while the file viewer has focus (VS Code's macOS keys).
       "mod:herdr-vscode-files": {
+        // Find Next / Previous. ⇧⌘G is also bound to SCM in the layout section; the mod-focused binding applies while the file viewer has focus.
+        "cmd-g": "herdr-vscode-files.findNext",
+        "cmd-shift-g": "herdr-vscode-files.findPrev",
         "cmd-/": "herdr-vscode-files.toggleLineComment",
         "shift-alt-a": "herdr-vscode-files.toggleBlockComment",
         "alt-up": "herdr-vscode-files.moveLinesUp",

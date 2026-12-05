@@ -32,6 +32,8 @@
     "ctrl-shift-5": "herdr-vscode-panel.split"
   },
   "mod:herdr-vscode-files": {
+    "cmd-g": "herdr-vscode-files.findNext",
+    "cmd-shift-g": "herdr-vscode-files.findPrev",
     "cmd-/": "herdr-vscode-files.toggleLineComment",
     "shift-alt-a": "herdr-vscode-files.toggleBlockComment",
     "alt-up": "herdr-vscode-files.moveLinesUp",

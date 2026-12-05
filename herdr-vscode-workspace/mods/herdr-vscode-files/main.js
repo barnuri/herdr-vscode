@@ -152,6 +152,13 @@ class HerdrVscodeFiles extends View {
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "find" || command === "replace")) {
       /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });
     }
+    if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "findNext" || command === "findPrev")) {
+      if (this.findOpen) {
+        /** @type {any} */ (this).findStep(cx, command === "findPrev");
+      } else {
+        /** @type {any} */ (this).openFind(cx);
+      }
+    }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW) {
       if (!/** @type {any} */ (this).conflictCommand(command, cx)) {
         /** @type {any} */ (this).runEditCommand(command, cx, {});
