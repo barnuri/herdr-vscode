@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  readUpdateConfig, withUpdateConfig, updateKind, decideUpdate, appPlan, corePlan, checkDue, canAct, versionsLabel, waitingNotes, UPDATE_DEFAULTS,
+  readUpdateConfig, withUpdateConfig, updateKind, decideUpdate, appPlan, corePlan, checkDue, canAct, versionsLabel, waitingNotes, newSpotlightVersions, UPDATE_DEFAULTS,
 } from "../mods/herdr-vscode-updates/updates-core.js";
 
 test("readUpdateConfig: defaults, booleans only, interval at least 15, broken JSON reported", () => {
@@ -72,4 +72,16 @@ test("versionsLabel and waitingNotes", () => {
   assert.equal(versionsLabel({ ...info, core: { ...info.core, managed: "nix" } }).waiting, null);
   assert.equal(versionsLabel(null), null);
   assert.deepEqual(waitingNotes(info).map((note) => note.version), ["1.3.0"]);
+});
+
+test("newSpotlightVersions: only spotlight notes, each version once", () => {
+  const notes = [
+    { version: "1.3.0", spotlight: true },
+    { version: "1.2.1", spotlight: false },
+    { version: "1.4.0", spotlight: true },
+  ];
+  assert.deepEqual(newSpotlightVersions(notes, undefined), ["1.3.0", "1.4.0"]);
+  assert.deepEqual(newSpotlightVersions(notes, ["1.3.0"]), ["1.4.0"]);
+  assert.deepEqual(newSpotlightVersions(notes, ["1.3.0", "1.4.0"]), []);
+  assert.deepEqual(newSpotlightVersions([], null), []);
 });

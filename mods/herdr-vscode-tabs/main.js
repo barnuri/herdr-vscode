@@ -18,6 +18,7 @@ import { featureEnabled, whenSettings, terminalsInPanel, getSetting } from "./se
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { runBlockedCommand } from "./blocked-wiring-core.js";
 import { editorTabs } from "./terminal-core.js";
+import { timeAgo } from "./git-core.js";
 import { sameLocation, stepLocation, closedPush, closedPop, closedSince, NAV_KEY, CLOSED_KEY } from "./nav-core.js";
 import { symbolsOf, enclosingSymbol } from "./quickopen-core.js";
 import { partialEditorGroups } from "./blocked-features.js";
@@ -731,15 +732,17 @@ class HerdrVscodeTabs extends View {
     return null;
   }
 
-  /** @param {any} described @param {any} pinned @param {any} italic */
-  static tabTooltip(described, pinned, italic) {
+  /** @param {any} described @param {any} pinned @param {any} italic @param {number | null | undefined} changedAt */
+  static tabTooltip(described, pinned, italic, changedAt) {
     let hint = "";
     if (pinned) {
       hint = "pinned";
     } else if (italic) {
       hint = "preview: double-click to keep";
     }
-    return [described.label, described.context, hint].filter(Boolean).join("\n");
+    const age = changedAt ? timeAgo(changedAt) : null;
+    const changed = age === null ? "" : age === "now" ? "changed just now" : `changed ${age} ago`;
+    return [described.label, described.context, changed, hint].filter(Boolean).join("\n");
   }
 
   /** @param {any} event @param {any} cx @param {any} tab @param {any} index @param {any} italic */
@@ -845,7 +848,7 @@ class HerdrVscodeTabs extends View {
       .when(sizing.shrink, (/** @type {any} */ inner) => inner.flex_shrink_1().min_w(HerdrVscodeTabs.SHRINK_MIN_WIDTH))
       .when(Boolean(sizing.width) && !pinned, (/** @type {any} */ inner) => inner.w(/** @type {number} */ (sizing.width)))
       .when(index <= active, (/** @type {any} */ inner) => inner.on_size_change((/** @type {any} */ _s, /** @type {any} */ cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
-      .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic))
+      .tooltip(HerdrVscodeTabs.tabTooltip(described, pinned, italic, tab.changed_at))
       .on_hover((/** @type {any} */ hovering, /** @type {any} */ cx) => this.hoverTab(tab.id, hovering, cx, index))
       .on_mouse_move((/** @type {any} */ event, /** @type {any} */ cx) => this.moveOverTab(event, cx, index))
       .on_mouse_down("left", (/** @type {any} */ event, /** @type {any} */ cx) => this.pressTab(event, cx, tab, index, italic))
