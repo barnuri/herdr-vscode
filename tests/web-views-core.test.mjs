@@ -1,10 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey } from "../shared/web-views-core.js";
+import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, createQuickOpenVm, createSearchVm, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey, imageMimeType } from "../shared/web-views-core.js";
 import { createFakeHost } from "./fake-host.mjs";
 
 const root = { name: "repo", path: "/repo", on: null };
 const seed = { shared: { "herdr-vscode.workspace": { roots: [root] } }, files: { "/repo/src/a.js": "one\ntwo", "/repo/src/b.md": "beta" } };
+
+test("image files map to their MIME type; other files map to null (BUG-006)", () => {
+  assert.equal(imageMimeType("/repo/a.png"), "image/png");
+  assert.equal(imageMimeType("/repo/a.JPG"), "image/jpeg");
+  assert.equal(imageMimeType("/repo/a.jpeg"), "image/jpeg");
+  assert.equal(imageMimeType("/repo/a.gif"), "image/gif");
+  assert.equal(imageMimeType("/repo/a.webp"), "image/webp");
+  assert.equal(imageMimeType("/repo/image.svg"), "image/svg+xml");
+  assert.equal(imageMimeType("/repo/a.js"), null);
+  assert.equal(imageMimeType("/repo/constructor"), null);
+  assert.equal(imageMimeType(""), null);
+});
+
+test("files vm opens an image without reading it as text (BUG-006)", async () => {
+  const host = createFakeHost({ ...seed, files: { "/repo/image.svg": "<svg></svg>" } });
+  let reads = 0;
+  const read = host.fs.read;
+  host.fs.read = async (...args) => {
+    reads += 1;
+    return read(...args);
+  };
+  const vm = createFilesVm(host);
+  await vm.open({ root, rel: "image.svg" });
+  assert.equal(reads, 0);
+  assert.equal(vm.state.loading, false);
+  assert.equal(vm.state.error, "");
+  assert.equal(vm.state.text, "");
+  assert.equal(vm.state.file.path, "/repo/image.svg");
+});
 
 test("workspace vm loads and expands folders through the host", async () => {
   const vm = createWorkspaceVm(createFakeHost(seed));
@@ -130,6 +159,17 @@ test("tabs vm keeps an unsaved buffer per tab and restores it into a new files v
   tabs.setDraft(a.id, null);
   assert.equal(tabs.isDirty(a.id), false);
   assert.equal(host.files.get("/repo/src/a.js"), "unsaved");
+});
+
+test("tabs vm close returns the tab that is active after it (null when the last tab closes) (X-tab-1)", () => {
+  const tabs = createTabsVm(createFakeHost());
+  const a = tabs.open({ root, rel: "src/a.js" });
+  const b = tabs.open({ root, rel: "src/b.md" });
+  assert.strictEqual(tabs.close(b.id), a);
+  assert.strictEqual(tabs.state.active, a.id);
+  assert.strictEqual(tabs.close(a.id), null);
+  assert.deepEqual(tabs.state.tabs, []);
+  assert.strictEqual(tabs.state.active, null);
 });
 
 test("tabs vm drops the draft when the tab closes and ignores drafts of closed tabs", () => {

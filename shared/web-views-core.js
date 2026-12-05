@@ -105,6 +105,18 @@ export function fileEditorText(state) {
   return state.loading ? "Loading…" : state.text;
 }
 
+const IMAGE_MIME = Object.freeze({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" });
+
+/**
+ * MIME type of a file the web file view shows as an image, or null for every other file.
+ * @param {unknown} path
+ */
+export function imageMimeType(path) {
+  const match = /\.([A-Za-z0-9]+)$/.exec(String(path ?? ""));
+  const ext = match ? match[1].toLowerCase() : "";
+  return Object.hasOwn(IMAGE_MIME, ext) ? IMAGE_MIME[ext] : null;
+}
+
 /**
  * Delay in ms before the web Auto Save timer writes an edit, or null when the mode does not save on a timer.
  * @param {unknown} mode files.autoSave
@@ -135,6 +147,11 @@ export function createFilesVm(host) {
     const path = file.path || joinPath(root.path, rel);
     if (draft) {
       model.set({ loading: false, saving: false, dirty: draft.text !== draft.savedText, error: "", text: draft.text, savedText: draft.savedText, file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
+      return;
+    }
+    // Images are shown from their bytes by the view, never read as text.
+    if (imageMimeType(path)) {
+      model.set({ loading: false, saving: false, dirty: false, error: "", text: "", savedText: "", file: { ...file, root, rel, path }, line: 1, column: 1 });
       return;
     }
     model.set({ loading: true, saving: false, dirty: false, error: "", text: "", savedText: "", file: { ...file, root, rel, path }, line: file.line || 1, column: file.column || 1 });
@@ -311,6 +328,8 @@ export function createTabsVm(host, key = TABS_KEY) {
     const tabs = model.state.tabs.filter((tab) => tab.id !== id);
     const active = model.state.active === id ? tabs.at(-1)?.id || null : model.state.active;
     persist({ tabs, active });
+    // The tab that is active after the close, or null when no tab is left.
+    return tabs.find((tab) => tab.id === active) ?? null;
   }
 
   function activate(id) {

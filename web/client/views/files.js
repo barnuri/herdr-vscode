@@ -1,4 +1,4 @@
-import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, fileEditorText, fileViewKey } from "/shared/web-views-core.js";
+import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, fileEditorText, fileViewKey, imageMimeType } from "/shared/web-views-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -12,6 +12,27 @@ export function mountFiles(element, context) {
   root.className = "file-preview";
   element.append(root);
   let editor = null;
+
+  // An image file shows an <img> from its base64 bytes. SVG goes through <img> too, never inline markup.
+  const loadImage = async (image, error, file) => {
+    try {
+      const base64 = await context.host.fs.read(file.path, { on: (file.root ? file.root.on : file.on) ?? null, encoding: "base64" });
+      if (!image.isConnected) {
+        return;
+      }
+      if (base64 === null) {
+        error.textContent = `File not found: ${file.path}`;
+        error.hidden = false;
+        return;
+      }
+      image.src = `data:${imageMimeType(file.path)};base64,${base64}`;
+    } catch (failure) {
+      if (image.isConnected) {
+        error.textContent = String(failure?.message || failure);
+        error.hidden = false;
+      }
+    }
+  };
 
   const save = async ({ quiet = false } = {}) => {
     cancelAutoSave();
@@ -94,6 +115,17 @@ export function mountFiles(element, context) {
     error.className = "view-error";
     root.append(header, error);
     parts = { status, saveButton, error, lines: null };
+    if (imageMimeType(state.file.path)) {
+      const preview = document.createElement("div");
+      preview.className = "image-preview";
+      const image = document.createElement("img");
+      image.alt = state.file.rel || state.file.path;
+      preview.append(image);
+      root.append(preview);
+      patch(state);
+      void loadImage(image, error, state.file);
+      return;
+    }
     if (state.error && !state.text) {
       patch(state);
       return;

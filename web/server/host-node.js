@@ -41,10 +41,11 @@ function run(command, args, { cwd, timeout } = {}) {
   });
 }
 
-/** @param {string} file */
-async function readOrNull(file) {
+/** @param {string} file @param {boolean} [base64] `true` returns the bytes as base64 text */
+async function readOrNull(file, base64 = false) {
   try {
-    return await readFile(file, "utf8");
+    const bytes = await readFile(file);
+    return base64 ? bytes.toString("base64") : bytes.toString("utf8");
   } catch (error) {
     if (/** @type {any} */ (error)?.code === "ENOENT") {
       return null;
@@ -104,9 +105,9 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
       return run(command, args, { cwd, timeout });
     },
     fs: {
-      read: async (file, { on = null } = {}) => {
+      read: async (file, { on = null, encoding = "utf8" } = {}) => {
         localOnly("fs.read", on);
-        return readOrNull(file);
+        return readOrNull(file, encoding === "base64");
       },
       write: async (file, text, expected) => {
         const current = await readOrNull(file);

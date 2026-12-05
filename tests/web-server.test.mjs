@@ -101,6 +101,7 @@ test("a client lists git status, reads and writes files, and sets settings over 
 
     assert.equal(await host.fs.read(path.join(repo, "new.txt")), "hello\n");
     assert.equal(await host.fs.read(path.join(repo, "absent.txt")), null);
+    assert.equal(Buffer.from(await host.fs.read(path.join(repo, "new.txt"), { encoding: "base64" }), "base64").toString(), "hello\n");
     await host.fs.write(path.join(repo, "new.txt"), "bye\n", "hello\n");
     await assert.rejects(host.fs.write(path.join(repo, "new.txt"), "x", "hello\n"), /changed on disk/);
     assert.deepEqual((await host.fs.list(repo)).map((entry) => entry.name), [".git", "new.txt"]);
