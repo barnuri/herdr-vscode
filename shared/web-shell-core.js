@@ -65,6 +65,10 @@ export function toggleTerminal(state) {
 /** @param {ShellState} state @param {string} panelView @param {boolean} [compact] @returns {ShellState} */
 export const showPanelView = (state, panelView, compact = false) => ({ ...state, panel: true, panelView, sidebar: compact ? false : state.sidebar });
 
+// Opening a file on a compact (phone) screen hides the side bar so the editor is visible.
+/** @param {ShellState} state @param {boolean} [compact] @returns {ShellState} */
+export const showFile = (state, compact = false) => (compact ? { ...state, sidebar: false } : state);
+
 /** @typedef {{ key: string, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean, altKey?: boolean, code?: string }} KeyLike */
 
 // The VS Code command bound to a key event, or null. `mac` picks ⌘ over Ctrl for ⌘B and ⌘J.

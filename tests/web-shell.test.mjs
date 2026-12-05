@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
-import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, restoreActivity, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { ACTIVITY_VIEWS, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("controlKey names control characters and leaves printable ones", () => {
@@ -86,6 +86,13 @@ test("toggleTerminal hides only a panel that shows the terminal", () => {
   assert.deepEqual(toggleTerminal(problems), { ...shell, panelView: "terminal" });
   assert.deepEqual(toggleTerminal(togglePanel(shell)), shell);
   assert.deepEqual(showPanelView(shell, "ports", true), { ...shell, panelView: "ports", sidebar: false });
+});
+
+test("showFile hides the side bar only on a compact screen", () => {
+  const shell = { ...initialShell(), view: "explorer", sidebar: true };
+  assert.deepEqual(showFile(shell, true), { ...shell, sidebar: false });
+  assert.equal(showFile(shell, false), shell);
+  assert.equal(showFile(shell).sidebar, true);
 });
 
 test("commandForKey maps VS Code workbench keybindings", () => {

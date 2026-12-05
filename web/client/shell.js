@@ -1,5 +1,5 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
-import { clickActivity, commandForKey, initialShell, restoreActivity, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
+import { clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm, diffTab } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
@@ -138,6 +138,7 @@ function openEditor(view, tab = null) {
 
 function openFile(file) {
   const tab = tabs.open(file);
+  update(showFile(shell, matchMedia("(max-width: 720px)").matches));
   void renderEditor(tab);
 }
 
