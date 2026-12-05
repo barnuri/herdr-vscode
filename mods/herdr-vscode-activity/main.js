@@ -81,6 +81,7 @@ class HerdrVscodeActivity extends View {
     Object.assign(HerdrVscodeActivity.prototype, settingsEditorMethods, keybindingsEditorMethods);
   }
   static VIEWS = ACTIVITY_ITEMS;
+  static VIEW_FEATURES = /** @type {Record<string, string>} */ ({ search: "search", history: "gitHistory" });
 
   /** @param {any} given @param {HostContext} cx */
   init(given, cx) {
@@ -124,6 +125,7 @@ class HerdrVscodeActivity extends View {
     });
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       await HerdrVscodeActivity.loadConfig();
+      HerdrVscodeActivity.restorePanel();
       cx.notify();
     });
     this.watchExtensions(cx);
@@ -150,7 +152,24 @@ class HerdrVscodeActivity extends View {
     const debug = blockedOwnerRegistration("debug", herdr, featureEnabled);
     const notebooks = blockedOwnerRegistration("notebooks", herdr, featureEnabled);
     const prepared = [debug, notebooks].flatMap((registration) => registration?.views ?? []);
-    return mergeViews([...HerdrVscodeActivity.VIEWS, ...prepared], extensions());
+    const built = HerdrVscodeActivity.VIEWS.filter((view) => HerdrVscodeActivity.viewEnabled(view.id));
+    return mergeViews([...built, ...prepared], extensions());
+  }
+
+  // A built-in view whose features.* switch is off is not offered (no icon, no palette command).
+  /** @param {string} id */
+  static viewEnabled(id) {
+    const feature = HerdrVscodeActivity.VIEW_FEATURES[id];
+    return !feature || featureEnabled(feature);
+  }
+
+  // panel.position: the bottom panel returns to the side it was last moved to, at start.
+  static restorePanel() {
+    const position = getSetting("panel", "position", null);
+    const next = typeof position === "string" ? withPanelAt(/** @type {any} */ (layout()), position) : null;
+    if (next) {
+      run("layout.set", { layout: next });
+    }
   }
 
   /** @param {HostContext} cx */

@@ -135,7 +135,9 @@ export default class HerdrVscodeSearch extends View {
         this.runSearch(timerCx);
       }
     });
-    watchLinks(cx);
+    if (getSetting("features", "search", true) !== false) {
+      watchLinks(cx);
+    }
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();

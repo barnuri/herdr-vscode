@@ -122,7 +122,11 @@ class HerdrVscodeGraph extends View {
     if (checking()) {
       return;
     }
-    cx.timer.every(HerdrVscodeGraph.FOLLOW_MS, (/** @type {any} */ cx) => this.follow(cx));
+    cx.timer.every(HerdrVscodeGraph.FOLLOW_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("gitHistory")) {
+        this.follow(cx);
+      }
+    });
   }
 
   // A tab opened for one repo (props.root) stays on it; otherwise the graph follows the repo
