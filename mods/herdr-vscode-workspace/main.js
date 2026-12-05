@@ -105,6 +105,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   static KEY_COMMANDS = {
     undoDrop: "commandUndoDrop",
     collapseFolders: "commandCollapseFolders",
+    revealActiveFile: "commandRevealActiveFile",
     refresh: "commandRefresh",
     newFileHere: "commandNewFileHere",
     newFolderHere: "commandNewFolderHere",
@@ -964,6 +965,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
 
   commandCollapseFolders(/** @type {any} */ _command, /** @type {any} */ cx) {
     this.collapseAll(cx);
+  }
+
+  commandRevealActiveFile(/** @type {any} */ _command, /** @type {any} */ cx) {
+    this.revealActiveFile(cx);
   }
 
   commandRefresh(/** @type {any} */ _command, /** @type {any} */ cx) {

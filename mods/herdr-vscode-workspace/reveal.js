@@ -61,6 +61,18 @@ export const revealMethods = {
     }
   },
 
+  // The palette "Reveal Active File in Explorer": reveals the active file whatever explorer.autoReveal says.
+  /** @param {any} cx @this {any} */
+  revealActiveFile(cx) {
+    const active = activeFilePath();
+    if (!active) {
+      return;
+    }
+    if (this.revealPath(active.abs, cx, active.on)) {
+      this.activeFileSeen = active.abs;
+    }
+  },
+
   // False when no workspace folder holds `abs`.
   /** @param {string} abs @param {any} cx @param {string|null} on @returns {boolean} @this {any} */
   revealPath(abs, cx, on = null) {

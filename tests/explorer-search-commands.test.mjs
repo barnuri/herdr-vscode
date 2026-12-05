@@ -19,6 +19,19 @@ test("Explorer palette commands exist and each one has a handler in the workspac
   }
 });
 
+test("Reveal Active File palette command is listed as File: and handled, regardless of autoReveal", () => {
+  const mod = JSON.parse(modFile("herdr-vscode-workspace", "mod.json"));
+  const source = modFile("herdr-vscode-workspace", "main.js");
+  const reveal = modFile("herdr-vscode-workspace", "reveal.js");
+  const entry = mod.palette.find((item) => item.command === "herdr-vscode-workspace.revealActiveFile");
+  assert.ok(entry, "palette has revealActiveFile");
+  assert.equal(entry.title, "File: Reveal Active File in Explorer");
+  assert.match(source, /revealActiveFile: "commandRevealActiveFile"/u, "KEY_COMMANDS maps revealActiveFile");
+  assert.match(source, /commandRevealActiveFile\([^)]*\) \{\s*this\.revealActiveFile\(cx\);/u, "command calls revealActiveFile");
+  assert.match(reveal, /revealActiveFile\(cx\) \{[\s\S]*revealPath\(active\.abs, cx, active\.on\)/u, "revealActiveFile reuses revealPath");
+  assert.doesNotMatch(reveal.match(/revealActiveFile\(cx\) \{[\s\S]*?\n  \},/u)?.[0] ?? "", /autoReveal/u, "revealActiveFile ignores autoReveal");
+});
+
 test("Search keys reach the search mod: ⇧⌘H replace, F4 and ⇧F4 step through results", async () => {
   const { LAYOUT_CARDS } = await import("../tools/cards.mjs");
   const keys = LAYOUT_CARDS["herdr-vscode"].keys["layout:herdr-vscode"];

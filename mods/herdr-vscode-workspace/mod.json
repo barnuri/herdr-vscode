@@ -6,6 +6,7 @@
   "palette": [
     { "title": "Explorer: Undo", "command": "herdr-vscode-workspace.undoDrop", "args": {}, "words": "undo drag drop move copy paste rename delete new file explorer" },
     { "title": "Explorer: Collapse Folders", "command": "herdr-vscode-workspace.collapseFolders", "args": {}, "words": "collapse all folders tree explorer" },
+    { "title": "File: Reveal Active File in Explorer", "command": "herdr-vscode-workspace.revealActiveFile", "args": {}, "words": "reveal active file explorer locate show select tree" },
     { "title": "Explorer: Refresh", "command": "herdr-vscode-workspace.refresh", "args": {}, "words": "refresh reload explorer tree git status" },
     { "title": "Explorer: New File", "command": "herdr-vscode-workspace.newFileHere", "args": {}, "words": "new file create explorer" },
     { "title": "Explorer: New Folder", "command": "herdr-vscode-workspace.newFolderHere", "args": {}, "words": "new folder create directory explorer" },
