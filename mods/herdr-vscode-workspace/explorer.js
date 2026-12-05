@@ -382,16 +382,18 @@ export const explorerMethods = {
     return {
       matches: cachedExcludeMatcher(getSetting("files", "exclude", {}, context)),
       showHidden: getSetting("explorer", "showHidden", this.dotDefault, context) !== false,
+      excludeGitIgnore: getSetting("explorer", "excludeGitIgnore", false, context) === true,
     };
   },
 
-  // A folder's loaded entries without hidden or excluded ones; undefined while not loaded.
+  // A folder's loaded entries without hidden, excluded or (explorer.excludeGitIgnore) git-ignored
+  // ones; undefined while not loaded.
   /** @param {string} root @param {string} rel @param {string|null} [on] @returns {ListingEntry[]|undefined} @this {any} */
   visibleEntries(root, rel, on = this.onOf(root)) {
     const list = this.entries.get(entryKey(root, rel));
     if (!list) return undefined;
-    const { matches, showHidden } = this.exclusionRules(root, on);
-    return visibleTreeEntries(matches, rel, list, showHidden);
+    const { matches, showHidden, excludeGitIgnore } = this.exclusionRules(root, on);
+    return visibleTreeEntries(matches, rel, list, showHidden, excludeGitIgnore ? (/** @type {string} */ path) => this.isIgnored(root, path) : null);
   },
 
   // Opening a folder that holds only one folder opens that one too (up to COMPACT_DEPTH), so the

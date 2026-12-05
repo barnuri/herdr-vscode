@@ -65,6 +65,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `files.exclude` | `{}` | Folder-aware glob patterns hidden from Explorer, Files and Quick Open, inherited by Search |
 | `files.associations` | `{}` | File patterns mapped to the language (an extension, such as `"html"`) whose formatter and comment style they use, e.g. `{"*.tpl": "html"}`. `*` and `?` match within a name; a pattern with `/` matches the path |
 | `explorer.showHidden` | `true` | Show hidden (dot) files in the Explorer and Files trees |
+| `explorer.excludeGitIgnore` | `false` | Hide the files and folders git ignores in the Explorer (off: dimmed) |
 | `explorer.indent` | `16` | Tree indent per level in px (0–40), Explorer, Files and Source Control trees |
 | `explorer.restoreWorkspace` | `false` | Reopen the last opened workspace after a restart; off = one-folder mode (the focused repo) |
 | `explorer.indentGuides` | `"always"` | Tree indent guides: `"always"`, `"onHover"` or `"none"` |

@@ -45,6 +45,14 @@ test("tree exclusions prune directories and check siblings before filtering entr
   assert.equal(excludeMatcher({ "**/[z-a]": true, "**/[!a].txt": true })("b.txt"), true);
 });
 
+test("tree git-ignored entries are dropped only when an ignored check is given", () => {
+  const entries = [{ name: "build", dir: true }, { name: "src", dir: true }, { name: "a.log", dir: false }, { name: "x.log", dir: false }];
+  const none = excludeMatcher({});
+  const ignored = (rel) => rel === "sub/build" || rel === "sub/x.log";
+  assert.deepEqual(visibleTreeEntries(none, "sub", entries, true, ignored).map(({ name }) => name), ["src", "a.log"]);
+  assert.deepEqual(visibleTreeEntries(none, "sub", entries, true).map(({ name }) => name), entries.map(({ name }) => name));
+});
+
 test("tree indent: VS Code range 0-40, default 16", () => {
   assert.equal(clampIndent(undefined), 16);
   assert.equal(clampIndent("x"), 16);

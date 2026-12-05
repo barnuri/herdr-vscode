@@ -337,12 +337,13 @@ export function excludedPath(matches, rel, showHidden, hasSibling) {
   return false;
 }
 
-/** @param {ReturnType<typeof excludeMatcher>} matches @param {string} parent @param {{name: string, dir: boolean}[]} entries @param {boolean} showHidden */
-export function visibleTreeEntries(matches, parent, entries, showHidden) {
+/** @param {ReturnType<typeof excludeMatcher>} matches @param {string} parent @param {{name: string, dir: boolean}[]} entries @param {boolean} showHidden @param {((rel: string) => boolean)|null} [ignored] git-ignored check; ignored rows are dropped when given */
+export function visibleTreeEntries(matches, parent, entries, showHidden, ignored = null) {
   const prefix = parent ? `${parent}/` : "";
   const names = new Set(entries.map((entry) => entry.name));
   return entries.filter(({ name, dir }) => (showHidden || !name.startsWith("."))
-    && !matches(prefix + name, dir, (path) => names.has(path.slice(prefix.length))));
+    && !matches(prefix + name, dir, (path) => names.has(path.slice(prefix.length)))
+    && !(ignored?.(prefix + name)));
 }
 
 // VS Code's problem decorations: shared("herdr-vscode.checks") ({ [repoTop]: { items: [{ rel,
