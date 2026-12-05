@@ -3,7 +3,7 @@
 // server pushes to the browser; clipboard and pickFolder live in the browser, so `can` says no.
 import { execFile } from "node:child_process";
 import { statSync, watch as watchFs } from "node:fs";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { containerName, dockerExecArgs } from "../../shared/container-target-core.js";
@@ -17,6 +17,8 @@ const MAX_BUFFER = 8 * 1024 * 1024;
 const MAX_TIMEOUT = 10 * 60 * 1000;
 const MAX_LIST_ENTRIES = 5000;
 const WATCH_BATCH_MS = 150;
+const SETTINGS_WATCH_MS = 100;
+const SETTINGS_COMMIT_ATTEMPTS = 3;
 const SUPPORTED = new Set(["exec", "fs", "watch", "terminals"]);
 
 /** @typedef {import("../../shared/host.js").Host} Host */
@@ -89,10 +91,26 @@ async function readOrNull(file, encoding = "utf8") {
 }
 
 /**
+ * @typedef {{ write: boolean, value?: unknown, result?: any }} SettingsOutcome What a settings transaction decides: write `value` (undefined removes the key) or leave the file alone.
+ * @typedef {{ settings: Record<string, any>, error: string | null }} SettingsState
+ */
+
+/**
  * @param {{ settingsPath?: string, emit?: Emit, hc?: string }} [options]
  *   `settingsPath`: defaults to ~/.config/herdr-vscode/settings.json.
  *   `emit`: receives "shared", "settings", "notify", "openFile" and "openUrl" events for the clients.
- * @returns {Host & { settingsSnapshot(): Record<string, any>, sharedSnapshot(): Record<string, unknown>, refreshTerminals(): Promise<import("../../shared/host.js").TerminalInfo[]> }}
+ * @returns {Host & {
+ *   settingsSnapshot(): Record<string, any>,
+ *   sharedSnapshot(): Record<string, unknown>,
+ *   refreshTerminals(): Promise<import("../../shared/host.js").TerminalInfo[]>,
+ *   close(): void,
+ *   settings: Host["settings"] & {
+ *     update(section: string, key: string, mutate: (current: unknown, all: Record<string, any>) => SettingsOutcome): Promise<any>,
+ *     refresh(): Promise<boolean>,
+ *     status(): { error: string | null },
+ *     onChange(listener: (state: SettingsState) => void): () => void,
+ *   },
+ * }}
  */
 export function createNodeHost({ settingsPath = path.join(homedir(), ".config/herdr-vscode/settings.json"), emit = () => {}, hc = resolveHc() } = {}) {
   /** @type {Map<string, unknown>} */
@@ -103,16 +121,182 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
   let settings = {};
   /** @type {Promise<void> | null} */
   let settingsLoad = null;
+  // The text of settings.json last read or written (null: the file is absent), the reason it cannot be used, and the
+  // single queue every settings write and disk re-read goes through.
+  /** @type {string | null | undefined} */
+  let settingsText;
+  /** @type {string | null} */
+  let settingsError = null;
+  /** @type {Promise<unknown>} */
+  let settingsQueue = Promise.resolve();
+  let tempCounter = 0;
+  /** @type {Set<(state: SettingsState) => void>} */
+  const settingsListeners = new Set();
+  /** @type {import("node:fs").FSWatcher[]} */
+  let settingsWatchers = [];
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let settingsTimer = null;
   /** @type {import("../../shared/host.js").TerminalInfo[]} */
   let terminalCache = [];
   let notificationId = 1;
 
-  async function loadSettings() {
-    const { settings: parsed, error } = parseSettings(await readOrNull(settingsPath));
-    if (error) {
-      throw new Error(`${settingsPath}: ${error}`);
+  /** @template T @param {() => Promise<T>} task @returns {Promise<T>} */
+  function enqueueSettings(task) {
+    const result = settingsQueue.then(task);
+    settingsQueue = result.catch(() => {});
+    return result;
+  }
+
+  /** @param {string | null} text Takes the text read from disk as the current settings. Resolves true when the state changed. */
+  function observeSettings(text) {
+    const { settings: parsed, error } = parseSettings(text);
+    const message = error ? `${settingsPath}: ${error}` : null;
+    const changed = text !== settingsText || message !== settingsError;
+    settingsText = text;
+    settingsError = message;
+    if (!error) {
+      settings = parsed;
     }
-    settings = parsed;
+    if (changed) {
+      emit("settings", settings);
+      for (const listener of settingsListeners) {
+        try {
+          listener({ settings, error: settingsError });
+        } catch {}
+      }
+    }
+    return changed;
+  }
+
+  /** An unreadable file (not just absent) is an error state: it fails closed, it is not "no settings". */
+  async function readSettingsFile() {
+    try {
+      return { text: await readOrNull(settingsPath), failure: null };
+    } catch (error) {
+      return { text: null, failure: `${settingsPath}: ${/** @type {Error} */ (error).message}` };
+    }
+  }
+
+  function refreshSettings() {
+    return enqueueSettings(async () => {
+      const { text, failure } = await readSettingsFile();
+      if (failure) {
+        const changed = failure !== settingsError;
+        settingsError = failure;
+        settingsText = undefined;
+        if (changed) {
+          for (const listener of settingsListeners) {
+            try {
+              listener({ settings, error: settingsError });
+            } catch {}
+          }
+        }
+        return changed;
+      }
+      return observeSettings(text);
+    });
+  }
+
+  /** Watches the folder, not the file: an atomic replace swaps the file's inode. Never keeps the process alive. */
+  async function startSettingsWatch() {
+    if (settingsWatchers.length > 0) {
+      return;
+    }
+    const folders = new Set([path.dirname(settingsPath)]);
+    try {
+      folders.add(path.dirname(await realpath(settingsPath)));
+    } catch {}
+    const name = path.basename(settingsPath);
+    for (const folder of folders) {
+      try {
+        const watcher = watchFs(folder, { persistent: false }, (_event, changed) => {
+          if (changed && !String(changed).startsWith(name)) {
+            return;
+          }
+          clearTimeout(settingsTimer ?? undefined);
+          settingsTimer = setTimeout(() => {
+            settingsTimer = null;
+            void refreshSettings().catch(() => {});
+          }, SETTINGS_WATCH_MS);
+        });
+        watcher.on("error", () => {});
+        settingsWatchers.push(watcher);
+      } catch {}
+    }
+  }
+
+  async function loadSettings() {
+    const { text, failure } = await readSettingsFile();
+    if (failure) {
+      settingsError = failure;
+      await startSettingsWatch();
+      throw new Error(failure);
+    }
+    observeSettings(text);
+    await startSettingsWatch();
+    if (settingsError) {
+      throw new Error(settingsError);
+    }
+  }
+
+  /** Writes next over the file atomically (temp file in the same folder, then rename). False when the file changed meanwhile. @param {string} target @param {string} next @param {string | null} expected */
+  async function replaceSettingsFile(target, next, expected) {
+    await mkdir(path.dirname(target), { recursive: true });
+    let mode = 0o600;
+    try {
+      mode = (await stat(target)).mode & 0o777;
+    } catch {}
+    const temp = `${target}.${process.pid}.${tempCounter++}.tmp`;
+    try {
+      await writeFile(temp, next, { encoding: "utf8", mode });
+      // An outside writer is not locked out: if the file moved on since our read, retry on the new content.
+      if ((await readOrNull(target)) !== expected) {
+        await unlink(temp);
+        return false;
+      }
+      await rename(temp, target);
+      return true;
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+  }
+
+  /**
+   * One serialized read-modify-write of `section.key`: read the file again, ask `mutate` (it must be pure: it can run again after an outside write) and
+   * write the result atomically, keeping every other setting. A broken file is never overwritten.
+   * @param {string} section @param {string} key @param {(current: unknown, all: Record<string, any>) => SettingsOutcome} mutate
+   */
+  function updateSetting(section, key, mutate) {
+    return enqueueSettings(async () => {
+      let target = settingsPath;
+      try {
+        target = await realpath(settingsPath);
+      } catch {}
+      for (let attempt = 0; attempt < SETTINGS_COMMIT_ATTEMPTS; attempt++) {
+        const text = await readOrNull(target);
+        const { settings: current, error } = parseSettings(text);
+        if (error) {
+          settingsError = `${settingsPath}: ${error}`;
+          throw new Error(settingsError);
+        }
+        const outcome = mutate(readSetting(current, section, key), current);
+        if (!outcome?.write) {
+          observeSettings(text);
+          return outcome?.result;
+        }
+        const { next, error: mergeError } = mergeSettingsText(text, section, { [key]: outcome.value });
+        if (mergeError || next === null) {
+          throw new Error(`${settingsPath}: ${mergeError}`);
+        }
+        if (await replaceSettingsFile(target, next, text)) {
+          observeSettings(next);
+          void startSettingsWatch();
+          return outcome.result;
+        }
+      }
+      throw new Error(`${settingsPath} keeps changing; try again`);
+    });
   }
 
   /** @param {string[]} args */
@@ -248,16 +432,16 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
     },
     settings: {
       get: (section, key, fallback) => readSetting(settings, section, key, fallback),
+      // JSON turns an undefined value (a reset) into null on the socket: null removes the key.
       set: async (section, key, value) => {
-        // JSON turns an undefined value (a reset) into null on the socket: null removes the key.
-        const { next, error } = mergeSettingsText(await readOrNull(settingsPath), section, { [key]: value ?? undefined });
-        if (error || next === null) {
-          throw new Error(`${settingsPath}: ${error}`);
-        }
-        await mkdir(path.dirname(settingsPath), { recursive: true });
-        await writeFile(settingsPath, next, "utf8");
-        settings = parseSettings(next).settings;
-        emit("settings", settings);
+        await updateSetting(section, key, () => ({ write: true, value: value ?? undefined }));
+      },
+      update: updateSetting,
+      refresh: refreshSettings,
+      status: () => ({ error: settingsError }),
+      onChange: (listener) => {
+        settingsListeners.add(listener);
+        return () => settingsListeners.delete(listener);
       },
       whenReady: () => (settingsLoad ??= loadSettings()),
     },
@@ -297,6 +481,15 @@ export function createNodeHost({ settingsPath = path.join(homedir(), ".config/he
     settingsSnapshot: () => settings,
     sharedSnapshot: () => Object.fromEntries(sharedValues),
     refreshTerminals,
+    close: () => {
+      clearTimeout(settingsTimer ?? undefined);
+      settingsTimer = null;
+      for (const watcher of settingsWatchers) {
+        watcher.close();
+      }
+      settingsWatchers = [];
+      settingsListeners.clear();
+    },
   };
 }
 
