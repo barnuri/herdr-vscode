@@ -196,6 +196,7 @@ function openEditor(view, tab = null) {
   const key = tab?.id ?? `view:${view.id}`;
   const opened = editorGroups.open({ ...tab, id: key, title: tab?.title ?? view.title, view: view.id });
   void renderGroup(editorGroups.owner(opened.id), opened);
+  void renderSidebar();
   void renderActivity();
   setRoute(view.id);
 }
