@@ -22,7 +22,6 @@ const HEX_RGB_LENGTH = 7;
 const ICON_SIZE = 14;
 const BUTTON_ICON_SIZE = 13;
 const ICON_BUTTON_SIZE = 24;
-const HEADER_HEIGHT = 40;
 const BUTTON_HEIGHT = 30;
 const SECTION_HEAD_HEIGHT = 26;
 const DOT_SIZE = 7;
@@ -90,11 +89,6 @@ export function Panel(id) {
  */
 export function viewRoot(id, label, role = "region", box = v_flex) {
   return box().id(id).role(/** @type {any} */ (role)).accessibility_label(label);
-}
-
-export function Header() {
-  const t = theme();
-  return h_flex().h(HEADER_HEIGHT).flex_none().px(12).gap(6).items_center().border_b(1).border_color(/** @type {`#${string}`} */ (/** @type {unknown} */ (t.border)));
 }
 
 /**

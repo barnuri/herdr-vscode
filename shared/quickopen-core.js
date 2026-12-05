@@ -145,11 +145,6 @@ export function matchPath(path, query, alsoName = "") {
   return { score, at: [...at].sort((a, b) => a - b) };
 }
 
-/** @param {string} path @param {string} query */
-export function scorePath(path, query) {
-  return matchPath(path, query)?.score ?? NO_MATCH;
-}
-
 // Paths are lowercased once here, every file gets a cheap score (no positions), and only the
 // best `limit` get their matched letters (matchPath).
 /** @param {FileItem[]} items */

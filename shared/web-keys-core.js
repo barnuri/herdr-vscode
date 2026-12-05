@@ -1,5 +1,3 @@
-import { controlKey } from "./web-terminal-core.js";
-
 export const TERMINAL_KEYS = Object.freeze([
   { id: "esc", label: "Esc", keys: ["esc"] },
   { id: "tab", label: "Tab", keys: ["tab"] },
@@ -39,9 +37,4 @@ export function press(state, id) {
     next.ctrl = false;
   }
   return { state: next, send: keys.length ? [{ type: "keys", keys }] : [] };
-}
-
-/** @param {string} char */
-export function keyForChar(char) {
-  return controlKey(char);
 }

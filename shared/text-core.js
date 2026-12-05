@@ -189,8 +189,6 @@ export function compareFilesTarget(left, root, rel) {
   return { scope: "files", left, root, path: rel };
 }
 
-export const LINE_NUMBER_MODES = ["on", "off", "relative", "interval"];
-
 // editor.lineNumbers -> the editor's boolean line_numbers option. gpui's editor has no relative or
 // interval mode, so both show absolute numbers.
 /** @param {unknown} mode */

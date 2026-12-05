@@ -103,12 +103,6 @@ export const stepRequest = (seq, threadId, granularity = null) => dapRequest(seq
   ...(granularity ? { granularity } : {}),
 });
 
-/** @param {number} seq @param {number} threadId */
-export const stackTraceRequest = (seq, threadId) => dapRequest(seq, "stackTrace", { threadId });
-
-/** @param {number} seq @param {number} variablesReference */
-export const variablesRequest = (seq, variablesReference) => dapRequest(seq, "variables", { variablesReference });
-
 /** @param {number} seq @param {string} expression @param {number} [frameId] */
 export const evaluateRequest = (seq, expression, frameId) => dapRequest(seq, "evaluate", { expression, ...(frameId ? { frameId } : {}), context: "watch" });
 

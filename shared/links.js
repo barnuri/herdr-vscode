@@ -2,7 +2,7 @@
 // (one batched `test -e` per pump, cached), and open one at its line and column while the Explorer reveals it.
 
 import { div } from "gpui-kit";
-import { exec, appHome, shared, setShared, spaces } from "herdr";
+import { exec, appHome, setShared, spaces } from "herdr";
 import { ctx, workspace, repoTop, setActive, baseName } from "./ws.js";
 import { showInViewer } from "./tabs.js";
 import { findPathLinks, parseLinkTarget, isMarkdownFragment, pathCandidates, splitRoot, splitRunsAtLinks } from "./links-core.js";
@@ -137,8 +137,6 @@ export async function openMarkdownLink(url, where) {
     }
   }
 }
-
-export const lastReveal = () => shared(REVEAL_KEY) ?? null;
 
 // Code runs as row children; link parts show in the link colour. A handler inside a virtual list's
 // item renderer throws, so the rows cannot open a path on click.

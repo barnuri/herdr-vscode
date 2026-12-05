@@ -1,11 +1,3 @@
-export const EDITOR_CAPABILITY_COMMANDS = Object.freeze([
-  { id: "debug.toggleBreakpoint", title: "Toggle Breakpoint" },
-  { id: "debug.toggleConditionalBreakpoint", title: "Toggle Conditional Breakpoint" },
-  { id: "debug.runToCursor", title: "Run to Cursor" },
-  { id: "testing.runAtCursor", title: "Run Test at Cursor" },
-  { id: "testing.debugAtCursor", title: "Debug Test at Cursor" },
-]);
-
 /** @typedef {{ path: string, line: number, column: number, kind: "line" | "conditional" | "logpoint", condition?: string, enabled: boolean }} Breakpoint */
 
 /** @param {Breakpoint[]} breakpoints @param {Pick<Breakpoint, "path" | "line" | "kind" | "condition">} candidate */

@@ -11,7 +11,6 @@ const WORKSPACE_FILE = /\.code-workspace$/;
 const UNTITLED_WORKSPACE = "Untitled (Workspace)";
 const ACTIVE_KEY = "herdr-vscode.active";
 const TABS_KEY = "herdr-vscode.web.tabs";
-const FILES_MOD = "herdr-vscode-files";
 const MAX_RESULTS = 300;
 
 function joinPath(root, rel = "") {
@@ -737,6 +736,3 @@ export function createEditorGroupsVm(host, key = TABS_KEY) {
   return Object.assign(model, { groups, visible, owner, focus, open, split, unsplit, moveToGroup, closeTab, focusedGroup: () => groups[model.state.focused] });
 }
 
-export function fileViewValue(host, spaceId = "web") {
-  return host.shared.get(`${FILES_MOD}.view`)?.[spaceId] || null;
-}
