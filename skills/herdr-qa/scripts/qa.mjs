@@ -2,7 +2,7 @@
 // qa.mjs: the herdr-qa case list, result recorder and bug report. Node, no dependencies.
 // Run `node qa.mjs help` for the commands. Every command prints short lines and exits 1 on refusal.
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -637,6 +637,35 @@ function cmdSelftest() {
     const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `import { channelLines } from ${JSON.stringify(outputCore)}; import fs from "node:fs"; const t = fs.readFileSync(${JSON.stringify(outputLog)}, "utf8"); process.stdout.write(channelLines(t, "git").length + " " + channelLines(t, "all").length);`], { encoding: "utf8", timeout: 5000 });
     check("fixture Output log fills the git and all channels (git has fewer lines)", probe.stdout.trim() === "40 80", probe.stdout.trim() || probe.stderr.trim());
   }
+
+  // The app fixture owns a loopback listener for the Ports cases: started by fixture-create.sh, stopped by pid.
+  const fixtureDir = path.join(out1, "fixture");
+  const markerPath = path.join(fixtureDir, ".herdr-qa-fixture");
+  const readMarker = () => Object.fromEntries((fs.existsSync(markerPath) ? fs.readFileSync(markerPath, "utf8") : "").split("\n").filter(Boolean).map((line) => line.split("=")));
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const waitUntil = (done, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (done()) return true; spawnSync("sleep", ["0.1"]); } return done(); };
+  const listens = (port) => spawnSync(process.execPath, ["-e", `require("node:net").connect(${Number(port)}, "127.0.0.1").on("connect", () => process.exit(0)).on("error", () => process.exit(1))`], { timeout: 5000 }).status === 0;
+  const listener = readMarker();
+  const listenerPid = Number(listener.listener_pid);
+  const listenerPort = Number(listener.listener_port);
+  check("fixture marker records the listener pid and port", listenerPid > 0 && listenerPort > 0, JSON.stringify(listener));
+  check("fixture listener is alive and accepts a loopback connection", alive(listenerPid) && listens(listenerPort));
+  const portCmd = spawnSync(path.join(SCRIPTS, "fixture-port.sh"), ["port"], { env: { ...env, QA_OUT: out1 }, encoding: "utf8", timeout: 20000 });
+  check("fixture-port.sh port prints the marker port", portCmd.stdout.trim() === String(listenerPort), portCmd.stdout.trim());
+  const restart = spawnSync(path.join(SCRIPTS, "fixture-port.sh"), ["start"], { env: { ...env, QA_OUT: out1 }, encoding: "utf8", timeout: 20000 });
+  check("fixture-port.sh start keeps the running listener", restart.stdout.startsWith("OK") && readMarker().listener_pid === String(listenerPid), restart.stdout.trim());
+  const reset = spawnSync(path.join(SCRIPTS, "fixture-reset.sh"), ["--remove"], { env: { ...env, QA_OUT: out1 }, encoding: "utf8", timeout: 60000 });
+  check("fixture-reset.sh stops the listener by its pid", reset.status === 0 && waitUntil(() => !alive(listenerPid), 3000) && !listens(listenerPort), reset.stdout.trim());
+  // A marker pid that is not the listener (a stale or reused pid) must never be killed.
+  spawnSync(path.join(SCRIPTS, "fixture-create.sh"), { env: { ...env, QA_OUT: out1 }, encoding: "utf8", timeout: 60000 });
+  const second = readMarker();
+  const bystander = spawn("sleep", ["30"], { stdio: "ignore" });
+  fs.writeFileSync(markerPath, `listener_pid=${bystander.pid}\nlistener_port=${second.listener_port}\n`);
+  const guarded = spawnSync(path.join(SCRIPTS, "fixture-reset.sh"), ["--remove"], { env: { ...env, QA_OUT: out1 }, encoding: "utf8", timeout: 60000 });
+  check("fixture-reset.sh leaves a pid that is not the listener alone", guarded.status === 0 && alive(bystander.pid), guarded.stdout.trim());
+  bystander.kill();
+  check("the listener exits by itself when the fixture marker is gone", waitUntil(() => !alive(Number(second.listener_pid)), 5000));
+  if (alive(Number(second.listener_pid))) process.kill(Number(second.listener_pid));
 
   // Run 2: recheck where st-fail now passes, then diff.
   const out2 = path.join(tmp, "run2");

@@ -26,11 +26,19 @@ The Output view reads `~/Library/Logs/herdr-vscode/herdr-vscode.log` and has no 
 - Never select the **Web server** channel. It reads the real `~/Library/Logs/herdr-vscode-web.log`, which is not swapped.
 - `scripts/app-output-log.sh lines` prints the log's line count, for before and after evidence.
 
+## Ports listener
+
+`fixture-create.sh` starts a listener for the Ports cases: a Node TCP server on `127.0.0.1` and a free port picked by the OS. Its pid and port are the lines `listener_pid=` and `listener_port=` in `$QA_FIXTURE/.herdr-qa-fixture`.
+
+- `scripts/fixture-port.sh port` prints the port. `stop` and `start` stop and restart the listener (a restart picks a new port).
+- `stop` kills only the pid in the marker, and only while its command line is still this fixture's listener. `fixture-reset.sh` runs it before it trashes the fixture, so step 4 of **Clean up** also stops the listener.
+- Never start another listener, never type into a terminal to start one, and never kill a process by port.
+- `app-prt-04` stops the listener and restarts it in its cleanup. If a case was interrupted, run `scripts/fixture-port.sh start` (it does nothing when the listener runs).
+
 ## Missing dependencies
 
 | Condition | Action | Check |
 | --- | --- | --- |
-| `app-prt-03` or `app-prt-04` | Record `blocked`. These cases need a run-owned loopback listener with a reserved port. Do not start a listener on all interfaces or send Ctrl+C to an unverified terminal. | `record` prints `OK ID blocked`. |
 | A case requires a setting or a diagnostic not present in the fixture | Record `blocked` with the missing prerequisite. Do not change the user's settings outside a case's own setup and cleanup, or use another repo to force the condition. | `record` prints `OK ID blocked`. |
 
 ## Workspace actions
@@ -59,7 +67,7 @@ A black screenshot or Accessibility failure is a blocked case, not a product fai
 1. Cancel the run's open folder panel, if any. Check `app-panel.js count` prints `0`.
 2. Run `scripts/app-workspace.sh close` if the fixture workspace is open. Follow **Workspace actions** and check the title.
 3. Run `scripts/app-space.sh close`. Check it prints `OK space … closed, restored …, shown …`. It closes only the run's space, restores the changed settings files, the Output log and the layout theme, and selects the space that was active at `open`.
-4. Run `scripts/fixture-reset.sh --remove`. Check `test ! -e "$QA_FIXTURE"`.
+4. Run `scripts/fixture-reset.sh --remove`. Check `test ! -e "$QA_FIXTURE"`. It stops the fixture listener first.
 
 If a clean-up line prints `FAIL`:
 

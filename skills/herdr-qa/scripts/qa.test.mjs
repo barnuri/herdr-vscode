@@ -184,6 +184,7 @@ test("app Output log: the fixture replaces the user log, restore keeps user line
   assert.match(sh("app-output-log.sh", ["restore", saved]).stdout, /^OK log restored \(1 lines the app appended kept\)/);
   assert.equal(fs.readFileSync(log, "utf8"), "user line one\nuser line two\n2026-12-05T10:00:00Z INFO [app] appended during the run\n");
   assert.match(sh("app-output-log.sh", ["restore", saved]).stdout, /^OK log already restored/);
+  assert.match(sh("fixture-port.sh", ["stop"]).stdout, /^OK listener pid \d+ stopped/);
 });
 
 test("app Output log: restore of a log that did not exist keeps only the app's lines, and a replaced log is refused", () => {
@@ -209,4 +210,5 @@ test("app Output log: restore of a log that did not exist keeps only the app's l
   assert.equal(refused.status, 1);
   assert.match(refused.stdout, /^FAIL .* no longer starts with the fixture log/);
   assert.equal(fs.readFileSync(path.join(saved2, "output.log"), "utf8"), "user line\n", "the saved user lines stay in the backup");
+  assert.match(sh("fixture-port.sh", ["stop"]).stdout, /^OK listener pid \d+ stopped/);
 });

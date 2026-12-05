@@ -2,7 +2,8 @@
 # fixture-create.sh: make the disposable QA workspace. Never touches real work files.
 # Layout: $QA_FIXTURE/one (git repo with staged, modified, deleted and untracked files),
 #         $QA_FIXTURE/two (git repo), $QA_FIXTURE/qa.code-workspace (both folders),
-#         $QA_FIXTURE/output.log (the Output view's fixture log, see app-output-log.sh).
+#         $QA_FIXTURE/output.log (the Output view's fixture log, see app-output-log.sh),
+#         a loopback TCP listener on a free port for the Ports cases (fixture-port.sh).
 set -u
 . "$(dirname "$0")/lib.sh"
 
@@ -120,4 +121,6 @@ cat > "$QA_FIXTURE/qa.code-workspace" <<'EOF'
 }
 EOF
 touch "$QA_FIXTURE/.herdr-qa-fixture"
-ok "fixture created $QA_FIXTURE"
+
+line="$("$QA_SCRIPTS/fixture-port.sh" start)" || fail "${line#FAIL }"
+ok "fixture created $QA_FIXTURE; ${line#OK }"
