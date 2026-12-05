@@ -52,6 +52,11 @@ export const LAYOUT_CARDS = {
         "cmd-shift-b": "herdr-vscode-scripts.buildTask",
         "f8": "herdr-vscode-panel.nextProblem",
         "shift-f8": "herdr-vscode-panel.prevProblem",
+        // F7 and ⌥F5: next and previous change in the diff view (VS Code's keys).
+        "f7": "herdr-vscode-changes.nextChange",
+        "shift-f7": "herdr-vscode-changes.prevChange",
+        "alt-f5": "herdr-vscode-changes.nextChange",
+        "shift-alt-f5": "herdr-vscode-changes.prevChange",
         // G52: ⌃1-9 open the editor tab at that index, next and previous editor step through the tabs.
         ...EDITOR_INDEX_KEYS,
         "cmd-alt-right": "herdr-vscode-tabs.nextEditor",

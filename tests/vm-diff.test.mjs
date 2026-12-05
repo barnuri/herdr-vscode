@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFakeHost } from "./fake-host.mjs";
-import { createVm, diffArgs, untrackedDiff, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, targetKey, applyHunkArgs, diffTabName } from "../shared/vm-diff.js";
+import { createVm, diffArgs, untrackedDiff, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, targetKey, applyHunkArgs, diffTabName, baseDiffArgs, scopeLabel, headCompareable } from "../shared/vm-diff.js";
 
 test("diffTabName: the diff tab names its side, so it differs from the file tab", () => {
   assert.equal(diffTabName("src/util.js", { scope: "unstaged" }), "util.js (Working Tree)");
@@ -73,4 +73,18 @@ test("createVm reads an untracked file from the host", async () => {
   await vm.actions.open({ scope: "unstaged", untracked: true, root: "/r", path: "new.txt" });
   assert.equal(vm.state.adds, 1);
   assert.equal(vm.state.problem, null);
+});
+
+test("baseDiffArgs compares a working-tree file with HEAD", () => {
+  assert.deepEqual(baseDiffArgs({ scope: "head", root: "/r", path: "src/a.txt" }), ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", "src/a.txt"]);
+  assert.equal(scopeLabel({ scope: "head", root: "/r", path: "a.txt" }), "HEAD");
+  assert.equal(diffTabName("src/a.txt", { scope: "head" }), "a.txt (HEAD)");
+});
+
+test("headCompareable offers Compare with HEAD for tracked working-tree and index files only", () => {
+  assert.equal(headCompareable({ scope: "unstaged", root: "/r", path: "a.txt" }), true);
+  assert.equal(headCompareable({ scope: "staged", root: "/r", path: "a.txt" }), true);
+  assert.equal(headCompareable({ scope: "unstaged", root: "/r", path: "a.txt", untracked: true }), false);
+  assert.equal(headCompareable({ scope: "commit", root: "/r", path: "a.txt", sha: "abc" }), false);
+  assert.equal(headCompareable({ scope: "head", root: "/r", path: "a.txt" }), false);
 });

@@ -41,6 +41,10 @@ export function baseDiffArgs(target) {
   if (target.scope === "compare") {
     return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, `${target.base}...${target.head ?? "HEAD"}`, "--", target.path];
   }
+  // Compare with HEAD: the working-tree file against its last commit.
+  if (target.scope === "head") {
+    return ["--literal-pathspecs", "diff", ...PLAIN_DIFF, "HEAD", "--", target.path];
+  }
   // EX-12 save conflict: the file on disk against the unsaved text in a temp file (target.base).
   if (target.scope === CONFLICT) {
     return ["diff", "--no-index", ...PLAIN_DIFF, "--", target.path, String(target.base)];
@@ -81,6 +85,9 @@ export function scopeLabel(target) {
   }
   if (target.scope === "compare") {
     return `${target.base}…${target.head ?? "HEAD"}`;
+  }
+  if (target.scope === "head") {
+    return "HEAD";
   }
   if (target.scope === CONFLICT) {
     return "disk ↔ unsaved";
@@ -144,6 +151,10 @@ export const lineNumber = (value) => (value !== undefined ? String(value) : "");
 
 /** @param {any} target */
 export const stageableScope = (target) => target.scope === "unstaged" || target.scope === "staged";
+
+// Compare with HEAD is offered for a tracked file in the working tree or the index (an untracked file has no HEAD side).
+/** @param {{scope?: string, on?: string|null, untracked?: boolean}|null} target */
+export const headCompareable = (target) => Boolean(target && !target.on && !target.untracked && stageableScope(target));
 
 // The working tree side is editable in the split layout (a local repo; writeTextFile has no `on`).
 /** @param {any} target */
