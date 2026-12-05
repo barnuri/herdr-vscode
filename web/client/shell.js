@@ -1,5 +1,7 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
+import { READ, parseStatus } from "/shared/git-core.js";
 import { activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
+import { activityModel } from "/shared/web-mods-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
 import { createTabsVm, diffTab } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
@@ -210,15 +212,32 @@ async function mountView(id, target, extra = {}) {
   return view.mount(target, ctx);
 }
 
+// Change count of the active repo from the git RPC, the same read the status bar uses. Null when git fails.
+let scmLive = null;
+const SCM_STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=all"];
+
+async function refreshScmBadge() {
+  const repo = await resolveRepo();
+  const result = repo ? await host.exec("git", [...READ, ...SCM_STATUS_ARGS], { cwd: repo }).catch(() => null) : null;
+  scmLive = result?.code === 0 ? { changed: parseStatus(result.stdout).files.length } : null;
+  renderActivity();
+}
+
 function renderActivity() {
   const activity = element("activitybar");
   const entries = ["explorer", "search", "changes", "graph", "ci", "running", "scripts", "projects", "pending", "updates"]
     .map((id) => viewById(id));
   const openButton = shell.sidebar ? activityButtonOf(shell.view) : null;
+  const badges = activityModel(host, scmLive).badges;
   activity.replaceChildren(...entries.filter(Boolean).map((view) => {
     const selected = openButton === view.id;
     const button = createElement("button", selected ? "active" : "");
     button.append(icon(view.icon, { size: 24 }));
+    // "changes" is the Source Control view; its badge comes from the change count.
+    const count = view.id === "changes" ? badges.scm : null;
+    if (count) {
+      button.append(createElement("span", "activity-badge", count));
+    }
     button.title = view.title;
     button.setAttribute("aria-label", view.title);
     button.setAttribute("aria-pressed", String(selected));
@@ -302,6 +321,7 @@ async function renderChrome() {
 async function render() {
   renderActivity();
   await Promise.all([renderSidebar(), renderPanel(), renderChrome()]);
+  void refreshScmBadge();
   await renderEditor();
 }
 

@@ -44,6 +44,15 @@ test("activity model exposes every real destination and derives badges", () => {
   assert.equal(model.badges.agents, "1");
 });
 
+test("activity model badges Source Control from live git when the app key is missing", () => {
+  const host = createFakeHost({ shared: { "herdr-vscode.workspace": { roots: [{ path: "/r" }] } } });
+  assert.equal(activityModel(host).badges.scm, null);
+  assert.equal(activityModel(host, { changed: 4 }).badges.scm, "4");
+  assert.equal(activityModel(host, { changed: 0 }).badges.scm, null);
+  const appWins = createFakeHost({ shared: { "herdr-vscode.workspace": { roots: [{ path: "/r" }] }, "herdr-vscode.git": { "/r": { changed: 1 } } } });
+  assert.equal(activityModel(appWins, { changed: 4 }).badges.scm, "1");
+});
+
 test("status and titlebar models read shared state and settings", () => {
   const host = createFakeHost({
     shared: {

@@ -44,11 +44,18 @@ const CI_KEY = "herdr-vscode.ci.summary";
 const CHECKS_KEY = "herdr-vscode.checks";
 const LSP_KEY = "herdr-vscode.lsp.diagnostics";
 
-/** @param {import("./host.js").Host} host */
-export function activityModel(host) {
+/**
+ * Activity bar badges. The web client has no app git state, so it passes `live` ({ changed }) from its own git RPC.
+ * @param {import("./host.js").Host} host
+ * @param {{ changed?: number } | null} [live]
+ */
+export function activityModel(host, live = null) {
   const roots = /** @type {Array<{ path: string }>} */ (host.shared.get("herdr-vscode.workspace")?.roots ?? []);
   const git = /** @type {Record<string, { changed?: number }>} */ (host.shared.get(GIT_STATUS_KEY) ?? {});
-  const changed = roots.reduce((total, root) => total + (git[root.path]?.changed ?? 0), 0);
+  const appRoots = roots.filter((root) => git[root.path]);
+  const changed = appRoots.length
+    ? appRoots.reduce((total, root) => total + (git[root.path]?.changed ?? 0), 0)
+    : Number(live?.changed ?? 0) || 0;
   const ci = /** @type {Record<string, { kind?: string }>} */ (host.shared.get(CI_KEY) ?? {});
   const failed = roots.some((root) => ci[root.path]?.kind === "failure");
   const running = roots.some((root) => ci[root.path]?.kind === "running");
