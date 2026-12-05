@@ -1524,7 +1524,7 @@ export const previewMethods = /** @type {any} */ ({
       .when(isMarkdown, (el) => el
         .child(IconButton({ id: "pv-md", icon: "eye", label: "Rendered", active: !this.mdCode, onClick: (cx) => this.setMdCode(false, cx), size: 22 }))
         .child(IconButton({ id: "pv-code", icon: "file", label: "Code", active: this.mdCode, onClick: (cx) => this.setMdCode(true, cx), size: 22 }))
-        .when(Boolean(resourceKey(this.file) && this.editorPane && !fileEditors()[this.editorPane]?.isolated), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "eye", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
+        .when(Boolean(resourceKey(this.file) && this.editorPane && !fileEditors()[this.editorPane]?.isolated), (toolbar) => toolbar.child(IconButton({ id: "pv-lock", icon: "lock", label: this.previewLocked ? "Unlock Preview" : "Lock Preview", active: Boolean(this.previewLocked), onClick: (cx) => this.togglePreviewLock(cx), size: 22 }))))
       .when(showsCode && real, (el) => this.codeTools(t, el))
       .when(Boolean(this.editor), (el) => this.editTools(t, el))
       .when(!file.on && real, (el) => el.child(IconButton({ id: "pv-open", icon: "external", label: "Open Externally", onClick: () => exec("open", ["--", abs]).catch(() => {}), size: 22 })));
