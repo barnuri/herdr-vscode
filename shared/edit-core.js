@@ -343,6 +343,157 @@ export function sortLines(/** @type {string} */ text, /** @type {Range} */ sel, 
   return finish(starts, sel, [...lines.slice(0, first), ...block, ...lines.slice(last + 1)], keep);
 }
 
+/** Expand Line Selection (⌘L): selects whole lines with their line breaks. Again on the same lines, it adds the next line. */
+export function expandLineSelection(/** @type {string} */ text, /** @type {Range} */ sel) {
+  const { lines, starts } = layout(text);
+  const lo = Math.min(sel.start, sel.end);
+  const hi = Math.max(sel.start, sel.end);
+  const { first, last: covered } = linesCovered(starts, sel);
+  const lastLine = lastRealLine(text, lines);
+  const lineEnd = (/** @type {number} */ line) => (line + 1 < lines.length ? starts[line + 1] : text.length);
+  const whole = lo === starts[first] && hi === lineEnd(covered);
+  const last = whole ? Math.min(covered + 1, lastLine) : Math.min(covered, lastLine);
+  return { text, start: starts[first], end: lineEnd(last) };
+}
+
+/** Insert Line Below (⌘↵) / Insert Line Above (⌘⇧↵): adds an empty line that keeps the indent, and puts the cursor on it. */
+export function insertLine(/** @type {string} */ text, /** @type {Range} */ sel, /** @type {number} */ dir) {
+  const { lines, starts } = layout(text);
+  const { first, last } = linesCovered(starts, sel);
+  const at = dir > 0 ? last : first;
+  const indent = lines[at].match(LEADING_SPACE)?.[0] ?? "";
+  const fresh = indent + (lines[at].endsWith("\r") ? "\r" : "");
+  const index = dir > 0 ? at + 1 : at;
+  const out = [...lines.slice(0, index), fresh, ...lines.slice(index)];
+  const cursor = offsetOf(out, index, indent.length);
+  return { text: out.join(LINE_BREAK), start: cursor, end: cursor };
+}
+
+/** Delete Duplicate Lines: keeps the first copy of each line in the selected lines (the whole file without a selection). */
+export function deleteDuplicateLines(/** @type {string} */ text, /** @type {Range} */ sel) {
+  const { lines, starts } = layout(text);
+  const max = lastRealLine(text, lines);
+  const picked = sel.start === sel.end ? { first: 0, last: max } : linesCovered(starts, sel);
+  const last = Math.min(picked.last, max);
+  const seen = new Set();
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    const inRange = i >= picked.first && i <= last;
+    if (inRange && seen.has(body(lines[i]))) {
+      continue;
+    }
+    seen.add(body(lines[i]));
+    kept.push(lines[i]);
+  }
+  if (kept.length === lines.length) {
+    return unchanged(text, sel);
+  }
+  const cursor = offsetOf(kept, Math.min(picked.first, kept.length - 1), 0);
+  return { text: kept.join(LINE_BREAK), start: cursor, end: cursor };
+}
+
+/** Reverse Lines: reverses the order of the selected lines. */
+export function reverseLines(/** @type {string} */ text, /** @type {Range} */ sel) {
+  const { lines, starts } = layout(text);
+  const { first, last: covered } = linesCovered(starts, sel);
+  const last = Math.min(covered, lastRealLine(text, lines));
+  if (last <= first) {
+    return unchanged(text, sel);
+  }
+  const out = [...lines.slice(0, first), ...lines.slice(first, last + 1).toReversed(), ...lines.slice(last + 1)];
+  return finish(starts, sel, out, (line, col) => (line >= first && line <= last ? { line: first + last - line, col } : { line, col }));
+}
+
+/** Transpose Characters (⌃T): swaps the character before the cursor with the one after it, and moves the cursor right. At the line end, swaps the last two. */
+export function transposeCharacters(/** @type {string} */ text, /** @type {Range} */ sel) {
+  if (sel.start !== sel.end) {
+    return unchanged(text, sel);
+  }
+  const { lines, starts } = layout(text);
+  const { line, col } = locate(starts, sel.start);
+  const content = body(lines[line]);
+  const at = Math.min(col, content.length);
+  if (at === 0 || content.length < 2) {
+    return unchanged(text, sel);
+  }
+  const chars = content.split("");
+  const atEnd = at === content.length;
+  const left = atEnd ? at - 2 : at - 1;
+  const right = atEnd ? at - 1 : at;
+  [chars[left], chars[right]] = [chars[right], chars[left]];
+  const out = lines.slice();
+  out[line] = chars.join("") + lines[line].slice(content.length);
+  const cursor = starts[line] + (atEnd ? at : at + 1);
+  return { text: out.join(LINE_BREAK), start: cursor, end: cursor };
+}
+
+/** Delete All Left (⌘⌫) / Delete All Right: removes the selection, or the text from the cursor to the line's start or end. At a line end or start, removes the line break instead. */
+export function deleteAllSide(/** @type {string} */ text, /** @type {Range} */ sel, /** @type {number} */ dir) {
+  const lo = Math.min(sel.start, sel.end);
+  const hi = Math.max(sel.start, sel.end);
+  const remove = (/** @type {number} */ from, /** @type {number} */ to) => ({ text: text.slice(0, from) + text.slice(to), start: from, end: from });
+  if (lo !== hi) {
+    return remove(lo, hi);
+  }
+  const { lines, starts } = layout(text);
+  const { line } = locate(starts, lo);
+  const lineStart = starts[line];
+  const lineEnd = lineStart + body(lines[line]).length;
+  if (dir < 0) {
+    if (lo > lineStart) {
+      return remove(lineStart, lo);
+    }
+    return line > 0 ? remove(lineStart - 1, lineStart) : unchanged(text, sel);
+  }
+  if (lo < lineEnd) {
+    return remove(lo, lineEnd);
+  }
+  return line < lines.length - 1 ? remove(lo, starts[line + 1]) : unchanged(text, sel);
+}
+
+/** Duplicate Selection: copies the selected text right after it and selects the copy. Without a selection, duplicates the line like Copy Line Down. */
+export function duplicateSelection(/** @type {string} */ text, /** @type {Range} */ sel) {
+  const lo = Math.min(sel.start, sel.end);
+  const hi = Math.max(sel.start, sel.end);
+  if (lo === hi) {
+    return copyLines(text, sel, 1);
+  }
+  const copy = text.slice(lo, hi);
+  return { text: text.slice(0, hi) + copy + text.slice(hi), start: hi, end: hi + copy.length };
+}
+
+/** Transform to Snake Case / Kebab Case / Camel Case: rewrites the selected text, or the word at the cursor, as one identifier. */
+export function transformWords(/** @type {string} */ text, /** @type {Range} */ sel, /** @type {"snake" | "kebab" | "camel"} */ mode) {
+  const range = sel.start === sel.end ? wordAt(text, sel.start) : { start: Math.min(sel.start, sel.end), end: Math.max(sel.start, sel.end) };
+  if (!range) {
+    return unchanged(text, sel);
+  }
+  const words = text.slice(range.start, range.end)
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+  if (!words.length) {
+    return unchanged(text, sel);
+  }
+  let next = words.join(mode === "snake" ? "_" : "-");
+  if (mode === "camel") {
+    next = words.map((word, i) => (i === 0 ? word : word[0].toUpperCase() + word.slice(1))).join("");
+  }
+  return { text: text.slice(0, range.start) + next + text.slice(range.end), start: range.start, end: range.start + next.length };
+}
+
+/** Trim Trailing Whitespace: removes spaces and tabs at the end of every line in the file. */
+export function trimTrailingWhitespace(/** @type {string} */ text, /** @type {Range} */ sel) {
+  const { lines, starts } = layout(text);
+  const out = lines.map((line) => line.replace(/[ \t]+(\r?)$/, "$1"));
+  if (out.every((line, i) => line === lines[i])) {
+    return unchanged(text, sel);
+  }
+  return finish(starts, sel, out, (line, col) => ({ line, col: Math.min(col, out[line].length) }));
+}
+
 // The word around offset, or null between two non-word characters.
 /** @param {string} text @param {number} offset */
 function wordAt(text, offset) {

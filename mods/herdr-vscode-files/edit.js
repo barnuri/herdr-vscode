@@ -4,13 +4,14 @@
 import { exec } from "herdr";
 import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
-  expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
+  expandLineSelection, insertLine, deleteDuplicateLines, reverseLines, transposeCharacters, deleteAllSide, duplicateSelection, transformWords,
+  trimTrailingWhitespace, expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MAX_CHARS,
 } from "./edit-core.js";
 import { featureEnabled, getSetting } from "./settings.js";
 import { logError, toast } from "./log.js";
 import { applyEditorWiringCommand, editorCommandTitles } from "./editor-wiring-core.js";
-import { partialEditor, partialPathCompletion } from "./blocked-features.js";
-import { formatEditCapability, markdownPathCompletion, partialFeatureWiring } from "./partial-feature-core.js";
+import { partialEditor } from "./blocked-features.js";
+import { formatEditCapability, partialFeatureWiring } from "./partial-feature-core.js";
 
 const MOD = "herdr-vscode-files";
 const TOAST_MS = 4000;
@@ -43,6 +44,19 @@ const TRANSFORMS = {
   transformToTitlecase: ({ text, sel }) => transformCase(text, sel, "title"),
   sortLinesAscending: ({ text, sel }) => sortLines(text, sel, false),
   sortLinesDescending: ({ text, sel }) => sortLines(text, sel, true),
+  expandLineSelection: ({ text, sel }) => expandLineSelection(text, sel),
+  insertLineBelow: ({ text, sel }) => insertLine(text, sel, 1),
+  insertLineAbove: ({ text, sel }) => insertLine(text, sel, -1),
+  deleteDuplicateLines: ({ text, sel }) => deleteDuplicateLines(text, sel),
+  reverseLines: ({ text, sel }) => reverseLines(text, sel),
+  transposeCharacters: ({ text, sel }) => transposeCharacters(text, sel),
+  deleteAllLeft: ({ text, sel }) => deleteAllSide(text, sel, -1),
+  deleteAllRight: ({ text, sel }) => deleteAllSide(text, sel, 1),
+  duplicateSelection: ({ text, sel }) => duplicateSelection(text, sel),
+  transformToSnakeCase: ({ text, sel }) => transformWords(text, sel, "snake"),
+  transformToKebabCase: ({ text, sel }) => transformWords(text, sel, "kebab"),
+  transformToCamelCase: ({ text, sel }) => transformWords(text, sel, "camel"),
+  trimTrailingWhitespace: ({ text, sel }) => trimTrailingWhitespace(text, sel),
 };
 const SELECTION_STEPS = { expandSelection, shrinkSelection };
 
@@ -113,17 +127,6 @@ export const editMethods = {
       const result = formatEditCapability(partialEditor(), editor.value(), editor.selected_range());
       if (result) {
         this.applyEdit(editor.value(), result, cx);
-      }
-      return;
-    }
-    if (command === "completeMarkdownPath") {
-      const completion = partialFeatureWiring("MD-04", partialPathCompletion());
-      if (completion.render) {
-        const items = markdownPathCompletion(partialPathCompletion(), editor.value(), editor.selected_range());
-        if (items.length > 0) {
-          this.pathCompletions = items;
-          cx.notify();
-        }
       }
       return;
     }

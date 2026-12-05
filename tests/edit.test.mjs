@@ -4,6 +4,8 @@ import {
   toggleLineComment, toggleBlockComment, moveLines, copyLines, deleteLines, joinLines, indentLines, transformCase, sortLines,
   expandRange, expandSelection, shrinkSelection, diffSpan, autoCloseEdit, commentTokensFor, formatterFor, formatResult, FORMAT_MISSING,
   trackEditorChanges,
+  expandLineSelection, insertLine, deleteDuplicateLines, reverseLines, transposeCharacters, deleteAllSide, duplicateSelection,
+  transformWords, trimTrailingWhitespace,
 } from "../shared/edit-core.js";
 
 test("programmatic edits suppress synchronous and deferred changes and rebase subsequent typing", () => {
@@ -205,4 +207,58 @@ test("formatter results", () => {
   assert.equal(formatResult({ code: 0, stdout: "", stderr: "" }, "x", "gofmt").status, "error", "empty output for a non-empty file is an error");
   assert.equal(formatResult({ code: 0, stdout: "", stderr: "" }, "", "gofmt").status, "ok");
   assert.equal(formatResult(null, "x", "gofmt").status, "error");
+});
+
+test("expandLineSelection selects whole lines and adds the next line when repeated", () => {
+  assert.deepEqual(expandLineSelection("one\ntwo\nthree", at(1)), { text: "one\ntwo\nthree", start: 0, end: 4 });
+  assert.deepEqual(expandLineSelection("one\ntwo\nthree", at(0, 4)), { text: "one\ntwo\nthree", start: 0, end: 8 });
+});
+
+test("insertLine adds a line below or above that keeps the indent and holds the cursor", () => {
+  const below = insertLine("  a\nb", at(1), 1);
+  assert.deepEqual(below, { text: "  a\n  \nb", start: 6, end: 6 });
+  const above = insertLine("  a\nb", at(4), -1);
+  assert.deepEqual(above, { text: "  a\n\nb", start: 4, end: 4 });
+});
+
+test("deleteDuplicateLines keeps the first copy of each line in the selection, or in the file", () => {
+  assert.deepEqual(deleteDuplicateLines("a\nb\na\nc\nb", at(0, 9)), { text: "a\nb\nc", start: 0, end: 0 });
+  assert.deepEqual(deleteDuplicateLines("a\na", at(0)), { text: "a", start: 0, end: 0 });
+  assert.deepEqual(deleteDuplicateLines("a\nb", at(0)), { text: "a\nb", start: 0, end: 0 });
+});
+
+test("reverseLines reverses the selected lines only", () => {
+  assert.equal(reverseLines("1\n2\n3\n4", at(0, 5)).text, "3\n2\n1\n4");
+  assert.equal(reverseLines("1\n2\n3", at(0)).text, "1\n2\n3");
+});
+
+test("transposeCharacters swaps around the cursor, or the last two at the line end", () => {
+  assert.deepEqual(transposeCharacters("abcd", at(2)), { text: "acbd", start: 3, end: 3 });
+  assert.deepEqual(transposeCharacters("abcd", at(4)), { text: "abdc", start: 4, end: 4 });
+  assert.deepEqual(transposeCharacters("abcd", at(0)), { text: "abcd", start: 0, end: 0 });
+});
+
+test("deleteAllSide removes to the line start or end, and joins lines at the edge", () => {
+  assert.deepEqual(deleteAllSide("hello world", at(5), -1), { text: " world", start: 0, end: 0 });
+  assert.deepEqual(deleteAllSide("hello world", at(5), 1), { text: "hello", start: 5, end: 5 });
+  assert.deepEqual(deleteAllSide("a\nb", at(1), 1), { text: "ab", start: 1, end: 1 });
+  assert.deepEqual(deleteAllSide("hello world", { start: 2, end: 5 }, -1), { text: "he world", start: 2, end: 2 });
+});
+
+test("duplicateSelection copies the selection after itself and selects the copy", () => {
+  assert.deepEqual(duplicateSelection("abc", { start: 0, end: 1 }), { text: "aabc", start: 1, end: 2 });
+  assert.equal(duplicateSelection("x\ny", at(0)).text, "x\nx\ny");
+});
+
+test("transformWords rewrites the word or selection as snake, kebab and camel case", () => {
+  assert.equal(transformWords("helloWorld", at(3), "snake").text, "hello_world");
+  assert.equal(transformWords("helloWorld", at(3), "kebab").text, "hello-world");
+  assert.equal(transformWords("hello_world", at(3), "camel").text, "helloWorld");
+  assert.equal(transformWords("HTTPServer", { start: 0, end: 10 }, "snake").text, "http_server");
+  assert.equal(transformWords("a b", at(1), "camel").text, "a b");
+});
+
+test("trimTrailingWhitespace removes spaces and tabs at each line end and keeps CRLF", () => {
+  assert.equal(trimTrailingWhitespace("a  \nb\t\n  c \r\n", at(0)).text, "a\nb\n  c\r\n");
+  assert.deepEqual(trimTrailingWhitespace("a\nb", at(1)), { text: "a\nb", start: 1, end: 1 });
 });

@@ -36,6 +36,19 @@
     { "title": "Transform to Title Case", "command": "herdr-vscode-files.transformToTitlecase", "args": {}, "words": "editor case" },
     { "title": "Sort Lines Ascending", "command": "herdr-vscode-files.sortLinesAscending", "args": {}, "words": "editor lines sort" },
     { "title": "Sort Lines Descending", "command": "herdr-vscode-files.sortLinesDescending", "args": {}, "words": "editor lines sort" },
+    { "title": "Expand Line Selection", "command": "herdr-vscode-files.expandLineSelection", "args": {}, "words": "editor lines select" },
+    { "title": "Insert Line Below", "command": "herdr-vscode-files.insertLineBelow", "args": {}, "words": "editor lines new" },
+    { "title": "Insert Line Above", "command": "herdr-vscode-files.insertLineAbove", "args": {}, "words": "editor lines new" },
+    { "title": "Delete Duplicate Lines", "command": "herdr-vscode-files.deleteDuplicateLines", "args": {}, "words": "editor lines unique" },
+    { "title": "Reverse Lines", "command": "herdr-vscode-files.reverseLines", "args": {}, "words": "editor lines order" },
+    { "title": "Transpose Characters", "command": "herdr-vscode-files.transposeCharacters", "args": {}, "words": "editor swap letters" },
+    { "title": "Delete All Left", "command": "herdr-vscode-files.deleteAllLeft", "args": {}, "words": "editor delete line start" },
+    { "title": "Delete All Right", "command": "herdr-vscode-files.deleteAllRight", "args": {}, "words": "editor delete line end" },
+    { "title": "Duplicate Selection", "command": "herdr-vscode-files.duplicateSelection", "args": {}, "words": "editor copy selection" },
+    { "title": "Transform to Snake Case", "command": "herdr-vscode-files.transformToSnakeCase", "args": {}, "words": "editor case snake underscore" },
+    { "title": "Transform to Kebab Case", "command": "herdr-vscode-files.transformToKebabCase", "args": {}, "words": "editor case kebab dash" },
+    { "title": "Transform to Camel Case", "command": "herdr-vscode-files.transformToCamelCase", "args": {}, "words": "editor case camel" },
+    { "title": "Trim Trailing Whitespace", "command": "herdr-vscode-files.trimTrailingWhitespace", "args": {}, "words": "editor whitespace trim" },
     { "title": "Format Document", "command": "herdr-vscode-files.formatDocument", "args": {}, "words": "editor format prettier black ruff gofmt rustfmt" }
   ]
 }
