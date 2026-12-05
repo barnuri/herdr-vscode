@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, props, closeOverlay, spaces, panes, run, shared, setShared } from "herdr";
+import { theme, props, closeOverlay, spaces, panes, run, shared, setShared, exec } from "herdr";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { TEXT, Icon } from "./ui.js";
 import { AUTOSAVE_DEFAULT, AUTOSAVE_OFF, AUTOSAVE_AFTER_DELAY, autoSaveMode } from "./fileops-core.js";
@@ -144,10 +144,17 @@ export const popupMethods = {
     const right = tabs.slice(index + 1);
     const pinned = Boolean(/** @type {{ [key: string]: unknown }} */ (shared(PINNED_KEY) ?? {})[menu.tab]);
     const autoSaveOn = autoSaveMode(getSetting("files", "autoSave", AUTOSAVE_DEFAULT)) !== AUTOSAVE_OFF;
+    const current = tabs[index];
+    const described = current && space ? describeTab(/** @type {any} */ (current), space.id) : null;
+    const filePath = described?.value?.root && (described.value.rel ?? described.value.path) ? `${described.value.root}/${described.value.rel ?? described.value.path}` : null;
     return [
       menu.preview && { id: "keep", icon: "check", label: "Keep Open", run: () => postTabs({ cmd: "keep", tab: menu.tab }) },
       { id: "pin", icon: pinned ? "minus" : "up", label: pinned ? "Unpin" : "Pin", run: () => postTabs({ cmd: pinned ? "unpin" : "pin", tab: menu.tab }) },
       { id: "rename", icon: "pencil", label: "Rename…", run: () => run("tab.rename", { id: menu.tab }) },
+      filePath && { id: "copyPath", icon: "copy", label: "Copy Path", copy: filePath },
+      filePath && { id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", filePath]).catch(/** @returns {void} */ () => {}) },
+      // Split acts on the active tab, so the row shows only for it.
+      current?.active && { id: "splitDown", icon: "split", label: "Split Down", run: () => /** @type {any} */ (this.constructor).splitEditor("down") },
       { sep: true, id: "s1" },
       { id: "close", icon: "x", label: "Close", run: () => { const tab = tabs.find((candidate) => candidate.id === menu.tab); if (tab) /** @type {any} */ (this.constructor).closeTab(tab, "menu Close"); } },
       others.length && { id: "others", icon: "x", label: `Close Others (${others.length})`, twice: true, run: () => others.forEach((tab) => /** @type {any} */ (this.constructor).closeTab(tab, "menu Close Others")) },
@@ -173,7 +180,11 @@ export const popupMethods = {
       this.armed = item.id;
       return cx.notify();
     }
-    item.run();
+    if (item.copy) {
+      cx.write_to_clipboard(item.copy);
+    } else {
+      item.run();
+    }
     closeOverlay(props()?.overlay);
   },
 
