@@ -21,7 +21,7 @@ VS Code (MIT) is the reference for every feature in this repo. The source is a s
 
 If `data/meta.json` is missing or `extractedOn` is older than 30 days, run
 `node tools/vscode-extract.mjs`. It clones or updates `~/.cache/vscode-src`, then rewrites `data/`.
-`--no-fetch` extracts from the clone as it is. Then run `node tools/vscode-parity.mjs`.
+`--no-fetch` extracts from the clone as it is. Then run `node tools/vscode-parity.mjs --write`.
 
 ## Step 2: Look up the feature
 
@@ -77,7 +77,7 @@ the code, run `git -C ~/.cache/vscode-src sparse-checkout add /extensions/git/sr
 
 ## Step 5: Update the gaps
 
-Run `node tools/vscode-parity.mjs` and read `data/parity.md`. The matching is heuristic: a
+Run `node tools/vscode-parity.mjs --write` and read `data/parity.md`. The matching is heuristic: a
 command counts as matched when its title is close to one of our palette titles, or when one of its
 mac keys (with cmd, ctrl or alt) is bound here. A key match can be another feature on the same key.
 A feature with no palette entry and no key shows as missing.

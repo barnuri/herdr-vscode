@@ -148,7 +148,20 @@ function bestPaletteMatch(command, palette) {
 
 const escapeCell = (text) => String(text ?? "").replaceAll("|", "\\|");
 
-function main() {
+// `node tools/vscode-parity.mjs <id or title>` prints the matching rows. `--write` rewrites parity.md.
+export function parseArgs(argv) {
+  return { write: argv.includes("--write"), query: argv.find((arg) => !arg.startsWith("--")) };
+}
+
+// A row matches when the query equals its VS Code command id or one of its mac keys, or is a title substring.
+export function lookupRows(rows, query) {
+  const needle = query.trim().toLowerCase();
+  return rows.filter(({ command, keys }) =>
+    command.id.toLowerCase() === needle || keys.some((key) => key.toLowerCase() === needle) || command.title.toLowerCase().includes(needle));
+}
+
+function main(argv) {
+  const { write, query } = parseArgs(argv);
   const meta = readJson(path.join(dataDir, "meta.json"));
   const commands = readJson(path.join(dataDir, "commands.json")).filter((command) => command.title);
   const vscodeKeybindings = readJson(path.join(dataDir, "keybindings.json"));
@@ -169,6 +182,7 @@ function main() {
   }
 
   const areas = new Map();
+  const rows = [];
   for (const command of commands) {
     const keys = [...new Set(vscodeKeybindings.filter((keybinding) => keybinding.command === command.id).map((keybinding) => keybinding.key))];
     const matchableKeys = keysByCommand.get(command.id) ?? [];
@@ -176,10 +190,19 @@ function main() {
     const matchedKey = matchableKeys.find((key) => ourKeysByKey.has(key));
     const keyMatch = matchedKey && ourKeysByKey.get(matchedKey);
     const match = paletteMatch ? `title ≈ "${paletteMatch.title}" (${paletteMatch.mod})` : keyMatch ? `key ${matchedKey} → ${keyMatch.action} (${keyMatch.source})` : undefined;
+    rows.push({ command, keys, match });
     if (!areas.has(command.area)) {
       areas.set(command.area, { matched: [], missing: [] });
     }
     areas.get(command.area)[match ? "matched" : "missing"].push({ command, keys, match });
+  }
+
+  if (query !== undefined) {
+    const found = lookupRows(rows, query);
+    console.log(["| Status | Command | Area | Title | Mac keys | Match |", "| --- | --- | --- | --- | --- | --- |",
+      ...found.map(({ command, keys, match }) => `| ${match ? "likely" : "missing"} | \`${command.id}\` | ${command.area} | ${escapeCell(command.title)} | ${escapeCell(keys.join(", "))} | ${escapeCell(match)} |`)].join("\n"));
+    console.error(`${found.length} row(s) for "${query}"`);
+    return;
   }
 
   const settingKeys = new Set(vscodeSettings.map((setting) => setting.key));
@@ -229,9 +252,17 @@ function main() {
     lines.push(`- **${area}** (${missing.length}): ${missing.map(({ command }) => `\`${command.id}\``).join(", ")}`);
   }
 
+  if (!write) {
+    const totals = [...areas.values()].reduce((sum, { matched, missing }) => ({ matched: sum.matched + matched.length, missing: sum.missing + missing.length }), { matched: 0, missing: 0 });
+    console.log(`${totals.matched} likely matched, ${totals.missing} missing across ${areas.size} areas. Pass --write to rewrite ${path.join(dataDir, "parity.md")}, or pass an id or title to look up rows.`);
+    return;
+  }
+
   fs.writeFileSync(path.join(dataDir, "parity.md"), `${lines.join("\n")}\n`);
   const totals = [...areas.values()].reduce((sum, { matched, missing }) => ({ matched: sum.matched + matched.length, missing: sum.missing + missing.length }), { matched: 0, missing: 0 });
   console.log(`wrote ${path.join(dataDir, "parity.md")}: ${totals.matched} likely matched, ${totals.missing} missing across ${areas.size} areas`);
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2));
+}
