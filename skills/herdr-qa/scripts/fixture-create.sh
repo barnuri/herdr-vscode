@@ -85,6 +85,21 @@ g . init -q -b main
 g . add -A
 g . commit -q -m "qa: two initial"
 
+# Fixture audit script. The Pending Repos mod runs its audit script as `python3 -I <script> --json --root DIR`,
+# so it must be Python: a shell file cannot run there. It wraps the bundled repo-pending-audit scan.
+PENDING_AUDIT="$(cd "$QA_SCRIPTS/../../../mods/herdr-vscode-pending" && pwd -P)/repo_pending_audit.py"
+[ -f "$PENDING_AUDIT" ] || fail "bundled repo_pending_audit.py not found at $PENDING_AUDIT"
+cat > "$QA_FIXTURE/audit.py" <<EOF
+#!/usr/bin/env python3
+# Fixture audit: one line per fixture repo with changes, the repo-pending-audit format.
+import runpy
+import sys
+
+sys.argv[0] = "repo_pending_audit.py"
+runpy.run_path("$PENDING_AUDIT", run_name="__main__")
+EOF
+chmod +x "$QA_FIXTURE/audit.py"
+
 cat > "$QA_FIXTURE/qa.code-workspace" <<'EOF'
 {
   "folders": [{ "path": "one" }, { "path": "two" }],

@@ -37,6 +37,20 @@ async function serve(id) {
   fs.renameSync(state, `${state}.${id}.closed`);
 }
 
+// Writes the sandbox config, so Projects lists the fixture and Pending Repos audits it.
+// projects.json goes under the sandbox HOME. The server reads fixture/web-settings.json (settingsPath).
+function writeSandboxConfig(home) {
+  const audit = path.join(fixture, "audit.py");
+  if (!fs.existsSync(audit)) throw new Error("run fixture-create.sh first: no fixture audit script");
+  const projects = path.join(home, ".config/herdr/plugins/config/barnuri.project-manager/projects.json");
+  const settings = path.join(fixture, "web-settings.json");
+  const roots = ["one", "two"].map((name) => ({ name, path: path.join(fixture, name) }));
+  fs.mkdirSync(path.dirname(projects), { recursive: true, mode: 0o700 });
+  const config = { globs: [], excludes: [], projects: roots, autoOpen: false };
+  fs.writeFileSync(projects, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+  fs.writeFileSync(settings, `${JSON.stringify({ pending: { auditScript: audit, root: fixture } }, null, 2)}\n`, { mode: 0o600 });
+}
+
 async function main(mode, token) {
   if (mode === "serve") return serve(token);
   if (mode === "stop") {
@@ -52,6 +66,7 @@ async function main(mode, token) {
   if (!fs.existsSync(state)) {
     const id = randomBytes(6).toString("hex");
     const home = fs.mkdtempSync(path.join(fixture, "web-home-"));
+    writeSandboxConfig(home);
     const fd = fs.openSync(log, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", id], {
       cwd: home, detached: true, stdio: ["ignore", fd, fd],
