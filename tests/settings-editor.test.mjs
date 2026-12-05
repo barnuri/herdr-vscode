@@ -1,7 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle } from "../shared/settings-editor-core.js";
+import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, fontSuggestions } from "../shared/settings-editor-core.js";
 import { findSetting, SETTINGS } from "../shared/settings-schema.js";
+
+test("fontSuggestions lists installed fonts containing the query, prefix matches first", () => {
+  const installed = ["Menlo", "Geist Mono", "Courier New", "Monaco", "Menlo", 7, "Geist"];
+  assert.deepEqual(fontSuggestions(installed, "mon"), ["Monaco", "Geist Mono"]);
+  assert.deepEqual(fontSuggestions(installed, "MON"), ["Monaco", "Geist Mono"]);
+  assert.deepEqual(fontSuggestions(installed, "e"), ["Courier New", "Geist", "Geist Mono", "Menlo"]);
+  assert.deepEqual(fontSuggestions(installed, "geist"), ["Geist", "Geist Mono"]);
+  assert.deepEqual(fontSuggestions(installed, "zzz"), []);
+  assert.deepEqual(fontSuggestions(installed, ""), ["Courier New", "Geist", "Geist Mono", "Menlo", "Monaco"]);
+  assert.deepEqual(fontSuggestions(installed, "", 2), ["Courier New", "Geist"]);
+  assert.deepEqual(fontSuggestions(undefined, "x"), []);
+});
 
 const ids = (query, values = {}) => filterSettings(query, values).map((entry) => `${entry.section}.${entry.key}`);
 const spec = (id) => /** @type {any} */ (findSetting(id));

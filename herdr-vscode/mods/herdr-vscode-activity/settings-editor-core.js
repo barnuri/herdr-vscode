@@ -7,6 +7,16 @@ import { readSetting, resolveScopedSetting } from "./settings-core.js";
 
 export const MODIFIED_FILTER = "@modified";
 
+// Installed font names that contain `query` (case-insensitive): names starting with it first, then
+// alphabetical, at most `limit`. An empty query lists the first `limit` names.
+/** @param {unknown} installed @param {unknown} query @param {number} [limit] */
+export function fontSuggestions(installed, query, limit = 8) {
+  const needle = String(query ?? "").trim().toLowerCase();
+  const names = [...new Set(Array.isArray(installed) ? installed : [])].filter((name) => typeof name === "string" && name.toLowerCase().includes(needle));
+  const rank = (/** @type {string} */ name) => (name.toLowerCase().startsWith(needle) ? 0 : 1);
+  return names.toSorted((a, b) => rank(a) - rank(b) || a.localeCompare(b)).slice(0, limit);
+}
+
 /** @param {import('./settings-core.js').WorkspaceLayers|null} layers */
 export function workspaceSettingContexts(layers) {
   const window = layers?.window;

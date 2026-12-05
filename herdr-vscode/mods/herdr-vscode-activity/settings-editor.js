@@ -2,9 +2,9 @@
 // shared/settings-schema.js, and a control per setting that writes settings.json at once.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { theme, exec, readTextFile, writeTextFile, checking } from "herdr";
+import { theme, exec, readTextFile, writeTextFile, checking, fonts } from "herdr";
 import { SETTINGS, settingId } from "./settings-schema.js";
-import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, MODIFIED_FILTER, workspaceSettingContexts, workspaceOverrides } from "./settings-editor-core.js";
+import { filterSettings, groupBySection, isModified, effectiveValue, parseValue, formatValue, settingTitle, MODIFIED_FILTER, workspaceSettingContexts, workspaceOverrides, fontSuggestions } from "./settings-editor-core.js";
 import { allSettings, exportUserSettings, importUserSettings, setSetting, setSettings, settingsDir, settingsPath, SETTINGS_BACKUP_FILE, whenSettings, loadSettings, featureEnabled, workspaceSettings } from "./settings.js";
 import { baseName, parentOf } from "./ws-core.js";
 import { showInViewer } from "./tabs.js";
@@ -19,6 +19,8 @@ export function applyFutureSettingsSync(action) {
 }
 
 const SYNC_MS = 500;
+// The search box is mounted on the first render, after init: focus again once it exists.
+const QUERY_FOCUS_RETRY_MS = 300;
 const TOC_WIDTH = 170;
 const CONTENT_MAX_WIDTH = 760;
 const FIELD_WIDTH = 320;
@@ -26,6 +28,8 @@ const MODIFIED_BAR_PX = 2;
 const MKDIR_TIMEOUT_MS = 5000;
 const SETTINGS_FILE = "settings.json";
 const TEXT_TYPES = ["number", "string", "array", "object"];
+// editor.fontFamily takes an installed font name, so its field lists the installed fonts as suggestions.
+const isFontField = (/** @type {SettingSpec} */ spec) => spec.section === "editor" && spec.key === "fontFamily";
 
 /** @typedef {import("./settings-schema.js").SettingSpec} SettingSpec */
 
@@ -121,6 +125,8 @@ export const settingsEditorMethods = {
   initSettingsEditor(cx) {
     this.query = InputState.new({ placeholder: "Search settings" });
     this.query.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.query.focus();
+    cx.timer.after(QUERY_FOCUS_RETRY_MS, () => this.query.focus());
     this.scroll = ScrollHandle.new();
     /** @type {Map<string, any>} */
     this.fields = new Map();
@@ -129,6 +135,7 @@ export const settingsEditorMethods = {
     /** @type {Map<string, string>} */
     this.errors = new Map();
     this.editing = null;
+    this.installedFonts = fonts() ?? [];
     for (const spec of SETTINGS.filter((entry) => TEXT_TYPES.includes(entry.type))) {
       const id = settingId(spec);
       const state = InputState.new({ placeholder: spec.default === null ? "default" : formatValue(spec, spec.default) });
@@ -140,6 +147,9 @@ export const settingsEditorMethods = {
         this.commitField(spec, cx);
       });
       state.on("submit", (/** @type {any} */ _e, /** @type {any} */ cx) => this.commitField(spec, cx));
+      if (isFontField(spec)) {
+        state.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+      }
       this.fields.set(id, state);
     }
     whenSettings(cx, () => this.syncFields());
@@ -170,6 +180,15 @@ export const settingsEditorMethods = {
       }
     }
     return changed;
+  },
+
+  /** @param {SettingSpec} spec @param {string} name */
+  applyFont(spec, name) {
+    const id = settingId(spec);
+    this.fields.get(id).set_value(name);
+    this.synced.set(id, name);
+    this.errors.delete(id);
+    setSetting(spec.section, spec.key, name);
   },
 
   /** @param {SettingSpec} spec @param {any} cx */
@@ -225,9 +244,14 @@ export const settingsEditorMethods = {
     }
     if (TEXT_TYPES.includes(spec.type)) {
       const error = this.errors.get(id);
+      const suggestions = isFontField(spec) ? fontSuggestions(this.installedFonts, this.fields.get(id).value()) : [];
       return v_flex().gap(4)
         .child(div().w(FIELD_WIDTH).h(26).px(6).flex().items_center().rounded(3).border_1().border_color(error ? t.ansi1 : t.input ?? t.border).bg(t.background)
           .child(Input.new(this.fields.get(id)).flex_1().h(24).text_size(TEXT.small)))
+        .when(suggestions.length > 0, (/** @type {any} */ el) => el.child(h_flex().w(FIELD_WIDTH).gap(4).flex_wrap()
+          .children(suggestions.map((name) => div().id(`set-${elementId(id)}-font-${elementId(name)}`).px(6).h(20).flex().items_center().rounded(3).border_1().cursor_pointer()
+            .border_color(t.border).bg(t.background).text_color(t.muted).text_size(TEXT.caption).hover((/** @type {any} */ style) => style.bg(t.hover))
+            .on_click(() => this.applyFont(spec, name)).child(name)))))
         .when(Boolean(error), (/** @type {any} */ el) => el.child(div().text_size(TEXT.caption).text_color(t.ansi1).child(error)));
     }
     return h_flex().gap(8).items_center()
@@ -252,6 +276,7 @@ export const settingsEditorMethods = {
             .child(IconButton({ id: `set-reset-${elementId(id)}`, icon: "discard", label: "Reset Setting", size: 20, onClick: () => this.resetSetting(spec) }))))
         .child(div().text_size(TEXT.caption).text_color(t.dim).child(id))
         .child(div().whitespace_normal().text_color(t.muted).child(spec.description.replace(/`/g, "")))
+        .when(spec.applied === false, (/** @type {any} */ el) => el.child(div().whitespace_normal().text_size(TEXT.caption).text_color(t.dim).child("Not applied: this setting has no effect in herdr-vscode.")))
         .children(overrides.map(({ label, value, sources }, index) => v_flex().gap(2)
           .child(div().whitespace_normal().text_size(TEXT.small).text_color(t.muted).child(`${label} override: ${formatValue(spec, value)}`))
           .children(sources.map(({ path, on }, sourceIndex) => {
@@ -268,7 +293,7 @@ export const settingsEditorMethods = {
     const values = allSettings();
     const layers = workspaceSettings();
     const contexts = workspaceSettingContexts(layers);
-    const groups = groupBySection(filterSettings(this.query.value(), values));
+    const groups = groupBySection(filterSettings(this.query.value(), values, SETTINGS.filter((spec) => !spec.hidden)));
     const found = groups.reduce((sum, group) => sum + group.specs.length, 0);
     const modifiedOnly = this.query.value().split(/\s+/).includes(MODIFIED_FILTER);
     /** @type {any[]} */
