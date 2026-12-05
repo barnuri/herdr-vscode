@@ -18,6 +18,7 @@ import { logInfo, logError, progress, toast } from "./log.js";
 import { EDITOR_RUN_SELECTION_KEY, EDITOR_RUN_SELECTION_MAX_AGE_MS, explicitSelection } from "./terminal-core.js";
 import { linksIn, watchLinks, openMarkdownLink, linkedRunChildren, REVEAL_KEY } from "./links.js";
 import { editorModeMethods } from "./editor-mode.js";
+import { pasteImagePlan } from "./clipboard-render-core.js";
 import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
@@ -40,6 +41,24 @@ const POLL_MS = 2000;
 const HUNKS_MAX_AGE_MS = 30000;
 const FOLLOW_MS = 100;
 const AUTOSAVE_TICK_MS = 250;
+// Saves the clipboard's PNG to $PWD/$1 (never over an existing file) and prints "ok"; prints "none" when it holds no image.
+const PASTE_IMAGE_SCRIPT = `[ -e "$1" ] && { echo exists; exit 0; }
+osascript - "$PWD/$1" <<'APPLESCRIPT'
+on run argv
+  try
+    set pngData to the clipboard as \u00abclass PNGf\u00bb
+  on error
+    return "none"
+  end try
+  set fh to open for access POSIX file (item 1 of argv) with write permission
+  try
+    set eof of fh to 0
+    write pngData to fh
+  end try
+  close access fh
+  return "ok"
+end run
+APPLESCRIPT`;
 const MAX_LINES = 20000;
 const MAX_CACHE_NAME = 150;
 const FILE_HISTORY_COUNT = 100;
@@ -1100,6 +1119,26 @@ export const previewMethods = /** @type {any} */ ({
     cx.notify();
   },
 
+  // A paste with no text (paste_other): a Markdown file gets the clipboard image saved next to it and a link.
+  pasteClipboardImage(/** @type {any} */ editor, /** @type {any} */ cx) {
+    const file = this.file;
+    if (!file || file.on || file.untitled || filePreviewKind(file.rel) !== "markdown" || !featureEnabled("markdownPasteImages")) {
+      return;
+    }
+    const plan = pasteImagePlan(file.rel, new Date());
+    cx.spawn(async (/** @type {any} */ cx) => {
+      const result = await exec("sh", ["-c", PASTE_IMAGE_SCRIPT, "herdr-vscode-paste-image", plan.rel], { cwd: file.root }).catch(/** @returns {null} */ () => null);
+      if (!result || result.code !== 0 || result.stdout.trim() !== "ok") {
+        return;
+      }
+      if (this.editor === editor && this.file === file) {
+        editor.replace(plan.markdown);
+        bump(file.root);
+        cx.notify();
+      }
+    });
+  },
+
   activateEditorCapabilities(/** @type {any} */ cx) {
     if (!this.editor) {
       return;
@@ -1150,6 +1189,7 @@ export const previewMethods = /** @type {any} */ ({
       this.applyTypingAssist(before, cx);
       this.recordEditorChange(editor.value(), cx);
     });
+    editor.on("paste_other", (/** @type {any} */ _event, /** @type {any} */ cx) => this.pasteClipboardImage(editor, cx));
     this.editor.on("focus", () => {
       this.editorFocused = true;
       this.rememberSavePane();

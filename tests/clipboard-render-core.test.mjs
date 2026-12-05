@@ -5,6 +5,7 @@ import {
   imageDropMarkdown,
   imageExtensionForType,
   parseMarkdownRenderBlocks,
+  pasteImagePlan,
   sanitizeImageName,
 } from "../shared/clipboard-render-core.js";
 
@@ -88,4 +89,14 @@ test("parses fenced mermaid and math blocks into renderer descriptors", () => {
 test("leaves ordinary and unsupported fenced Markdown unchanged", () => {
   const markdown = "Text with `inline` and ~~formatting~~.\n\n```js\nconst x = 1;\n```\n\n```mermaid title\nignored\n```\n";
   assert.deepEqual(parseMarkdownRenderBlocks(markdown), { text: markdown, descriptors: [] });
+});
+
+test("pasted image is saved next to the Markdown file and linked by name", () => {
+  const now = new Date("2026-12-05T10:11:12.345Z");
+  assert.deepEqual(pasteImagePlan("docs/notes/readme.md", now), {
+    rel: "docs/notes/image-20261205101112345.png",
+    name: "image-20261205101112345.png",
+    markdown: "![image-20261205101112345](image-20261205101112345.png)",
+  });
+  assert.equal(pasteImagePlan("README.md", now).rel, "image-20261205101112345.png");
 });
