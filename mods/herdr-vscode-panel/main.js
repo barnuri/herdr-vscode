@@ -5,11 +5,12 @@ import { theme, layout, run, hc, exec, terminals, spaces, panes, focused, shared
 import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared } from "./ws.js";
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
+import { isJsonFile, jsonDiagnostics, mergeDiagnostics } from "./json-problems-core.js";
 import { portVisible } from "./ports-core.js";
 import { sshForward } from "./parity-workarounds.js";
 import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
-import { showInViewer, viewerValue } from "./tabs.js";
+import { showInViewer, viewerValue, fileEditors } from "./tabs.js";
 import { withContent, findNode, withChildAt, withChildAfter, withChildFirst } from "./layout-core.js";
 import { parsePorts, workspaceProblems, pickChecks, parseCheckOutput, countProblems, canSplitPanel, consumePanelRequest } from "./panel-core.js";
 import { mergeLspChecks } from "./lsp-core.js";
@@ -112,6 +113,8 @@ export default class HerdrVscodePanel extends View {
   static VIEWS = panelViewTabs();
   // Problems a running task's matchers found (TK-07, PB-01): { [task id]: { root, label, items, watching } }.
   static TASK_PROBLEMS_KEY = "herdr-vscode.tasks.problems";
+  // Parse errors of the open JSON files: { [root]: { [rel]: items } } (json-problems-core.js).
+  static JSON_KEY = "herdr-vscode.json.diagnostics";
   static TASK_POLL_MS = 2000;
   static LOCAL_HOSTS = ["127.0.0.1", "[::1]", "localhost"];
   static LSOF_LISTEN_ARGS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"];
@@ -179,7 +182,7 @@ export default class HerdrVscodePanel extends View {
   /** @returns {Record<string, any>} */
   // Check runs plus the language servers' diagnostics (herdr-vscode-files lsp.js).
   static checks() {
-    return mergeLspChecks(/** @type {any} */ (shared(HerdrVscodePanel.CHECKS_KEY) ?? {}), /** @type {any} */ (shared("herdr-vscode.lsp.diagnostics") ?? {}));
+    return mergeLspChecks(/** @type {any} */ (shared(HerdrVscodePanel.CHECKS_KEY) ?? {}), mergeDiagnostics(/** @type {any} */ (shared("herdr-vscode.lsp.diagnostics") ?? {}), HerdrVscodePanel.jsonProblems()));
   }
 
   /** @param {string} top @param {Record<string, any>|any} entry */
@@ -305,6 +308,7 @@ export default class HerdrVscodePanel extends View {
     cx.timer.every(HerdrVscodePanel.TASK_POLL_MS, (/** @type {any} */ cx) => {
       if (featureEnabled("problems")) {
         this.pollTaskProblems(cx);
+        this.pollJsonProblems(cx);
       }
     });
     this.countPorts(cx);
@@ -1153,6 +1157,34 @@ export default class HerdrVscodePanel extends View {
         }
       } finally {
         this.pollingTasks = false;
+      }
+    });
+  }
+
+  /** @returns {Record<string, any>} */
+  static jsonProblems() {
+    return shared(HerdrVscodePanel.JSON_KEY) ?? {};
+  }
+
+  // Parse errors of the open JSON editors, read from the saved file (JSON check, app-prb-04). A fixed file clears on the next poll.
+  /** @param {any} cx */
+  pollJsonProblems(cx) {
+    const open = Object.values(fileEditors()).map((editor) => editor?.value)
+      .filter((value) => value?.root && value.rel && isJsonFile(value.rel) && !value.untitled && !value.virtual && !value.history);
+    const known = HerdrVscodePanel.jsonProblems();
+    if (this.pollingJson || (!open.length && !Object.keys(known).length)) {
+      return;
+    }
+    this.pollingJson = true;
+    cx.spawn(async () => {
+      try {
+        const texts = await Promise.all(open.map(async (file) => ({ root: file.root, rel: file.rel, text: await readTextFile(`${file.root}/${file.rel}`).catch(() => /** @type {string | null} */ (null)) })));
+        const next = jsonDiagnostics(texts.filter((file) => file.text !== null).map((file) => /** @type {{root: string, rel: string, text: string}} */ (file)));
+        if (JSON.stringify(next) !== JSON.stringify(known)) {
+          setShared(HerdrVscodePanel.JSON_KEY, next);
+        }
+      } finally {
+        this.pollingJson = false;
       }
     });
   }
