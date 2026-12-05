@@ -383,10 +383,10 @@ export function browserView({ container, favoriteId = null, onTitle = () => {} }
     }
   };
   canvas.addEventListener("mousedown", (event) => {
+    event.preventDefault();
     if (touch.ignoreMouse()) {
       return;
     }
-    event.preventDefault();
     focusSink();
     const mapped = pageGeometry(event.clientX, event.clientY);
     if (!mapped?.inside) {
