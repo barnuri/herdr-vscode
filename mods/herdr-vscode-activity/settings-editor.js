@@ -19,6 +19,8 @@ export function applyFutureSettingsSync(action) {
 }
 
 const SYNC_MS = 500;
+// The search box is mounted on the first render, after init: focus again once it exists.
+const QUERY_FOCUS_RETRY_MS = 300;
 const TOC_WIDTH = 170;
 const CONTENT_MAX_WIDTH = 760;
 const FIELD_WIDTH = 320;
@@ -121,6 +123,8 @@ export const settingsEditorMethods = {
   initSettingsEditor(cx) {
     this.query = InputState.new({ placeholder: "Search settings" });
     this.query.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.query.focus();
+    cx.timer.after(QUERY_FOCUS_RETRY_MS, () => this.query.focus());
     this.scroll = ScrollHandle.new();
     /** @type {Map<string, any>} */
     this.fields = new Map();

@@ -17,6 +17,8 @@ export function applyFutureKeybinding(command) {
 }
 
 const ROW_HEIGHT = 26;
+// The search box is mounted on the first render, after init: focus again once it exists.
+const QUERY_FOCUS_RETRY_MS = 300;
 const KEY_COLUMN = 170;
 const WHEN_COLUMN = 170;
 const SOURCE_COLUMN = 170;
@@ -44,6 +46,8 @@ export const keybindingsEditorMethods = {
   initKeybindingsEditor(cx) {
     this.query = InputState.new({ placeholder: "Type to search in keybindings" });
     this.query.on("change", (/** @type {any} */ _e, /** @type {any} */ cx) => cx.notify());
+    this.query.focus();
+    cx.timer.after(QUERY_FOCUS_RETRY_MS, () => this.query.focus());
     this.palettes = [];
     this.manifestBindings = [];
     this.reloadPalettes(cx);
