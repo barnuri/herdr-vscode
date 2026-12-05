@@ -1,5 +1,6 @@
 import { createProjectsVm } from "/shared/web-view-models.js";
 import { button, mountView, text } from "./shared-dom.js";
+import { viewFooter, viewRow } from "./view-row.js";
 
 export const id = "projects";
 export const title = "Projects";
@@ -23,17 +24,14 @@ export function mount(root, host) {
     if (model.state.error) target.append(text("p", model.state.error, "view-error"));
     const list = document.createElement("div");
     list.className = "view-list";
-    for (const project of model.shown()) {
-      const row = document.createElement("article");
-      row.className = "project-row view-card";
-      row.title = project.path;
-      row.append(text("strong", project.name), text("small", project.path, "muted"));
-      row.append(button("Open", () => model.open(project), { title: `Open ${project.path}` }));
-      if (project.source === "manual") row.append(button("Remove", () => model.edit(project.path, true), { title: `Unpin ${project.path}` }));
-      list.append(row);
+    const shown = model.shown();
+    for (const project of shown) {
+      const actions = project.source === "manual" ? [{ icon: "trash", label: `Unpin ${project.path}`, run: () => model.edit(project.path, true) }] : [];
+      list.append(viewRow({ icon: "folder", label: project.name, detail: project.path, title: `Open ${project.path}`, onOpen: () => model.open(project), actions }));
     }
     if (!model.shown().length) list.append(text("p", model.state.busy ? "Discovering projects…" : "No projects match.", "view-empty"));
     target.append(list);
+    if (model.state.projects.length) target.append(viewFooter(`${shown.length} of ${model.state.projects.length}`));
   });
 }
 

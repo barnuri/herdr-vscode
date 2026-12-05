@@ -1,5 +1,6 @@
 import { createScriptsVm } from "/shared/web-view-models.js";
 import { button, mountView, text } from "./shared-dom.js";
+import { viewRow } from "./view-row.js";
 
 export const id = "scripts";
 export const title = "NPM Scripts";
@@ -27,12 +28,8 @@ export function mount(root, host) {
       header.append(button(name, () => model.choosePm(name), { className: model.state.pm === name ? "active" : "" }));
     }
     for (const entry of model.entries()) {
-      const row = document.createElement("article");
-      row.className = "script-row view-card";
-      const labels = document.createElement("div");
-      labels.append(text("strong", entry.s.name), text("code", entry.s.cmd, "muted"), text("small", entry.g.rel ?? model.state.project?.name ?? "", "muted"));
-      row.append(labels, button("Run", () => model.run(entry), { title: `Run ${entry.s.name}` }), button("Split", () => model.run(entry, true), { title: `Run ${entry.s.name} beside the terminal` }));
-      list.append(row);
+      const where = entry.g.rel ?? model.state.project?.name ?? "";
+      list.append(viewRow({ icon: "play", label: entry.s.name, detail: [entry.s.cmd, where].filter(Boolean).join("  "), title: `Run ${entry.s.name}`, onOpen: () => model.run(entry), actions: [{ icon: "split", label: `Run ${entry.s.name} beside the terminal`, run: () => model.run(entry, true) }] }));
     }
     if (!model.entries().length) list.append(text("p", model.state.busy ? "Detecting scripts…" : "No scripts found.", "view-empty"));
     target.append(list);

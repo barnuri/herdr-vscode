@@ -1,5 +1,6 @@
 import { createRunningVm } from "/shared/web-view-models.js";
 import { button, mountView, text } from "./shared-dom.js";
+import { viewRow } from "./view-row.js";
 
 export const id = "running";
 export const title = "Running";
@@ -18,30 +19,15 @@ export function mount(root, host) {
     const list = document.createElement("div");
     list.className = "view-list";
     for (const folder of model.state.folders) {
-      const card = document.createElement("section");
-      card.className = "view-card";
-      const header = document.createElement("header");
-      header.append(text("strong", folder.name), text("span", `${folder.agentCount} agents · ${folder.terminalCount} terminals`, "muted"));
-      header.append(button("+ Terminal", () => model.open(folder.rows[0] ?? { cwd: folder.path }), { title: `Open terminal in ${folder.path}` }));
-      card.append(header);
+      const open = () => model.open(folder.rows[0] ?? { cwd: folder.path });
+      list.append(viewRow({ icon: "folder", label: folder.name, detail: `${folder.agentCount} agents · ${folder.terminalCount} terminals`, title: folder.path, className: "view-row-group", onOpen: open, actions: [{ icon: "plus", label: `Open terminal in ${folder.path}`, run: open }] }));
       for (const row of folder.rows) {
-        const item = document.createElement("div");
-        item.className = `running-row status-${row.status ?? "shell"}`;
-        item.title = row.cwd ?? row.title;
-        const main = document.createElement("button");
-        main.type = "button";
-        main.className = "running-main";
-        main.append(text("span", row.title || row.label), text("small", row.orchSummary ?? row.status ?? "shell", "muted"));
-        const actions = document.createElement("div");
-        actions.className = "running-actions";
-        if (row.status === "working") {
-          actions.append(button("Interrupt", () => model.interrupt(row), { title: `Interrupt ${row.title || row.label}` }));
-        }
-        actions.append(button("×", () => { host.terminals.kill(row.terminal); void model.refresh(); }, { title: `Close ${row.title || row.label}` }));
-        item.append(main, actions);
-        card.append(item);
+        const name = row.title || row.label;
+        const actions = [];
+        if (row.status === "working") actions.push({ icon: "stop", label: `Interrupt ${name}`, run: () => model.interrupt(row) });
+        actions.push({ icon: "x", label: `Close ${name}`, run: () => { host.terminals.kill(row.terminal); void model.refresh(); } });
+        list.append(viewRow({ icon: "terminal", label: name, detail: row.orchSummary ?? row.status ?? "shell", title: row.cwd ?? row.title, className: `view-row-child running-status-${row.status ?? "shell"}`, actions }));
       }
-      list.append(card);
     }
     if (!model.state.folders.length) list.append(text("p", model.state.busy ? "Loading running terminals…" : "Nothing running.", "view-empty"));
     target.append(list);

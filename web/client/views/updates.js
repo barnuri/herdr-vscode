@@ -1,6 +1,7 @@
 import { createUpdatesVm } from "/shared/web-view-models.js";
 import { UPDATE_TOGGLES } from "/shared/updates-core.js";
 import { button, mountView, text } from "./shared-dom.js";
+import { viewRow } from "./view-row.js";
 
 export const id = "updates";
 export const title = "Updates";
@@ -21,27 +22,23 @@ export function mount(root, host) {
     const list = document.createElement("div");
     list.className = "view-list";
     for (const [name, plan] of [["App", plans.app], ["Core", plans.core]]) {
-      const row = document.createElement("article");
-      row.className = "version-row view-card";
       const info = name === "App" ? model.state.info.app : model.state.info.core;
-      row.append(text("strong", name), text("span", info?.version ?? "–"), text("small", plan.action, "muted"));
-      if (info?.ready) row.append(text("span", `↑ ${info.ready}`, "accent"));
-      if (info?.ready) row.append(button(name === "App" ? "Restart" : "Update", () => model.action(name === "App" ? "app.update" : "app.update_core")));
-      list.append(row);
+      const detail = [info?.version ?? "–", plan.action, info?.ready ? `↑ ${info.ready}` : ""].filter(Boolean).join("  ");
+      const apply = () => model.action(name === "App" ? "app.update" : "app.update_core");
+      const actions = info?.ready ? [{ icon: name === "App" ? "refresh" : "download", label: name === "App" ? "Restart" : "Update", run: apply }] : [];
+      list.append(viewRow({ icon: name === "App" ? "layers" : "plug", label: name, detail, className: info?.ready ? "view-row-ready" : "", actions }));
     }
-    const toggles = document.createElement("section");
-    toggles.className = "view-card update-toggles";
-    toggles.append(text("strong", "Automatic updates"));
+    list.append(text("div", "Automatic updates", "view-row view-row-heading"));
     for (const key of UPDATE_TOGGLES) {
       const toggle = document.createElement("label");
+      toggle.className = "view-row";
       const input = document.createElement("input");
       input.type = "checkbox";
       input.checked = Boolean(model.state.config.config[key]);
       input.addEventListener("change", () => model.toggle(key));
-      toggle.append(input, text("span", labels[key]));
-      toggles.append(toggle);
+      toggle.append(input, text("span", labels[key], "view-row-label"));
+      list.append(toggle);
     }
-    list.append(toggles);
     target.append(list);
   });
 }
