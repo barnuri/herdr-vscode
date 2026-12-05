@@ -3,20 +3,25 @@
   "cases": [
     {
       "id": "app-pen-01",
-      "title": "Pending Repos view renders",
+      "title": "Pending Repos view renders the fixture repo",
       "tag": "smoke",
       "setup": [
         "scripts/app-space.sh show",
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh save app-pen-01",
+        "scripts/app-sources.sh install app-pen-01"
       ],
       "steps": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child ext-pending",
-        "sleep 2",
+        "scripts/app-do.sh herdr-vscode-pending.refresh",
+        "sleep 4",
         "scripts/app-shot.sh app-pen-01"
       ],
-      "expect": "The Pending Repos view shows repo rows or a 'nothing pending' message. No error text shows. Read only: do not click a repo.",
-      "judge": "pass if rows or the empty message show with no error, else fail",
+      "expect": "The Pending Repos view shows exactly one repo row, qa-pending on main with an ahead marker (↑1). No other repo row, no error text. Read only: do not click a repo.",
+      "judge": "pass if the only row is qa-pending with ↑1 and no error shows, else fail. A row for any other repo means the fixture source was not applied: record blocked",
       "cleanup": [
+        "scripts/app-guard.sh restore app-pen-01",
+        "scripts/app-do.sh herdr-vscode-pending.refresh",
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
     },
@@ -26,7 +31,9 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh save app-pen-02",
+        "scripts/app-sources.sh install app-pen-02"
       ],
       "steps": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child ext-pending",
@@ -34,9 +41,11 @@
         "sleep 4",
         "scripts/app-shot.sh app-pen-02"
       ],
-      "expect": "The view shows the audit result again, with no error toast.",
-      "judge": "pass if the view shows rows or the empty message and no error toast, else fail",
+      "expect": "After Refresh the view shows the same single row, qa-pending with ↑1, and no error toast.",
+      "judge": "pass if the only row is qa-pending with ↑1 and no error toast shows, else fail. A row for any other repo: record blocked",
       "cleanup": [
+        "scripts/app-guard.sh restore app-pen-02",
+        "scripts/app-do.sh herdr-vscode-pending.refresh",
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
     }

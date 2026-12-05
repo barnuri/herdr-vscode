@@ -5,6 +5,8 @@
 #   ~/.config/herdr-vscode/settings-export.json  Export Settings
 #   ~/.config/herdr-app/settings.json            Herdr's own settings
 #   ~/.config/herdr-app/keys.json                keybindings
+#   ~/.config/herdr/plugins/config/barnuri.project-manager/projects.json   Projects view config (app-sources.sh)
+#   ~/.config/herdr/plugins/state/barnuri.project-manager/projects-cache.json   Projects view cache (the view rewrites it)
 #   save TAG      copy each file and write a SHA-256 manifest (a missing file is recorded as absent)
 #   check TAG     compare every file with the manifest (FAIL names the changed files)
 #   restore TAG   put every changed file back (a file that was absent is moved to the Trash), compare the
@@ -17,7 +19,7 @@ set -u
 require_fixture_path
 QA_CACHE="$QA_OUT/native"
 home="${QA_GUARD_HOME:-$HOME}"
-files=(.config/herdr-vscode/settings.json .config/herdr-vscode/settings-export.json .config/herdr-app/settings.json .config/herdr-app/keys.json)
+files=(.config/herdr-vscode/settings.json .config/herdr-vscode/settings-export.json .config/herdr-app/settings.json .config/herdr-app/keys.json .config/herdr/plugins/config/barnuri.project-manager/projects.json .config/herdr/plugins/state/barnuri.project-manager/projects-cache.json)
 
 tag="${2:-}"
 [[ "$tag" =~ ^[A-Za-z0-9_-]+$ ]] || fail "usage: app-guard.sh save|check|restore TAG (TAG: letters, digits, - and _)"

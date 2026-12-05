@@ -19,10 +19,10 @@ Continue with **Run cases** in `SKILL.md`. Never start, quit or restart Herdr. N
 
 ## User-scope files
 
-The app has no setting or environment variable for another config folder, so the run guards the real files with `scripts/app-guard.sh`: `~/.config/herdr-vscode/settings.json`, `~/.config/herdr-vscode/settings-export.json`, `~/.config/herdr-app/settings.json` and `~/.config/herdr-app/keys.json`.
+The app has no setting or environment variable for another config folder, so the run guards the real files with `scripts/app-guard.sh`: `~/.config/herdr-vscode/settings.json`, `~/.config/herdr-vscode/settings-export.json`, `~/.config/herdr-app/settings.json`, `~/.config/herdr-app/keys.json`, the Projects config `~/.config/herdr/plugins/config/barnuri.project-manager/projects.json` and the Projects cache `~/.config/herdr/plugins/state/barnuri.project-manager/projects-cache.json`.
 
 - `app-space.sh open` runs `app-guard.sh save run`. `close` runs `app-guard.sh restore run`: it copies back every changed file (a file the user did not have goes to the Trash), compares the SHA-256 of every file again and fails on a difference. A `FAIL` at close leaves the backup in `$QA_OUT/native/guard-run`: copy the files back by hand and compare them before you go on.
-- A case that opens or writes one of these files runs `app-guard.sh save <case id>` in setup and `app-guard.sh restore <case id>` in cleanup: `app-key-02`, `app-set-05`, `app-set-06`, `app-set-08`, `app-set-10`, `app-prt-08`. A `FAIL` from the restore means record the case `blocked`.
+- A case that opens or writes one of these files runs `app-guard.sh save <case id>` in setup and `app-guard.sh restore <case id>` in cleanup: `app-key-02`, `app-set-05`, `app-set-06`, `app-set-08`, `app-set-10`, `app-prt-08`, `app-prj-01`, `app-prj-02`, `app-pen-01`, `app-pen-02`. A `FAIL` from the restore means record the case `blocked`.
 - `app-guard.sh check <tag>` lists the files that changed since `save <tag>`.
 - Never edit these files by hand during a run. A case that needs a setting changes it through the UI, then restores.
 
@@ -43,6 +43,16 @@ The Output view reads `~/Library/Logs/herdr-vscode/herdr-vscode.log` and has no 
 - `stop` kills only the pid in the marker, and only while its command line is still this fixture's listener. `fixture-reset.sh` runs it before it trashes the fixture, so step 4 of **Clean up** also stops the listener.
 - Never start another listener, never type into a terminal to start one, and never kill a process by port.
 - `app-prt-04` stops the listener and restarts it in its cleanup. If a case was interrupted, run `scripts/fixture-port.sh start` (it does nothing when the listener runs).
+
+## Projects and Pending Repos sources
+
+Both views scan the user's real folders by default (Projects: the globs in `projects.json`, Pending Repos: `~/code`). The `app-prj` and `app-pen` cases read only fixture data.
+
+- `fixture-create.sh` makes `$QA_FIXTURE/pending-root/qa-pending`: a repo with one pushed commit and one unpushed commit (`↑1`), origin `$QA_FIXTURE/pending-remote.git`. It is the only repo under `pending-root`.
+- The case setup runs `scripts/app-guard.sh save <case id>`, then `scripts/app-sources.sh install <case id>`. The script refuses when the guard is not saved. It writes `projects.json` with the one project `qa-fixture-one` (`$QA_FIXTURE/one`, no globs), the same one-project cache, and `pending.root` and `pending.auditScript` into `~/.config/herdr-vscode/settings.json` (other keys stay).
+- Case cleanup runs `scripts/app-guard.sh restore <case id>`: it copies back every file byte for byte, compares the SHA-256 and fails on a difference. Then it refreshes the view again so the view shows the user's data. A `FAIL` from the restore means record the case `blocked` and follow **User-scope files**.
+- Pending Repos reads the settings on each scan: `herdr-vscode-pending.refresh` applies them. The Projects view has no refresh command: click its refresh icon (the case reads the pixels off the screenshot).
+- A row for any other repo or project means the fixture source was not applied: record `blocked`, do not judge the view.
 
 ## Missing dependencies
 

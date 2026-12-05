@@ -234,7 +234,7 @@ test("app guard: user-scope files are saved and restored byte for byte, a file t
 
   assert.match(sh(["check", "never"]).stdout, /^FAIL guard never was not saved/);
   assert.match(sh(["save", "bad/tag"]).stdout, /^FAIL usage/);
-  assert.match(sh(["save", "app-set-06"]).stdout, /^OK guard app-set-06 saved 4 files/);
+  assert.match(sh(["save", "app-set-06"]).stdout, /^OK guard app-set-06 saved 6 files/);
   assert.match(sh(["check", "app-set-06"]).stdout, /^OK guard app-set-06 unchanged/);
 
   fs.writeFileSync(vs, '{"editor":{"wordWrap":true}}\n');
@@ -266,15 +266,70 @@ test("app guard: user-scope files are saved and restored byte for byte, a file t
 });
 
 test("app cases that write user-scope files save and restore them through app-guard.sh", () => {
-  const ids = { "keybindings.json": ["app-key-02"], "settings.json": ["app-set-05", "app-set-06", "app-set-08", "app-set-10"], "ports.json": ["app-prt-08"] };
+  const ids = { "keybindings.json": ["app-key-02"], "settings.json": ["app-set-05", "app-set-06", "app-set-08", "app-set-10"], "ports.json": ["app-prt-08"], "projects-app.json": ["app-prj-01", "app-prj-02"], "pending-app.json": ["app-pen-01", "app-pen-02"] };
   for (const [file, list] of Object.entries(ids)) {
     const cases = JSON.parse(fs.readFileSync(path.join(skill, "cases", "app", file), "utf8")).cases;
     for (const id of list) {
       const item = cases.find((c) => c.id === id);
       assert.ok(item.setup.some((l) => l.startsWith(`scripts/app-guard.sh save ${id}`)), `${id} setup does not save the guard`);
       assert.ok(item.cleanup.some((l) => l.startsWith(`scripts/app-guard.sh restore ${id}`)), `${id} cleanup does not restore the guard`);
+      if (/^app-(prj|pen)-/.test(id)) {
+        assert.ok(item.setup.some((l) => l === `scripts/app-sources.sh install ${id}`), `${id} setup does not install the fixture sources`);
+      }
     }
   }
   const space = fs.readFileSync(path.join(path.dirname(cli), "app-space.sh"), "utf8");
   assert.ok(space.includes("app-guard.sh\" save run") && space.includes("app-guard.sh\" restore run"), "app-space.sh open/close do not use the guard");
+});
+
+test("app fixture sources: Projects and Pending Repos read only the fixture, and the guard puts the user files back", () => {
+  const { tmp, out, start } = fixture();
+  start();
+  const home = path.join(tmp, "home");
+  const bin = path.join(tmp, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "trash"), `#!/bin/sh\nfor f in "$@"; do mv "$f" "${tmp}/trashed-$(basename "$f")" || exit 1; done\n`, { mode: 0o755 });
+  const env = { ...process.env, QA_OUT: out, QA_GUARD_HOME: home, QA_CACHE: path.join(tmp, "cache"), PATH: `${bin}:${process.env.PATH}` };
+  const sh = (script, args = []) => spawnSync(path.join(path.dirname(cli), script), args, { encoding: "utf8", env, timeout: 60000 });
+  const made = sh("fixture-create.sh");
+  assert.equal(made.status, 0, made.stdout + made.stderr);
+  const fx = path.join(fs.realpathSync(out), "fixture");
+  const projectsFile = path.join(home, ".config/herdr/plugins/config/barnuri.project-manager/projects.json");
+  const cacheFile = path.join(home, ".config/herdr/plugins/state/barnuri.project-manager/projects-cache.json");
+  const settingsFile = path.join(home, ".config/herdr-vscode/settings.json");
+  for (const file of [projectsFile, settingsFile]) fs.mkdirSync(path.dirname(file), { recursive: true });
+  const userProjects = '{\n  "globs": ["~/sandbox/**/.git"],\r\n  "projects": []\n}  \n';
+  const userSettings = '{\n  "editor": { "wordWrap": true },\n  "pending": { "root": "~/mine" }\n}\n';
+  fs.writeFileSync(projectsFile, userProjects);
+  fs.writeFileSync(settingsFile, userSettings);
+
+  assert.match(sh("app-sources.sh", ["install", "app-prj-01"]).stdout, /^FAIL save the guard first/);
+  assert.equal(fs.readFileSync(projectsFile, "utf8"), userProjects, "a refused install writes nothing");
+  assert.match(sh("app-guard.sh", ["save", "app-prj-01"]).stdout, /^OK guard app-prj-01 saved 6 files/);
+  const installed = sh("app-sources.sh", ["install", "app-prj-01"]);
+  assert.match(installed.stdout, /^OK fixture sources installed/, installed.stdout);
+
+  const projects = JSON.parse(fs.readFileSync(projectsFile, "utf8"));
+  assert.deepEqual(projects.globs, []);
+  assert.deepEqual(projects.projects, [{ name: "qa-fixture-one", path: path.join(fx, "one") }]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, "utf8")), projects.projects);
+  const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+  assert.deepEqual(settings.editor, { wordWrap: true }, "other settings stay");
+  assert.deepEqual(settings.pending, { root: path.join(fx, "pending-root"), auditScript: path.join(fx, "audit.py") });
+
+  // The audit the view runs (python3 -I <script> --json --root DIR) sees one repo with one unpushed commit.
+  const audit = spawnSync("python3", ["-I", settings.pending.auditScript, "--json", "--root", settings.pending.root], { encoding: "utf8", timeout: 30000 });
+  assert.equal(audit.status, 0, audit.stderr);
+  const result = JSON.parse(audit.stdout);
+  assert.equal(result.scanned, 1);
+  assert.equal(result.pending.length, 1);
+  assert.equal(path.basename(result.pending[0].repo), "qa-pending");
+  assert.equal(result.pending[0].status.ahead, 1);
+
+  const restored = sh("app-guard.sh", ["restore", "app-prj-01"]);
+  assert.match(restored.stdout, /^OK guard app-prj-01 restored .*SHA-256 matches/, restored.stdout);
+  assert.equal(fs.readFileSync(projectsFile, "utf8"), userProjects);
+  assert.equal(fs.readFileSync(settingsFile, "utf8"), userSettings);
+  assert.ok(!fs.existsSync(cacheFile), "the user had no projects cache");
+  assert.match(sh("fixture-port.sh", ["stop"]).stdout, /^OK listener pid \d+ stopped/);
 });

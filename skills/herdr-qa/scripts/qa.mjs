@@ -671,6 +671,15 @@ function cmdSelftest() {
     check("fixture Output log fills the git and all channels (git has fewer lines)", probe.stdout.trim() === "40 80", probe.stdout.trim() || probe.stderr.trim());
   }
 
+  // The Projects and Pending Repos cases read fixture data only: one pending repo with one unpushed commit.
+  const pendingRoot = path.join(out1, "fixture", "pending-root");
+  const audit = spawnSync("python3", ["-I", path.join(out1, "fixture", "audit.py"), "--json", "--root", pendingRoot], { encoding: "utf8", timeout: 30000 });
+  let pending = null;
+  try { pending = JSON.parse(audit.stdout); } catch { /* reported by the check */ }
+  check("fixture audit sees only qa-pending with one unpushed commit", pending && pending.scanned === 1 && pending.pending.length === 1 && path.basename(pending.pending[0].repo) === "qa-pending" && pending.pending[0].status.ahead === 1, audit.stdout.trim() || audit.stderr.trim());
+  const sourceCases = ["projects-app", "pending-app"].flatMap((name) => readJson(path.join(SKILL, "cases", "app", `${name}.json`)).cases);
+  check("app-prj and app-pen cases install the fixture sources and restore the guard", sourceCases.length === 4 && sourceCases.every((item) => item.setup.includes(`scripts/app-sources.sh install ${item.id}`) && item.cleanup.includes(`scripts/app-guard.sh restore ${item.id}`)), sourceCases.map((item) => item.id).join(" "));
+
   // The app fixture owns a loopback listener for the Ports cases: started by fixture-create.sh, stopped by pid.
   const fixtureDir = path.join(out1, "fixture");
   const markerPath = path.join(fixtureDir, ".herdr-qa-fixture");

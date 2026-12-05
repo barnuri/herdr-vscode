@@ -3,20 +3,28 @@
   "cases": [
     {
       "id": "app-prj-01",
-      "title": "Projects view renders",
+      "title": "Projects view renders the fixture project",
       "tag": "smoke",
       "setup": [
         "scripts/app-space.sh show",
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh save app-prj-01",
+        "scripts/app-sources.sh install app-prj-01"
       ],
       "steps": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child projects",
         "sleep 1.5",
+        "scripts/app-shot.sh app-prj-01-a",
+        "Read the refresh icon (circular arrow, the last icon in the PROJECTS header) X Y off app-prj-01-a.png, then: scripts/app-click.sh click X Y",
+        "sleep 3",
         "scripts/app-shot.sh app-prj-01"
       ],
-      "expect": "The Projects view shows a list of project folders or an empty-state message. No error text shows. Do not click a project: that opens a user space.",
-      "judge": "pass if a list or an empty-state message shows with no error, else fail",
+      "expect": "The Projects view shows exactly one project, qa-fixture-one. No other project, no error text. Do not click a project: that opens a user space.",
+      "judge": "pass if qa-fixture-one is the only row and no error shows, else fail. A row for any other project means the fixture source was not applied: record blocked",
       "cleanup": [
+        "scripts/app-guard.sh restore app-prj-01",
+        "Read the refresh icon X Y off app-prj-01.png, then: scripts/app-click.sh click X Y",
+        "sleep 3",
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
     },
@@ -26,16 +34,24 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
-        "scripts/app-key.sh escape"
+        "scripts/app-key.sh escape",
+        "scripts/app-guard.sh save app-prj-02",
+        "scripts/app-sources.sh install app-prj-02"
       ],
       "steps": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child projects",
         "sleep 1.5",
+        "scripts/app-shot.sh app-prj-02-a",
+        "Read the refresh icon (circular arrow, the last icon in the PROJECTS header) X Y off app-prj-02-a.png, then: scripts/app-click.sh click X Y",
+        "sleep 3",
         "scripts/app-shot.sh app-prj-02"
       ],
-      "expect": "The sidebar title reads PROJECTS and shows at least one action icon.",
-      "judge": "pass if the title and an action icon show, else fail",
+      "expect": "The sidebar title reads PROJECTS and shows at least one action icon. The list holds only qa-fixture-one.",
+      "judge": "pass if the title and an action icon show and qa-fixture-one is the only row, else fail. A row for any other project: record blocked",
       "cleanup": [
+        "scripts/app-guard.sh restore app-prj-02",
+        "Read the refresh icon X Y off app-prj-02.png, then: scripts/app-click.sh click X Y",
+        "sleep 3",
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
     }

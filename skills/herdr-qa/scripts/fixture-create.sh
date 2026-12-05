@@ -2,6 +2,7 @@
 # fixture-create.sh: make the disposable QA workspace. Never touches real work files.
 # Layout: $QA_FIXTURE/one (git repo with staged, modified, deleted and untracked files),
 #         $QA_FIXTURE/two (git repo), $QA_FIXTURE/qa.code-workspace (both folders),
+#         $QA_FIXTURE/pending-root/qa-pending (git repo with one unpushed commit, origin $QA_FIXTURE/pending-remote.git),
 #         $QA_FIXTURE/output.log (the Output view's fixture log, see app-output-log.sh),
 #         a loopback TCP listener on a free port for the Ports cases (fixture-port.sh).
 set -u
@@ -86,6 +87,20 @@ printf 'file in folder two\nQA_NEEDLE two\n' > b.txt
 g . init -q -b main
 g . add -A
 g . commit -q -m "qa: two initial"
+
+# Pending Repos fixture: $QA_FIXTURE/pending-root holds one repo, qa-pending, with a pushed commit and one commit
+# that is not pushed (the origin is a bare repo outside the scan root). It is the only repo the fixture audit sees.
+mkdir -p "$QA_FIXTURE/pending-root/qa-pending"
+g "$QA_FIXTURE" init -q --bare -b main pending-remote.git
+g "$QA_FIXTURE/pending-root/qa-pending" init -q -b main
+cd "$QA_FIXTURE/pending-root/qa-pending"
+printf 'pending fixture\n' > pending.txt
+g . add -A
+g . commit -q -m "qa: pending initial"
+g . remote add origin "$QA_FIXTURE/pending-remote.git"
+g . push -q -u origin main
+printf 'unpushed change\n' >> pending.txt
+g . commit -q -am "qa: unpushed commit"
 
 # Fixture audit script. The Pending Repos mod runs its audit script as `python3 -I <script> --json --root DIR`,
 # so it must be Python: a shell file cannot run there. It wraps the bundled repo-pending-audit scan.
