@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { autoSaveOnBlur, autoSaveTimerDelay, createFilesVm, createQuickOpenVm, createSearchVm, replacementLines, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey, imageMimeType } from "../shared/web-views-core.js";
+import { autoSaveOnBlur, autoSaveTimerDelay, createEditorGroupsVm, createFilesVm, createQuickOpenVm, createSearchVm, replacementLines, createTabsVm, createWorkspaceVm, diffTab, fileEditorText, fileViewKey, imageMimeType } from "../shared/web-views-core.js";
 import { createFakeHost } from "./fake-host.mjs";
 
 const root = { name: "repo", path: "/repo", on: null };
@@ -444,4 +444,126 @@ test("workspace vm adds folders to an untitled workspace, then saves it as a fil
   assert.equal(again.exists, true);
   assert.equal((await vm.saveWorkspaceAs("/repo/my.code-workspace", { overwrite: true })).exists, false);
   await assert.rejects(vm.saveWorkspaceAs("/repo/my.json"), /not a \.code-workspace/);
+});
+
+const groupFiles = ["src/a.js", "src/b.md", "src/c.js"].map((rel) => ({ root, rel }));
+
+test("editor groups start as one group on the saved tabs (G23)", () => {
+  const host = createFakeHost({ shared: { "herdr-vscode.web.tabs": { tabs: [{ id: "/repo:src/a.js", rel: "src/a.js", title: "a.js" }], active: "/repo:src/a.js" } } });
+  const groups = createEditorGroupsVm(host);
+  assert.equal(groups.state.count, 1);
+  assert.equal(groups.visible().length, 1);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/a.js"]);
+});
+
+test("split moves the active tab to a new focused right group with its own tabs and active tab (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  groups.open(groupFiles[0]);
+  groups.open(groupFiles[1]);
+  assert.equal(groups.split(), true);
+  assert.equal(groups.split(), false);
+  assert.equal(groups.state.count, 2);
+  assert.equal(groups.state.focused, 1);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/a.js"]);
+  assert.deepEqual(groups.groups[1].state.tabs.map((tab) => tab.rel), ["src/b.md"]);
+  assert.equal(groups.groups[0].state.active, "/repo:src/a.js");
+  assert.equal(groups.groups[1].state.active, "/repo:src/b.md");
+});
+
+test("a new file opens in the focused group and the other group keeps its active tab (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  groups.open(groupFiles[0]);
+  groups.open(groupFiles[1]);
+  groups.split();
+  groups.focus(0);
+  groups.open(groupFiles[2]);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/a.js", "src/c.js"]);
+  assert.equal(groups.groups[1].state.active, "/repo:src/b.md");
+  assert.equal(groups.state.focused, 0);
+});
+
+test("opening a file that another group holds focuses that group and adds no second tab (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  groups.open(groupFiles[0]);
+  groups.open(groupFiles[1]);
+  groups.split();
+  groups.focus(0);
+  groups.open(groupFiles[1]);
+  assert.equal(groups.state.focused, 1);
+  assert.equal(groups.groups[0].state.tabs.length, 1);
+  assert.equal(groups.groups[1].state.tabs.length, 1);
+});
+
+test("moving a tab to the other group keeps its unsaved buffer (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  const a = groups.open(groupFiles[0]);
+  groups.open(groupFiles[2]);
+  groups.open(groupFiles[1]);
+  groups.split();
+  groups.groups[0].setDraft(a.id, { text: "edited", savedText: "one" });
+  assert.equal(groups.moveToGroup(a.id, 1), true);
+  assert.deepEqual(groups.groups[1].state.tabs.map((tab) => tab.rel), ["src/b.md", "src/a.js"]);
+  assert.deepEqual(groups.groups[1].draft(a.id), { text: "edited", savedText: "one" });
+  assert.equal(groups.groups[1].isDirty(a.id), true);
+  assert.equal(groups.groups[0].isDirty(a.id), false);
+  assert.equal(groups.state.focused, 1);
+});
+
+test("closing the last tab of a group closes the group (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  groups.open(groupFiles[0]);
+  const b = groups.open(groupFiles[1]);
+  groups.split();
+  assert.equal(groups.closeTab(b.id), true);
+  assert.equal(groups.state.count, 1);
+  assert.equal(groups.state.focused, 0);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/a.js"]);
+  assert.equal(groups.closeTab("missing"), false);
+});
+
+test("closing the last tab of the left group moves the right tabs into the single group (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  const a = groups.open(groupFiles[0]);
+  groups.open(groupFiles[1]);
+  groups.split();
+  groups.closeTab(a.id);
+  assert.equal(groups.state.count, 1);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/b.md"]);
+  assert.equal(groups.groups[1].state.tabs.length, 0);
+});
+
+test("unsplit merges the right group into the left group (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  groups.open(groupFiles[0]);
+  groups.open(groupFiles[1]);
+  groups.split();
+  assert.equal(groups.unsplit(), true);
+  assert.equal(groups.unsplit(), false);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/a.js", "src/b.md"]);
+});
+
+test("the group layout and focus persist across a reload (G23)", () => {
+  const host = createFakeHost();
+  const groups = createEditorGroupsVm(host);
+  groups.open(groupFiles[0]);
+  groups.open(groupFiles[1]);
+  groups.split();
+  groups.focus(0);
+  const reloaded = createEditorGroupsVm(host);
+  assert.equal(reloaded.state.count, 2);
+  assert.equal(reloaded.state.focused, 0);
+  assert.deepEqual(reloaded.groups[1].state.tabs.map((tab) => tab.rel), ["src/b.md"]);
+  assert.equal(reloaded.focus(5), false);
+});
+
+test("split on a group with one tab keeps the tab and opens an empty focused group (G23)", () => {
+  const groups = createEditorGroupsVm(createFakeHost());
+  groups.open(groupFiles[0]);
+  assert.equal(groups.split(), true);
+  assert.deepEqual(groups.groups[0].state.tabs.map((tab) => tab.rel), ["src/a.js"]);
+  assert.equal(groups.groups[1].state.tabs.length, 0);
+  assert.equal(groups.state.focused, 1);
+  groups.open(groupFiles[1]);
+  assert.deepEqual(groups.groups[1].state.tabs.map((tab) => tab.rel), ["src/b.md"]);
+  assert.equal(groups.groups[0].state.active, "/repo:src/a.js");
 });

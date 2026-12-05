@@ -617,6 +617,126 @@ export function createTabsVm(host, key = TABS_KEY) {
   return Object.assign(model, { open, keepOpen, setPinned, move, close, activate, setDraft, draft, isDirty });
 }
 
+const MAX_EDITOR_GROUPS = 2;
+
+/**
+ * Up to two editor groups side by side. Each group is a tabs vm with its own tabs and active tab,
+ * and the vm tracks which group has the focus. A file is open in at most one group, so a buffer never has two editors.
+ * Group 0 keeps the single-group tabs key, so tabs saved before the split still load.
+ * @param {ReturnType<typeof import("./host.js").createSharedHub> | any} host
+ * @param {string} [key]
+ */
+export function createEditorGroupsVm(host, key = TABS_KEY) {
+  const groups = [createTabsVm(host, key), createTabsVm(host, `${key}.group2`)];
+  const layoutKey = `${key}.groups`;
+  const stored = host.shared.get(layoutKey);
+  const model = createModel({ count: stored?.count === MAX_EDITOR_GROUPS ? MAX_EDITOR_GROUPS : 1, focused: stored?.focused === 1 && stored?.count === MAX_EDITOR_GROUPS ? 1 : 0 });
+
+  function persist(patch) {
+    model.set(patch);
+    host.shared.set(layoutKey, { count: model.state.count, focused: model.state.focused });
+  }
+
+  const visible = () => groups.slice(0, model.state.count);
+  const owner = (id) => visible().findIndex((group) => group.state.tabs.some((tab) => tab.id === id));
+
+  // Moves a tab with its unsaved buffer. Returns false when the tab is not in `from`.
+  function transfer(id, from, to) {
+    const tab = groups[from].state.tabs.find((candidate) => candidate.id === id);
+    if (!tab) {
+      return false;
+    }
+    const buffer = groups[from].draft(id);
+    groups[from].close(id);
+    groups[to].open(tab);
+    if (buffer) {
+      groups[to].setDraft(id, buffer);
+    }
+    return true;
+  }
+
+  // Merges the right group into the left one and leaves one group.
+  function unsplit() {
+    if (model.state.count === 1) {
+      return false;
+    }
+    for (const tab of groups[1].state.tabs) {
+      transfer(tab.id, 1, 0);
+    }
+    persist({ count: 1, focused: 0 });
+    return true;
+  }
+
+  function focus(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= model.state.count || index === model.state.focused) {
+      return false;
+    }
+    persist({ focused: index });
+    return true;
+  }
+
+  // Opens the file in the group that already holds it, else in the focused group. That group gets the focus.
+  function open(file) {
+    const id = file.id || `${file.root?.path || ""}:${file.rel || file.path}`;
+    const found = owner(id);
+    const index = found >= 0 ? found : model.state.focused;
+    const tab = groups[index].open(file);
+    focus(index);
+    return tab;
+  }
+
+  // Split Editor Right: the active tab moves into a new right group, which gets the focus.
+  // A group with one tab keeps it, and the new group starts empty.
+  function split() {
+    if (model.state.count === MAX_EDITOR_GROUPS) {
+      return false;
+    }
+    persist({ count: MAX_EDITOR_GROUPS, focused: 1 });
+    const id = groups[0].state.active;
+    if (id && groups[0].state.tabs.length > 1) {
+      transfer(id, 0, 1);
+    }
+    return true;
+  }
+
+  // Moves a tab to the other group and focuses that group. A group left without tabs closes (see closeTab).
+  function moveToGroup(id, to) {
+    const from = owner(id);
+    if (from < 0 || to === from || to < 0 || to >= model.state.count) {
+      return false;
+    }
+    transfer(id, from, to);
+    persist({ focused: to });
+    collapseEmpty();
+    return true;
+  }
+
+  // A group with no tab closes while the other one has tabs.
+  function collapseEmpty() {
+    if (model.state.count === MAX_EDITOR_GROUPS && (!groups[0].state.tabs.length || !groups[1].state.tabs.length)) {
+      if (!groups[0].state.tabs.length) {
+        for (const tab of groups[1].state.tabs) {
+          transfer(tab.id, 1, 0);
+        }
+      }
+      persist({ count: 1, focused: 0 });
+    }
+  }
+
+  // Closes a tab in its group. A group left without tabs closes. Returns false when no group holds the tab.
+  function closeTab(id) {
+    const index = owner(id);
+    if (index < 0) {
+      return false;
+    }
+    groups[index].close(id);
+    collapseEmpty();
+    return true;
+  }
+
+  return Object.assign(model, { groups, visible, owner, focus, open, split, unsplit, moveToGroup, closeTab, focusedGroup: () => groups[model.state.focused] });
+}
+
 export function fileViewValue(host, spaceId = "web") {
   return host.shared.get(`${FILES_MOD}.view`)?.[spaceId] || null;
 }

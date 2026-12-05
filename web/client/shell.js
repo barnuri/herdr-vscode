@@ -3,7 +3,7 @@ import { READ, parseStatus } from "/shared/git-core.js";
 import { activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { activityModel } from "/shared/web-mods-core.js";
 import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
-import { createTabsVm, diffTab } from "/shared/web-views-core.js";
+import { createEditorGroupsVm, diffTab } from "/shared/web-views-core.js";
 import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shared/untitled-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon, setIconThemeSource } from "./icons.js";
@@ -54,8 +54,6 @@ let status = "";
 let inputChain = Promise.resolve();
 let sidebarDispose = null;
 let panelDispose = null;
-let editorDispose = null;
-let tabsDispose = null;
 let titlebarDispose = null;
 let statusDispose = null;
 let mountVersion = 0;
@@ -78,9 +76,8 @@ function fitTerminal() {
 const terminalResizeObserver = new ResizeObserver(fitTerminal);
 terminalResizeObserver.observe(terminalElement);
 
-const tabs = createTabsVm(host);
+const editorGroups = createEditorGroupsVm(host);
 setIconThemeSource(() => host.settings.get("icons", "theme", "vscode-icons"));
-const files = {};
 
 function createElement(tag, className = "", text = "") {
   const node = document.createElement(tag);
@@ -93,6 +90,58 @@ function dispose(callback) {
   if (typeof callback === "function") { callback(); }
   return null;
 }
+
+// Editor groups. Group 0 takes the #tabs and #editor-body elements of the page, group 1 gets its own.
+// Every group has a tab strip, a body, its own files object and a focus state.
+const TAB_DRAG_TYPE = "application/x-herdr-tab";
+const groupsElement = createElement("div", "editor-groups");
+const groupViews = [element("tabs"), null].map((existingTabs, index) => {
+  const tabsEl = existingTabs ?? createElement("div", "tabs");
+  tabsEl.setAttribute("role", "tablist");
+  const bodyEl = index === 0 ? editorBody : createElement("div", "editor-body");
+  const actions = createElement("div", "editor-group-actions");
+  const bar = createElement("div", "editor-group-bar");
+  bar.append(tabsEl, actions);
+  const el = createElement("div", "editor-group");
+  el.dataset.group = String(index);
+  el.append(bar, bodyEl);
+  // A click, a key press or a drag in a group gives it the focus. The tabs, not the body, are redrawn on focus.
+  el.addEventListener("pointerdown", () => editorGroups.focus(index), true);
+  el.addEventListener("focusin", () => editorGroups.focus(index));
+  el.addEventListener("dragover", (event) => { if (event.dataTransfer?.types.includes(TAB_DRAG_TYPE)) { event.preventDefault(); } });
+  el.addEventListener("drop", (event) => {
+    const id = event.dataTransfer?.getData(TAB_DRAG_TYPE);
+    if (id && editorGroups.moveToGroup(id, index)) { event.preventDefault(); void renderEditors(); }
+  });
+  groupsElement.append(el);
+  return { el, tabsEl, bodyEl, actions, files: {}, version: 0, editorDispose: null, tabsDispose: null };
+});
+document.querySelector(".editor")?.append(groupsElement);
+
+function groupActionButton(name, title, onClick) {
+  const button = createElement("button", "editor-group-action");
+  button.append(icon(name, { size: 16 }));
+  button.title = title;
+  button.setAttribute("aria-label", title);
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// The action buttons are built once and shown or hidden: a focus change on pointerdown must not replace the button under the pointer.
+const splitButton = groupActionButton("split", "Split Editor Right", splitEditor);
+const closeGroupButton = groupActionButton("close", "Close Editor Group", closeEditorGroup);
+groupViews[0].actions.append(splitButton);
+groupViews[1].actions.append(closeGroupButton);
+
+editorGroups.subscribe((state) => {
+  groupsElement.classList.toggle("split", state.count > 1);
+  splitButton.hidden = state.count > 1;
+  closeGroupButton.hidden = state.count < 2;
+  groupViews.forEach((group, index) => {
+    group.el.hidden = index >= state.count;
+    group.el.classList.toggle("focused", index === state.focused);
+  });
+});
 
 function currentRoot() {
   if (root) { return root; }
@@ -139,8 +188,8 @@ function openView(id, { restore = false } = {}) {
 function openEditor(view, tab = null) {
   shell = { ...shell, sidebar: false };
   const key = tab?.id ?? `view:${view.id}`;
-  const opened = tabs.open({ ...tab, id: key, title: tab?.title ?? view.title, view: view.id });
-  void renderEditor(opened);
+  const opened = editorGroups.open({ ...tab, id: key, title: tab?.title ?? view.title, view: view.id });
+  void renderGroup(editorGroups.owner(opened.id), opened);
   void renderActivity();
   setRoute(view.id);
 }
@@ -152,16 +201,30 @@ function openQuickOpen(seed) {
 }
 
 function openFile(file) {
-  const tab = tabs.open(file);
+  const tab = editorGroups.open(file);
   update(showFile(shell, matchMedia("(max-width: 720px)").matches));
-  void renderEditor(tab);
+  void renderGroup(editorGroups.owner(tab.id), tab);
 }
 
-// Closing the active tab re-renders the editor: with no tab left it shows the empty view.
+// Closing the active tab re-renders its group: with no tab left it shows the empty view.
+// A group left without tabs closes, which changes the layout, so every group renders again.
 function closeTab(id) {
-  const wasActive = tabs.state.active === id;
-  const next = tabs.close(id);
-  if (wasActive) { void renderEditor(next); }
+  const index = editorGroups.owner(id);
+  if (index < 0) { return; }
+  const wasActive = editorGroups.groups[index].state.active === id;
+  const count = editorGroups.state.count;
+  editorGroups.closeTab(id);
+  if (editorGroups.state.count !== count) { void renderEditors(); } else if (wasActive) { void renderGroup(index); }
+}
+
+// Split Editor Right: the active tab of the focused group moves into a new group on its right.
+function splitEditor() {
+  if (editorGroups.split()) { void renderEditors(); }
+}
+
+// Close Editor Group: the right group's tabs join the left group.
+function closeEditorGroup() {
+  if (editorGroups.unsplit()) { void renderEditors(); }
 }
 
 element("sidebar-body").addEventListener(OPEN_DIFF_EVENT, (event) => openFile(diffTab(/** @type {CustomEvent} */ (event).detail)));
@@ -171,8 +234,8 @@ function context(extra = {}) {
     host,
     shell,
     el: createElement,
-    tabs,
-    files,
+    tabs: editorGroups.focusedGroup(),
+    files: groupViews[editorGroups.state.focused].files,
     openFile,
     closeTab,
     openView,
@@ -311,24 +374,42 @@ async function renderPanel() {
   if (shell.panelView === "terminal") { requestAnimationFrame(fitTerminal); }
 }
 
-async function renderEditor(tab = tabs.state.tabs.find((entry) => entry.id === tabs.state.active) ?? null) {
-  editorDispose = dispose(editorDispose);
-  tabsDispose = dispose(tabsDispose);
-  element("tabs").replaceChildren();
-  tabsDispose = await mountView("tabs", element("tabs"));
+const activeTabOf = (index) => editorGroups.groups[index].state.tabs.find((entry) => entry.id === editorGroups.groups[index].state.active) ?? null;
+
+async function renderGroup(index, tab = activeTabOf(index)) {
+  const group = groupViews[index];
+  const version = ++group.version;
+  group.editorDispose = dispose(group.editorDispose);
+  group.tabsDispose = dispose(group.tabsDispose);
+  if (index >= editorGroups.state.count) {
+    group.tabsEl.replaceChildren();
+    group.bodyEl.replaceChildren();
+    return;
+  }
+  // The group's own tabs vm and files object: the views of this group never see the other group's tab.
+  const own = { tabs: editorGroups.groups[index], files: group.files };
+  group.tabsEl.replaceChildren();
+  const tabsCleanup = await mountView("tabs", group.tabsEl, own);
+  if (version !== group.version) { dispose(tabsCleanup); return; }
+  group.tabsDispose = tabsCleanup;
+  let cleanup = null;
   if (tab?.kind === "diff") {
-    editorDispose = await mountDiffTab(editorBody, { host, repo: tab.repo, path: tab.rel, staged: tab.staged, onClose: () => { tabs.close(tab.id); void renderEditor(); } });
-    return;
-  }
-  if (tab) {
+    cleanup = await mountDiffTab(group.bodyEl, { host, repo: tab.repo, path: tab.rel, staged: tab.staged, onClose: () => closeTab(tab.id) });
+  } else if (tab) {
     const view = viewById(tab.view || "files");
-    editorDispose = view ? await mountView(view.id, editorBody, { onTitle: (title) => { tab.title = title; } }) : null;
-    if (view?.id === "files") {
-      await Promise.resolve(files.mount?.(tab));
+    cleanup = view ? await mountView(view.id, group.bodyEl, { ...own, onTitle: (title) => { tab.title = title; } }) : null;
+    if (version === group.version && view?.id === "files") {
+      await Promise.resolve(group.files.mount?.(tab));
     }
-    return;
+  } else {
+    cleanup = await mountView("empty", group.bodyEl, own);
   }
-  editorDispose = await mountView("empty", editorBody);
+  if (version !== group.version) { dispose(cleanup); return; }
+  group.editorDispose = cleanup;
+}
+
+function renderEditors() {
+  return Promise.all(groupViews.map((_group, index) => renderGroup(index)));
 }
 
 let connectionDispose = null;
@@ -349,7 +430,7 @@ async function render() {
   renderActivity();
   await Promise.all([renderSidebar(), renderPanel(), renderChrome()]);
   void refreshScmBadge();
-  await renderEditor();
+  await renderEditors();
 }
 
 function update(next) {
@@ -373,7 +454,7 @@ async function command(action) {
 
 // A new empty "Untitled-N" tab: the number passes the window's counter and every open Untitled-N tab.
 function newUntitled() {
-  const number = nextUntitledNumber(tabs.state.tabs.map((tab) => tab.title), Number(host.shared.get(UNTITLED_COUNTER_KEY)) || 0);
+  const number = nextUntitledNumber(editorGroups.visible().flatMap((group) => group.state.tabs).map((tab) => tab.title), Number(host.shared.get(UNTITLED_COUNTER_KEY)) || 0);
   host.shared.set(UNTITLED_COUNTER_KEY, number);
   const name = `${UNTITLED_PREFIX}${number}`;
   openFile({ id: `untitled:${name}`, rel: name, title: name, untitled: true, view: "files" });
@@ -492,6 +573,8 @@ const commands = {
   "workbench.action.showCommands": () => openQuickOpen(">"),
   "workbench.action.openGlobalKeybindings": () => openView("keyboard-shortcuts"),
   "workbench.action.openSettings": () => openView("settings"),
+  "workbench.action.splitEditor": splitEditor,
+  "workbench.action.closeEditorsInGroup": closeEditorGroup,
 };
 
 window.addEventListener("keydown", (event) => {
@@ -547,7 +630,7 @@ const initialViewDef = initialView ? viewById(initialView) : null;
 if (initialViewDef?.area === "editor") {
   // An editor view (Settings, Keyboard Shortcuts) opens as a tab; render() below draws it.
   shell = { ...shell, sidebar: false };
-  tabs.open({ id: `view:${initialViewDef.id}`, title: initialViewDef.title, view: initialViewDef.id });
+  editorGroups.open({ id: `view:${initialViewDef.id}`, title: initialViewDef.title, view: initialViewDef.id });
 } else if (initialViewDef) {
   shell = restoreActivity(shell, initialView);
 }
