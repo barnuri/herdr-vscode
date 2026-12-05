@@ -288,8 +288,8 @@ export function createTabsVm(host, key = TABS_KEY) {
       ...previous,
       ...file,
       id,
-      path: file.path || previous?.path || joinPath(file.root.path, file.rel),
-      title: file.title || previous?.title || file.rel?.split("/").pop() || rootName(file.path),
+      path: file.path || previous?.path || (file.root ? joinPath(file.root.path, file.rel) : undefined),
+      title: file.title || previous?.title || file.rel?.split("/").pop() || rootName(file.path || ""),
       line: file.line || previous?.line || 1,
       column: file.column || previous?.column || 1,
     };

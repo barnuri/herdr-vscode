@@ -135,6 +135,16 @@ test("tabs vm opens, preserves navigation, activates and closes persistent tabs"
   assert.deepEqual(host.shared.get("herdr-vscode.web.tabs").tabs.map((tab) => tab.rel), ["src/a.js"]);
 });
 
+test("tabs vm opens a view tab that has no root or path without throwing (G5)", () => {
+  const host = createFakeHost();
+  const vm = createTabsVm(host);
+  const tab = vm.open({ id: "view:search", title: "Search", view: "search" });
+  assert.equal(tab.id, "view:search");
+  assert.equal(tab.title, "Search");
+  assert.equal(vm.state.active, "view:search");
+  assert.equal(vm.state.tabs.length, 1);
+});
+
 test("tabs vm keeps an unsaved buffer per tab and restores it into a new files vm", async () => {
   const host = createFakeHost(seed);
   const tabs = createTabsVm(host);
