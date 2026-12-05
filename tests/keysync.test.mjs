@@ -36,7 +36,7 @@ function readInstalled(home) {
 test("sync adds card keys missing from an installed layout and keeps the user's own", (t) => {
   const home = fakeAppHome(t, olderInstall());
   execFileSync("sh", [path.join(repo, "sync.sh"), "herdr-vscode-missing-mod"], {
-    env: { ...process.env, HERDR_APP_HOME: home },
+    env: { ...process.env, HERDR_APP_HOME: home, HERDR_SYNC_SKIP_BUILD: "1" },
     encoding: "utf8",
   });
   const installed = readInstalled(home);

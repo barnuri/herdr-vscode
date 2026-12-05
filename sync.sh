@@ -44,7 +44,8 @@ while [ $# -gt 0 ]; do
     *) names="$names $1"; shift ;;
   esac
 done
-node "$here/tools/build.mjs"
+# HERDR_SYNC_SKIP_BUILD=1 skips the build (the keysync test must not rewrite the cards mid-run).
+[ -n "${HERDR_SYNC_SKIP_BUILD:-}" ] || node "$here/tools/build.mjs"
 [ -n "$names" ] || names=$(cd "$here/mods" && ls -d herdr-vscode-* | tr '\n' ' ')
 rm -rf "$stage" && mkdir -p "$stage"
 trap 'rm -rf "$stage"' EXIT
