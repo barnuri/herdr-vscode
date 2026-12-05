@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isGitLine, channelLines, linesAfterClear, outputPath, outputRefreshDue, OUTPUT_CHANNELS } from "../shared/output-core.js";
+import { isGitLine, channelLines, followIndex, linesAfterClear, outputPath, outputRefreshDue, OUTPUT_CHANNELS } from "../shared/output-core.js";
 import { markdownAnchor, renameMarkdownHeading } from "../shared/text-core.js";
 
 const LOG = [
@@ -61,4 +61,11 @@ test("outputRefreshDue: a repo change after the last read asks for a new read", 
   assert.equal(outputRefreshDue(2000, 1000), true);
   assert.equal(outputRefreshDue(1000, 1000), false);
   assert.equal(outputRefreshDue(0, 0), false);
+});
+
+test("followIndex: Following scrolls to the newest line (last child index), never Infinity", () => {
+  assert.equal(followIndex(3), 2);
+  assert.equal(followIndex(1), 0);
+  assert.equal(followIndex(0), 0);
+  assert.equal(Number.isFinite(followIndex(500)), true);
 });

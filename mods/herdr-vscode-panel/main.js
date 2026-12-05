@@ -21,7 +21,7 @@ import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { progress, toast } from "./log.js";
-import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, linesAfterClear, outputPath, outputRefreshDue } from "./output-core.js";
+import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, followIndex, linesAfterClear, outputPath, outputRefreshDue } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
 import * as blockedHost from "herdr";
@@ -1365,9 +1365,6 @@ export default class HerdrVscodePanel extends View {
       const text = result?.code === 0 ? result.stdout : "";
       if (text !== this.outputText) {
         this.outputText = text;
-        if (this.outputFollow) {
-          this.outputScroller?.scroll_to_item(Infinity);
-        }
         cx.notify();
       }
     });
@@ -1399,9 +1396,6 @@ export default class HerdrVscodePanel extends View {
       .child(div().id("vo-follow").px(6).cursor_pointer().text_color(this.outputFollow ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.dim)).hover((style) => style.text_color(/** @type {any} */ (t.foreground)))
         .on_click((_e, cx) => {
           this.outputFollow = !this.outputFollow;
-          if (this.outputFollow) {
-            this.outputScroller?.scroll_to_item(Infinity);
-          }
           cx.notify();
         })
         .child(this.outputFollow ? "Following" : "Follow"))
@@ -1411,6 +1405,10 @@ export default class HerdrVscodePanel extends View {
     const body = v_flex().id("vp-output").size_full().bg(/** @type {any} */ (t.background)).text_size(TEXT.small).text_color(/** @type {any} */ (t.foreground)).child(bar);
     if (!lines.length) {
       return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(this.outputText === undefined ? "Reading the log…" : "Nothing logged in this channel yet."));
+    }
+    if (this.outputFollow) {
+      // Each render (open, Follow click, new log text) moves to the newest line; the request runs after layout.
+      this.outputScroller?.scroll_to_item(followIndex(lines.length));
     }
     return body.child(v_flex().id("vo-rows").flex_1().min_h(0).px(8).py(4).overflow_y_scrollbar().track_scroll(this.outputScroller)
       .children(lines.map((line, index) => div().id(`vo-${index}`).flex_none().whitespace_nowrap().text_color(/\bERROR\b/.test(line) ? /** @type {any} */ (t.ansi1 ?? t.foreground) : /** @type {any} */ (t.muted)).child(line))));
