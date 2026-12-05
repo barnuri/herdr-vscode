@@ -219,6 +219,8 @@ export class DapClient {
     this.stopReason = "";
     /** @type {Set<string>} */
     this.syncedPaths = new Set();
+    /** @type {(() => void) | undefined} Called after every message the client handled. */
+    this.onUpdate = undefined;
   }
 
   /** @param {Uint8Array | ArrayBuffer | string} chunk */
@@ -249,6 +251,7 @@ export class DapClient {
     }
     this.session = reduceDebugSession(this.session, message);
     this.settlePhase();
+    this.onUpdate?.();
   }
 
   settlePhase() {
@@ -358,5 +361,175 @@ export class DapClient {
 
   async stop() {
     await this.request("disconnect", {}).catch(() => {});
+  }
+}
+
+/** Palette command name (mod.json, after "herdr-vscode-files.") to debug command id. */
+export const DEBUG_PALETTE = Object.freeze({
+  debugStart: "debug.start",
+  debugStop: "debug.stop",
+  debugContinue: "debug.continue",
+  debugPause: "debug.pause",
+  debugStepOver: "debug.stepOver",
+  debugStepInto: "debug.stepInto",
+  debugStepOut: "debug.stepOut",
+  debugRestart: "debug.restart",
+  debugToggleBreakpoint: "debug.toggleBreakpoint",
+});
+
+/** @param {string} name */
+export const debugPaletteCommand = (name) => /** @type {Record<string, string>} */ (DEBUG_PALETTE)[name] ?? null;
+
+const RESUME_REQUEST = /** @type {Record<string, "continue" | "next" | "stepIn" | "stepOut">} */ ({
+  "debug.continue": "continue",
+  "debug.stepOver": "next",
+  "debug.stepInto": "stepIn",
+  "debug.stepOut": "stepOut",
+});
+
+/**
+ * One debug session for the view: breakpoints, the DapClient, and the rows of the last stop. `connect()` opens a
+ * transport `{ write(text), close(), onData(listener) }` to a bridge. Commands are debug command ids.
+ */
+export class DebugController {
+  /** @param {() => Promise<{ write: (text: string) => void, close: () => void, onData: (listener: (chunk: any) => void) => void }>} connect */
+  constructor(connect) {
+    this.connect = connect;
+    /** @type {any[]} */
+    this.breakpoints = [];
+    /** @type {DapClient | null} */
+    this.client = null;
+    /** @type {{ close: () => void } | null} */
+    this.transport = null;
+    this.dirty = false;
+    /** @type {any[]} */
+    this.stack = [];
+    /** @type {Array<{ name: string, variables: any[] }>} */
+    this.scopes = [];
+    this.error = "";
+    this.program = "";
+    this.cwd = "";
+  }
+
+  get phase() {
+    return this.client?.session.phase ?? "inactive";
+  }
+
+  /** @param {any[]} breakpoints */
+  async setBreakpoints(breakpoints) {
+    this.breakpoints = breakpoints;
+    if (this.client && ["initialized", "running", "stopped"].includes(this.phase)) {
+      await this.client.syncBreakpoints(breakpoints).catch((/** @type {Error} */ error) => {
+        this.error = error.message;
+      });
+    }
+  }
+
+  /** @param {string} path @param {number} line */
+  toggleBreakpoint(path, line) {
+    return this.setBreakpoints(toggleLineBreakpoint(this.breakpoints, path, line));
+  }
+
+  /** @param {string} command a debug command id @param {{ program?: string, cwd?: string }} [target] */
+  async run(command, target = {}) {
+    this.error = "";
+    try {
+      if (command === "debug.start") {
+        return await this.start(target);
+      }
+      if (command === "debug.restart") {
+        const again = { program: this.program, cwd: this.cwd, ...target };
+        await this.run("debug.stop");
+        return await this.start(again);
+      }
+      if (command === "debug.stop") {
+        await this.end();
+      } else if (command === "debug.pause") {
+        await this.client?.request("pause", { threadId: this.client.threadId });
+      } else if (RESUME_REQUEST[command] && this.phase === "stopped") {
+        const stopped = /** @type {DapClient} */ (this.client).resume(RESUME_REQUEST[command]);
+        stopped.catch(() => {});
+        this.dirty = true;
+        return stopped;
+      }
+    } catch (error) {
+      this.error = /** @type {Error} */ (error).message;
+    }
+    return null;
+  }
+
+  /** @param {{ program?: string, cwd?: string }} target */
+  async start(target) {
+    if (this.client && this.phase !== "terminated") {
+      return null;
+    }
+    if (!target.program) {
+      this.error = "Open a file to debug.";
+      return null;
+    }
+    this.program = target.program;
+    this.cwd = target.cwd ?? "";
+    this.transport?.close();
+    this.stack = [];
+    this.scopes = [];
+    const transport = await this.connect();
+    const client = new DapClient((text) => transport.write(text));
+    client.onUpdate = () => {
+      this.dirty = true;
+    };
+    transport.onData((chunk) => client.feed(chunk));
+    this.transport = transport;
+    this.client = client;
+    await client.start({ program: this.program, ...(this.cwd ? { cwd: this.cwd } : {}) }, this.breakpoints);
+    this.dirty = true;
+    return client.session;
+  }
+
+  async end() {
+    await this.client?.stop();
+    this.transport?.close();
+    this.transport = null;
+    this.client = null;
+    this.stack = [];
+    this.scopes = [];
+    this.dirty = true;
+  }
+
+  /** Reload the stack and variables of a stopped thread after the client changed. Returns true when the rows changed. */
+  async refresh() {
+    if (!this.dirty) {
+      return false;
+    }
+    this.dirty = false;
+    const client = this.client;
+    if (client && client.session.phase === "stopped") {
+      try {
+        this.stack = await client.stack();
+        this.scopes = this.stack.length ? await client.scopes(this.stack[0].id) : [];
+      } catch (error) {
+        this.error = /** @type {Error} */ (error).message;
+      }
+    } else {
+      this.stack = [];
+      this.scopes = [];
+    }
+    return true;
+  }
+
+  /** @param {string} expression */
+  evaluate(expression) {
+    return this.client?.evaluate(expression, this.stack[0]?.id).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  snapshot() {
+    return {
+      phase: this.phase,
+      toolbar: debugToolbar(this.phase),
+      stack: this.stack,
+      scopes: this.scopes,
+      console: this.client?.console ?? [],
+      breakpoints: this.breakpoints,
+      error: this.error,
+    };
   }
 }

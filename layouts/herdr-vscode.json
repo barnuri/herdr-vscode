@@ -113,6 +113,21 @@
                       "min": 22
                     },
                     {
+                      "id": "debug",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-vscode-files",
+                        "props": {
+                          "section": "debug",
+                          "block": "debug"
+                        }
+                      },
+                      "size": {
+                        "px": 22
+                      },
+                      "min": 22
+                    },
+                    {
                       "id": "npm",
                       "type": "block",
                       "content": {

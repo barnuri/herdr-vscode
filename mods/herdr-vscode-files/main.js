@@ -15,6 +15,7 @@ import { conflictMethods } from "./conflicts.js";
 import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
 import { lspMethods } from "./lsp.js";
+import { debugMethods } from "./debug.js";
 import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import * as blockedHost from "herdr";
 import { blockedEditorNavigation, blockedInlineAi, blockedLanguageService, blockedLanguageUi, blockedSemanticTokens, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
@@ -31,6 +32,7 @@ class HerdrVscodeFiles extends View {
   static MODE_VIEW = "view";
   static MODE_TIMELINE = "timeline";
   static MODE_OPEN_EDITORS = "openEditors";
+  static MODE_DEBUG = "debug";
 
   /** @param {any} given @param {any} cx */
   init(given, cx) {
@@ -55,6 +57,13 @@ class HerdrVscodeFiles extends View {
     if (initProps.section === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
       this.mode = HerdrVscodeFiles.MODE_OPEN_EDITORS;
       /** @type {any} */ (this).initOpenEditors(initProps, cx);
+      return;
+    }
+    if (initProps.section === HerdrVscodeFiles.MODE_DEBUG) {
+      this.mode = HerdrVscodeFiles.MODE_DEBUG;
+      if (!checking()) {
+        /** @type {any} */ (this).initDebug(initProps, cx);
+      }
       return;
     }
     if (initProps.section === HerdrVscodeFiles.MODE_TIMELINE) {
@@ -118,6 +127,9 @@ class HerdrVscodeFiles extends View {
           view.save(cx, { withoutFormatting: command === "saveWithoutFormatting" });
         }
       }
+      return;
+    }
+    if (this.mode === HerdrVscodeFiles.MODE_VIEW && /** @type {any} */ (this).debugPalette(command, cx)) {
       return;
     }
     const encoded = encodingCommand(command);
@@ -243,6 +255,9 @@ class HerdrVscodeFiles extends View {
     if (this.mode === HerdrVscodeFiles.MODE_OPEN_EDITORS) {
       return /** @type {any} */ (this).renderOpenEditors();
     }
+    if (this.mode === HerdrVscodeFiles.MODE_DEBUG) {
+      return /** @type {any} */ (this).renderDebug();
+    }
     if (this.mode === HerdrVscodeFiles.MODE_TIMELINE) {
       return /** @type {any} */ (this).renderTimeline();
     }
@@ -250,5 +265,5 @@ class HerdrVscodeFiles extends View {
   }
 }
 
-Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods, lspMethods);
+Object.assign(HerdrVscodeFiles.prototype, treeMethods, previewMethods, findMethods, timelineMethods, openEditorsMethods, untitledMethods, fileMenuMethods, conflictMethods, editMethods, lspMethods, debugMethods);
 export default HerdrVscodeFiles;

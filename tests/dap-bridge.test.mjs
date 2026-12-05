@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, writeFileSync, realpathSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DapClient, breakpointPoints, debugToolbar, stackRows, toggleLineBreakpoint, variableRows } from "../shared/debug-core.js";
+import { DapClient, DebugController, DEBUG_PALETTE, debugPaletteCommand, breakpointPoints, debugToolbar, stackRows, toggleLineBreakpoint, variableRows } from "../shared/debug-core.js";
 
 const BRIDGE = new URL("../mods/herdr-vscode-files/dap-bridge.mjs", import.meta.url).pathname;
 const SCRIPT = [
@@ -33,6 +33,26 @@ test("breakpoints toggle by command and map to DAP points", () => {
   assert.deepEqual(breakpointPoints(list, "/a.js"), [{ line: 4 }, { line: 9, condition: "x > 1" }, { line: 10, logMessage: "x is {x}" }]);
 });
 
+/** Start a bridge in its own process group and kill the group in an after hook, so a failed test leaks neither the bridge nor the debuggee. */
+async function startBridge(t) {
+  const bridge = spawn(process.execPath, [BRIDGE], { stdio: ["ignore", "pipe", "inherit"], detached: true });
+  t.after(() => {
+    try {
+      process.kill(-bridge.pid, "SIGKILL");
+    } catch {
+      // already gone
+    }
+  });
+  return new Promise((resolve) => {
+    bridge.stdout.on("data", (chunk) => {
+      const match = /DAP_BRIDGE_PORT=(\d+)/.exec(String(chunk));
+      if (match) {
+        resolve(Number(match[1]));
+      }
+    });
+  });
+}
+
 const enabled = (/** @type {string} */ phase) => debugToolbar(phase).filter((button) => button.enabled).map((button) => button.id);
 
 test("the toolbar enables only what the phase allows", () => {
@@ -48,16 +68,7 @@ test("DapClient debugs a Node script through the bridge: break, step, stack, var
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "dap-")));
   const program = join(dir, "app.js");
   writeFileSync(program, SCRIPT);
-  const bridge = spawn(process.execPath, [BRIDGE], { stdio: ["ignore", "pipe", "inherit"] });
-  t.after(() => bridge.kill());
-  const port = await new Promise((resolve) => {
-    bridge.stdout.on("data", (chunk) => {
-      const match = /DAP_BRIDGE_PORT=(\d+)/.exec(String(chunk));
-      if (match) {
-        resolve(Number(match[1]));
-      }
-    });
-  });
+  const port = await startBridge(t);
   const socket = net.connect(port, "127.0.0.1");
   t.after(() => socket.destroy());
   await new Promise((resolve) => socket.once("connect", resolve));
@@ -101,4 +112,62 @@ test("DapClient debugs a Node script through the bridge: break, step, stack, var
   await ended;
   assert.ok(client.console.some((line) => line.kind === "out" && line.text.includes("total 5")), JSON.stringify(client.console));
   assert.equal(client.console.find((line) => line.kind === "result")?.text, "5");
+});
+
+test("debug commands are wired: palette entries, command map, layout block, main.js", () => {
+  const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+  const palette = JSON.parse(read("mods/herdr-vscode-files/mod.json")).palette.map((entry) => entry.command);
+  for (const name of Object.keys(DEBUG_PALETTE)) {
+    assert.ok(palette.includes(`herdr-vscode-files.${name}`), name);
+  }
+  assert.equal(debugPaletteCommand("debugStepOver"), "debug.stepOver");
+  assert.equal(debugPaletteCommand("save"), null);
+  const sections = JSON.stringify(JSON.parse(read("layouts/herdr-vscode.json")));
+  assert.match(sections, /"section":"debug","block":"debug"/);
+  const main = read("mods/herdr-vscode-files/main.js");
+  assert.match(main, /debugMethods/);
+  assert.match(main, /renderDebug/);
+  assert.match(main, /debugPalette/);
+});
+
+test("DebugController runs the toolbar commands against the bridge: start, breakpoint, step, stop", { timeout: 30000 }, async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "dap-ctl-")));
+  const program = join(dir, "app.js");
+  writeFileSync(program, SCRIPT);
+  const port = await startBridge(t);
+  const sockets = [];
+  t.after(() => sockets.forEach((socket) => socket.destroy()));
+  const controller = new DebugController(async () => {
+    const socket = net.connect(port, "127.0.0.1");
+    sockets.push(socket);
+    await new Promise((resolve) => socket.once("connect", resolve));
+    return { write: (text) => socket.write(text), close: () => socket.end(), onData: (listener) => socket.on("data", listener) };
+  });
+  assert.equal(controller.snapshot().phase, "inactive");
+  assert.deepEqual(controller.snapshot().toolbar.filter((button) => button.enabled).map((button) => button.id), ["debug.start"]);
+
+  await controller.toggleBreakpoint(program, 2);
+  assert.equal(controller.breakpoints.length, 1);
+  await controller.run("debug.start", { program, cwd: dir });
+  await controller.client.waitForPhase("stopped");
+  await controller.refresh();
+  let view = controller.snapshot();
+  assert.equal(view.phase, "stopped");
+  assert.equal(view.stack[0].line, 2);
+  const local = view.scopes.find((scope) => scope.name === "Local");
+  assert.equal(local.variables.find((item) => item.name === "a").value, "2");
+
+  await controller.run("debug.stepOver");
+  await controller.client.waitForPhase("stopped");
+  await controller.refresh();
+  assert.equal(controller.snapshot().stack[0].line, 3);
+
+  await controller.toggleBreakpoint(program, 2);
+  assert.equal(controller.breakpoints.length, 0);
+  await controller.run("debug.stop");
+  view = controller.snapshot();
+  assert.equal(view.phase, "inactive");
+  assert.equal(view.stack.length, 0);
+  assert.equal((await controller.run("debug.start", {})) ?? null, null);
+  assert.match(controller.snapshot().error, /Open a file/);
 });

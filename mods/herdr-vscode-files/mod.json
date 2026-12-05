@@ -65,6 +65,15 @@
     { "title": "Transform to Kebab Case", "command": "herdr-vscode-files.transformToKebabCase", "args": {}, "words": "editor case kebab dash" },
     { "title": "Transform to Camel Case", "command": "herdr-vscode-files.transformToCamelCase", "args": {}, "words": "editor case camel" },
     { "title": "Trim Trailing Whitespace", "command": "herdr-vscode-files.trimTrailingWhitespace", "args": {}, "words": "editor whitespace trim" },
-    { "title": "Format Document", "command": "herdr-vscode-files.formatDocument", "args": {}, "words": "editor format prettier black ruff gofmt rustfmt" }
+    { "title": "Format Document", "command": "herdr-vscode-files.formatDocument", "args": {}, "words": "editor format prettier black ruff gofmt rustfmt" },
+    { "title": "Debug: Start Debugging", "command": "herdr-vscode-files.debugStart", "args": {}, "words": "debug start run launch node" },
+    { "title": "Debug: Stop Debugging", "command": "herdr-vscode-files.debugStop", "args": {}, "words": "debug stop end terminate" },
+    { "title": "Debug: Continue", "command": "herdr-vscode-files.debugContinue", "args": {}, "words": "debug resume run" },
+    { "title": "Debug: Pause", "command": "herdr-vscode-files.debugPause", "args": {}, "words": "debug break" },
+    { "title": "Debug: Step Over", "command": "herdr-vscode-files.debugStepOver", "args": {}, "words": "debug next" },
+    { "title": "Debug: Step Into", "command": "herdr-vscode-files.debugStepInto", "args": {}, "words": "debug step in" },
+    { "title": "Debug: Step Out", "command": "herdr-vscode-files.debugStepOut", "args": {}, "words": "debug step out" },
+    { "title": "Debug: Restart Debugging", "command": "herdr-vscode-files.debugRestart", "args": {}, "words": "debug restart again" },
+    { "title": "Debug: Toggle Breakpoint", "command": "herdr-vscode-files.debugToggleBreakpoint", "args": {}, "words": "debug breakpoint line f9" }
   ]
 }
