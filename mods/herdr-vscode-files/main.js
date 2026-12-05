@@ -15,7 +15,7 @@ import { conflictMethods } from "./conflicts.js";
 import { editMethods } from "./edit.js";
 import SaveAsDialog from "./save-as-dialog.js";
 import { lspMethods } from "./lsp.js";
-import { featureEnabled, whenSettings } from "./settings.js";
+import { featureEnabled, getSetting, setSetting, whenSettings } from "./settings.js";
 import * as blockedHost from "herdr";
 import { blockedEditorNavigation, blockedInlineAi, blockedLanguageService, blockedLanguageUi, blockedSemanticTokens, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { languageRegistrations, preparedLanguageRuntime, preparedPeekRuntime } from "./blocked-feature-wiring.js";
@@ -164,6 +164,9 @@ class HerdrVscodeFiles extends View {
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "find" || command === "replace")) {
       /** @type {any} */ (this).openFind(cx, { replace: command === "replace" });
+    }
+    if (command === "toggleWordWrap") {
+      setSetting("editor", "wordWrap", getSetting("editor", "wordWrap", false) !== true);
     }
     if (this.mode === HerdrVscodeFiles.MODE_VIEW && (command === "findNext" || command === "findPrev")) {
       if (this.findOpen) {

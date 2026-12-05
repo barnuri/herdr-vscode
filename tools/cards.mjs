@@ -67,6 +67,8 @@ export const LAYOUT_CARDS = {
         // Find Next / Previous. ⇧⌘G is also bound to SCM in the layout section; the mod-focused binding applies while the file viewer has focus.
         "cmd-g": "herdr-vscode-files.findNext",
         "cmd-shift-g": "herdr-vscode-files.findPrev",
+        // Toggle Word Wrap flips editor.wordWrap; the open editor follows on its next settings sync.
+        "alt-z": "herdr-vscode-files.toggleWordWrap",
         "cmd-/": "herdr-vscode-files.toggleLineComment",
         "shift-alt-a": "herdr-vscode-files.toggleBlockComment",
         "alt-up": "herdr-vscode-files.moveLinesUp",

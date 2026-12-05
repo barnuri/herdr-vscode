@@ -31,6 +31,7 @@
     { "title": "Merge Conflict: Previous Conflict", "command": "herdr-vscode-files.mergeConflictPrevious", "args": {}, "words": "merge conflict previous" },
     { "title": "Toggle Line Comment", "command": "herdr-vscode-files.toggleLineComment", "args": {}, "words": "editor comment" },
     { "title": "Toggle Block Comment", "command": "herdr-vscode-files.toggleBlockComment", "args": {}, "words": "editor comment" },
+    { "title": "View: Toggle Word Wrap", "command": "herdr-vscode-files.toggleWordWrap", "args": {}, "words": "editor word wrap soft wrap alt z" },
     { "title": "Move Line Up", "command": "herdr-vscode-files.moveLinesUp", "args": {}, "words": "editor lines" },
     { "title": "Move Line Down", "command": "herdr-vscode-files.moveLinesDown", "args": {}, "words": "editor lines" },
     { "title": "Copy Line Up", "command": "herdr-vscode-files.copyLinesUp", "args": {}, "words": "editor lines duplicate" },
