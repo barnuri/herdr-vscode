@@ -39,6 +39,23 @@ export const dockerExecArgs = (container, command, args, { cwd } = {}) => ["exec
 export const containerShellArgv = (container, cwd) => ["docker", "exec", "-it", ...(cwd ? ["-w", cwd] : []), container, "sh", "-c", SHELL_SCRIPT];
 
 /**
+ * Wraps a herdr-style `exec(command, args, { cwd, on, timeout })` so that `on: "docker:<name>"` runs the
+ * program in the container (`docker exec` on this computer). Any other `on` passes through unchanged.
+ * @template {(command: string, args?: string[], options?: any) => Promise<any>} Exec
+ * @param {Exec} exec @returns {Exec}
+ */
+export const routeExec = (exec) => /** @type {Exec} */ ((command, args = [], options = {}) => {
+  const container = containerName(options.on);
+  return container ? exec("docker", dockerExecArgs(container, command, args, { cwd: options.cwd }), { timeout: options.timeout }) : exec(command, args, options);
+});
+
+/**
+ * The `space.new` arguments that open a space with a shell inside the container.
+ * @param {string} container @returns {{ name: string, argv: string[] }}
+ */
+export const containerSpaceArgs = (container) => ({ name: `docker: ${container}`, argv: containerShellArgv(container) });
+
+/**
  * Names of the running containers.
  * @param {(command: string, args: string[]) => Promise<RunResult>} run runs a program on this computer
  */

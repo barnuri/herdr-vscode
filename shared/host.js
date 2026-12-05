@@ -12,7 +12,7 @@
  * @property {(path: string, options?: MachineOptions & { encoding?: string }) => Promise<string | null>} read
  *   UTF-8 text, or null when the file is absent. `encoding` (shared/encoding-core.js id) reads the file in that
  *   encoding; "base64" returns the bytes. The desktop host reads UTF-8 only.
- * @property {(path: string, text: string, expected: string | null, options?: { encoding?: string, expectedEncoding?: string }) => Promise<void>} write
+ * @property {(path: string, text: string, expected: string | null, options?: MachineOptions & { encoding?: string, expectedEncoding?: string }) => Promise<void>} write
  *   Writes only if the file still holds `expected` (null: the file must not exist). Rejects on a stale snapshot.
  *   `encoding` writes the text in that encoding; `expectedEncoding` (default: `encoding`) is the one the file is
  *   read with for the stale check. The desktop host writes UTF-8 only.

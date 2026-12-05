@@ -22,6 +22,7 @@ import { partialExtensions } from "./blocked-features.js";
 import { partialFeatureWiring } from "./partial-feature-core.js";
 import { ACTIVITY_ITEMS } from "./web-mods-core.js";
 import { panelRestoreTarget } from "./panel-core.js";
+import { containerSpaceArgs, listRunningContainers } from "./container-target-core.js";
 
 /** @typedef {any} HostContext */
 /** @typedef {any} HostElement */
@@ -107,6 +108,10 @@ class HerdrVscodeActivity extends View {
     }
     if (options.layoutMenu) {
       this.layoutMenu = true;
+      return;
+    }
+    if (options.containerMenu) {
+      this.containerMenu = /** @type {string[]} */ (options.containerMenu.names);
       return;
     }
     if (options.title) {
@@ -279,6 +284,9 @@ class HerdrVscodeActivity extends View {
     }
     if (command === "applyLayout") {
       HerdrVscodeActivity.openLayoutMenu();
+    }
+    if (command === "openInContainer") {
+      HerdrVscodeActivity.openContainerMenu();
     }
     if (command === "panel") {
       this.togglePanel();
@@ -618,6 +626,40 @@ class HerdrVscodeActivity extends View {
     openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { layoutMenu: true } });
   }
 
+  // Dev Containers: Open Folder in Container...: a popup of the running containers (`docker ps`); a click
+  // opens a space with a shell inside it (`docker exec`).
+  static async openContainerMenu() {
+    const names = await listRunningContainers((command, args) => exec(command, args)).catch((/** @type {Error} */ error) => {
+      toast("herdr-vscode-activity", { title: "Cannot list containers", body: error.message, level: "error" });
+      return /** @type {string[] | null} */ (null);
+    });
+    if (!names) {
+      return;
+    }
+    if (!names.length) {
+      return toast("herdr-vscode-activity", { title: "No running containers", body: "docker ps lists none." });
+    }
+    const height = names.length * HerdrVscodeActivity.MENU_ROW_PX + HerdrVscodeActivity.MENU_PAD_PX * 2;
+    openOverlay({ mod: "herdr-vscode-activity", kind: "popup", width: HerdrVscodeActivity.MENU_WIDTH, height, props: { containerMenu: { names } } });
+  }
+
+  renderContainerMenu() {
+    const t = theme();
+    return v_flex().id("herdr-vscode-activity-container-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
+      .children(this.containerMenu.map((name) => div().id(`container-${name}`).h(HerdrVscodeActivity.MENU_ROW_PX).px(8).flex().items_center()
+        .rounded(4).cursor_pointer().hover((style) => style.bg(t.hover))
+        .on_click(() => {
+          closeOverlay(props()?.overlay);
+          run("space.new", containerSpaceArgs(name));
+        })
+        .child(div().flex_1().child(name))))
+      .on_key_down((event) => {
+        if (/** @type {{ key?: string }} */ (event).key === "escape") {
+          closeOverlay(props()?.overlay);
+        }
+      });
+  }
+
   renderLayoutMenu() {
     const t = theme();
     return v_flex().id("herdr-vscode-activity-layout-menu").size_full().p(6).bg(/** @type {`#${string}`} */ (t.popover ?? t.surface)).text_size(12).text_color(/** @type {`#${string}`} */ (t.foreground))
@@ -777,6 +819,9 @@ class HerdrVscodeActivity extends View {
     }
     if (this.layoutMenu) {
       return this.renderLayoutMenu();
+    }
+    if (this.containerMenu) {
+      return this.renderContainerMenu();
     }
     if (this.title) {
       return this.renderTitle();

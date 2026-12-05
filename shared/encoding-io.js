@@ -1,7 +1,11 @@
 // Desktop file reads and writes in a chosen encoding. `readTextFile` and `writeTextFile` only know
 // UTF-8, so every other encoding goes through `iconv` (shared/encoding-core.js holds the script).
 import { exec, readTextFile, writeTextFile } from "herdr";
+import { containerName, containerRun, readContainerFile, routeExec } from "./container-target-core.js";
 import { WRITE_SCRIPT, iconvName, isPlainUtf8, normalizeEncoding, withBom, withoutBom } from "./encoding-core.js";
+
+/** `exec` that also runs in a container when `on` is "docker:<name>". */
+export const execOn = routeExec(exec);
 
 const NO_SUCH_FILE = /no such file/i;
 const STORED_AS_UTF8 = new Set(["utf8", "utf8bom"]);
@@ -10,10 +14,11 @@ const STORED_AS_UTF8 = new Set(["utf8", "utf8bom"]);
 export async function readEncoded(path, encoding, { on = null } = {}) {
   const id = normalizeEncoding(encoding);
   if (STORED_AS_UTF8.has(id)) {
-    const text = await readTextFile(path, { on });
+    const container = containerName(on);
+    const text = await (container ? readContainerFile(containerRun(exec, container), path) : readTextFile(path, { on }));
     return text === null ? null : withoutBom(text, id);
   }
-  const result = await exec("iconv", ["-f", iconvName(id), "-t", "UTF-8", "--", path], { on });
+  const result = await execOn("iconv", ["-f", iconvName(id), "-t", "UTF-8", "--", path], { on });
   if (result.code === 0) {
     return result.stdout;
   }

@@ -7,7 +7,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { CONTAINER_PREFIX, containerName, containerRun, containerShellArgv, containerTarget, dockerExecArgs, listRunningContainers, readContainerFile } from "../shared/container-target-core.js";
+import { CONTAINER_PREFIX, containerName, containerRun, containerShellArgv, containerSpaceArgs, containerTarget, dockerExecArgs, listRunningContainers, readContainerFile, routeExec } from "../shared/container-target-core.js";
 import { createNodeHost } from "../web/server/host-node.js";
 
 const STUBS = { herdr: new URL("./fixtures/herdr-stub.mjs", import.meta.url).href, "gpui-kit": new URL("./fixtures/gpui-kit-stub.mjs", import.meta.url).href };
@@ -15,6 +15,7 @@ registerHooks({
   resolve: (specifier, context, nextResolve) => (Object.hasOwn(STUBS, specifier) ? { url: STUBS[specifier], shortCircuit: true } : nextResolve(specifier, context)),
 });
 const { createHerdrHost } = await import("../shared/host-herdr.js");
+const { execOn, readEncoded } = await import("../shared/encoding-io.js");
 
 const dir = mkdtempSync(path.join(tmpdir(), "herdr-container-"));
 const bin = path.join(dir, "bin");
@@ -103,3 +104,38 @@ for (const [name, make] of [
     await assert.rejects(host.fs.read(file, { on: containerTarget("gone") }), /No such container/);
   });
 }
+
+test("routeExec sends docker: targets to docker exec and passes other targets through", async () => {
+  const calls = [];
+  const route = routeExec(async (command, args, options) => {
+    calls.push([command, args, options]);
+    return { code: 0, stdout: "", stderr: "" };
+  });
+  await route("ls", ["-a"], { on: "docker:box", cwd: "/w", timeout: 5 });
+  await route("ls", ["-a"], { on: "machine-1" });
+  await route("pwd");
+  assert.deepEqual(calls, [
+    ["docker", ["exec", "-w", "/w", "box", "ls", "-a"], { timeout: 5 }],
+    ["ls", ["-a"], { on: "machine-1" }],
+    ["pwd", [], {}],
+  ]);
+  assert.throws(() => route("ls", [], { on: "docker:--bad" }), /invalid container name/);
+});
+
+test("containerSpaceArgs names the space and runs the shell in the container", () => {
+  const args = containerSpaceArgs("box");
+  assert.equal(args.name, "docker: box");
+  assert.deepEqual(args.argv, containerShellArgv("box"));
+});
+
+test("the desktop file editor reads (UTF-8 and iconv) and runs programs in a container", async () => {
+  const file = path.join(root, "enc.txt");
+  writeFileSync(file, Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+  const on = containerTarget("box");
+  assert.equal(await readEncoded(file, "iso88591", { on }), "café\n");
+  writeFileSync(file, "hé\n");
+  assert.equal(await readEncoded(file, "utf8", { on }), "hé\n");
+  assert.equal(await readEncoded(path.join(root, "nope.txt"), "utf8", { on }), null);
+  assert.equal((await execOn("test", ["-w", file], { on })).code, 0);
+  assert.equal((await execOn("test", ["-w", path.join(root, "nope.txt")], { on })).code, 1);
+});

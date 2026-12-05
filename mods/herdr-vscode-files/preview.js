@@ -24,7 +24,7 @@ import { blockedFeatureCapabilities } from "./blocked-features.js";
 import { sendBlockedModalInput, setBlockedEditorDecorations } from "./blocked-wiring-core.js";
 import { recordSave } from "./local-history.js";
 import { encodeText, encodingLabel, normalizeEncoding } from "./encoding-core.js";
-import { readEncoded, writeEncoded } from "./encoding-io.js";
+import { execOn, readEncoded, writeEncoded } from "./encoding-io.js";
 import { writeRemoteFile } from "./remote-files-core.js";
 import { bufferRecoveryKey, recoveryChunks, usesRecovery } from "./buffer-recovery-core.js";
 import { latestRecovery, loadRecovery, writeRecovery } from "./local-buffer-recovery.js";
@@ -514,7 +514,7 @@ export const previewMethods = /** @type {any} */ ({
     if (!file || file.untitled || !this.currentPreview(file, generation) || this.editability(file, null) !== "unchecked") {
       return false;
     }
-    const check = await exec("test", ["-w", `${file.root}/${file.rel}`], { on: file.on }).catch(/** @returns {any} */ () => null);
+    const check = await execOn("test", ["-w", `${file.root}/${file.rel}`], { on: file.on }).catch(/** @returns {any} */ () => null);
     if (!this.currentPreview(file, generation) || this.editability(file, null) !== "unchecked") {
       return false;
     }
@@ -1395,7 +1395,7 @@ export const previewMethods = /** @type {any} */ ({
         const next = saveTransform(prepared, { ...options, activeLine });
         if (file.on) {
           // The conflict check above compared the remote copy with the one read; the file goes over as bytes.
-          await writeRemoteFile((command, args) => exec(command, args, { on: file.on }), path, encodeText(next, to));
+          await writeRemoteFile((command, args) => execOn(command, args, { on: file.on }), path, encodeText(next, to));
         } else {
           await writeEncoded(path, next, choice.expected, { from, to });
         }
