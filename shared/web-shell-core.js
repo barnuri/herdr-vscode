@@ -96,12 +96,90 @@ export function commandForKey(event, mac) {
     if (key === "j") {
       return "workbench.action.togglePanel";
     }
+    if (key === "p") {
+      return "workbench.action.quickOpen";
+    }
+  }
+  if (event.key === "F1" && !primary && !event.shiftKey && !event.altKey) {
+    return "workbench.action.showCommands";
   }
   if (primary && event.shiftKey && !event.altKey) {
+    if (event.key.toLowerCase() === "p") {
+      return "workbench.action.showCommands";
+    }
     const view = SHIFT_VIEW_KEYS[/** @type {keyof typeof SHIFT_VIEW_KEYS} */ (event.key.toLowerCase())];
     if (view) {
       return `workbench.view.${view}`;
     }
   }
   return null;
+}
+
+/** @typedef {{ id: string, title: string, keys: string }} WebCommand */
+
+// Every command the web workbench runs, in palette order. `keys` is "" for a command without a key.
+// "mod" is ⌘ on a Mac and Ctrl elsewhere. The key rows must match commandForKey above.
+/** @type {readonly WebCommand[]} */
+export const WEB_COMMANDS = Object.freeze([
+  { id: "workbench.action.showCommands", title: "Show All Commands", keys: "mod+shift+P" },
+  { id: "workbench.action.quickOpen", title: "Go to File...", keys: "mod+P" },
+  { id: "workbench.action.openGlobalKeybindings", title: "Preferences: Open Keyboard Shortcuts", keys: "" },
+  { id: "workbench.action.toggleSidebarVisibility", title: "View: Toggle Primary Side Bar Visibility", keys: "mod+B" },
+  { id: "workbench.action.togglePanel", title: "View: Toggle Panel Visibility", keys: "mod+J" },
+  { id: "workbench.view.explorer", title: "View: Show Explorer", keys: "mod+shift+E" },
+  { id: "workbench.view.search", title: "View: Show Search", keys: "mod+shift+F" },
+  { id: "workbench.view.scm", title: "View: Show Source Control", keys: "mod+shift+G" },
+  { id: "workbench.view.running", title: "View: Show Running", keys: "mod+shift+R" },
+  { id: "workbench.view.graph", title: "View: Show Git History", keys: "" },
+  { id: "workbench.view.ci", title: "View: Show CI / CD", keys: "" },
+  { id: "workbench.view.scripts", title: "View: Show NPM Scripts", keys: "" },
+  { id: "workbench.view.projects", title: "View: Show Projects", keys: "" },
+  { id: "workbench.view.pending", title: "View: Show Pending Repos", keys: "" },
+  { id: "workbench.view.updates", title: "View: Show Updates", keys: "" },
+  { id: "workbench.action.terminal.toggleTerminal", title: "View: Toggle Terminal", keys: "ctrl+`" },
+  { id: "workbench.action.terminal.new", title: "Terminal: Create New Terminal", keys: "ctrl+shift+`" },
+  { id: "workbench.action.terminal.kill", title: "Terminal: Kill the Active Terminal Instance", keys: "" },
+]);
+
+const MAC_KEY_SYMBOLS = Object.freeze({ mod: "⌘", ctrl: "⌃", shift: "⇧", alt: "⌥" });
+const KEY_NAMES = Object.freeze({ mod: "Ctrl", ctrl: "Ctrl", shift: "Shift", alt: "Alt" });
+
+// "mod+shift+P" -> "⇧⌘P" on a Mac (VS Code order ⌃⌥⇧⌘), "Ctrl+Shift+P" elsewhere. "" stays "".
+/** @param {string} keys @param {boolean} mac @returns {string} */
+export function keyLabel(keys, mac) {
+  if (!keys) { return ""; }
+  const parts = keys.split("+");
+  const key = /** @type {string} */ (parts.pop());
+  const names = parts.map((part) => (part === "mod" && !mac ? "ctrl" : part));
+  if (!mac) { return [...names.map((name) => KEY_NAMES[/** @type {keyof typeof KEY_NAMES} */ (name)]), key].join("+"); }
+  const order = ["ctrl", "alt", "shift", "mod"];
+  const symbols = order.filter((name) => names.includes(name)).map((name) => MAC_KEY_SYMBOLS[/** @type {keyof typeof MAC_KEY_SYMBOLS} */ (name)]);
+  return symbols.join("") + key;
+}
+
+// Command palette filter: every word of the query appears in the title. Titles that start with the
+// query come first. The order of the list is kept otherwise.
+/** @param {string} query @param {readonly WebCommand[]} [commands] @returns {WebCommand[]} */
+export function filterCommands(query, commands = WEB_COMMANDS) {
+  const words = String(query ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
+  const hits = commands.filter((command) => {
+    const title = command.title.toLowerCase();
+    return words.every((word) => title.includes(word));
+  });
+  const first = String(query ?? "").trim().toLowerCase();
+  const starts = (/** @type {WebCommand} */ command) => (first && command.title.toLowerCase().startsWith(first) ? 0 : 1);
+  return hits.map((command, index) => ({ command, index })).sort((a, b) => starts(a.command) - starts(b.command) || a.index - b.index).map((entry) => entry.command);
+}
+
+// Rows of the Keyboard Shortcuts view: one per command, with the key label for `mac`. A query matches
+// the title, the command id or the key label.
+/** @param {boolean} mac @param {string} [query] @returns {{ id: string, title: string, keys: string }[]} */
+export function shortcutRows(mac, query = "") {
+  const words = String(query ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
+  return WEB_COMMANDS
+    .map((command) => ({ id: command.id, title: command.title, keys: keyLabel(command.keys, mac) }))
+    .filter((row) => {
+      const text = `${row.title} ${row.id} ${row.keys}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
 }

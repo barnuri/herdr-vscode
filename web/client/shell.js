@@ -6,12 +6,16 @@ import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-te
 import { createTabsVm, diffTab } from "/shared/web-views-core.js";
 import { connectWsHost } from "./host-ws.js";
 import { icon } from "./icons.js";
-import { viewById } from "./views/index.js";
+import { viewById as indexedViewById } from "./views/index.js";
+import { mountKeyboardShortcuts } from "./views/quick-open.js";
 import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
 
 const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
 const mac = /Mac/u.test(navigator.platform);
+// The Keyboard Shortcuts editor view lives here, next to the commands it lists.
+const SHORTCUTS_VIEW = Object.freeze({ id: "keyboard-shortcuts", title: "Keyboard Shortcuts", icon: "search", area: "editor", mount: mountKeyboardShortcuts });
+const viewById = (id) => (id === SHORTCUTS_VIEW.id ? SHORTCUTS_VIEW : indexedViewById(id));
 const setViewportHeight = () => document.documentElement.style.setProperty("--vh", `${window.innerHeight * 0.01}px`);
 const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 setViewportHeight();
@@ -55,6 +59,7 @@ let titlebarDispose = null;
 let statusDispose = null;
 let mountVersion = 0;
 let root = null;
+let quickOpenSeed = "";
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
 const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: { background: "#1f1f1f" } });
@@ -138,6 +143,12 @@ function openEditor(view, tab = null) {
   setRoute(view.id);
 }
 
+// Always shows Quick Open (never toggles it off) with `seed` in the input: ">" opens the command palette.
+function openQuickOpen(seed) {
+  quickOpenSeed = seed;
+  openView("quick-open", { restore: true });
+}
+
 function openFile(file) {
   const tab = tabs.open(file);
   update(showFile(shell, matchMedia("(max-width: 720px)").matches));
@@ -178,6 +189,13 @@ function context(extra = {}) {
     toggleSidebar: () => update(toggleSidebar(shell)),
     togglePanel: () => update(togglePanel(shell)),
     command,
+    mac,
+    runCommand: (id) => commands[id]?.(),
+    takeQuickOpenQuery: () => {
+      const seed = quickOpenSeed;
+      quickOpenSeed = "";
+      return seed;
+    },
     root: currentRoot()?.path ?? "",
     setRoot: (path) => { root = { name: path.split("/").pop(), path, on: null }; void render(); },
     status,
@@ -328,7 +346,9 @@ async function render() {
 function update(next) {
   shell = next;
   void render();
-  if (shell.panel && shell.panelView === "terminal" && active) { term.focus(); }
+  // Quick Open and the command palette keep the focus in their input.
+  const typingInQuickOpen = shell.sidebar && shell.view === "quick-open";
+  if (shell.panel && shell.panelView === "terminal" && active && !typingInQuickOpen) { term.focus(); }
 }
 
 function showPanel(view) {
@@ -337,7 +357,7 @@ function showPanel(view) {
 
 async function command(action) {
   if (action === "newterm") { return newTerminal(); }
-  if (action === "goto") { openView("quick-open"); return; }
+  if (action === "goto") { openQuickOpen(""); return; }
   if (action === "projects") { openView("projects"); return; }
   if (action === "untitled") { status = "Untitled files are not available in this web build."; await renderChrome(); }
 }
@@ -445,14 +465,18 @@ const commands = {
   "workbench.view.search": () => openView("search", { restore: true }),
   "workbench.view.scm": () => openView("scm", { restore: true }),
   "workbench.view.running": () => openView("running", { restore: true }),
+  "workbench.view.graph": () => openView("graph", { restore: true }),
+  "workbench.view.ci": () => openView("ci", { restore: true }),
+  "workbench.view.scripts": () => openView("scripts", { restore: true }),
+  "workbench.view.projects": () => openView("projects", { restore: true }),
+  "workbench.view.pending": () => openView("pending", { restore: true }),
+  "workbench.view.updates": () => openView("updates", { restore: true }),
+  "workbench.action.quickOpen": () => openQuickOpen(""),
+  "workbench.action.showCommands": () => openQuickOpen(">"),
+  "workbench.action.openGlobalKeybindings": () => openView("keyboard-shortcuts"),
 };
 
 window.addEventListener("keydown", (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p") {
-    event.preventDefault();
-    openView("quick-open");
-    return;
-  }
   const action = commandForKey(event, mac);
   if (action && commands[action]) {
     event.preventDefault();

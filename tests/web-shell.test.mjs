@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
-import { ACTIVITY_VIEWS, activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { ACTIVITY_VIEWS, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("controlKey names control characters and leaves printable ones", () => {
@@ -112,6 +112,49 @@ test("commandForKey opens the activity views listed with ⌘⇧E, F, G and R", (
   assert.equal(commandForKey({ key: "E", ctrlKey: true, shiftKey: true }, false), "workbench.view.explorer");
   assert.equal(commandForKey({ key: "E", metaKey: true, shiftKey: true, altKey: true }, true), null);
   assert.equal(commandForKey({ key: "E", metaKey: true }, true), null);
+});
+
+test("commandForKey maps ⌘P to Quick Open and ⇧⌘P or F1 to the command palette", () => {
+  assert.equal(commandForKey({ key: "p", metaKey: true }, true), "workbench.action.quickOpen");
+  assert.equal(commandForKey({ key: "P", metaKey: true, shiftKey: true }, true), "workbench.action.showCommands");
+  assert.equal(commandForKey({ key: "P", ctrlKey: true, shiftKey: true }, false), "workbench.action.showCommands");
+  assert.equal(commandForKey({ key: "F1" }, true), "workbench.action.showCommands");
+  assert.equal(commandForKey({ key: "p", ctrlKey: true }, true), null);
+});
+
+test("every WEB_COMMANDS key is the key commandForKey maps to that command", () => {
+  const press = (keys) => {
+    const parts = keys.split("+");
+    const key = parts.pop();
+    return { key: parts.includes("shift") ? key.toUpperCase() : key, code: key === "`" ? "Backquote" : undefined, metaKey: parts.includes("mod"), ctrlKey: parts.includes("ctrl"), shiftKey: parts.includes("shift") };
+  };
+  const withKeys = WEB_COMMANDS.filter((command) => command.keys);
+  assert.ok(withKeys.length >= 10);
+  for (const command of withKeys) {
+    assert.equal(commandForKey(press(command.keys), true), command.id, command.id);
+  }
+});
+
+test("keyLabel writes ⇧⌘P on a Mac and Ctrl+Shift+P elsewhere", () => {
+  assert.equal(keyLabel("mod+shift+P", true), "⇧⌘P");
+  assert.equal(keyLabel("mod+shift+P", false), "Ctrl+Shift+P");
+  assert.equal(keyLabel("ctrl+shift+`", true), "⌃⇧`");
+  assert.equal(keyLabel("", true), "");
+});
+
+test("filterCommands needs every word in the title and lists titles that start with the query first", () => {
+  assert.equal(filterCommands("").length, WEB_COMMANDS.length);
+  assert.deepEqual(filterCommands("toggle panel").map((command) => command.id), ["workbench.action.togglePanel"]);
+  assert.equal(filterCommands("zzz-nothing").length, 0);
+  assert.equal(filterCommands("terminal")[0].title.startsWith("Terminal"), true);
+  assert.ok(filterCommands("keyboard").some((command) => command.id === "workbench.action.openGlobalKeybindings"));
+});
+
+test("shortcutRows lists every command with its key label and filters by title, id or keys", () => {
+  assert.equal(shortcutRows(true).length, WEB_COMMANDS.length);
+  assert.equal(shortcutRows(true).find((row) => row.id === "workbench.action.showCommands")?.keys, "⇧⌘P");
+  assert.deepEqual(shortcutRows(false, "ctrl+shift+p").map((row) => row.id), ["workbench.action.showCommands"]);
+  assert.deepEqual(shortcutRows(true, "⇧⌘G").map((row) => row.id), ["workbench.view.scm"]);
 });
 
 /** @param {Record<string, { code?: number, stdout: string }>} answers */
