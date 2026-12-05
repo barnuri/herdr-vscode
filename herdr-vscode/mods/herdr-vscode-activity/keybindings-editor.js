@@ -33,6 +33,10 @@ const LIST_SCRIPT = 'for d in "$1"/*/; do if [ -f "$d$2" ]; then basename "$d"; 
 /** @param {string} label @param {number} width */
 const heading = (label, width) => div().w(width).flex_none().child(label);
 
+// child() throws for anything but an element or a string: a row field can be missing or not text.
+/** @param {unknown} value */
+const cell = (value) => (typeof value === "string" ? value : value == null ? "" : String(value));
+
 export const openKeybindingsJson = () => showInViewer("herdr-vscode-files", { root: appHome(), on: null, rel: KEYS_FILE, edit: true }, KEYS_FILE);
 
 async function loadManifests() {
@@ -122,7 +126,7 @@ export const keybindingsEditorMethods = {
       return null;
     }
     return h_flex().flex_none().mx(16).mb(8).px(8).py(6).gap(8).items_center().rounded(3).border_1().border_color(t.border).bg(t.raised)
-      .child(div().flex_none().max_w(300).truncate().text_color(t.foreground).child(`${row.title} (${row.when ?? "always"})`))
+      .child(div().flex_none().max_w(300).truncate().text_color(t.foreground).child(`${cell(row.title)} (${row.when ?? "always"})`))
       .child(Input.new(this.keyInput).w(200).h(26).text_size(TEXT.body))
       .child(Button({ id: "kb-save", label: "Save", primary: true, onClick: (/** @type {any} */ cx) => this.saveKeyEdit(cx, false) }))
       .when(Boolean(row.keys), (/** @type {any} */ el) => el.child(Button({ id: "kb-remove", label: "Remove", danger: true, onClick: (/** @type {any} */ cx) => this.saveKeyEdit(cx, true) })))
@@ -134,13 +138,13 @@ export const keybindingsEditorMethods = {
     return h_flex().id(`kb-row-${index}-${row.action}-${row.keys}`).cursor_pointer().on_click((/** @type {any} */ _e, /** @type {any} */ cx) => this.startKeyEdit(row, cx)).w_full().h(ROW_HEIGHT).px(16).gap(8).items_center().hover((/** @type {any} */ style) => style.bg(t.hover))
       .tooltip(`${row.action}${row.words ? `\n${row.words}` : ""}\nClick to change the key (writes keys.json)`)
       .child(h_flex().flex_1().min_w(0).gap(8).items_center()
-        .child(div().flex_none().max_w(360).truncate().text_color(t.foreground).child(row.title))
-        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(row.action)))
+        .child(div().flex_none().max_w(360).truncate().text_color(t.foreground).child(cell(row.title)))
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(cell(row.action))))
       .child(div().w(KEY_COLUMN).flex_none().child(row.keys
-        ? div().px(5).h(18).flex().items_center().self_start().rounded(3).border_1().border_color(t.border).bg(t.raised).text_size(TEXT.caption).text_color(t.muted).child(keyLabel(row.keys, mac))
+        ? div().px(5).h(18).flex().items_center().self_start().rounded(3).border_1().border_color(t.border).bg(t.raised).text_size(TEXT.caption).text_color(t.muted).child(cell(keyLabel(row.keys, mac)))
         : div().text_color(t.dim).child("")))
-      .child(div().w(WHEN_COLUMN).flex_none().truncate().text_color(t.muted).child(row.when ?? ""))
-      .child(div().w(SOURCE_COLUMN).flex_none().truncate().text_color(t.muted).child(row.source));
+      .child(div().w(WHEN_COLUMN).flex_none().truncate().text_color(t.muted).child(cell(row.when)))
+      .child(div().w(SOURCE_COLUMN).flex_none().truncate().text_color(t.muted).child(cell(row.source)));
   },
 
   renderKeybindingsEditor() {
@@ -158,7 +162,7 @@ export const keybindingsEditorMethods = {
           .child(IconButton({ id: "kb-refresh", icon: "refresh", label: "Reload the mods' commands", onClick: (/** @type {any} */ cx) => this.reloadPalettes(cx) }))
           .child(IconButton({ id: "kb-json", icon: "file-code", label: "Open Keyboard Shortcuts (JSON)", onClick: () => openKeybindingsJson() })))
         .child(div().text_size(TEXT.caption).text_color(t.dim).child(`${rows.length} of ${all.length} · click a row to change its key; search by command, key (⌘P, cmd+p), when or source`)))
-      .child(this.keyEditBar(t))
+      .when(Boolean(this.editRow), (/** @type {any} */ el) => el.child(this.keyEditBar(t)))
       .child(h_flex().flex_none().h(ROW_HEIGHT).px(16).gap(8).items_center().border_b_1().border_color(t.border).text_size(TEXT.caption).font_semibold().text_color(t.muted)
         .child(div().flex_1().child("Command")).child(heading("Keybinding", KEY_COLUMN)).child(heading("When", WHEN_COLUMN)).child(heading("Source", SOURCE_COLUMN)))
       .child(div().id("kb-rows").flex_1().min_h(0).relative()
