@@ -141,7 +141,11 @@ export default class HerdrVscodeSearch extends View {
     cx.spawn(async (/** @type {any} */ cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "focus") {
+        if (command === "replace") {
+          this.showReplace = true;
+        } else if (command === "nextResult" || command === "prevResult") {
+          this.stepResult(command === "nextResult" ? 1 : -1, cx);
+        } else if (command === "focus") {
           const scope = /** @type {{root?: string, rel?: string, at?: number}|null} */ (shared(HerdrVscodeSearch.SCOPE_KEY));
           if (scope?.at && scope.at !== this.scopeSeen) {
             this.scopeSeen = scope.at;
@@ -629,6 +633,20 @@ export default class HerdrVscodeSearch extends View {
     this.rowsCache = this.rows();
     this.resultGen = (this.resultGen ?? 0) + 1;
     cx.notify();
+  }
+
+  /** Next (step 1) or previous (step -1) match row in the visible results; opens it in the viewer like a click. Wraps around. @param {number} step @param {any} cx @returns {void} */
+  stepResult(step, cx) {
+    const matches = (this.rowsCache ?? []).filter((row) => row.kind === "match");
+    if (!matches.length) {
+      return;
+    }
+    const index = matches.findIndex((row) => row.key === this.active);
+    const next = index === -1 ? matches[step > 0 ? 0 : matches.length - 1] : matches[(index + step + matches.length) % matches.length];
+    this.active = next.key;
+    this.confirmAll = false;
+    cx.notify();
+    HerdrVscodeSearch.openResult(next, false, false);
   }
 
   /** @param {any} cx @returns {void} */

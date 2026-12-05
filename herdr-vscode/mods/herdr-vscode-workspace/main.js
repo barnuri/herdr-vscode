@@ -21,7 +21,7 @@ import { loadIcons } from "./icons.js";
 import { createFileEditor, showInViewer } from "./tabs.js";
 import { explorerMethods } from "./explorer.js";
 import { revealMethods } from "./reveal.js";
-import { menuMethods, post } from "./menus.js";
+import { menuMethods, post, KIND_NEW_FILE } from "./menus.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
 
 // Popups and dialogs post commands (shared "herdr-vscode.ws.cmd") that this panel runs, so a closing popup never drops half an action.
@@ -101,7 +101,14 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     trust: "commandTrust",
     untrust: "commandUntrust",
   };
-  static KEY_COMMANDS = { undoDrop: "commandUndoDrop" };
+  // Palette entries (mod.json) and keys send these names; each runs the same action as the Explorer header button or menu.
+  static KEY_COMMANDS = {
+    undoDrop: "commandUndoDrop",
+    collapseFolders: "commandCollapseFolders",
+    refresh: "commandRefresh",
+    newFileHere: "commandNewFileHere",
+    newFolderHere: "commandNewFolderHere",
+  };
   static UNDO_TOAST_MS = 6000;
   // The success toast of a file change: a click runs Undo (the shipped toast has no buttons, so the whole toast is the button).
   static undoToast() {
@@ -937,6 +944,29 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     const result = await runAction({ doing: "Creating", done: `Created ${rel}`, on, root: command.dir, steps: [{ cmd: "mkdir", args: ["-p", target] }], toast: HerdrVscodeWorkspace.undoToast() });
     if (result.code === 0) {
       await this.finishDrop({ label: "New Folder", copy: true, on, moves: [{ to: outer }], select: false }, cx);
+    }
+  }
+
+  commandCollapseFolders(/** @type {any} */ _command, /** @type {any} */ cx) {
+    this.collapseAll(cx);
+  }
+
+  commandRefresh(/** @type {any} */ _command, /** @type {any} */ cx) {
+    this.refreshEverything(cx);
+  }
+
+  // Palette New File / New Folder: the name dialog for the first folder of the workspace (the Explorer header's + target).
+  commandNewFileHere(/** @type {any} */ _command) {
+    const root = this.ws?.roots?.[0];
+    if (root) {
+      this.openDialog({ kind: KIND_NEW_FILE, dir: root.path });
+    }
+  }
+
+  commandNewFolderHere(/** @type {any} */ _command) {
+    const root = this.ws?.roots?.[0];
+    if (root) {
+      this.openDialog({ kind: "newFolder", dir: root.path });
     }
   }
 
