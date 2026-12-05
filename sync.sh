@@ -117,7 +117,6 @@ if [ $migrate = 1 ] && [ $status = 0 ]; then
     delete keys["layout:vx-code"];
     fs.writeFileSync(`${file}.tmp`, JSON.stringify(keys, null, 2) + "\n");
     fs.renameSync(`${file}.tmp`, file);'
-  node "$here/tools/add-keys.mjs" "$new_layout" >/dev/null
   shown=$(herdr-app status 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).layout??"")}catch{}})' || true)
   if [ "$shown" = "$old_layout" ]; then
     herdr-app do layout.switch --name "$new_layout" >/dev/null && echo "shown  layout $new_layout"
@@ -142,5 +141,10 @@ if [ $migrate = 1 ] && [ $status = 0 ]; then
     [ -e "$old" ] || continue
     trash "$old" && echo "trash  ${old#"$home_dir"/}"
   done
+fi
+
+# Card keys: add the ones the user does not have yet, on every sync. Keys the user set stay.
+if [ -f "$home_dir/layouts/$new_layout.json" ]; then
+  node "$here/tools/add-keys.mjs" "$new_layout"
 fi
 exit $status

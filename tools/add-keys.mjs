@@ -26,16 +26,18 @@ function readKeys() {
 
 const keys = readKeys();
 const kept = [];
+const added = [];
 for (const [section, bindings] of Object.entries(cardKeys)) {
   const userBindings = keys[section] ?? {};
   const overridden = Object.keys(bindings).filter((key) => key in userBindings && userBindings[key] !== bindings[key]);
   kept.push(...overridden.map((key) => `${section} ${key} (yours: ${userBindings[key]})`));
+  added.push(...Object.keys(bindings).filter((key) => !(key in userBindings)).map((key) => `${section} ${key}`));
   keys[section] = { ...bindings, ...userBindings };
 }
 fs.mkdirSync(appHome, { recursive: true });
 fs.writeFileSync(`${keysFile}.tmp`, `${JSON.stringify(keys, null, 2)}\n`);
 fs.renameSync(`${keysFile}.tmp`, keysFile);
-console.log(`added ${card}'s keys to ${keysFile}`);
+console.log(added.length ? `added ${card}'s keys to ${keysFile}:\n  ${added.join("\n  ")}` : `${card}'s keys are all set in ${keysFile}`);
 if (kept.length) {
   console.log(`kept your own:\n  ${kept.join("\n  ")}`);
 }
