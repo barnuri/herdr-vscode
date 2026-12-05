@@ -76,6 +76,20 @@ test("updates vm reads shared status and toggles update config", async () => {
   assert.deepEqual(host.calls.at(-1), { type: "exec", args: ["herdr-app", ["do", "app.check_updates"], {}] });
 });
 
+test("updates vm asks before running an update and runs nothing on cancel", async () => {
+  const host = createFakeHost({ shared: { "herdr-vscode.home": "/home/me" } });
+  const vm = createUpdatesVm(host);
+  const asked = [];
+  await vm.action("app.update", (question) => { asked.push(question); return false; });
+  await vm.action("app.update_core", (question) => { asked.push(question); return false; });
+  assert.equal(asked.length, 2);
+  assert.equal(host.calls.filter(({ type }) => type === "exec").length, 0);
+  await vm.action("app.update", () => true);
+  assert.deepEqual(host.calls.at(-1), { type: "exec", args: ["herdr-app", ["do", "app.update"], {}] });
+  await vm.action("app.check_updates", () => false);
+  assert.deepEqual(host.calls.at(-1), { type: "exec", args: ["herdr-app", ["do", "app.check_updates"], {}] });
+});
+
 test("view models expose errors instead of rejecting refresh", async () => {
   const host = createFakeHost({ shared: { "herdr-vscode.home": "/home/me" }, files: { "/home/me/.config/herdr/plugins/config/barnuri.project-manager/projects.json": "{" } });
   const vm = createProjectsVm(host);

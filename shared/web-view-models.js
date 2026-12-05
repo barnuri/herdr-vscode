@@ -262,6 +262,20 @@ export function createUpdatesVm(host) {
       await host.fs.write(file, `${JSON.stringify(next, null, 2)}\n`, text);
       await this.refresh();
     },
-    async action(action) { await host.exec("herdr-app", ["do", action]); },
+    async action(action, ask = confirmInBrowser) {
+      const question = UPDATE_CONFIRMS[action];
+      if (question && !ask(question)) return;
+      await host.exec("herdr-app", ["do", action]);
+    },
   };
+}
+
+const UPDATE_CONFIRMS = {
+  "app.update": "Restart into the new app version now?",
+  "app.update_core": "Update herdr-core now?",
+};
+
+// Denies when no browser confirm exists, so a missing prompt never runs an update.
+function confirmInBrowser(question) {
+  return globalThis.confirm?.(question) ?? false;
 }
