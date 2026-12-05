@@ -264,6 +264,13 @@ function renderActivity() {
     button.addEventListener("click", () => openView(view.id));
     return button;
   }));
+  // The gear opens the Settings editor view (⌘, does the same).
+  const gear = createElement("button", "");
+  gear.append(icon("settings", { size: 24 }));
+  gear.title = "Settings";
+  gear.setAttribute("aria-label", "Settings");
+  gear.addEventListener("click", () => openView("settings"));
+  activity.append(gear);
 }
 
 async function renderSidebar() {
@@ -484,6 +491,7 @@ const commands = {
   "workbench.action.quickOpen": () => openQuickOpen(""),
   "workbench.action.showCommands": () => openQuickOpen(">"),
   "workbench.action.openGlobalKeybindings": () => openView("keyboard-shortcuts"),
+  "workbench.action.openSettings": () => openView("settings"),
 };
 
 window.addEventListener("keydown", (event) => {
@@ -535,7 +543,12 @@ element("statusbar").addEventListener("click", (event) => {
 });
 
 const initialView = routeView();
-if (initialView && viewById(initialView)) {
+const initialViewDef = initialView ? viewById(initialView) : null;
+if (initialViewDef?.area === "editor") {
+  // An editor view (Settings, Keyboard Shortcuts) opens as a tab; render() below draws it.
+  shell = { ...shell, sidebar: false };
+  tabs.open({ id: `view:${initialViewDef.id}`, title: initialViewDef.title, view: initialViewDef.id });
+} else if (initialViewDef) {
   shell = restoreActivity(shell, initialView);
 }
 await refreshList();

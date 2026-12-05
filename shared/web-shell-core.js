@@ -99,6 +99,9 @@ export function commandForKey(event, mac) {
     if (key === "p") {
       return "workbench.action.quickOpen";
     }
+    if (key === ",") {
+      return "workbench.action.openSettings";
+    }
   }
   if (event.key === "F1" && !primary && !event.shiftKey && !event.altKey) {
     return "workbench.action.showCommands";
@@ -123,6 +126,7 @@ export function commandForKey(event, mac) {
 export const WEB_COMMANDS = Object.freeze([
   { id: "workbench.action.showCommands", title: "Show All Commands", keys: "mod+shift+P" },
   { id: "workbench.action.quickOpen", title: "Go to File...", keys: "mod+P" },
+  { id: "workbench.action.openSettings", title: "Preferences: Open Settings", keys: "mod+," },
   { id: "workbench.action.openGlobalKeybindings", title: "Preferences: Open Keyboard Shortcuts", keys: "" },
   { id: "workbench.action.toggleSidebarVisibility", title: "View: Toggle Primary Side Bar Visibility", keys: "mod+B" },
   { id: "workbench.action.togglePanel", title: "View: Toggle Panel Visibility", keys: "mod+J" },

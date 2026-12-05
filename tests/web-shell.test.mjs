@@ -114,6 +114,15 @@ test("commandForKey opens the activity views listed with ⌘⇧E, F, G and R", (
   assert.equal(commandForKey({ key: "E", metaKey: true }, true), null);
 });
 
+test("commandForKey maps ⌘, and Ctrl+, to Open Settings", () => {
+  assert.equal(commandForKey({ key: ",", metaKey: true }, true), "workbench.action.openSettings");
+  assert.equal(commandForKey({ key: ",", ctrlKey: true }, false), "workbench.action.openSettings");
+  assert.equal(commandForKey({ key: ",", ctrlKey: true }, true), null);
+  assert.equal(commandForKey({ key: ",", metaKey: true, shiftKey: true }, true), null);
+  assert.ok(WEB_COMMANDS.some((command) => command.id === "workbench.action.openSettings" && command.title === "Preferences: Open Settings" && command.keys === "mod+,"));
+  assert.deepEqual(filterCommands("open settings").map((command) => command.id), ["workbench.action.openSettings"]);
+});
+
 test("commandForKey maps ⌘P to Quick Open and ⇧⌘P or F1 to the command palette", () => {
   assert.equal(commandForKey({ key: "p", metaKey: true }, true), "workbench.action.quickOpen");
   assert.equal(commandForKey({ key: "P", metaKey: true, shiftKey: true }, true), "workbench.action.showCommands");
