@@ -7,7 +7,7 @@ import {
   ctx, workspace, active, setActive, changedAt, git, findWorkspaceFile, folderRoots, loadWorkspace, rootFor,
   baseName, editWorkspaceFile, writeText, repoTop, gitStatus,
 } from "./ws.js";
-import { newWorkspace, stringifyWorkspace, workspaceName, parentOf } from "./ws-core.js";
+import { newWorkspace, stringifyWorkspace, workspaceName, parentOf, uniqueRecent, recentKey, recentDetail } from "./ws-core.js";
 import { parseStatus } from "./git-core.js";
 import { askConfirm, confirmMethods, runAction } from "./actions.js";
 import {
@@ -183,7 +183,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   /** @returns {any[]} */
   loadRecent() {
     try {
-      return JSON.parse(localStorage.getItem(HerdrVscodeWorkspace.KEY_RECENT) ?? "[]");
+      return uniqueRecent(JSON.parse(localStorage.getItem(HerdrVscodeWorkspace.KEY_RECENT) ?? "[]"));
     } catch {
       return [];
     }
@@ -342,10 +342,9 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   }
 
   remember(/** @type {any} */ ws) {
-    const key = HerdrVscodeWorkspace.workspaceKey(ws);
     const entry = { file: ws.file ?? null, dir: ws.file ? null : ws.dir, name: ws.name };
     /** @type {any[]} */
-    const others = this.recent.filter((/** @type {any} */ recent) => HerdrVscodeWorkspace.workspaceKey(recent) !== key);
+    const others = this.recent.filter((/** @type {any} */ recent) => recentKey(recent) !== recentKey(entry));
     this.recent = [entry, ...others].slice(0, HerdrVscodeWorkspace.RECENT);
     localStorage.setItem(HerdrVscodeWorkspace.KEY_RECENT, JSON.stringify(this.recent));
     setShared(HerdrVscodeWorkspace.SHARED_RECENT, this.recent);
@@ -1147,7 +1146,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     const location = recent.file ?? recent.dir;
     return h_flex().id(`rc-${location}`).h(24).px(8).gap(6).items_center().rounded(6).cursor_pointer().hover((style) => style.bg(t.hover))
       .text_size(TEXT.small).tooltip(location).on_click(() => post({ cmd: "open", file: recent.file, dir: recent.dir }))
-      .child(Icon("history", 12).text_color(t.dim)).child(div().truncate().child(recent.name));
+      .child(Icon("history", 12).text_color(t.dim)).child(div().flex_1().min_w(0).truncate().child(recent.name))
+      .child(div().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(recentDetail(recent)));
   }
 
   noWorkspace(/** @type {any} */ t) {

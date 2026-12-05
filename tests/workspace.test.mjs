@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { relativePath, folderEntry, editFolders, stringifyWorkspace, newWorkspace, rootsFromWorkspace } from "../shared/ws-core.js";
+import { relativePath, folderEntry, editFolders, stringifyWorkspace, newWorkspace, rootsFromWorkspace, uniqueRecent, recentKey, recentDetail } from "../shared/ws-core.js";
 import { accessibleDiffText, conflictChoice, mergeProblemChecks } from "../shared/explorer-core.js";
 import { recoverableBuffer, recoveryFile } from "../shared/buffer-recovery-core.js";
 import { markdownDiffFor, markdownDiffVersions } from "../shared/markdown-diff-core.js";
@@ -84,4 +84,15 @@ test("buffer recovery retains dirty buffers until they are saved or discarded", 
   assert.deepEqual(recoverableBuffer(record, "other"), { ...record, diskChanged: true });
   assert.equal(recoverableBuffer(record, "mine"), null);
   assert.match(recoveryFile("/r/a.js"), /a\.js/);
+});
+
+test("recent folders: one row per full path, the parent path tells same-named folders apart", () => {
+  const rows = uniqueRecent([
+    { name: "qa", file: null, dir: "/a/qa" },
+    { name: "qa", file: null, dir: "/a/qa/" },
+    { name: "qa", file: null, dir: "/b/qa" },
+    { name: "app", file: "/a/app.code-workspace", dir: null },
+  ]);
+  assert.deepEqual(rows.map(recentKey), ["/a/qa", "/b/qa", "/a/app.code-workspace"]);
+  assert.deepEqual(rows.map(recentDetail), ["/a", "/b", "/a"]);
 });

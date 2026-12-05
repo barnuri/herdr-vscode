@@ -12,6 +12,26 @@ export const parentOf = (path) => {
   return slash <= 0 ? "/" : trimmed.slice(0, slash);
 };
 
+// A recent entry's full path (workspace file, else folder), without a trailing slash: the dedupe key.
+/** @param {any} entry @returns {string} */
+export const recentKey = (entry) => String(entry?.file ?? entry?.dir ?? "").replace(/\/+$/, "");
+// One entry per full path, first occurrence wins. Entries without a path are dropped.
+/** @param {any[]} entries @returns {any[]} */
+export function uniqueRecent(entries) {
+  const seen = new Set();
+  return entries.filter((entry) => {
+    const key = recentKey(entry);
+    if (!key || seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+// The parent path shown under a recent row, so same-named folders differ.
+/** @param {any} entry @returns {string} */
+export const recentDetail = (entry) => parentOf(recentKey(entry));
+
 // An absolute path with "." and ".." folded away. `rel` may itself be absolute.
 /** @param {unknown} base @param {unknown} rel @returns {string} */
 export function resolvePath(base, rel) {
