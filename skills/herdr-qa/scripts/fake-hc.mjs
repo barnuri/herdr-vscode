@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // fake-hc.mjs: a stand-in for `hc` (Herdr Core) for the web QA sandbox. State is one JSON file ($QA_HC_STATE).
-// Supports what the web server calls: ls --json, run --bg --json, read, send, keys, kill, put.
+// Supports what the web server calls: ls --json, run --bg --json, read, send, keys, kill, put, attach (interactive echo).
 // `send` runs nothing: it echoes `echo X` lines as a shell would. Any other command fails with exit 1.
 // Seed and clear rows for the Running cases: fake-hc.mjs --qa seed|clear
 import fs from "node:fs";
@@ -53,6 +53,26 @@ if (command === "--qa") {
 } else if (command === "keys" || command === "put") {
   find(rest[0]);
   out({ ok: true });
+} else if (command === "attach") {
+  // Interactive stand-in for `hc attach`: shows the screen, echoes typed characters, runs `echo X` lines on Enter.
+  const terminal = find(rest[0]);
+  process.stdout.write(terminal.screen.replace(/\n/gu, "\r\n"));
+  let line = "";
+  process.stdin.setRawMode?.(true);
+  process.stdin.on("data", (chunk) => {
+    for (const char of chunk.toString()) {
+      if (char === "\r" || char === "\n") {
+        const echoed = /^echo\s+(.*)$/u.exec(line)?.[1]?.replace(/^(["'])(.*)\1$/u, "$2");
+        process.stdout.write(`\r\n${echoed === undefined ? "" : `${echoed}\r\n`}$ `);
+        line = "";
+      } else if (char === "\u0003") {
+        process.exit(0);
+      } else {
+        line += char;
+        process.stdout.write(char);
+      }
+    }
+  });
 } else if (command === "kill") {
   find(rest[0]);
   state.terminals = state.terminals.filter((terminal) => terminal.address !== rest[0]);

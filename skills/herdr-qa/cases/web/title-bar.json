@@ -44,7 +44,7 @@
     },
     {
       "id": "web-tb-03",
-      "title": "Title bar search box opens the Search view",
+      "title": "Title bar search box opens Quick Open",
       "tag": "full",
       "setup": [
         "scripts/web-do.sh view explorer"
@@ -52,10 +52,10 @@
       "steps": [
         "scripts/web-do.sh click '#editor-titlebar .titlebar-search'",
         "sleep 1",
-        "scripts/web-do.sh text '#sidebar-title' web-tb-03"
+        "scripts/web-do.sh text '#quick-open-overlay' web-tb-03"
       ],
-      "expect": "The sidebar shows the Search view.",
-      "judge": "pass if web-tb-03.txt contains 'search' in any case, else fail",
+      "expect": "The Quick Open overlay opens (as in the native app).",
+      "judge": "pass if web-tb-03.txt is not empty and the screenshot shows the Quick Open input, else fail",
       "cleanup": [
         "scripts/web-do.sh view explorer"
       ]
