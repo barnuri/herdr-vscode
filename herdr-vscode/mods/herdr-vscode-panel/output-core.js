@@ -35,6 +35,13 @@ export function channelLines(text, channel, max = OUTPUT_MAX_LINES) {
  */
 export const followIndex = (lineCount) => Math.max(0, lineCount - 1);
 
+/**
+ * Follow mode moves the view to the newest line only when the shown log changed (a new channel, a new last line
+ * or a new line count). A render caused by the mouse wheel does not change it, so scrolling up is not undone.
+ * @param {string} channel @param {string[]} lines
+ */
+export const followKey = (channel, lines) => `${channel}|${lines.length}|${lines.at(-1) ?? ""}`;
+
 /** A repo changed (bump) after the Output log was last read: read the log again now. @param {number} changedAt @param {number} readAt */
 export const outputRefreshDue = (changedAt, readAt) => changedAt > readAt;
 

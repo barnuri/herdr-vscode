@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isGitLine, channelLines, followIndex, linesAfterClear, outputPath, outputRefreshDue, OUTPUT_CHANNELS } from "../shared/output-core.js";
+import { isGitLine, channelLines, followIndex, followKey, linesAfterClear, outputPath, outputRefreshDue, OUTPUT_CHANNELS } from "../shared/output-core.js";
 import { markdownAnchor } from "../shared/text-core.js";
 
 const LOG = [
@@ -58,4 +58,13 @@ test("followIndex: Following scrolls to the newest line (last child index), neve
   assert.equal(followIndex(1), 0);
   assert.equal(followIndex(0), 0);
   assert.equal(Number.isFinite(followIndex(500)), true);
+});
+
+test("followKey changes only when the shown log changes, so a wheel scroll render does not re-follow", () => {
+  const lines = ["a", "b", "c"];
+  assert.equal(followKey("git", lines), followKey("git", [...lines]));
+  assert.notEqual(followKey("git", lines), followKey("git", [...lines, "d"]));
+  assert.notEqual(followKey("git", lines), followKey("git", ["a", "b", "x"]));
+  assert.notEqual(followKey("git", lines), followKey("log", lines));
+  assert.equal(followKey("git", []), "git|0|");
 });

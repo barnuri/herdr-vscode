@@ -116,17 +116,22 @@
         "scripts/app-space.sh show",
         "scripts/app-key.sh escape",
         "scripts/app-output-log.sh check",
+        "scripts/app-panel-size.sh grow 520",
         "scripts/app-shot.sh panel-before"
       ],
       "steps": [
         "scripts/app-click.sh label Output last",
-        "scripts/app-click.sh scroll 860 500 -5",
-        "sleep 0.5",
+        "sleep 3",
+        "scripts/app-shot.sh app-out-06-before",
+        "Read X Y off app-out-06-before.png: the middle of the log rows, well inside the panel (the rows start under the Git / Log tabs). Use the same X Y below. A point above the panel scrolls the editor and moves nothing",
+        "scripts/app-click.sh scroll X Y -10",
+        "sleep 1",
         "scripts/app-shot.sh app-out-06"
       ],
-      "expect": "The fixture log (80 lines, more than one screen) scrolls up: older fixture lines come into view. Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
-      "judge": "pass if the text moved to older fixture lines, else fail",
+      "expect": "The fixture log (80 lines, more than one screen) scrolls up. In -before the last row is fixture line 80 (the view follows the tail). In the final shot the rows are older: the top line number dropped by about 20 (10 lines per scroll step of -5 in a 520 px panel). Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
+      "judge": "pass if the line numbers in the final shot are lower than in -before (older fixture lines are in view), else fail. If both shots show the same rows, check that X Y lies inside the rows area of the panel in -before before you record fail: a point outside the panel is blocked, not fail. The 'Following' label stays on: the view returns to the newest line only when the log text changes",
       "cleanup": [
+        "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"
       ]
     },

@@ -23,7 +23,7 @@ import { askConfirm, confirmMethods } from "./actions.js";
 import { TEXT, Icon, ConfirmView, FileIcon, RootIcon, codeFont, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import { progress, toast } from "./log.js";
-import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, followIndex, linesAfterClear, outputPath, outputRefreshDue } from "./output-core.js";
+import { OUTPUT_CHANNELS, OUTPUT_MAX_LINES, channelLines, followIndex, followKey, linesAfterClear, outputPath, outputRefreshDue } from "./output-core.js";
 import { PollPacer } from "./poll-core.js";
 import { featureEnabled, livePoll, loadSettings, settingsLoaded, getSetting, pollInterval, setSetting, terminalsInPanel } from "./settings.js";
 import { blockedOwnerRegistration } from "./blocked-features.js";
@@ -349,6 +349,7 @@ export default class HerdrVscodePanel extends View {
     if (view === HerdrVscodePanel.OUTPUT) {
       this.outputChannel = getSetting("panel", "outputChannel", "git");
       this.outputFollow = true;
+      this.outputFollowKey = null;
       this.outputClearedAt = null;
       this.outputScroller = ScrollHandle.new();
       if (featureEnabled("output")) {
@@ -1488,6 +1489,7 @@ export default class HerdrVscodePanel extends View {
       .child(div().id("vo-follow").px(6).cursor_pointer().text_color(this.outputFollow ? /** @type {any} */ (t.foreground) : /** @type {any} */ (t.dim)).hover((style) => style.text_color(/** @type {any} */ (t.foreground)))
         .on_click((_e, cx) => {
           this.outputFollow = !this.outputFollow;
+          this.outputFollowKey = null;
           cx.notify();
         })
         .child(this.outputFollow ? "Following" : "Follow"))
@@ -1499,8 +1501,13 @@ export default class HerdrVscodePanel extends View {
       return body.child(div().p(12).text_color(/** @type {any} */ (t.dim)).child(this.outputText === undefined ? "Reading the log…" : "Nothing logged in this channel yet."));
     }
     if (this.outputFollow) {
-      // Each render (open, Follow click, new log text) moves to the newest line; the request runs after layout.
-      this.outputScroller?.scroll_to_item(followIndex(lines.length));
+      // Open, a Follow click and new log text move to the newest line; the request runs after layout.
+      // A render caused by the mouse wheel does not: the key is unchanged, so scrolling up stays where it is.
+      const key = followKey(this.outputChannel ?? "git", lines);
+      if (key !== this.outputFollowKey) {
+        this.outputFollowKey = key;
+        this.outputScroller?.scroll_to_item(followIndex(lines.length));
+      }
     }
     return body.child(v_flex().id("vo-rows").flex_1().min_h(0).px(8).py(4).overflow_y_scrollbar().track_scroll(this.outputScroller)
       .children(lines.map((line, index) => div().id(`vo-${index}`).flex_none().whitespace_nowrap().text_color(/\bERROR\b/.test(line) ? /** @type {any} */ (t.ansi1 ?? t.foreground) : /** @type {any} */ (t.muted)).child(line))));
