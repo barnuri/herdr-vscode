@@ -13,3 +13,15 @@ test("port filters accept all, exact ports, ranges and process fragments", () =>
   assert.equal(portVisible(["node"], port), false);
   assert.equal(portVisible(["", null], port), true);
 });
+
+test("ports poll options cap the backoff at 5 s and never below the base", async () => {
+  const { portsPollOptions } = await import("../shared/ports-core.js");
+  const { PollPacer } = await import("../shared/poll-core.js");
+  assert.deepEqual(portsPollOptions(3000), { baseMs: 3000, maxMs: 5000 });
+  assert.deepEqual(portsPollOptions(60000), { baseMs: 60000, maxMs: 60000 });
+  const pacer = new PollPacer(portsPollOptions(3000));
+  for (let i = 0; i < 20; i++) {
+    pacer.note({ changed: false, tookMs: 100 });
+  }
+  assert.equal(pacer.nextMs(), 5000);
+});

@@ -6,7 +6,7 @@ import { ctx, baseName, workspace, rootFor, setActive, repoTop, pruneShared, cha
 import { findProject, pmOf, runningTasks } from "./scripts.js";
 import { taskProblems } from "./tasksjson-core.js";
 import { isJsonFile, jsonDiagnostics, mergeDiagnostics } from "./json-problems-core.js";
-import { portVisible } from "./ports-core.js";
+import { portVisible, portsPollOptions } from "./ports-core.js";
 import { sshForward } from "./parity-workarounds.js";
 import { filterProblems, problemLayout } from "./problem-filter-core.js";
 import { testingMethods } from "./testing.js";
@@ -69,7 +69,6 @@ export default class HerdrVscodePanel extends View {
   static SIZE = 260;
   static MAXIMIZED_WEIGHT = 20;
   static PORTS_POLL_MS = 3000;
-  static PORTS_POLL_MAX_MS = 30000;
   static PROBLEMS_REDRAW_MS = 1500;
   static TIDY_MS = 1000;
   static LIST_REDRAW_MS = 1000;
@@ -340,8 +339,7 @@ export default class HerdrVscodePanel extends View {
     }
     if (view === HerdrVscodePanel.PORTS) {
       this.cwds = new Map();
-      this.portsPacer = new PollPacer({ baseMs: HerdrVscodePanel.PORTS_POLL_MS, maxMs: HerdrVscodePanel.PORTS_POLL_MAX_MS });
-      this.portsPacer.baseMs = pollInterval("portsMs", HerdrVscodePanel.PORTS_POLL_MS, 500);
+      this.portsPacer = new PollPacer(portsPollOptions(pollInterval("portsMs", HerdrVscodePanel.PORTS_POLL_MS, 500)));
       if (this.portBadgeVisible() && featureEnabled("ports")) {
         this.loadPorts(cx, () => this.schedulePorts(cx));
       } else {

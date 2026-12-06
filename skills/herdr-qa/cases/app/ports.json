@@ -85,7 +85,7 @@
         "scripts/fixture-port.sh start",
         "scripts/fixture-port.sh port",
         "scripts/app-click.sh label Ports last",
-        "sleep 4",
+        "sleep 8",
         "Read the middle of the Ports rows X Y off app-prt-03-top.png, then use the same X Y for each scroll below",
         "scripts/app-shot.sh app-prt-03-top",
         "scripts/app-click.sh scroll X Y 30",
@@ -98,7 +98,7 @@
         "sleep 0.8",
         "scripts/app-shot.sh app-prt-03"
       ],
-      "expect": "The new port that `fixture-port.sh port` printed shows within 4 s (process node). The run owns the listener: nothing is typed into a terminal.",
+      "expect": "The new port that `fixture-port.sh port` printed shows within 8 s (the Ports list refreshes every 3 to 5 s) (process node). The run owns the listener: nothing is typed into a terminal.",
       "judge": "pass if the new port shows, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
       "cleanup": [
         "scripts/app-panel-size.sh restore",
@@ -119,7 +119,7 @@
       "steps": [
         "scripts/fixture-port.sh port",
         "scripts/app-click.sh label Ports last",
-        "sleep 4",
+        "sleep 8",
         "Read the middle of the Ports rows X Y off app-prt-04-before-top.png, then use the same X Y for each scroll below",
         "scripts/app-shot.sh app-prt-04-before-top",
         "scripts/app-click.sh scroll X Y 30",
@@ -132,7 +132,7 @@
         "sleep 0.8",
         "scripts/app-shot.sh app-prt-04-before",
         "scripts/fixture-port.sh stop",
-        "sleep 4",
+        "sleep 8",
         "scripts/app-click.sh scroll X Y -90  # back to the top, same X Y",
         "sleep 0.8",
         "scripts/app-shot.sh app-prt-04-top-after",
