@@ -67,6 +67,7 @@ If the runbook cannot set up safely, record each ID from `todo` as `blocked` wit
 5. Run `node scripts/qa.mjs report`. Check it prints both report paths.
 6. Run `node scripts/qa.mjs diff /absolute/old/bugs.json "$QA_OUT/bugs.json"`. Check fixed, still open, new and not rechecked counts.
    A bug in the old file with `status` `blocked_api`, `accepted` or `fixed_unit_tested` and a `status_reason` is listed only under `accepted (not counted)`, never as still open or not rechecked, even when its case fails.
+   A bug in the new file with a new fingerprint on a case of such an old bug is also listed under `accepted (not counted)` with the note `same case as <old id>`, not under `new`.
 7. Follow the surface runbook's **Clean up**. Keep the run output.
 
 Slices: `recheck OLD --cases id1,id2` runs only those cases (an unknown or unlisted id is refused). Run one slice at a time, report each,

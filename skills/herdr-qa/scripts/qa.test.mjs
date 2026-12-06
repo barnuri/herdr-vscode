@@ -160,6 +160,21 @@ test("diff lists accepted bugs under their own heading and never counts them", (
   assert.match(diff, /accepted \(not counted\): 3\n {2}A \[blocked_api\] no drop event\n {2}B \[accepted\] needs undo stack\n {2}C \[fixed_unit_tested\] unit tested/u);
 });
 
+test("diff lists a new bug on an accepted old bug's case under accepted, not new", () => {
+  const { tmp, run } = fixture();
+  const bug = (id, caseId, extra = {}) => ({ id, severity: "low", surface: "selftest", case_id: caseId, case_ids: [caseId], title: `bug ${id}`, fingerprint: `fp-${id}`, ...extra });
+  const old = path.join(tmp, "old.json");
+  const next = path.join(tmp, "new.json");
+  fs.writeFileSync(old, JSON.stringify({ surface: "selftest", bugs: [
+    bug("X-9", "case-a", { status: "accepted", status_reason: "needs undo stack" }),
+    bug("O-1", "case-b", { status: "open" }),
+  ] }));
+  fs.writeFileSync(next, JSON.stringify({ surface: "selftest", passed_cases: [], bugs: [bug("BUG-021", "case-a"), bug("BUG-022", "case-b"), bug("BUG-023", "case-c")] }));
+  const diff = run(["diff", old, next]);
+  assert.match(diff, /new: 2\n {2}BUG-022 .*\n {2}BUG-023 /u);
+  assert.match(diff, /accepted \(not counted\): 2\n {2}X-9 \[accepted\] needs undo stack\n {2}BUG-021 \[accepted\] same case as X-9: bug BUG-021/u);
+});
+
 test("recheck --cases keeps a slice and refuses unknown or unlisted ids", () => {
   const { out, tmp, run, start, fail } = fixture();
   start();

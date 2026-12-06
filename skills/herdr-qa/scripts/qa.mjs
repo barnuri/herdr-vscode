@@ -587,7 +587,17 @@ function cmdDiff(args) {
       unchecked.push(bug);
     }
   }
-  const added = newer.bugs.filter((bug) => !oldPrints.has(bug.fingerprint));
+  // A new fingerprint on a case that an old accepted bug already covers is the same defect: list it as accepted.
+  const acceptedOld = older.bugs.filter((bug) => ACCEPTED_STATUSES.includes(bug.status) && typeof bug.status_reason === "string" && bug.status_reason);
+  const added = [];
+  const acceptedNew = [];
+  for (const bug of newer.bugs) {
+    if (oldPrints.has(bug.fingerprint)) continue;
+    const ids = new Set([bug.case_id, ...(bug.case_ids || [])]);
+    const same = acceptedOld.find((old) => (old.case_ids || []).some((id) => ids.has(id)));
+    if (same) acceptedNew.push({ bug, same });
+    else added.push(bug);
+  }
   const line = (bug) => `  ${bug.id} [${bug.severity}] ${bug.case_id}: ${bug.title}`;
   console.log(`fixed: ${fixed.length}`);
   fixed.forEach((bug) => console.log(line(bug)));
@@ -597,8 +607,9 @@ function cmdDiff(args) {
   added.forEach((bug) => console.log(line(bug)));
   console.log(`not rechecked (case blocked or not run): ${unchecked.length}`);
   unchecked.forEach((bug) => console.log(line(bug)));
-  console.log(`accepted (not counted): ${accepted.length}`);
+  console.log(`accepted (not counted): ${accepted.length + acceptedNew.length}`);
   accepted.forEach((bug) => console.log(`  ${bug.id} [${bug.status}] ${bug.status_reason}`));
+  acceptedNew.forEach(({ bug, same }) => console.log(`  ${bug.id} [${same.status}] same case as ${same.id}: ${bug.title}`));
   return { fixed, open, added, unchecked, accepted };
 }
 

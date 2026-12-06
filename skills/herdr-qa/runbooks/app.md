@@ -98,11 +98,14 @@ Typed text reaches a terminal only when the terminal has focus. The user's saved
 
 Complete this procedure whenever a case calls `app-workspace.sh open` or `close`.
 
-1. Open `$QA_OUT/evidence/workspace-action.png`. Check the Explorer header. If the requested state is already present, finish the action. Stop if it shows another workspace.
+1. Open `$QA_OUT/evidence/workspace-action.png`. Check the Explorer header. Never accept the name `qa (Workspace)` as proof: every run's workspace has that name and an earlier run can leave one open with its fixture deleted. Run `scripts/app-workspace.sh verify`.
+   - `OK`: the open workspace is this run's, or none is open. If the requested state is already present, finish the action.
+   - `FAIL stale workspace open: PATH`: it is another run's workspace. Run the `close` steps (4 and 5) on it first, then `scripts/app-workspace.sh verify` again and check `OK`. Then do the requested action. If it still fails after one retry, record `blocked`.
+   - Any other workspace in the Explorer header (not `qa (Workspace)`): stop.
 2. For `open`, click **Open Workspace…**. If it is in the Explorer `…` menu, open the menu and take a new screenshot first. Check `timeout 12 osascript -l JavaScript scripts/app-panel.js count` prints `1`.
 3. For `open`, run `timeout 12 osascript -l JavaScript scripts/app-panel.js choose "$QA_FIXTURE"`. Check it prints `OK chose`. Take a new screenshot and check the title and roots from setup step 7.
 4. For `close`, open the Explorer `…` menu. Take a new screenshot and check it shows **Close Workspace** under the fixture title.
-5. For `close`, click **Close Workspace**. Take a new screenshot and check for **No workspace open**.
+5. For `close`, click **Close Workspace**. Take a new screenshot and check for **No workspace open**. Then run `scripts/app-workspace.sh verify` and check `OK`.
 
 Use `scripts/app-shot.sh NAME` for screenshots. Prefer `scripts/app-click.sh label TEXT [NTH|last] [DX DY]`, which finds text with OCR in the newest shot. Use `scripts/app-click.sh drag label FROM_TEXT TO_TEXT` for text-to-text drags. Use a coordinate only for a visible unnamed control that OCR cannot identify. Inspect the latest shot before that click. If a target is not visible, record `blocked`. Do not guess.
 
@@ -118,7 +121,7 @@ A black screenshot or Accessibility failure is a blocked case, not a product fai
 ## Clean up
 
 1. Cancel the run's open folder panel, if any. Check `app-panel.js count` prints `0`.
-2. Run `scripts/app-workspace.sh close` if the fixture workspace is open. Follow **Workspace actions** and check the title.
+2. Run `scripts/app-workspace.sh close` if a workspace is open. Follow **Workspace actions** and check the screenshot shows **No workspace open**. Then run `scripts/app-workspace.sh verify`. If **No workspace open** is not confirmed (an open workspace in the screenshot, or `verify` prints `FAIL`), record `clean-up failed: workspace still open: PATH` and report it. Do not continue silently.
 3. Run `scripts/app-space.sh close`. Check it prints `OK space … closed, restored …, shown …`. It closes only the run's space, restores the changed settings files, the Output log and the layout theme, and selects the space that was active at `open`.
 4. Run `scripts/fixture-reset.sh --remove`. Check `test ! -e "$QA_FIXTURE"`. It stops the fixture listener first.
 
