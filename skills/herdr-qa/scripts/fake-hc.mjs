@@ -55,7 +55,7 @@ if (command === "--qa") {
   out({ ok: true });
 } else if (command === "attach") {
   // Interactive stand-in for `hc attach`: shows the screen, echoes typed characters, runs `echo X` lines on Enter.
-  const terminal = find(rest[0]);
+  const terminal = find(rest.filter((arg, i) => !arg.startsWith("--") && rest[i - 1] !== "--history").at(-1));
   process.stdout.write(terminal.screen.replace(/\n/gu, "\r\n"));
   let line = "";
   process.stdin.setRawMode?.(true);
