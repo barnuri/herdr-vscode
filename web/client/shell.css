@@ -6,7 +6,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 body { background: var(--bg); color: var(--fg); display: flex; flex-direction: column; height: calc(var(--vh, 1vh) * 100); min-height: 0; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { background: none; border: 0; color: var(--fg); cursor: pointer; font: inherit; padding: 4px 8px; border-radius: 4px; min-height: 30px; min-width: 24px; }
-button:hover, button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+button:hover { background: var(--hover); }
+button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 .workbench { flex: 1; display: grid; grid-template-columns: 48px auto minmax(0, 1fr); grid-template-rows: 38px minmax(0, 1fr); min-height: 0; position: relative; }
 .editor-titlebar { grid-column: 1 / -1; grid-row: 1; height: 38px; min-width: 0; background: var(--bg); border-bottom: 1px solid var(--border); }
 .activitybar { grid-column: 1; grid-row: 2; width: 48px; background: var(--activity); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
@@ -21,7 +22,7 @@ button:hover, button:focus-visible { background: var(--hover); outline: 2px soli
 .workbench:not(:has(.sidebar:not(.hidden))) .main { grid-column: 2 / -1; }
 .editor { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .tabs { display: flex; height: 35px; background: var(--tab); border-bottom: 1px solid var(--border); }
-.tabs .tab { padding: 0 14px; display: flex; align-items: center; border-right: 1px solid var(--border); color: var(--muted); }
+.tabs .tab { padding: 0 10px 0 12px; display: flex; align-items: center; gap: 6px; border-right: 1px solid var(--border); color: var(--muted); }
 .tabs .tab.active { background: var(--tab-active); color: var(--fg); border-top: 1px solid var(--accent); }
 .tabs.tabs-fit .tab { flex: 0 0 auto; }
 .tabs.tabs-shrink .tab { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -35,6 +36,13 @@ button:hover, button:focus-visible { background: var(--hover); outline: 2px soli
 .editor-groups.split .editor-group + .editor-group { border-left: 1px solid var(--border); }
 .editor-group-bar { display: flex; background: var(--tab); border-bottom: 1px solid var(--border); }
 .editor-group-bar .tabs { flex: 1; min-width: 0; overflow-x: auto; border-bottom: 0; }
+.editor-breadcrumbs { display: flex; align-items: center; gap: 2px; flex: 0 0 24px; height: 24px; min-width: 0; padding: 0 12px; overflow: hidden; background: var(--bg); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.editor-breadcrumbs[hidden] { display: none; }
+.breadcrumb-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 20px; max-width: 220px; padding: 0 3px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.breadcrumb-item:hover { color: var(--fg); }
+.breadcrumb-item:last-child { color: var(--fg); flex-direction: row-reverse; }
+.breadcrumb-item:last-child .file-icon { width: 13px; height: 13px; flex-basis: 13px; }
+.breadcrumb-separator { flex: 0 0 12px; width: 12px; height: 12px; color: var(--dim); }
 .editor-group-actions { display: flex; align-items: center; padding: 0 4px; }
 .editor-group-action { display: flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; background: none; border: 0; color: var(--muted); cursor: pointer; }
 .editor-group-action:hover { color: var(--fg); }
@@ -149,10 +157,10 @@ button:hover, button:focus-visible { background: var(--hover); outline: 2px soli
 .primary-action { align-self: flex-start; min-height: 30px; padding: 0 16px; background: var(--accent); }
 .view-badge { align-self: flex-start; padding: 4px 8px; border-radius: 999px; background: var(--selected); }
 .view-badge.error { color: var(--danger); }
-.empty-shortcuts { margin: auto; display: grid; gap: 8px; width: min(100%, 520px); }
-.empty-shortcut { display: flex; justify-content: space-between; gap: 24px; min-height: 30px; padding: 6px 14px; }
+.empty-shortcuts { margin: auto; display: grid; gap: 2px; width: min(100%, 520px); }
+.empty-shortcut { display: flex; justify-content: space-between; gap: 24px; min-height: 30px; padding: 4px 10px; border-radius: 4px; }
 .empty-label { text-align: left; color: var(--fg); }
-kbd { color: var(--muted); font: inherit; }
+kbd { color: var(--muted); font: inherit; white-space: nowrap; }
 .icons-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; width: 100%; }
 .icon-sample { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 10px; background: color-mix(in srgb, var(--fg) 3%, transparent); border-radius: 6px; overflow: hidden; }
 .icon-sample img { width: 28px; height: 28px; }
@@ -185,6 +193,8 @@ kbd { color: var(--muted); font: inherit; }
   .sidebar-body { padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
   .titlebar-workspace { display: none; }
   .editor-body { padding: 8px; }
+  .editor-breadcrumbs { flex-basis: 44px; height: 44px; padding: 0 8px; overflow-x: auto; }
+  .breadcrumb-item { min-height: 44px; padding: 0 8px; }
   .panel { width: 100%; height: min(42vh, 340px); }
   .terminal-list { width: 100px; }
   .terminal-list li { min-height: 44px; padding: 10px 8px; }
@@ -198,6 +208,8 @@ kbd { color: var(--muted); font: inherit; }
 /* Touch sizes: phone width or a coarse pointer. Desktop keeps the app's sizes above. */
 @media (max-width: 720px), (pointer: coarse) {
   button { min-height: 44px; min-width: 44px; padding: 8px; }
+  .tabs, .tabs.tabs-wrap .tab { height: 44px; }
+  .tabs.tabs-wrap { max-height: 132px; }
   .panel-actions button, .panel-tabs button, .web-panel-tab, .output-channel { min-width: 44px; min-height: 44px; }
   .icon-button, .browser-icon-button, .browser-address button, .editor-group-action { min-width: 44px; min-height: 44px; }
   .browser-toolbar { min-height: 52px; }

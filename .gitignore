@@ -339,3 +339,4 @@ mods/*/ws.js
 # end shared copies
 
 .playwright-cli/
+/logs/

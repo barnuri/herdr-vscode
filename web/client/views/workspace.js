@@ -1,5 +1,5 @@
 import { createWorkspaceVm, settingValue, TABS_KEY } from "/shared/web-views-core.js";
-import { clampIndent, guideMode } from "/shared/tree-core.js";
+import { clampIndent, guideLevels, guideMode, guideX, rowPadding } from "/shared/tree-core.js";
 import { UNDO_DROP_KEY, journalPop, journalPush, journalTop, parseTrashMoves, undoDropSteps, undoLabel } from "/shared/fileops-core.js";
 import { deletePlan, movePlan, newEntryPlan, renamePlan, rootHolding, undoRoot } from "/shared/web-rpc-core.js";
 import { fileIcon, icon } from "../icons.js";
@@ -7,29 +7,9 @@ import { fileIcon, icon } from "../icons.js";
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const parentOf = (path) => path.slice(0, path.lastIndexOf("/"));
 
-// Row padding and guide position follow explorer.indent (--indent, set on the view); explorer.indentGuides
-// is the data-guides attribute. views.css is shared with other views, so the rules live here.
-const TREE_STYLE_ID = "workspace-tree-style";
-const TREE_STYLE = `
-.workspace-view .tree-row { padding-left: calc(8px + var(--depth) * var(--indent)); }
-.workspace-view .tree-row::before { left: calc(16px + (var(--depth) - 1) * var(--indent)); }
-.workspace-view[data-guides="none"] .tree-row::before { display: none; }
-.workspace-view[data-guides="onHover"] .tree-row::before { opacity: 0; }
-.workspace-view[data-guides="onHover"] .tree-row:hover::before { opacity: 1; }`;
-
-function ensureTreeStyle() {
-  if (document.getElementById(TREE_STYLE_ID)) {
-    return;
-  }
-  const style = document.createElement("style");
-  style.id = TREE_STYLE_ID;
-  style.textContent = TREE_STYLE;
-  document.head.append(style);
-}
 
 export function mountWorkspace(element, context) {
   const vm = createWorkspaceVm(context.host);
-  ensureTreeStyle();
   element.className = "web-view workspace-view";
   const DRAG_TYPE = "application/x-herdr-path";
   const host = context.host;
@@ -339,7 +319,12 @@ export function mountWorkspace(element, context) {
     for (const root of state.roots) {
       const heading = document.createElement("button");
       heading.className = "workspace-root";
-      heading.textContent = root.name || root.path.split("/").pop();
+      const rootIcon = fileIcon(root.path, { dir: true, open: true });
+      rootIcon.classList.add("workspace-root-icon");
+      const rootLabel = document.createElement("span");
+      rootLabel.className = "workspace-root-label";
+      rootLabel.textContent = root.name || root.path.split("/").pop();
+      heading.append(rootIcon, rootLabel);
       heading.addEventListener("contextmenu", (event) => openMenu(event, { path: root.path, dir: true, root: true }));
       acceptDrops(heading, root.path);
       element.append(heading);
@@ -354,10 +339,21 @@ export function mountWorkspace(element, context) {
       const id = `${root.path}:${childRel}`;
       const expanded = state.expanded.has(id);
       const button = document.createElement("button");
-      button.className = `tree-row${state.selected?.path === `${root.path}/${childRel}` ? " selected" : ""}`;
-      button.style.setProperty("--depth", String(depth));
-      const chevron = entry.dir ? icon(expanded ? "chevron-down" : "chevron-right", { className: "tree-chevron" }) : document.createElement("span");
-      chevron.setAttribute("class", "tree-chevron");
+      const selected = state.selected?.path === `${root.path}/${childRel}`;
+      button.className = `tree-row${selected ? " selected" : ""}`;
+      button.dataset.depth = String(depth);
+      button.style.paddingLeft = `${rowPadding(depth, clampIndent(settingValue(host, "explorer", "indent")))}px`;
+      for (const level of guideLevels(depth)) {
+        const guide = document.createElement("span");
+        guide.className = `tree-guide${selected && level === depth - 1 ? " active" : ""}`;
+        guide.style.left = `${guideX(level, clampIndent(settingValue(host, "explorer", "indent")))}px`;
+        button.append(guide);
+      }
+      const chevron = document.createElement("span");
+      chevron.className = "tree-chevron";
+      if (entry.dir) {
+        chevron.append(icon(expanded ? "chevron-down" : "chevron-right"));
+      }
       const label = document.createElement("span");
       label.className = "tree-label";
       label.textContent = entry.name;

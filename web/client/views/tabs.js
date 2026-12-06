@@ -86,6 +86,8 @@ export function mountTabs(element, context) {
       const dirty = Boolean(state.dirty?.[tab.id]);
       item.className = `tab${tab.id === state.active ? " active" : ""}${dirty ? " dirty" : ""}${tab.pinned ? " pinned" : ""}${tab.preview ? " preview" : ""}`;
       item.setAttribute("role", "tab");
+      item.setAttribute("aria-selected", String(tab.id === state.active));
+      item.tabIndex = tab.id === state.active ? 0 : -1;
       Object.assign(item.style, tabSizeStyle(settings.tabsSizing));
       if (tab.preview) {
         item.style.fontStyle = "italic";
@@ -112,10 +114,13 @@ export function mountTabs(element, context) {
       });
       const select = document.createElement("button");
       select.className = "tab-select";
+      select.tabIndex = -1;
       const label = document.createElement("span");
       label.textContent = tab.title;
       if (tab.rel || tab.path) {
-        select.append(fileIcon(tab.rel || tab.path));
+        const file = fileIcon(tab.rel || tab.path);
+        file.classList.add("tab-file-icon");
+        select.append(file);
       }
       select.append(label);
       if (tab.pinned) {
@@ -135,13 +140,19 @@ export function mountTabs(element, context) {
       }
       select.title = tab.rel || tab.path;
       select.addEventListener("dblclick", () => context.tabs.keepOpen(tab.id));
+      item.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          select.click();
+        }
+      });
       select.addEventListener("click", () => {
         context.tabs.activate(tab.id);
         context.openFile(tab);
       });
       const close = document.createElement("button");
       close.className = "tab-close";
-      close.append(icon("close"));
+      close.append(icon("x", { size: 12 }));
       close.title = `Close ${tab.title}`;
       close.setAttribute("aria-label", `Close ${tab.title}`);
       close.addEventListener("click", (event) => {

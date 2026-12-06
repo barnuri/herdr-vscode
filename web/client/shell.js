@@ -445,6 +445,32 @@ async function renderPanel() {
 
 const activeTabOf = (index) => editorGroups.groups[index].state.tabs.find((entry) => entry.id === editorGroups.groups[index].state.active) ?? null;
 
+function renderBreadcrumbs(group, tab) {
+  let breadcrumbs = group.el.querySelector(".editor-breadcrumbs");
+  if (!breadcrumbs) {
+    breadcrumbs = createElement("div", "editor-breadcrumbs");
+    breadcrumbs.setAttribute("aria-label", "Breadcrumbs");
+    const body = group.bodyEl;
+    body.before(breadcrumbs);
+  }
+  breadcrumbs.replaceChildren();
+  breadcrumbs.hidden = !tab || !(tab.rel || tab.path);
+  if (breadcrumbs.hidden) return;
+  const parts = String(tab.rel || tab.path).split("/").filter(Boolean);
+  const root = tab.root?.name || currentRoot()?.name;
+  if (root) parts.unshift(root);
+  parts.forEach((part, index) => {
+    if (index) breadcrumbs.append(icon("chevron-right", { size: 12, className: "breadcrumb-separator" }));
+    const crumb = createElement(index === parts.length - 1 ? "span" : "button", "breadcrumb-item", part);
+    if (index === parts.length - 1) crumb.append(fileIcon(part));
+    else {
+      crumb.title = `Show ${part} in Explorer`;
+      crumb.addEventListener("click", () => commands["workbench.view.explorer"]());
+    }
+    breadcrumbs.append(crumb);
+  });
+}
+
 async function renderGroup(index, tab = activeTabOf(index)) {
   const group = groupViews[index];
   const version = ++group.version;
@@ -453,8 +479,10 @@ async function renderGroup(index, tab = activeTabOf(index)) {
   if (index >= editorGroups.state.count) {
     group.tabsEl.replaceChildren();
     group.bodyEl.replaceChildren();
+    group.el.querySelector(".editor-breadcrumbs")?.remove();
     return;
   }
+  renderBreadcrumbs(group, tab);
   // The group's own tabs vm and files object: the views of this group never see the other group's tab.
   const own = { tabs: editorGroups.groups[index], files: group.files };
   group.tabsEl.replaceChildren();
