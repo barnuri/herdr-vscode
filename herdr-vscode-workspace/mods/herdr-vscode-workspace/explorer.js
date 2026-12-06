@@ -9,7 +9,7 @@ import { withTreeIndent, twistieSlot, treePadding } from "./tree-ui.js";
 import { activeGuideLevel, cachedExcludeMatcher, excludedPath, indexedSiblings, sortTreeEntries, visibleTreeEntries, treeKeyAction, compactChain, problemMarks, treePathDrag, treeTransferPath } from "./tree-core.js";
 import { selectClick, dropPlan, UNDO_DROP_KEY, journalTop } from "./fileops-core.js";
 import { FIND_FILES_SCRIPT, parseFindFiles } from "./quickopen-core.js";
-import { mergeProblemChecks } from "./explorer-core.js";
+import { mergeProblemChecks, restoreOpenKeys } from "./explorer-core.js";
 
 const ROW = 22;
 const MAX_ROWS = 2500;
@@ -319,16 +319,7 @@ export const explorerMethods = {
 
   /** @this {any} */
   restoreOpen() {
-    const saved = localStorage.getItem(this.openStateKey());
-    try {
-      this.open = new Set(JSON.parse(saved ?? "[]"));
-    } catch {
-      this.open = new Set();
-    }
-    const roots = this.ws?.roots ?? [];
-    if (roots.length === 1) {
-      this.open.add(entryKey(roots[0].path, ""));
-    }
+    this.open = restoreOpenKeys(localStorage.getItem(this.openStateKey()), this.ws?.roots ?? []);
   },
 
   /** @this {any} */

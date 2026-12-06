@@ -180,7 +180,7 @@
         "scripts/app-shot.sh app-scm-09-scm"
       ],
       "expect": "The untracked.txt row shows U in Explorer and U in Source Control.",
-      "judge": "pass if both shots show U beside untracked.txt, else fail",
+      "judge": "Pass if each shot shows a visible untracked.txt row with U at the right of that same row. The Source Control row is in Changes, not a separate Untracked section.",
       "cleanup": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
