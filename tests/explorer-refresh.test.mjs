@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { restoreOpenKeys } from "../shared/explorer-core.js";
 
 // Refresh must only re-read folders the user has open. A forced reveal of the active file adds
 // its ancestor folders (including the root "") to the open set, so a collapsed root re-expands.
@@ -18,4 +19,14 @@ test("Refresh does not force-reveal the active file, so collapsed roots stay col
 test("followActiveFile reveals only when the active file changed", () => {
   assert.doesNotMatch(reveal, /followActiveFile\(cx,\s*force\s*=\s*false\)/);
   assert.match(reveal, /followActiveFile\(cx\) \{/);
+});
+
+test("restoring open folders preserves an explicitly collapsed sole root", () => {
+  const roots = [{ path: "/workspace/one" }];
+  assert.deepEqual([...restoreOpenKeys("[]", roots)], []);
+  assert.deepEqual([...restoreOpenKeys(null, roots)], ["/workspace/one\0"]);
+});
+
+test("invalid saved open folders fall back to a sole root", () => {
+  assert.deepEqual([...restoreOpenKeys("not-json", [{ path: "/workspace/one" }])], ["/workspace/one\0"]);
 });

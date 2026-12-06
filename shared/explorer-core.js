@@ -1,3 +1,18 @@
+/** @param {string|null} saved @param {Array<{path: string}>} roots @returns {Set<string>} */
+export function restoreOpenKeys(saved, roots) {
+  if (saved !== null) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.every((key) => typeof key === "string")) {
+        return new Set(parsed);
+      }
+    } catch {
+      // Invalid local state falls back to the initial tree state.
+    }
+  }
+  return new Set(roots.length === 1 ? [`${roots[0].path}\0`] : []);
+}
+
 /** @param {unknown} problems @param {unknown} lsp */
 export function mergeProblemChecks(problems, lsp) {
   const checks = problems && typeof problems === "object" ? /** @type {Record<string, any>} */ (problems) : {};
