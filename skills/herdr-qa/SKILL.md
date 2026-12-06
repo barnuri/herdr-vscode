@@ -66,6 +66,7 @@ If the runbook cannot set up safely, record each ID from `todo` as `blocked` wit
 4. Follow **Run cases**. Check `todo` lists zero cases.
 5. Run `node scripts/qa.mjs report`. Check it prints both report paths.
 6. Run `node scripts/qa.mjs diff /absolute/old/bugs.json "$QA_OUT/bugs.json"`. Check fixed, still open, new and not rechecked counts.
+   A bug in the old file with `status` `blocked_api`, `accepted` or `fixed_unit_tested` and a `status_reason` is listed only under `accepted (not counted)`, never as still open or not rechecked, even when its case fails.
 7. Follow the surface runbook's **Clean up**. Keep the run output.
 
 If `recheck` refuses a retired case ID, keep the old report intact. Start a new run on the same surface and record the replacement case if one exists. Do not call the old defect fixed from that result alone.

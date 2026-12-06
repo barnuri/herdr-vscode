@@ -140,6 +140,26 @@ test("a duplicate case left blocked prevents a false fixed verdict", () => {
   assert.match(diff, /not rechecked .*: 1/u);
 });
 
+test("diff lists accepted bugs under their own heading and never counts them", () => {
+  const { tmp, run } = fixture();
+  const bug = (id, extra = {}) => ({ id, severity: "low", surface: "selftest", case_id: `c-${id}`, case_ids: [`c-${id}`], title: `bug ${id}`, fingerprint: `fp-${id}`, ...extra });
+  const old = path.join(tmp, "old.json");
+  const next = path.join(tmp, "new.json");
+  fs.writeFileSync(old, JSON.stringify({ surface: "selftest", bugs: [
+    bug("A", { status: "blocked_api", status_reason: "no drop event" }),
+    bug("B", { status: "accepted", status_reason: "needs undo stack" }),
+    bug("C", { status: "fixed_unit_tested", status_reason: "unit tested" }),
+    bug("D", { status: "accepted" }),
+    bug("E", { status: "open", status_reason: "ignored" }),
+  ] }));
+  // A fails again, B is not run (blocked), C is not run, D and E fail again.
+  fs.writeFileSync(next, JSON.stringify({ surface: "selftest", passed_cases: [], bugs: [bug("A"), bug("D"), bug("E")] }));
+  const diff = run(["diff", old, next]);
+  assert.match(diff, /still open: 2\n {2}D .*\n {2}E /u);
+  assert.match(diff, /not rechecked .*: 0\n/u);
+  assert.match(diff, /accepted \(not counted\): 3\n {2}A \[blocked_api\] no drop event\n {2}B \[accepted\] needs undo stack\n {2}C \[fixed_unit_tested\] unit tested/u);
+});
+
 test("empty-editor setup closes tabs with a selector that matches one element", () => {
   const cases = JSON.parse(fs.readFileSync(path.join(skill, "cases", "web", "empty-editor.json"), "utf8")).cases;
   for (const testCase of cases.filter((item) => item.id === "web-emp-01" || item.id === "web-emp-02")) {

@@ -33,7 +33,7 @@ const HELP = `usage: node qa.mjs <command>
          X-<area>-<n> ids (exploration, no case file) need --title "..." and no show; fail also needs --expected and --steps
   todo                                               print the cases in this session not recorded yet
   report                                             write bugs.json and bugs.md, print a 5-line summary
-  diff OLD.json NEW.json                             list fixed, still open, new and not rechecked bugs
+  diff OLD.json NEW.json                             list fixed, still open, new, not rechecked and accepted bugs
   recheck BUGS.json [--surface web|app] [--by MODEL] [--out DIR]
                                                      start a session with only the cases of those bugs;
                                                      a merged file without a top-level surface needs --surface
@@ -524,6 +524,9 @@ function cmdReport() {
   console.log(`files: ${path.join(dir, "bugs.json")} ${path.join(dir, "bugs.md")}`);
 }
 
+// Statuses in the OLD file that take a bug out of the open count, with a status_reason.
+const ACCEPTED_STATUSES = ["blocked_api", "accepted", "fixed_unit_tested"];
+
 function cmdDiff(args) {
   const [oldFile, newFile] = args.positional;
   if (!oldFile || !newFile) {
@@ -541,8 +544,11 @@ function cmdDiff(args) {
   const fixed = [];
   const open = [];
   const unchecked = [];
+  const accepted = [];
   for (const bug of older.bugs) {
-    if (newPrints.has(bug.fingerprint)) {
+    if (ACCEPTED_STATUSES.includes(bug.status) && typeof bug.status_reason === "string" && bug.status_reason) {
+      accepted.push(bug);
+    } else if (newPrints.has(bug.fingerprint)) {
       open.push(bug);
     } else if (bug.case_ids.every((id) => passed.has(id))) {
       fixed.push(bug);
@@ -560,7 +566,9 @@ function cmdDiff(args) {
   added.forEach((bug) => console.log(line(bug)));
   console.log(`not rechecked (case blocked or not run): ${unchecked.length}`);
   unchecked.forEach((bug) => console.log(line(bug)));
-  return { fixed, open, added, unchecked };
+  console.log(`accepted (not counted): ${accepted.length}`);
+  accepted.forEach((bug) => console.log(`  ${bug.id} [${bug.status}] ${bug.status_reason}`));
+  return { fixed, open, added, unchecked, accepted };
 }
 
 // start --tag smoke|full and --area A narrow the session to those cases.
