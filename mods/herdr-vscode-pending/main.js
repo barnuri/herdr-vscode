@@ -27,6 +27,7 @@ class HerdrVscodePending extends View {
   static SCAN_TIMEOUT_MS = 60000;
   static REFRESH_MS = 300000;
   static REFRESH_MAX_MS = 1800000;
+  static FIRST_SCAN_MS = 200;
   static SHOWN_POLL_MS = 1500;
   static AGO_TICK_MS = 30000;
   static ROW_PX = 24;
@@ -129,9 +130,13 @@ class HerdrVscodePending extends View {
     }
     this.scanPacer = new PollPacer({ baseMs: HerdrVscodePending.REFRESH_MS, maxMs: HerdrVscodePending.REFRESH_MAX_MS });
     this.scanPacer.baseMs = pollInterval("pendingMs", HerdrVscodePending.REFRESH_MS, 10000);
-    if (featureEnabled("pendingRepos")) {
-      this.scan(cx, () => this.scheduleScan(cx));
-    }
+    // The first scan starts from a timer, not from init: a task spawned inside init stalls at its first await
+    // (the view then reads "Scanning ~/code…" until the watchdog restarts the scan about 75 s later).
+    cx.timer.after(HerdrVscodePending.FIRST_SCAN_MS, (/** @type {any} */ cx) => {
+      if (featureEnabled("pendingRepos")) {
+        this.scan(cx, () => this.scheduleScan(cx));
+      }
+    });
     cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (/** @type {any} */ cx) => {
       if (featureEnabled("pendingRepos")) {
         this.dropStaleScan(cx);
