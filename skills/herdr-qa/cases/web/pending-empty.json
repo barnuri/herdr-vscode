@@ -14,8 +14,8 @@
         "scripts/web-do.sh text '#sidebar-body' web-pen-09",
         "scripts/web-shot.sh web-pen-09"
       ],
-      "expect": "No audit script is configured, so no audit ran. The view does not say 'Every repo is committed and pushed'. It shows the no-audit message (the error about pending.auditScript or 'Not scanned yet').",
-      "judge": "blocked if the first setup line exits non-zero: the run was not started with QA_NO_AUDIT=1. Pass if web-pen-09.txt does not contain 'Every repo is committed' (case-insensitive) and shows a no-audit message, else fail.",
+      "expect": "No audit script is configured, so no audit ran. The view does not say 'Every repo is committed and pushed'. Either it shows a no-audit message, or it falls back to the bundled audit script (the intended default) and lists the pending repos.",
+      "judge": "blocked if the first setup line exits non-zero: the run was not started with QA_NO_AUDIT=1. Pass if web-pen-09.txt does not contain 'Every repo is committed' (case-insensitive) and shows either a no-audit message or the pending repos from the bundled audit (e.g. '2 of 3 repos pending'), else fail.",
       "cleanup": []
     }
   ]
