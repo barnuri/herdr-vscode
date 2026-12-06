@@ -111,8 +111,12 @@ function fitTerminal() {
   if (term.cols !== cols || term.rows !== rows) { term.resize(cols, rows); }
 }
 
-const terminalResizeObserver = new ResizeObserver(fitTerminal);
+const terminalResizeObserver = new ResizeObserver(() => {
+  fitTerminal();
+  terminalList.classList.toggle("icon-only", terminalList.clientWidth > 0 && terminalList.clientWidth < 90);
+});
 terminalResizeObserver.observe(terminalElement);
+terminalResizeObserver.observe(terminalList);
 
 const editorGroups = createEditorGroupsVm(host);
 setIconThemeSource(() => host.settings.get("icons", "theme", "vscode-icons"));
@@ -435,8 +439,8 @@ async function renderPanel() {
   panelDispose = await mountView("panel", element("panel-host"), {
     onSelectTerminal: select,
   });
-  terminalElement.hidden = shell.panelView !== "terminal";
-  terminalList.hidden = shell.panelView !== "terminal" || terminals.length < 2;
+  terminalElement.hidden = shell.panelView !== "terminal" || !active;
+  terminalList.hidden = shell.panelView !== "terminal" || terminals.length === 0;
   element("term-new").hidden = shell.panelView !== "terminal";
   element("term-kill").hidden = shell.panelView !== "terminal" || !active;
   element("keyboard-service").hidden = shell.panelView !== "terminal" || !active;
@@ -605,9 +609,24 @@ function mountChat(target) {
 }
 
 function renderTerminalList() {
+  terminalList.setAttribute("role", "tablist");
+  terminalList.setAttribute("aria-label", "Terminals");
+  terminalList.classList.toggle("icon-only", terminalList.clientWidth > 0 && terminalList.clientWidth < 90);
   terminalList.replaceChildren(...terminals.map((terminal) => {
-    const item = createElement("li", terminal.address === active ? "active" : "", `${terminal.name ?? terminal.address}${terminal.cwd ? ` · ${terminal.cwd.split("/").pop()}` : ""}`);
-    item.addEventListener("click", () => select(terminal.address));
+    const selected = terminal.address === active;
+    const item = createElement("li", `terminal-tab${selected ? " active" : ""}`);
+    const button = createElement("button", "terminal-tab-button");
+    button.type = "button";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(selected));
+    button.setAttribute("tabindex", selected ? "0" : "-1");
+    button.title = terminal.cwd ?? terminal.address;
+    button.setAttribute("aria-label", terminal.name ?? terminal.address);
+    const glyph = icon(terminal.program?.icon ? "bot" : "terminal", { size: 14, className: "terminal-tab-icon" });
+    const name = createElement("span", "terminal-tab-name", terminal.name ?? terminal.address);
+    button.append(glyph, name);
+    button.addEventListener("click", () => select(terminal.address));
+    item.append(button);
     return item;
   }));
 }
@@ -734,9 +753,9 @@ window.addEventListener("hashchange", () => {
   const id = routeView();
   if (id) { openView(id, { restore: true }); }
 });
-element("term-new").append(icon("plus"));
-element("term-kill").append(icon("close"));
-element("panel-close").append(icon("chevron-down"));
+element("term-new").append(icon("plus", { size: 14 }));
+element("term-kill").append(icon("trash", { size: 14 }));
+element("panel-close").append(icon("x", { size: 14 }));
 const panel = element("panel");
 const panelResize = createElement("div", "panel-resize-handle");
 panelResize.setAttribute("role", "separator");

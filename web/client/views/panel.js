@@ -9,27 +9,51 @@ let outputCleared = null;
 
 export default async function renderPanel(context) {
   const root = context.el("div", "web-panel-view");
+  const header = context.el("header", "web-panel-header");
   const tabs = context.el("div", "web-panel-tabs");
-  const panelIcons = { problems: "problems", terminal: "terminal", ports: "ports", output: "output" };
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Panel views");
+  const model = await panelModel(context.host);
+  const counts = { problems: model.problems.length, ports: model.ports.length };
   for (const item of PANEL_ITEMS) {
-    const button = context.el("button", `web-panel-tab${context.shell.panelView === item.id ? " active" : ""}`);
-    button.append(icon(panelIcons[item.id]), document.createTextNode(item.title));
+    const selected = context.shell.panelView === item.id;
+    const button = context.el("button", `web-panel-tab${selected ? " active" : ""}`);
+    button.id = `panel-tab-${item.id}`;
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(selected));
+    button.setAttribute("tabindex", selected ? "0" : "-1");
+    const label = context.el("span", "web-panel-tab-label", item.title);
+    button.append(label);
+    if (counts[item.id]) {
+      const count = context.el("span", "web-panel-count", String(counts[item.id]));
+      count.setAttribute("aria-label", `${counts[item.id]}`);
+      button.append(count);
+    }
     button.addEventListener("click", () => context.showPanel(item.id));
     tabs.append(button);
   }
-  root.append(tabs);
+  const actions = document.querySelector("#panel .panel-actions");
+  actions.hidden = false;
+  header.append(tabs, actions);
+  root.append(header);
   const body = context.el("div", "web-panel-content");
   let outputLines = null;
   if (context.shell.panelView === "terminal") {
     const layout = panelLayoutModel(context.host);
     const right = layout.terminalTabs.location === "right";
-    context.terminalList.style.width = `${layout.terminalTabs.width}px`;
+    context.terminalList.style.setProperty("--terminal-list-width", `${layout.terminalTabs.width}px`);
     context.terminalList.style.order = right ? "1" : "-1";
     context.terminalList.style.borderLeft = right ? "none" : "";
     context.terminalList.style.borderRight = right ? "1px solid var(--border)" : "";
     body.append(context.terminalElement, context.terminalList);
+    if (!context.activeTerminal) {
+      context.terminalElement.hidden = true;
+      context.terminalList.hidden = true;
+      const empty = context.el("div", "panel-empty", "No terminal yet. Press ⌘J, or + above.");
+      empty.prepend(icon("terminal", { size: 22 }));
+      body.append(empty);
+    }
   } else {
-    const model = await panelModel(context.host);
     if (context.shell.panelView === "output") {
       const channels = context.el("div", "output-channels");
       for (const [id, label] of OUTPUT_CHANNELS) {

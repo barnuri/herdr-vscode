@@ -50,15 +50,19 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .panel { height: min(320px, 42vh); border-top: 1px solid var(--border); display: flex; flex-direction: column; min-height: 150px; background: var(--bg); z-index: 3; position: relative; }
 .panel-resize-handle { position: absolute; inset: -3px 0 auto; height: 6px; cursor: ns-resize; z-index: 2; touch-action: none; }
 .panel-resize-handle:hover, .panel-resize-handle:focus-visible { background: color-mix(in srgb, var(--accent) 55%, transparent); outline: none; }
-.panel-header { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; min-height: 35px; border-bottom: 1px solid var(--border); }
-.panel-tabs { font-size: 11px; text-transform: uppercase; color: var(--muted); }
-.panel-actions { display: flex; gap: 2px; }
-.panel-actions button { min-width: 24px; min-height: 30px; }
 .panel-host, .web-panel-view { flex: 1; min-height: 0; display: flex; }
 .web-panel-view { flex-direction: column; width: 100%; }
-.web-panel-tabs { display: flex; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.web-panel-tab { display: flex; align-items: center; gap: 6px; border-radius: 0; min-height: 35px; white-space: nowrap; }
-.web-panel-tab.active { border-bottom: 2px solid var(--fg); color: var(--fg); }
+.web-panel-header { display: flex; flex: 0 0 34px; height: 34px; align-items: center; min-width: 0; gap: 2px; padding: 0 8px 0 4px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.web-panel-tabs { display: flex; flex: 1; align-self: stretch; min-width: 0; overflow-x: auto; }
+.web-panel-tab { display: flex; align-items: stretch; gap: 5px; border-radius: 0; min-width: 0; min-height: 34px; padding: 0 8px; white-space: nowrap; color: var(--muted); }
+.web-panel-tab:hover { background: transparent; color: var(--fg); }
+.web-panel-tab-label { display: flex; align-items: center; min-height: 33px; border-bottom: 1px solid transparent; text-transform: none; }
+.web-panel-tab.active { color: var(--fg); }
+.web-panel-tab.active .web-panel-tab-label { border-bottom-color: var(--fg); }
+.web-panel-count { align-self: center; display: flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--raised, var(--side)); color: var(--fg); font-size: 10px; }
+.panel-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.panel-actions button { display: flex; align-items: center; justify-content: center; min-width: 22px; width: 22px; min-height: 22px; height: 22px; padding: 0; color: var(--dim); }
+.panel-actions button:hover { color: var(--fg); }
 .web-panel-content { display: flex; flex: 1; min-height: 0; overflow: auto; }
 .output-channels { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); }
 .output-channel { min-height: 35px; white-space: nowrap; }
@@ -66,12 +70,15 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .output-lines { flex: 1; min-height: 0; margin: 0; padding: 8px 10px; overflow: auto; color: var(--fg); white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .terminal-host { flex: 1; padding: 4px 8px; min-width: 0; overflow: hidden; }
 .terminal-host .xterm, .terminal-host .xterm-screen, .terminal-host .xterm-viewport { max-width: 100%; }
-.terminal-list { width: 170px; max-width: 35%; flex: 0 0 auto; margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--border); overflow: auto; }
-.terminal-list li { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.terminal-list li.active { background: var(--selected); }
-.panel-empty { display: none; padding: 12px; color: var(--muted); }
-.panel-body.empty .terminal-host, .panel-body.empty .terminal-list { display: none; }
-.panel-body.empty .panel-empty { display: block; }
+.terminal-list { width: var(--terminal-list-width, 170px); max-width: 35%; flex: 0 0 auto; margin: 0; padding: 2px 0; list-style: none; border-left: 1px solid var(--border); overflow: auto; background: var(--bg); font-size: 11px; }
+.terminal-list li { height: 22px; min-height: 22px; }
+.terminal-tab-button { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; min-width: 0; min-height: 22px; padding: 0 8px 0 4px; border-radius: 0; color: var(--muted); text-align: left; white-space: nowrap; overflow: hidden; }
+.terminal-tab-button:hover, .terminal-list li.active .terminal-tab-button { background: var(--selected); color: var(--fg); }
+.terminal-tab-icon { flex: none; width: 14px; height: 14px; }
+.terminal-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.terminal-list.icon-only .terminal-tab-button { justify-content: center; padding: 0; }
+.terminal-list.icon-only .terminal-tab-name { display: none; }
+.panel-empty { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; gap: 6px; padding: 12px; color: var(--dim); font-size: 11px; }
 .statusbar { height: 24px; background: var(--status); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-x: auto; }
 .browser-view { flex: 1; min-width: 0; min-height: 0; width: 100%; align-self: stretch; display: flex; flex-direction: column; overflow: hidden; color: var(--fg); background: var(--bg); }
 .browser-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 4px 0; overflow-x: auto; background: var(--side); }
@@ -196,8 +203,9 @@ kbd { color: var(--muted); font: inherit; white-space: nowrap; }
   .editor-breadcrumbs { flex-basis: 44px; height: 44px; padding: 0 8px; overflow-x: auto; }
   .breadcrumb-item { min-height: 44px; padding: 0 8px; }
   .panel { width: 100%; height: min(42vh, 340px); }
-  .terminal-list { width: 100px; }
-  .terminal-list li { min-height: 44px; padding: 10px 8px; }
+  .terminal-list { width: min(var(--terminal-list-width, 170px), 100px, 30vw); max-width: 30vw; }
+  .terminal-list li { min-height: 44px; }
+  .terminal-tab-button { padding: 0 8px; }
   .statusbar { white-space: nowrap; min-height: 44px; height: 44px; padding-bottom: env(safe-area-inset-bottom); }
   .view-card { padding: 12px; }
   .problem-row, .port-row { height: auto; flex-direction: column; gap: 4px; }
@@ -210,7 +218,9 @@ kbd { color: var(--muted); font: inherit; white-space: nowrap; }
   button { min-height: 44px; min-width: 44px; padding: 8px; }
   .tabs, .tabs.tabs-wrap .tab { height: 44px; }
   .tabs.tabs-wrap { max-height: 132px; }
-  .panel-actions button, .panel-tabs button, .web-panel-tab, .output-channel { min-width: 44px; min-height: 44px; }
+  .panel-actions button, .web-panel-tab, .output-channel { min-width: 44px; min-height: 44px; }
+  .web-panel-header { min-height: 44px; height: 44px; flex-basis: 44px; padding-right: 4px; }
+  .terminal-tab-button, .terminal-list li { min-height: 44px; height: 44px; }
   .icon-button, .browser-icon-button, .browser-address button, .editor-group-action { min-width: 44px; min-height: 44px; }
   .browser-toolbar { min-height: 52px; }
   .browser-address input, .browser-find input, .browser-favorite-form input { height: 44px; font-size: 16px; }
