@@ -162,6 +162,28 @@
       "cleanup": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
       ]
+    },
+    {
+      "id": "app-scm-09",
+      "title": "Explorer and Source Control use U for an untracked file",
+      "tag": "full",
+      "setup": [
+        "scripts/app-space.sh show",
+        "scripts/app-key.sh escape",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer",
+        "sleep 1.5"
+      ],
+      "steps": [
+        "scripts/app-shot.sh app-scm-09-explorer",
+        "scripts/app-do.sh layout.select --stack sidebar-views --child scm",
+        "sleep 1.5",
+        "scripts/app-shot.sh app-scm-09-scm"
+      ],
+      "expect": "The untracked.txt row shows U in Explorer and U in Source Control.",
+      "judge": "pass if both shots show U beside untracked.txt, else fail",
+      "cleanup": [
+        "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
+      ]
     }
   ]
 }
