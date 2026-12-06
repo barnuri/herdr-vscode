@@ -1,7 +1,34 @@
 // Mounts the Source Control view into the page: vnode trees from view-core.js become DOM elements,
 // and clicks and typing call the vm's actions. Re-renders on every vm change.
 import { ratioFromPointer } from "/shared/scm-core.js";
+import { fileIcon, icon } from "../icons.js";
 import { SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, scmView } from "./view-core.js";
+
+const ACTION_ICONS = Object.freeze({
+  "−": "minus",
+  "+": "plus",
+  "↶": "discard",
+  "✓": "check",
+  "×": "close",
+  "⟳": "refresh",
+  "↓": "key-down",
+  "↑": "key-up",
+  Amend: "pencil",
+  Sync: "sync",
+});
+
+/** @param {HTMLElement} root */
+function decorateAssets(root) {
+  for (const holder of root.querySelectorAll("[data-icon]")) {
+    const name = holder.getAttribute("data-icon") ?? "";
+    const resolved = ACTION_ICONS[/** @type {keyof typeof ACTION_ICONS} */ (name)] ?? (name.match(/^[a-z-]+$/u) ? name : "");
+    holder.replaceChildren(resolved ? icon(resolved, { size: 14 }) : document.createTextNode(name));
+  }
+  for (const holder of root.querySelectorAll("[data-file-icon]")) {
+    const path = holder.getAttribute("data-file-icon") ?? "";
+    holder.replaceChildren(fileIcon(path, { dir: holder.hasAttribute("data-dir-icon") }));
+  }
+}
 
 /** @typedef {import("./view-core.js").VNode} VNode */
 
@@ -24,6 +51,7 @@ export function toDom(node) {
   for (const child of node.children ?? []) {
     element.append(toDom(child));
   }
+  decorateAssets(element);
   return element;
 }
 

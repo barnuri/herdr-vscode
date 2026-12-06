@@ -23,7 +23,8 @@ export function h(tag, attrs = {}, children = []) {
 
 /** @param {Action} action @param {string} [className] */
 export function actionButton(action, className = "action") {
-  return h("button", { class: className, title: action.title, "data-action": action.id, "data-args": JSON.stringify(action.args ?? []) }, [action.icon ?? action.title]);
+  const icon = action.icon ?? action.title;
+  return h("button", { class: className, title: action.title, "aria-label": action.title, "data-action": action.id, "data-args": JSON.stringify(action.args ?? []) }, [h("span", { class: "action-content", "data-icon": icon }, [icon])]);
 }
 
 // `depth` is set in the tree view: the row indents by depth times explorer.indent and drops the folder text.
@@ -32,6 +33,9 @@ function fileRow(file, depth = null) {
   const open = file.actions?.find((/** @type {Action} */ action) => action.id === "openDiff");
   const tree = depth !== null;
   return h("div", { class: tree ? "file tree-file" : "file", style: tree ? `--depth:${depth}` : undefined, "data-action": open?.id, "data-args": open ? JSON.stringify(open.args ?? []) : undefined, title: file.path }, [
+    tree ? h("span", { class: "tree-guides", "aria-hidden": "true" }) : null,
+    h("span", { class: "twistie-slot", "aria-hidden": "true" }),
+    h("span", { class: "file-asset", "data-file-icon": file.path, "aria-hidden": "true" }),
     h("span", { class: "name" }, [file.name ?? file.path]),
     file.dir && !tree ? h("span", { class: "dir" }, [file.dir]) : null,
     h("span", { class: "inline-actions" }, (file.actions ?? []).filter((/** @type {Action} */ action) => action.id !== "openDiff").map((/** @type {Action} */ action) => actionButton(action))),
@@ -41,7 +45,12 @@ function fileRow(file, depth = null) {
 
 /** @param {{ label: string, path: string, depth: number }} dir */
 function dirRow(dir) {
-  return h("div", { class: "tree-dir", style: `--depth:${dir.depth}`, title: dir.path }, [h("span", { class: "name" }, [dir.label])]);
+  return h("div", { class: "tree-dir", style: `--depth:${dir.depth}`, title: dir.path }, [
+    h("span", { class: "tree-guides", "aria-hidden": "true" }),
+    h("span", { class: "twistie-slot", "data-icon": "chevron-down", "aria-hidden": "true" }),
+    h("span", { class: "file-asset", "data-file-icon": dir.path, "data-dir-icon": "true", "aria-hidden": "true" }),
+    h("span", { class: "name" }, [dir.label]),
+  ]);
 }
 
 // The tree view lists changes by folder. Stashes have no folders, so they stay a list.
@@ -50,6 +59,7 @@ function groupView(group, view = "flat") {
   const tree = view === "tree" && group.id !== "stashes";
   return h("section", { class: "group", "data-group": group.id }, [
     h("header", {}, [
+      h("span", { class: "twistie-slot", "data-icon": "chevron-down", "aria-hidden": "true" }),
       h("span", { class: "label" }, [group.label]),
       h("span", { class: "inline-actions" }, (group.actions ?? []).map((/** @type {Action} */ action) => actionButton(action))),
       h("span", { class: "count" }, [String(group.count ?? group.files.length)]),
@@ -182,7 +192,11 @@ export function confirmView(confirm) {
 /** @param {any} branches @param {string} name */
 function branchesView(branches, name) {
   return h("section", { class: "group", "data-group": "branches" }, [
-    h("header", {}, [h("span", { class: "label" }, ["Branches"]), h("span", { class: "count" }, [String(branches.length)])]),
+    h("header", {}, [
+      h("span", { class: "twistie-slot", "data-icon": "chevron-down", "aria-hidden": "true" }),
+      h("span", { class: "label" }, ["Branches"]),
+      h("span", { class: "count" }, [String(branches.length)]),
+    ]),
     h("div", { class: "branch-create" }, [
       h("input", { class: "branch-name", placeholder: "New branch name", "data-input": "setBranchName", value: name }),
       actionButton({ id: "createBranch", title: "Create and switch to the new branch", icon: "Create" }),
@@ -203,7 +217,7 @@ export function headerActions(rows) {
   }
   const tree = rows.view === "tree";
   return {
-    toggle: tree ? { id: "setView", title: "View as List", icon: "☰", args: ["flat"] } : { id: "setView", title: "View as Tree", icon: "⊞", args: ["tree"] },
+    toggle: tree ? { id: "setView", title: "View as List", icon: "list", args: ["flat"] } : { id: "setView", title: "View as Tree", icon: "list-tree", args: ["tree"] },
     menu: [
       { id: "fetch", title: "Fetch", label: "Fetch" },
       { id: "pushForce", title: "Push (Force)", label: "Push (Force)…" },
@@ -221,7 +235,10 @@ function primaryView(primary) {
     h("button", {
       class: "primary", title: disabled && primary.tip ? primary.tip : primary.label, "data-action": primary.action, "data-args": JSON.stringify(primary.args ?? []),
       disabled: disabled ? "" : undefined, "aria-disabled": disabled ? "true" : undefined,
-    }, [primary.label]),
+    }, [
+      h("span", { class: "primary-icon", "data-icon": "check", "aria-hidden": "true" }),
+      h("span", { class: "primary-label" }, [primary.label.replace(/^✓\s*/u, "")]),
+    ]),
     disabled && primary.tip ? h("div", { class: "primary-tip" }, [primary.tip]) : null,
   ];
 }
@@ -240,7 +257,14 @@ export function scmView(rows, toolbar = [], { title = true, indent = 16 } = {}) 
           h("span", { class: "inline-actions" }, own.map((action) => actionButton(action))),
         ])
         : null,
-      h("div", { class: "repo" }, [`${rows.repo ?? ""} · ${rows.branch ?? "(no branch)"}${rows.ahead ? ` ↑${rows.ahead}` : ""}${rows.behind ? ` ↓${rows.behind}` : ""}`]),
+      h("div", { class: "repo" }, [
+        h("span", { class: "repo-asset", "data-icon": "branch", "aria-hidden": "true" }),
+        h("span", { class: "repo-name" }, [rows.repo ?? ""]),
+        " · ",
+        h("span", { class: "branch-name-text" }, [rows.branch ?? "(no branch)"]),
+        rows.ahead ? ` ↑${rows.ahead}` : "",
+        rows.behind ? ` ↓${rows.behind}` : "",
+      ]),
       h("textarea", { class: "message", placeholder: `Message (⌘Enter to commit on "${rows.branch ?? ""}")`, "data-input": "setMessage", value: rows.message ?? "" }),
       ...(primary ? primaryView(primary) : []),
       rows.tools?.length ? h("div", { class: "tools" }, rows.tools.map((/** @type {Action} */ action) => actionButton(action))) : null,

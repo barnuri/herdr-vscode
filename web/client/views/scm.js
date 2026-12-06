@@ -9,9 +9,9 @@ export const SCM_CHANGED_EVENT = "scm-changed";
 
 // The shell draws the sidebar title "SOURCE CONTROL"; these actions sit in that title bar.
 const TITLE_ACTIONS = [
-  { id: "refresh", title: "Refresh", icon: "⟳" },
-  { id: "pull", title: "Pull", icon: "↓" },
-  { id: "push", title: "Push", icon: "↑" },
+  { id: "refresh", title: "Refresh", icon: "refresh" },
+  { id: "pull", title: "Pull", icon: "key-down" },
+  { id: "push", title: "Push", icon: "key-up" },
 ];
 
 // px per tree level: the explorer.indent setting (0 to 40, 16 by default).
@@ -24,7 +24,7 @@ function headerView(rows, open) {
   if (!toggle) { return []; }
   return [
     actionButton(toggle),
-    h("button", { class: "action more", title: "More Actions…", "aria-label": "More Actions", "aria-haspopup": "menu", "aria-expanded": String(open), "data-menu": "toggle" }, ["⋯"]),
+    h("button", { class: "action more", title: "More Actions…", "aria-label": "More Actions", "aria-haspopup": "menu", "aria-expanded": String(open), "data-menu": "toggle" }, [h("span", { class: "action-content", "data-icon": "more", "aria-hidden": "true" })]),
     open ? h("div", { class: "scm-menu", role: "menu" }, menu.map((entry) => h("button", {
       class: `menu-item${entry.checked ? " checked" : ""}`, role: entry.checked === undefined ? "menuitem" : "menuitemradio", "aria-checked": entry.checked === undefined ? undefined : String(entry.checked),
       title: entry.title, "data-action": entry.id, "data-args": JSON.stringify(entry.args ?? []),
