@@ -384,7 +384,7 @@ function renderActivity() {
   activity.replaceChildren(...entries.filter(Boolean).map((view) => {
     const selected = openButton === view.id;
     const button = createElement("button", selected ? "active" : "");
-    button.append(icon(BAR_ICONS[view.id] ?? view.icon, { size: 24 }));
+    button.append(icon(BAR_ICONS[view.id] ?? view.icon, { size: 22 }));
     // "changes" is the Source Control view; its badge comes from the change count.
     const count = view.id === "changes" ? badges.scm : view.id === "pending" ? badges.pending : null;
     if (count) {
@@ -398,7 +398,7 @@ function renderActivity() {
   }));
   // The gear opens the Settings editor view (⌘, does the same).
   const gear = createElement("button", "");
-  gear.append(icon("settings", { size: 24 }));
+  gear.append(icon("settings", { size: 22 }));
   gear.title = "Settings";
   gear.setAttribute("aria-label", "Settings");
   gear.addEventListener("click", () => openView("settings"));

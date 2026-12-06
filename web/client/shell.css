@@ -7,16 +7,18 @@ body { background: var(--bg); color: var(--fg); display: flex; flex-direction: c
 button, a { -webkit-tap-highlight-color: transparent; }
 button { background: none; border: 0; color: var(--fg); cursor: pointer; font: inherit; padding: 4px 8px; border-radius: 4px; min-height: 30px; min-width: 24px; }
 button:hover, button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
-.workbench { flex: 1; display: flex; min-height: 0; position: relative; }
-.activitybar { width: 48px; flex: 0 0 48px; background: var(--activity); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
+.workbench { flex: 1; display: grid; grid-template-columns: 48px auto minmax(0, 1fr); grid-template-rows: 38px minmax(0, 1fr); min-height: 0; position: relative; }
+.editor-titlebar { grid-column: 1 / -1; grid-row: 1; height: 38px; min-width: 0; background: var(--bg); border-bottom: 1px solid var(--border); }
+.activitybar { grid-column: 1; grid-row: 2; width: 48px; background: var(--activity); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
 .activitybar button { display: grid; place-items: center; position: relative; width: 48px; min-height: 48px; padding: 0; color: var(--muted); border-radius: 0; border-left: 2px solid transparent; }
 .activitybar button.active { color: var(--fg); border-left-color: var(--fg); }
 .activity-badge { position: absolute; top: 4px; right: 4px; min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 10px; line-height: 16px; text-align: center; }
-.sidebar { width: 260px; flex: 0 0 260px; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; z-index: 2; }
+.sidebar { grid-column: 2; grid-row: 2; width: 260px; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; z-index: 2; }
 .sidebar.hidden, .panel.hidden { display: none; }
 .sidebar-title { display: flex; align-items: center; height: 32px; padding: 0 20px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .sidebar-body { padding: 0 12px 12px; color: var(--muted); overflow: auto; flex: 1; }
-.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.main { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-width: 0; }
+.workbench:not(:has(.sidebar:not(.hidden))) .main { grid-column: 2 / -1; }
 .editor { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .tabs { display: flex; height: 35px; background: var(--tab); border-bottom: 1px solid var(--border); }
 .tabs .tab { padding: 0 14px; display: flex; align-items: center; border-right: 1px solid var(--border); color: var(--muted); }
@@ -131,12 +133,17 @@ button:hover, button:focus-visible { background: var(--hover); outline: 2px soli
 .update-toggles input { width: 20px; height: 20px; accent-color: var(--accent); }
 .statusbar .error, .problem-row.error { color: var(--danger); }
 .web-status, .web-titlebar { display: flex; align-items: center; width: 100%; gap: 8px; min-width: 0; }
+.problem-error { color: var(--danger); }
+.problem-warning { color: var(--ansi3); }
+.status-item.ports, .status-action { color: var(--muted); }
 .status-item, .status-action { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .status-action { min-height: 24px; padding: 2px 6px; }
-.web-titlebar { align-self: flex-start; justify-content: center; }
-.titlebar-workspace { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titlebar-search { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; max-width: 520px; color: var(--muted); background: color-mix(in srgb, var(--fg) 4%, transparent); }
-.icon-button { display: grid; place-items: center; min-width: 24px; min-height: 24px; padding: 0; }
+.web-titlebar { height: 38px; justify-content: center; padding: 0 8px; font-size: 12px; }
+.titlebar-workspace { max-width: 170px; height: 24px; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); padding: 0 6px; }
+.titlebar-search { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; max-width: 520px; height: 24px; min-height: 24px; color: var(--dim); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.titlebar-search svg { width: 12px; height: 12px; }
+.icon-button { display: grid; place-items: center; width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; color: var(--dim); }
+.web-titlebar .icon-button.active { color: var(--fg); }
 .view-heading { color: var(--fg); font-size: 18px; }
 .view-copy, .empty-copy { color: var(--muted); line-height: 1.5; }
 .primary-action { align-self: flex-start; min-height: 30px; padding: 0 16px; background: var(--accent); }
@@ -162,15 +169,19 @@ kbd { color: var(--muted); font: inherit; }
 
 /* Phone layout. */
 @media (max-width: 720px) {
-  .workbench { position: relative; width: 100%; padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
-  .main { width: 100%; min-width: 0; }
+  .workbench { position: relative; display: flex; width: 100%; padding-top: 44px; padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
+  .main { flex: 1; width: 100%; min-width: 0; }
+  .workbench:not(:has(.sidebar:not(.hidden))) .main { flex: 1; }
   .activitybar { position: absolute; inset: auto 0 0 0; z-index: 6; width: 100%; height: calc(52px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); flex: none; flex-direction: row; border-top: 1px solid var(--border); border-right: 0; overflow-x: auto; overflow-y: hidden; }
   .activitybar button { flex: 1 0 44px; width: auto; min-width: 44px; height: 52px; min-height: 52px; border-left: 0; border-top: 2px solid transparent; }
   .activitybar button.active { border-left: 0; border-top-color: var(--fg); }
-  .sidebar { position: absolute; inset: 40px 0 52px 0; width: 100%; z-index: 5; border-right: 0; box-shadow: none; }
+  .sidebar { position: absolute; inset: 44px 0 calc(52px + env(safe-area-inset-bottom)) 0; width: 100%; z-index: 5; border-right: 0; box-shadow: none; }
   .sidebar-title { height: auto; min-height: 40px; }
   .sidebar-title, .sidebar-body { width: 100%; }
-  .editor-titlebar { position: relative; z-index: 7; background: var(--bg); }
+  .editor-titlebar { position: absolute; inset: 0 0 auto; z-index: 7; height: 44px; background: var(--bg); }
+  .web-titlebar { height: 44px; }
+  .titlebar-search { height: 44px; min-height: 44px; }
+  .web-titlebar .titlebar-search { max-width: none; }
   .sidebar-body { padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
   .titlebar-workspace { display: none; }
   .editor-body { padding: 8px; }

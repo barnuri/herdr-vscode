@@ -29,18 +29,19 @@ export default function renderTitlebar(context) {
   const label = context.el("button", "titlebar-workspace", model.label);
   label.onclick = () => context.openView("explorer");
   const search = context.el("button", "titlebar-search");
-  search.append(icon("search"), document.createTextNode(model.label));
-  search.onclick = () => context.openView("search");
+  search.append(icon("search", { size: 12 }), document.createTextNode(model.label));
+  search.title = "Search files by name (⌘P)";
+  search.setAttribute("aria-label", "Quick Open");
+  search.onclick = () => context.command("goto");
   bar.append(label, search);
-  // workbench.layoutControl off: the sidebar and panel toggles are not drawn.
   if (layoutControl) {
     const sidebar = context.el("button", "icon-button");
-    sidebar.append(icon("split"));
+    sidebar.append(icon("sidebar", { size: 15 }));
     sidebar.title = "Toggle sidebar";
     sidebar.setAttribute("aria-label", "Toggle sidebar");
     sidebar.onclick = context.toggleSidebar;
     const panel = context.el("button", "icon-button");
-    panel.append(icon("terminal"));
+    panel.append(icon("panel", { size: 15 }));
     panel.title = "Toggle panel";
     panel.setAttribute("aria-label", "Toggle panel");
     panel.onclick = context.togglePanel;
