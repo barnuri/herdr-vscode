@@ -75,7 +75,7 @@
         "sleep 1.5"
       ],
       "steps": [
-        "scripts/web-do.sh click '#sidebar-title :text(\"⟳\")'",
+        "scripts/web-do.sh click '#sidebar-body [data-action=\"refresh\"]'",
         "sleep 1.5",
         "scripts/web-do.sh text '#sidebar-body' web-scm-06"
       ],
