@@ -361,7 +361,7 @@ const SCM_STATUS_ARGS = ["status", "--porcelain=v1", "-z", "-b", "--no-renames",
 // The audit writes PENDING_BADGE_KEY and the shared listener below redraws the activity bar.
 const pendingAudit = createPendingVm(host);
 function auditPending() {
-  if (host.settings.get("features", "pendingRepos", true) !== false && !pendingAudit.state.busy) { void pendingAudit.refresh(); }
+  if (host.settings.get("features", "pendingRepos", true) !== false) { void pendingAudit.refresh(); }
 }
 host.shared.on(PENDING_BADGE_KEY, () => renderActivity());
 function schedulePendingAudit() {

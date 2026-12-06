@@ -1,7 +1,7 @@
 import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, interruptArgs, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
 import { allScripts, pmOf } from "./scripts-core.js";
 import { fuzzyFilter, sortProjects, parseConfigText, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CONFIG_FILE, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
-import { PENDING_BADGE_KEY, parseAudit, scanSettingsOf, summaryText } from "./pending-web-core.js";
+import { PENDING_BADGE_KEY, nextPendingBadge, parseAudit, resolvePendingRoot, scanSettingsOf, summaryText } from "./pending-web-core.js";
 import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, withUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
 
 function baseState() {
@@ -205,35 +205,80 @@ export function createProjectsVm(host) {
   };
 }
 
+const pendingVms = new WeakMap();
+
 export function createPendingVm(host) {
-  const state = { ...baseState(), result: { repos: [], scanned: 0 }, root: "~/code" };
+  const existing = pendingVms.get(host);
+  if (existing) return existing;
+  const state = { ...baseState(), result: { repos: [], scanned: 0 }, root: null, ran: false, stale: false };
   const listeners = new Set();
   const emit = () => listeners.forEach((listener) => listener(state));
-  return {
+  let inFlight = null;
+  let last = null;
+
+  const vm = {
     state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    async refresh() {
+    refresh() {
+      if (inFlight) return inFlight;
       state.busy = true;
       state.error = null;
       emit();
-      try {
-        const { script, root } = scanSettingsOf({ script: host.settings.get("pending", "auditScript", ""), root: host.settings.get("pending", "root", ""), home: host.shared.get("herdr-vscode.home"), appCwd: host.app?.cwd });
-        state.root = root;
-        const result = await host.exec("python3", ["-I", script, "--json", "--root", root], { timeout: 60000 });
-        const parsed = result.code === 0 ? parseAudit(result.stdout) : { repos: [], error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
-        state.error = parsed.error ?? null;
-        if (!parsed.error) {
+      inFlight = (async () => {
+        let selectedRoot = state.root;
+        try {
+          const home = host.shared.get("herdr-vscode.home");
+          const appCwd = host.app?.cwd;
+          const userRoot = host.settings.get("pending", "root", "");
+          let modRoot = "";
+          let modScript = "";
+          if (appCwd) {
+            const text = await host.fs.read(`${appCwd}/mods/herdr-vscode-pending/mod.json`);
+            try {
+              const settings = JSON.parse(text ?? "{}").settings ?? {};
+              modRoot = String(settings.root ?? "");
+              modScript = String(settings.auditScript ?? "");
+            } catch {
+              modRoot = "";
+              modScript = "";
+            }
+          }
+          const scriptSetting = String(host.settings.get("pending", "auditScript", "") ?? "").trim() || modScript;
+          const { script } = scanSettingsOf({ script: scriptSetting, home, appCwd });
+          const picked = await resolvePendingRoot({
+            userRoot,
+            modRoot,
+            home,
+            probe: async (path) => host.exec("test", ["-d", path], { timeout: 5000 }),
+          });
+          selectedRoot = picked.root;
+          state.root = selectedRoot;
+          if (!picked.ok) {
+            state.error = picked.error;
+            applyBadge({ root: selectedRoot, ok: false, transient: picked.transient, repoCount: 0 });
+            return;
+          }
+          const result = await host.exec("python3", ["-I", script, "--json", "--root", picked.root], { timeout: 60000 });
+          const parsed = result.code === 0 ? parseAudit(result.stdout) : { error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
+          state.error = parsed.error ?? null;
+          if (parsed.error) {
+            applyBadge({ root: selectedRoot, ok: false, transient: true, repoCount: 0 });
+            return;
+          }
           state.result = parsed;
           state.updatedAt = Date.now();
-          // The activity bar badge: written after every audit, so it also tracks audits the view runs itself.
-          host.shared.set(PENDING_BADGE_KEY, parsed.repos.length || null);
+          state.ran = true;
+          applyBadge({ root: selectedRoot, ok: true, transient: false, repoCount: parsed.repos.length });
+        } catch (error) {
+          state.error = messageOf(error);
+          applyBadge({ root: selectedRoot, ok: false, transient: true, repoCount: 0 });
+        } finally {
+          state.busy = false;
+          inFlight = null;
+          emit();
         }
-      } catch (error) {
-        state.error = messageOf(error);
-      } finally {
-        state.busy = false;
-        emit();
-      }
+      })();
+      return inFlight;
     },
     summary() { return summaryText(state.result); },
     open(repo) { host.terminals.open({ folder: repo.path }); },
@@ -241,10 +286,25 @@ export function createPendingVm(host) {
     async sync(repo) {
       if (repo.sync === "pull") await host.exec("git", ["pull"], { cwd: repo.path });
       await host.exec("git", ["push"], { cwd: repo.path });
-      await this.refresh();
+      await vm.refresh();
     },
   };
+
+  function applyBadge({ root, ok, transient, repoCount }) {
+    const next = nextPendingBadge({ last, root, ok, transient, repoCount });
+    last = { root: next.root, count: next.count };
+    state.stale = next.stale;
+    if (!ok && !next.keepResult) {
+      state.result = { repos: [], scanned: 0 };
+      state.ran = false;
+    }
+    if (host.shared.get(PENDING_BADGE_KEY) !== next.count) host.shared.set(PENDING_BADGE_KEY, next.count);
+  }
+
+  pendingVms.set(host, vm);
+  return vm;
 }
+
 
 export function createUpdatesVm(host) {
   const state = { ...baseState(), config: readUpdateConfig(null), info: {} };

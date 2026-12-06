@@ -143,6 +143,17 @@
 .view-row:hover .view-row-actions, .view-row:focus-within .view-row-actions { display: flex; }
 .view-row-action { display: grid; place-items: center; flex: 0 0 24px; width: 24px; min-width: 24px; height: 24px; min-height: 24px; margin: -1px 0; padding: 0; border: 0; border-radius: 4px; color: var(--fg); }
 .view-row-action:hover { background: var(--selected); }
+.pending-row.view-row { height: 24px; min-height: 24px; padding: 0 10px; gap: 6px; }
+.pending-row .view-row-main { gap: 6px; min-height: 24px; }
+.pending-row .view-row-icon { flex: 0 0 14px; width: 14px; height: 14px; }
+.pending-row .view-row-label { max-width: 160px; }
+.pending-markers { display: flex; flex: 1; min-width: 0; gap: 5px; overflow: hidden; }
+.pending-marker { flex: none; font-size: 12px; }
+.marker-ahead { color: var(--accent); }
+.marker-added { color: var(--ansi2, #23d18b); }
+.marker-untracked { color: var(--muted); }
+.marker-modified { color: var(--ansi3, #d7ba7d); }
+.marker-deleted, .marker-conflict, .marker-noUpstream { color: var(--ansi1, #f14c4c); }
 .view-footer { padding: 4px 8px; color: var(--muted); font-size: 11px; }
 @media (max-width: 720px) {
   .view-row, .view-row-main { min-height: 44px; }

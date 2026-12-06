@@ -20,13 +20,18 @@ export function mount(root, host) {
     const list = document.createElement("div");
     list.className = "view-list";
     for (const repo of model.state.result.repos ?? []) {
-      const markers = repo.markers.map((marker) => marker.text).join(" ");
       const actions = [{ icon: "copy", label: `Copy ${repo.path}`, run: () => model.copy(repo) }];
-      if (repo.sync) actions.push({ icon: repo.sync === "pull" ? "sync" : "arrow-up", label: repo.sync === "pull" ? "Pull + Push" : "Push", run: () => model.sync(repo) });
-      list.append(viewRow({ icon: "git-commit", label: repo.rel, detail: [repo.branch, markers].filter(Boolean).join("  "), title: `Open ${repo.path}`, onOpen: () => model.open(repo), actions }));
+      if (repo.sync) actions.push({ icon: repo.sync === "pull" ? "arrow-down" : "arrow-up", label: repo.sync === "pull" ? "Pull, then push" : "Push", run: () => model.sync(repo) });
+      const row = viewRow({ icon: "folder", label: repo.rel, detail: repo.branch, title: repo.path, onOpen: () => model.open(repo), actions, className: "pending-row" });
+      const markers = document.createElement("span");
+      markers.className = "pending-markers";
+      for (const marker of repo.markers) markers.append(text("span", marker.text, `pending-marker marker-${marker.kind}`));
+      row.querySelector(".view-row-main")?.append(markers);
+      list.append(row);
     }
-    const empty = emptyTextOf({ busy: model.state.busy, error: model.state.error, ran: model.state.updatedAt > 0, repoCount: model.state.result.repos?.length ?? 0, scanned: model.state.result.scanned, root: model.state.result.root ?? model.state.root });
+    const empty = emptyTextOf({ busy: model.state.busy, error: model.state.error, ran: model.state.ran, repoCount: model.state.result.repos?.length ?? 0, scanned: model.state.result.scanned, root: model.state.result.root ?? model.state.root });
     if (empty) list.append(text("p", empty, "view-empty"));
+    if (model.state.stale && model.state.error) list.append(text("p", "Showing stale results from the last successful scan.", "view-stale"));
     target.append(list);
   });
 }

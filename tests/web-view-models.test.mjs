@@ -61,7 +61,7 @@ test("pending vm parses audit output and exposes copy and sync actions", async (
     settings: { pending: { root: "/code", auditScript: "/skills/repo-pending-audit/audit.py" } },
     exec: (command, _args) => command === "python3"
       ? { stdout: JSON.stringify({ root: "/code", scanned: 4, pending: [{ repo: "/code/alpha", has_remote: true, status: { branch: "main", upstream: "origin/main", ahead: 1 } }] }) }
-      : { stdout: "" },
+      : { code: 0, stdout: "" },
   });
   const vm = createPendingVm(host);
   await vm.refresh();
@@ -73,26 +73,89 @@ test("pending vm parses audit output and exposes copy and sync actions", async (
   assert.ok(host.calls.some(({ type, args }) => type === "exec" && args[0] === "git" && args[1][0] === "push"));
 });
 
-test("pending vm runs the bundled audit script and ~/code when its settings are empty", async () => {
+test("pending vm uses the first existing default root and bundled audit script", async () => {
   const calls = [];
   const host = createFakeHost({
+    shared: { "herdr-vscode.home": "/home/me" },
     app: { cwd: "/work/herdr-vscode" },
     exec: (command, args) => {
       calls.push([command, args]);
-      return { stdout: JSON.stringify({ root: "/home/me/code", scanned: 2, pending: [] }) };
+      if (command === "test") return { code: args[1] === "/home/me/sandbox" ? 0 : 1 };
+      return { stdout: JSON.stringify({ root: "/home/me/sandbox", scanned: 2, pending: [] }) };
     },
   });
   const vm = createPendingVm(host);
   await vm.refresh();
   assert.equal(vm.state.error, null);
-  assert.deepEqual(calls, [["python3", ["-I", "/work/herdr-vscode/mods/herdr-vscode-pending/repo_pending_audit.py", "--json", "--root", "~/code"]]]);
+  assert.deepEqual(calls.at(-1), ["python3", ["-I", "/work/herdr-vscode/mods/herdr-vscode-pending/repo_pending_audit.py", "--json", "--root", "/home/me/sandbox"]]);
   assert.equal(vm.summary(), "0 of 2 repos pending");
 });
 
 test("pending vm reports a missing bundled script folder instead of running nothing", async () => {
-  const vm = createPendingVm(createFakeHost());
+  const vm = createPendingVm(createFakeHost({ shared: { "herdr-vscode.home": "/home/me" }, settings: { pending: { root: "/code" } } }));
   await vm.refresh();
   assert.match(vm.state.error, /bundled audit script is not found/u);
+});
+
+test("pending vm shares one in-flight audit and uses the user root before the mod root", async () => {
+  let audits = 0;
+  let finish;
+  const gate = new Promise((resolve) => { finish = resolve; });
+  const host = createFakeHost({
+    app: { cwd: "/work/herdr-vscode" },
+    files: { "/work/herdr-vscode/mods/herdr-vscode-pending/mod.json": JSON.stringify({ settings: { root: "/mod", auditScript: "/mod/audit.py" } }) },
+    settings: { pending: { root: "/user", auditScript: "/user/audit.py" } },
+    exec: async (command) => {
+      if (command === "test") return { code: 0 };
+      audits += 1;
+      await gate;
+      return { stdout: JSON.stringify({ root: "/user", scanned: 1, pending: [] }) };
+    },
+  });
+  const vm = createPendingVm(host);
+  assert.equal(createPendingVm(host), vm);
+  const first = vm.refresh();
+  const second = vm.refresh();
+  assert.equal(first, second);
+  finish();
+  await first;
+  assert.equal(audits, 1);
+  assert.equal(vm.state.root, "/user");
+  assert.ok(host.calls.some(({ type, args }) => type === "exec" && args[0] === "python3" && args[1][1] === "/user/audit.py"));
+});
+
+test("pending vm retains a same-root badge and stale result after a transient audit failure", async () => {
+  let fail = false;
+  const pending = [{ repo: "/code/alpha", has_remote: true, status: { branch: "main", upstream: true, ahead: 1 } }];
+  const host = createFakeHost({
+    settings: { pending: { root: "/code", auditScript: "/audit.py" } },
+    exec: (command) => command === "test"
+      ? { code: 0 }
+      : fail ? { code: 2, stderr: "timeout" } : { stdout: JSON.stringify({ root: "/code", scanned: 3, pending }) },
+  });
+  const vm = createPendingVm(host);
+  await vm.refresh();
+  assert.equal(host.shared.get("herdr-vscode.pending.badge"), 1);
+  fail = true;
+  await vm.refresh();
+  assert.equal(host.shared.get("herdr-vscode.pending.badge"), 1);
+  assert.equal(vm.state.stale, true);
+  assert.equal(vm.state.result.repos.length, 1);
+});
+
+test("pending vm clears badge and result when the selected root changes", async () => {
+  const host = createFakeHost({
+    shared: { "herdr-vscode.pending.badge": 1 },
+    settings: { pending: { root: "/missing", auditScript: "/audit.py" } },
+    exec: (command) => command === "test" ? { code: 1 } : { stdout: "" },
+  });
+  const vm = createPendingVm(host);
+  vm.state.result = { root: "/old", scanned: 1, repos: [{ path: "/old/repo" }] };
+  vm.state.ran = true;
+  await vm.refresh();
+  assert.equal(host.shared.get("herdr-vscode.pending.badge"), null);
+  assert.equal(vm.state.result.repos.length, 0);
+  assert.match(vm.state.error, /is not a folder/u);
 });
 
 test("updates vm reads shared status and toggles update config", async () => {
