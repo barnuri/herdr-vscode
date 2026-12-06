@@ -29,7 +29,7 @@
       "tag": "full",
       "setup": [
         "scripts/web-do.sh viewport 390 844",
-        "scripts/web-do.sh view explorer",
+        "scripts/web-do.sh click '#activitybar button:nth-child(1)'",
         "sleep 2"
       ],
       "steps": [
