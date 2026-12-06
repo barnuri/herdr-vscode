@@ -16,8 +16,8 @@
         "sleep 1.2",
         "scripts/app-shot.sh app-out-01"
       ],
-      "expect": "The Output tab shows fixture log lines ('qa-fixture-log') and a channel picker (git, all, web). Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
-      "judge": "pass if it shows fixture lines and the picker, else fail. Blocked if a non-fixture line shows. Do not select the web channel: it reads the real web log.",
+      "expect": "The Output tab shows fixture log lines ('qa-fixture-log') and a channel picker (git, all, web). Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
+      "judge": "pass if it shows fixture lines and the picker, else fail. Judge only the lines that carry 'qa-fixture-log'. Ignore other lines (the app appended them during the run, for example 'cannot run git' errors): they never block the case. Blocked only when 'app-output-log.sh check' fails. Do not select the web channel: it reads the real web log.",
       "cleanup": [
         "scripts/app-key.sh escape"
       ]
@@ -57,7 +57,7 @@
         "sleep 1",
         "scripts/app-shot.sh app-out-03"
       ],
-      "expect": "The channel shows 'Log (herdr-vscode)' with fixture log lines, odd and even. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "expect": "The channel shows 'Log (herdr-vscode)' with fixture log lines, odd and even. Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
       "judge": "pass if the channel reads 'Log (herdr-vscode)' with fixture lines, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"
@@ -81,7 +81,7 @@
         "scripts/app-shot.sh app-out-04",
         "scripts/app-output-log.sh lines > \"$QA_OUT/evidence/app-out-04-after.txt\"; cat \"$QA_OUT/evidence/app-out-04-after.txt\""
       ],
-      "expect": "The git channel shows the fixture git lines ('git status --porcelain qa-fixture-log'). The log line count after is at least the count before; a higher count means the app appended lines. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "expect": "The git channel shows the fixture git lines ('git status --porcelain qa-fixture-log'). The log line count after is at least the count before; a higher count means the app appended lines. Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
       "judge": "pass if fixture git lines show in the git channel and the count did not drop, else fail",
       "cleanup": [
         "scripts/app-do.sh layout.select --stack sidebar-views --child explorer"
@@ -102,7 +102,7 @@
         "sleep 1",
         "scripts/app-shot.sh app-out-05"
       ],
-      "expect": "If a 2nd Output tab exists, it shows something different from the first, and only fixture or run-dated lines. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "expect": "If a 2nd Output tab exists, it shows something different from the first, and its 'qa-fixture-log' lines match the fixture log. Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
       "judge": "pass if it differs or there is only 1 tab, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"
@@ -124,7 +124,7 @@
         "sleep 0.5",
         "scripts/app-shot.sh app-out-06"
       ],
-      "expect": "The fixture log (80 lines, more than one screen) scrolls up: older fixture lines come into view. Fixture lines are dated 2000-01-01; see 'Output log' in runbooks/app.md.",
+      "expect": "The fixture log (80 lines, more than one screen) scrolls up: older fixture lines come into view. Fixture lines are dated 2000-01-01 and carry 'qa-fixture-log'. Other lines were appended by the app during the run and are not judged; see 'Output log' in runbooks/app.md.",
       "judge": "pass if the text moved to older fixture lines, else fail",
       "cleanup": [
         "scripts/app-key.sh escape"

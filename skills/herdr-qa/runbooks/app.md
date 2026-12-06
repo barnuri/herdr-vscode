@@ -30,8 +30,9 @@ The app has no setting or environment variable for another config folder, so the
 
 The Output view reads `~/Library/Logs/herdr-vscode/herdr-vscode.log` and has no path setting. `fixture-create.sh` writes `$QA_FIXTURE/output.log` (80 lines dated `2000-01-01`, each with `qa-fixture-log`, even lines are Git channel lines). `app-space.sh open` installs it as that log, so the Output cases read no user line.
 
-- Every Output case runs `scripts/app-output-log.sh check` in its setup. `FAIL` means the log is not the fixture log: record `blocked` and do not open the Output tab.
-- A line dated today was appended by the app during the run and is part of the result. A line dated before the run without `qa-fixture-log` is a user line: record `blocked` and keep that text out of the evidence.
+- Every Output case that reads the log runs `scripts/app-output-log.sh check` in its setup. `FAIL` means the log is not the fixture log: record `blocked` and do not open the Output tab. `OK` is the only blocked-or-not test: the check proves the log starts with the 80 fixture lines, so the user's own lines are never in it (they sit in the saved backup until `app-space.sh close`).
+- Judge only the lines that carry `qa-fixture-log`. A line without that marker was appended by the app during the run (for example `ERROR [herdr-vscode-changes] ... cannot run git`, dated the day of the run). It is not a user line and it never blocks a case. Ignore it and keep judging the marker lines. Do not record `blocked` for it, and do not infer "user line" from a date.
+- `scripts/app-output-log.sh summary` prints `OK fixture=80 appended=N`: the marker lines and the lines the app appended. Use it as evidence when the shot shows unmarked lines.
 - Never select the **Web server** channel. It reads the real `~/Library/Logs/herdr-vscode-web.log`, which is not swapped.
 - `scripts/app-output-log.sh lines` prints the log's line count, for before and after evidence.
 
@@ -64,6 +65,8 @@ Both views scan the user's real folders by default (Projects: the globs in `proj
 ## Case flags
 
 - `"needs": "sync"` (app-tsk-01): the running herdr-app has an older synced copy of `herdr-vscode-scripts` without `herdr-vscode-scripts.runTask`. The orchestrator syncs the mods (`./sync.sh`) and restarts nothing; the case reruns after the sync. Record `blocked` until then.
+- Pending Repos needs its view open before `herdr-vscode-pending.refresh` exists (`place: none`: the mod loads only while the view shows). `app-do.sh` before `Pending Repos: Open` prints `unknown command`. The command id is right. Open the view first, wait 2 s, and confirm `herdr-app status` lists `herdr-vscode-pending` under `overlays`.
+- The view header reads `Scanning ~/code…` until the first scan has read the settings. A header stuck on that text with a spinner means the scan never started (seen after a mod reload: `herdr-app check` logs `a reload stranded script tasks`). It does not mean `pending.root` was ignored: `settings.json` holds the fixture root. Wait 30 s, shoot again, then record `blocked`. Closing and reopening the view did not clear it. Never restart the app.
 - Pending Repos reads the settings on each scan: `herdr-vscode-pending.refresh` applies them. The Projects view has no refresh command: click its refresh icon (the case reads the pixels off the screenshot).
 - A row for any other repo or project means the fixture source was not applied: record `blocked`, do not judge the view.
 
@@ -76,6 +79,20 @@ Both views scan the user's real folders by default (Projects: the globs in `proj
 ## Clicks
 
 - `app-click.sh X Y` takes image pixels of the last `app-shot.sh` image (0 to its width and height). It refuses a negative or screen-sized point (`FAIL ... is outside the last screenshot`) before it focuses Herdr or sends input.
+- The output line shows `screen` (global screen coordinates) and `image` (the pixels you passed), for example `OK click screen -1863,412 = image 42,276 in window -1920,34 1920x990`. A negative `screen` value is normal: the Herdr window can sit on a display left of the main one. The valid test is that the screen point lies inside the `in window` frame and the image point inside the image. A label drag that prints `screen -1776,633 -> -740,280` with that window frame did drag inside the window: do not record it as off-screen.
+- The tool fails with a message and sends nothing when a point is outside the image or the window, when the label is not found in the last shot (`no text ... found`), or when the window moved or resized since the last `app-shot.sh` (`run app-shot.sh again`). Take a new shot and retry. If the label is not visible, record `blocked`.
+- A drag that ends with no visible effect is a product result, not a tool failure, when the screenshot after the drag shows the pointer target inside the window and the `OK drag` line carries both points. Judge it by the case's expectation.
+
+## Terminal input
+
+Typed text reaches a terminal only when the terminal has focus. The user's saved panel can be 103 px high: a click 100 px below the Terminal tab is then outside the image and `app-click.sh` fails.
+
+1. `scripts/app-panel-size.sh grow`, then `scripts/app-shot.sh NAME` (the label offsets read the new layout).
+2. `scripts/app-click.sh label Terminal last`: select the Terminal tab of the QA space. Take a shot and check it shows the `qa-` space and a shell prompt.
+3. `scripts/app-click.sh label Terminal last 300 150`: click the terminal body (300 px right, 150 px below the tab). The grown panel is at least 250 px high, so the point is inside the image.
+4. `scripts/app-key.sh type 'TEXT'`, then take a shot and check TEXT shows after the prompt. That is the focus check. If it is missing, click the body once more, type again and shoot again. Still missing: record `blocked`.
+5. `scripts/app-key.sh enter`, wait 1 s, take a shot, judge the output.
+6. `scripts/app-panel-size.sh restore` in cleanup.
 
 ## Workspace actions
 

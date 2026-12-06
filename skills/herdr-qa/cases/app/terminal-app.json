@@ -25,19 +25,27 @@
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
-        "scripts/app-shot.sh panel-before"
+        "scripts/app-panel-size.sh grow",
+        "scripts/app-shot.sh panel-grown"
       ],
       "steps": [
         "scripts/app-click.sh label Terminal last",
-        "scripts/app-click.sh label Terminal last 300 100  # inside the terminal panel body; check the shot shows the qa- space",
-        "scripts/app-key.sh type echo qa-term-ok",
+        "sleep 1",
+        "scripts/app-shot.sh app-ter-02-tab",
+        "Check app-ter-02-tab.png: the Terminal tab is selected, the space is the qa- one, and a shell prompt shows in the panel. If not, record blocked",
+        "scripts/app-click.sh label Terminal last 300 150  # click the terminal body, 300 px right and 150 px below the Terminal tab, so focus is in the terminal",
+        "scripts/app-key.sh type 'echo qa-term-ok'",
+        "scripts/app-shot.sh app-ter-02-typed",
+        "Check app-ter-02-typed.png shows echo qa-term-ok after the prompt. If the text is missing, the click did not focus the terminal: click the body again once (label Terminal last 300 150), type again and shoot again. Record blocked if it is still missing",
         "scripts/app-key.sh enter",
         "sleep 1",
         "scripts/app-shot.sh app-ter-02"
       ],
       "expect": "The terminal prints qa-term-ok on its own line.",
-      "judge": "pass if qa-term-ok shows as output, else fail",
-      "cleanup": []
+      "judge": "pass if qa-term-ok shows on its own line below the typed command, else fail. Blocked if the typed text never reached the terminal after the second click",
+      "cleanup": [
+        "scripts/app-panel-size.sh restore"
+      ]
     }
   ]
 }

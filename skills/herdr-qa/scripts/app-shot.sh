@@ -22,6 +22,7 @@ h="$(sips -g pixelHeight "$file" 2>/dev/null | awk '/pixelHeight/{print $2}')"
 echo "$w $h" > "$QA_CACHE/last-shot-size"
 echo "$file" > "$QA_CACHE/last-shot-file"
 tool="$(input_tool)" || { echo "$tool"; exit 1; }
+"$tool" frame > "$QA_CACHE/last-shot-frame" 2>/dev/null || rm -f "$QA_CACHE/last-shot-frame"
 bright="$("$tool" bright "$file")" || fail "brightness check failed: $bright"
 lit="${bright##*lit=}"
 awk -v l="$lit" 'BEGIN{exit !(l < 0.01)}' && fail "screenshot black ($bright): $file"

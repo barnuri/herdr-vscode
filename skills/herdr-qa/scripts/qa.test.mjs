@@ -182,6 +182,7 @@ test("app Output log: the fixture replaces the user log, restore keeps user line
   assert.match(sh("app-output-log.sh", ["check"]).stdout, /^OK/);
   fs.appendFileSync(log, "2026-12-05T10:00:00Z INFO [app] appended during the run\n");
   assert.equal(sh("app-output-log.sh", ["lines"]).stdout.trim(), "81");
+  assert.match(sh("app-output-log.sh", ["summary"]).stdout, /^OK fixture=80 appended=1\n$/);
 
   assert.match(sh("app-output-log.sh", ["restore", saved]).stdout, /^OK log restored \(1 lines the app appended kept\)/);
   assert.equal(fs.readFileSync(log, "utf8"), "user line one\nuser line two\n2026-12-05T10:00:00Z INFO [app] appended during the run\n");

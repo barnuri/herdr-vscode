@@ -100,6 +100,12 @@ let source = CGEventSource(stateID: .hidSystemState)
 func point(_ x: Double, _ y: Double, _ sw: Double, _ sh: Double) -> CGPoint {
     CGPoint(x: frame.minX + x * frame.width / sw, y: frame.minY + y * frame.height / sh)
 }
+// A screen point is valid when it lies inside the Herdr window. Negative values are normal: the window can sit on a display left of the main one.
+func inside(_ at: CGPoint) -> Bool { at.x >= frame.minX && at.x <= frame.maxX && at.y >= frame.minY && at.y <= frame.maxY }
+func framed(_ at: CGPoint) -> String {
+    if !inside(at) { die("screen point \(Int(at.x)),\(Int(at.y)) is outside the Herdr window \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)): the window moved since the last app-shot.sh, take a new shot") }
+    return "\(Int(at.x)),\(Int(at.y))"
+}
 func post(_ type: CGEventType, _ at: CGPoint, _ button: CGMouseButton = .left, clicks: Int64 = 1) {
     let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: button)!
     event.setIntegerValueField(.mouseEventClickState, value: clicks)
@@ -110,6 +116,7 @@ func post(_ type: CGEventType, _ at: CGPoint, _ button: CGMouseButton = .left, c
 switch args.first ?? "" {
 case "click", "double", "right", "move":
     let at = point(num(1), num(2), num(3), num(4))
+    let shown = framed(at)
     post(.mouseMoved, at)
     if args[0] == "click" { post(.leftMouseDown, at); post(.leftMouseUp, at) }
     if args[0] == "right" { post(.rightMouseDown, at, .right); post(.rightMouseUp, at, .right) }
@@ -117,9 +124,10 @@ case "click", "double", "right", "move":
         post(.leftMouseDown, at); post(.leftMouseUp, at)
         post(.leftMouseDown, at, clicks: 2); post(.leftMouseUp, at, clicks: 2)
     }
-    print("OK \(args[0]) \(Int(at.x)),\(Int(at.y))")
+    print("OK \(args[0]) screen \(shown) = image \(Int(num(1))),\(Int(num(2))) in window \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
 case "drag":
     let start = point(num(1), num(2), num(5), num(6)), end = point(num(3), num(4), num(5), num(6))
+    let shownStart = framed(start), shownEnd = framed(end)
     post(.mouseMoved, start)
     post(.leftMouseDown, start)
     for step in 1...15 {
@@ -128,7 +136,7 @@ case "drag":
     }
     usleep(210_000)
     post(.leftMouseUp, end)
-    print("OK drag \(Int(start.x)),\(Int(start.y)) -> \(Int(end.x)),\(Int(end.y))")
+    print("OK drag screen \(shownStart) -> \(shownEnd) = image \(Int(num(1))),\(Int(num(2))) -> \(Int(num(3))),\(Int(num(4))) in window \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
 case "scroll":
     let at = point(num(1), num(2), num(4), num(5))
     post(.mouseMoved, at)

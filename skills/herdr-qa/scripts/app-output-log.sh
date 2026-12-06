@@ -6,6 +6,7 @@
 #   restore DIR   user's saved lines + lines the app appended during the run -> the log path
 #   check         the log path starts with the fixture log (prints OK or FAIL)
 #   lines         print the log's line count (for before/after evidence)
+#   summary       OK fixture=N appended=M: marker lines and lines the app appended after them (the app's own lines never block a case)
 # QA_OUTPUT_LOG overrides the log path (selftest only).
 set -u
 . "$(dirname "$0")/lib.sh"
@@ -67,5 +68,10 @@ case "${1:-}" in
     [ -e "$log" ] || fail "no Output log"
     wc -l < "$log" | tr -d ' '
     ;;
-  *) fail "usage: app-output-log.sh install DIR|restore DIR|check|lines" ;;
+  summary)
+    [ -e "$log" ] || fail "no Output log"
+    starts_with "$log" "$fixture_log" || fail "the Output log is not the fixture log: run app-space.sh open"
+    ok "fixture=$(wc -l < "$fixture_log" | tr -d ' ') appended=$(( $(wc -l < "$log" | tr -d ' ') - $(wc -l < "$fixture_log" | tr -d ' ') ))"
+    ;;
+  *) fail "usage: app-output-log.sh install DIR|restore DIR|check|lines|summary" ;;
 esac
