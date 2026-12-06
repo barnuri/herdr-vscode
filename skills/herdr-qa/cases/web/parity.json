@@ -1,0 +1,146 @@
+{
+  "area": "parity",
+  "contracts": [
+    {
+      "area": "activity",
+      "rows": [
+        { "surface": "activity", "element": "explorerButton", "state": "idle", "metric": "widthPx", "source": "mods/herdr-vscode-activity/main.js:item", "selector": "#activitybar button[aria-label='Explorer']", "expected": 48, "tolerance": 0, "width": 1280 },
+        { "surface": "activity", "element": "explorerButton", "state": "idle", "metric": "widthPx", "source": "mods/herdr-vscode-activity/main.js:item", "selector": "#activitybar button[aria-label='Explorer']", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" },
+        { "surface": "activity", "element": "explorerGlyph", "state": "idle", "metric": "widthPx", "source": "mods/herdr-vscode-activity/main.js:item", "selector": "#activitybar button[aria-label='Explorer'] svg", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "activity", "element": "explorerGlyph", "state": "idle", "metric": "svg", "source": "shared/web-mods-core.js:renderUiIcons; mods/herdr-vscode-activity/main.js:item", "selector": "#activitybar button[aria-label='Explorer'] svg", "expected": { "viewBox": "0 0 24 24", "nodes": [{ "tag": "path", "attrs": { "d": "M20 7h-3a2 2 0 0 1-2-2V2" } }, { "tag": "path", "attrs": { "d": "M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z" } }, { "tag": "path", "attrs": { "d": "M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" } }] }, "width": 1280 }
+      ]
+    },
+    {
+      "area": "titlebar",
+      "rows": [
+        { "surface": "titlebar", "element": "bar", "state": "idle", "metric": "heightPx", "source": "layouts/herdr-vscode.json", "selector": ".editor-titlebar", "expected": 38, "tolerance": 0, "width": 1280 },
+        { "surface": "titlebar", "element": "bar", "state": "idle", "metric": "heightPx", "source": "web/client/shell.css:phone-layout", "selector": ".editor-titlebar", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch layout" },
+        { "surface": "titlebar", "element": "quickOpenTrigger", "state": "idle", "metric": "heightPx", "source": "mods/herdr-vscode-titlebar/main.js", "selector": ".titlebar-search", "expected": 24, "tolerance": 0, "width": 1280 },
+        { "surface": "titlebar", "element": "quickOpenGlyph", "state": "idle", "metric": "widthPx", "source": "mods/herdr-vscode-titlebar/main.js", "selector": ".titlebar-search svg", "expected": 12, "tolerance": 0, "width": 1280 }
+      ]
+    },
+    {
+      "area": "explorer",
+      "view": "explorer",
+      "setup": { "wait": ".workspace-root", "waitFileRow": true },
+      "rows": [
+        { "surface": "explorer", "element": "root", "state": "idle", "metric": "heightPx", "source": "mods/herdr-vscode-workspace/main.js:rootRow", "selector": ".workspace-root", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "explorer", "element": "root", "state": "idle", "metric": "heightPx", "source": "shared/tree-ui.js:row", "selector": ".workspace-root", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" },
+        { "surface": "explorer", "element": "childRow", "state": "expanded", "metric": "heightPx", "source": "shared/tree-ui.js:row", "selector": ".tree-row", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "explorer", "element": "childRow", "state": "expanded", "metric": "heightPx", "source": "shared/tree-ui.js:row", "selector": ".tree-row", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" }
+      ]
+    },
+    {
+      "area": "tabs",
+      "view": "explorer",
+      "setup": { "clickFile": true, "wait": ".tabs .tab" },
+      "rows": [
+        { "surface": "tabs", "element": "strip", "state": "file", "metric": "heightPx", "source": "mods/herdr-vscode-tabs/main.js:tab", "selector": ".tabs", "expected": 35, "tolerance": 0, "width": 1280 },
+        { "surface": "tabs", "element": "fileGlyph", "state": "file", "metric": "widthPx", "source": "mods/herdr-vscode-tabs/main.js:fileIcon", "selector": ".tab-file-icon", "expected": 14, "tolerance": 0, "width": 1280 },
+        { "surface": "tabs", "element": "closeGlyph", "state": "file", "metric": "widthPx", "source": "mods/herdr-vscode-tabs/main.js:close", "selector": ".tab-close svg", "expected": 12, "tolerance": 0, "width": 1280 },
+        { "surface": "tabs", "element": "closeTarget", "state": "file", "metric": "widthPx", "source": "web/client/views/views.css:phone", "selector": ".tab-close", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" }
+      ]
+    },
+    {
+      "area": "status",
+      "rows": [
+        { "surface": "status", "element": "bar", "state": "idle", "metric": "heightPx", "source": "mods/herdr-vscode-status/main.js:renderVscode", "selector": ".statusbar", "expected": 24, "tolerance": 0, "width": 1280 },
+        { "surface": "status", "element": "bar", "state": "idle", "metric": "heightPx", "source": "web/client/shell.css:phone", "selector": ".statusbar", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch layout" }
+      ]
+    },
+    {
+      "area": "panel",
+      "view": "explorer",
+      "setup": { "openPanel": true, "wait": ".terminal-list .terminal-tab-button" },
+      "rows": [
+        { "surface": "panel", "element": "header", "state": "terminal", "metric": "heightPx", "source": "mods/herdr-vscode-panel/main.js:viewTab", "selector": ".web-panel-header", "expected": 34, "tolerance": 0, "width": 1280 },
+        { "surface": "panel", "element": "terminalRow", "state": "selected", "metric": "heightPx", "source": "mods/herdr-vscode-panel/main.js:listRow", "selector": ".terminal-list li.active", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "panel", "element": "terminalRow", "state": "selected", "metric": "heightPx", "source": "web/client/shell.css:phone", "selector": ".terminal-list li.active", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" },
+        { "surface": "panel", "element": "terminalGlyph", "state": "selected", "metric": "widthPx", "source": "mods/herdr-vscode-panel/main.js:listRow", "selector": ".terminal-list li.active .terminal-tab-icon", "expected": 14, "tolerance": 0, "width": 1280 },
+        { "surface": "panel", "element": "terminalRow", "state": "selected", "metric": "color", "source": "themes/herdr-vscode-dark-modern.json:selected", "selector": ".terminal-list li.active .terminal-tab-button", "property": "backgroundColor", "expected": "#04395e", "width": 1280 }
+      ]
+    },
+    {
+      "area": "scm",
+      "view": "scm",
+      "setup": { "wait": ".scm [data-group='index'] .file" },
+      "rows": [
+        { "surface": "scm", "element": "fileRow", "state": "staged", "metric": "heightPx", "source": "mods/herdr-vscode-changes/sections.js:changeRow", "selector": ".scm [data-group='index'] .file", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "scm", "element": "fileRow", "state": "staged", "metric": "heightPx", "source": "web/client/scm/scm.css:phone", "selector": ".scm [data-group='index'] .file", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" }
+      ]
+    },
+    {
+      "area": "search",
+      "view": "search",
+      "setup": { "fill": [".search-query-frame .view-input", "QA_NEEDLE"], "wait": ".search-row" },
+      "rows": [
+        { "surface": "search", "element": "queryFrame", "state": "populated", "metric": "heightPx", "source": "mods/herdr-vscode-search/main.js:searchInput", "selector": ".search-query-frame", "expected": 26, "tolerance": 0, "width": 1280 },
+        { "surface": "search", "element": "resultRow", "state": "populated", "metric": "heightPx", "source": "mods/herdr-vscode-search/main.js:resultRow", "selector": ".search-row", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "search", "element": "resultRow", "state": "populated", "metric": "heightPx", "source": "web/client/views/views.css:phone", "selector": ".search-row", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" }
+      ]
+    },
+    {
+      "area": "running",
+      "view": "running",
+      "setup": { "wait": ".running-view .view-row-child" },
+      "rows": [
+        { "surface": "running", "element": "childRow", "state": "populated", "metric": "heightPx", "source": "mods/herdr-vscode-running/main.js:row", "selector": ".running-view .view-row-child", "expected": 22, "tolerance": 0, "width": 1280 },
+        { "surface": "running", "element": "childRow", "state": "populated", "metric": "heightPx", "source": "web/client/views/views.css:phone", "selector": ".running-view .view-row-child", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" },
+        { "surface": "running", "element": "count", "state": "populated", "metric": "count", "source": "skills/herdr-qa/scripts/fake-hc.mjs:parity", "selector": ".running-view .view-row-child", "expected": 2, "tolerance": 0, "width": 1280 }
+      ]
+    },
+    {
+      "area": "settings",
+      "view": "settings",
+      "rows": [
+        { "surface": "settings", "element": "search", "state": "idle", "metric": "heightPx", "source": "mods/herdr-vscode-activity/settings-editor.js:search", "selector": ".settings-view .view-search", "expected": 30, "tolerance": 0, "width": 1280 },
+        { "surface": "settings", "element": "field", "state": "idle", "metric": "heightPx", "source": "mods/herdr-vscode-activity/settings-editor.js:field", "selector": ".settings-view .setting-control:not([type='checkbox'])", "expected": 26, "tolerance": 0, "width": 1280 },
+        { "surface": "settings", "element": "field", "state": "idle", "metric": "heightPx", "source": "web/client/views/views.css:phone", "selector": ".settings-view .setting-control:not([type='checkbox'])", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" }
+      ]
+    },
+    {
+      "area": "quickopen",
+      "setup": { "click": ".titlebar-search", "wait": ".quick-open-row" },
+      "rows": [
+        { "surface": "quickopen", "element": "input", "state": "idle", "metric": "heightPx", "source": "mods/herdr-vscode-titlebar/quickopen.js:input", "selector": ".quick-open-view > .view-input", "expected": 26, "tolerance": 0, "width": 1280 },
+        { "surface": "quickopen", "element": "row", "state": "selected", "metric": "heightPx", "source": "mods/herdr-vscode-titlebar/quickopen.js:row", "selector": ".quick-open-row.selected", "expected": 24, "tolerance": 0, "width": 1280 },
+        { "surface": "quickopen", "element": "row", "state": "selected", "metric": "heightPx", "source": "web/client/views/views.css:phone", "selector": ".quick-open-row.selected", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" }
+      ]
+    },
+    {
+      "area": "pending",
+      "view": "pending",
+      "setup": { "wait": ".pending-row" },
+      "rows": [
+        { "surface": "pending", "element": "row", "state": "dirty", "metric": "heightPx", "source": "mods/herdr-vscode-pending/main.js:repoRow", "selector": ".pending-row", "expected": 24, "tolerance": 0, "width": 1280 },
+        { "surface": "pending", "element": "row", "state": "dirty", "metric": "heightPx", "source": "web/client/views/views.css:phone", "selector": ".pending-row", "expected": 44, "tolerance": 0, "width": 390, "exception": "Phone exception: touch target" },
+        { "surface": "pending", "element": "badge", "state": "dirty", "metric": "count", "source": "shared/pending-web-core.js:badge", "selector": "#activitybar button[aria-label='Pending Repos'] .activity-badge", "expected": 1, "tolerance": 0, "width": 1280 },
+        { "surface": "pending", "element": "markers", "state": "dirty", "metric": "count", "source": "shared/pending-web-core.js:markers", "selector": ".pending-row .pending-marker", "expected": 1, "tolerance": 0, "width": 1280 }
+      ]
+    },
+    {
+      "area": "parity",
+      "includes": ["activity", "titlebar", "explorer", "tabs", "status", "panel", "scm", "search", "running", "settings", "quickopen", "pending"],
+      "rows": []
+    }
+  ],
+  "cases": [
+    {
+      "id": "web-parity-01",
+      "title": "Web matches native parity contracts at desktop and phone widths",
+      "tag": "full",
+      "setup": [],
+      "steps": [
+        "scripts/web-do.sh viewport 1280 800",
+        "node scripts/parity.mjs measure --area parity --width 1280",
+        "scripts/web-do.sh viewport 390 844",
+        "node scripts/parity.mjs measure --area parity --width 390"
+      ],
+      "expect": "All scoped surfaces match source-backed native targets. Approved phone touch exceptions are reported explicitly.",
+      "judge": "pass if both parity commands exit 0 and report only pass or exception rows; otherwise fail",
+      "cleanup": [
+        "scripts/web-do.sh viewport 1280 800"
+      ]
+    }
+  ]
+}

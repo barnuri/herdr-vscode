@@ -2,10 +2,11 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { contractForArea, contractStates, preparationExpression } from "./parity-contract.mjs";
 import { evaluateContract, hasOperationalFailure, normalizeContract, renderJson, renderMarkdown, sortResults, summarizeResults } from "./parity-core.mjs";
 
 const usage = `usage: node parity.mjs measure --area readiness --width 1280 [--diagnostic] [--threshold FIELD=NUMBER]
-  node parity.mjs report --area AREA --width WIDTH [--diagnostic] --input FILE`;
+  node parity.mjs report --area AREA --width WIDTH [--diagnostic] [--output NAME] --input FILE`;
 const readinessContract = {
   area: "readiness",
   rows: [
@@ -84,16 +85,11 @@ function contractFor(area) {
   if (area === "readiness") {
     return readinessContract;
   }
-  const file = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "cases", "web", "parity.json");
-  if (!fs.existsSync(file)) {
-    fail(`area ${area} has no parity contract`);
+  try {
+    return contractForArea(area);
+  } catch (error) {
+    fail(error.message);
   }
-  const loaded = JSON.parse(fs.readFileSync(file, "utf8"));
-  const rows = (loaded.contracts ?? []).filter((item) => item.area === area);
-  if (rows.length !== 1) {
-    fail(`area ${area} must have exactly one parity contract`);
-  }
-  return rows[0];
 }
 
 function playwrightEval(state, expression) {
@@ -107,8 +103,11 @@ function playwrightEval(state, expression) {
     throw result.error;
   }
   const output = `${result.stdout}\n${result.stderr}`;
-  if (result.status !== 0 || /(?:^|\n)(?:error|### Error)/iu.test(output)) {
-    throw new Error(output.split("\n").find((line) => line.trim())?.slice(0, 200) || `playwright exited ${result.status}`);
+  if (result.status !== 0) {
+    const lines = output.split("\n");
+    const errorIndex = lines.findIndex((line) => line.trim() === "### Error");
+    const detail = errorIndex < 0 ? lines.find((line) => line.trim()) : lines.slice(errorIndex, errorIndex + 4).join(" ");
+    throw new Error(detail?.slice(0, 500) || `playwright exited ${result.status}`);
   }
   const marker = output.indexOf("### Result\n");
   if (marker < 0) {
@@ -120,7 +119,8 @@ function playwrightEval(state, expression) {
 function measurementExpression(row) {
   const selector = JSON.stringify(row.selector);
   const metric = JSON.stringify(row.metric);
-  return `() => { const elements = [...document.querySelectorAll(${selector})]; if (!elements.length) return null; const element = elements[0]; const metric = ${metric}; if (metric === "count") return elements.length; if (metric === "heightPx") return element.getBoundingClientRect().height; if (metric === "widthPx") return element.getBoundingClientRect().width; if (metric === "fontSizePx") return parseFloat(getComputedStyle(element).fontSize); if (metric === "color") return getComputedStyle(element).color; if (metric === "svg") { const svg = element.tagName.toLowerCase() === "svg" ? element : element.querySelector("svg"); if (!svg) return null; return { viewBox: svg.getAttribute("viewBox") || "", nodes: [...svg.querySelectorAll("*")].map((node) => ({ tag: node.tagName.toLowerCase(), attrs: Object.fromEntries([...node.attributes].map((attr) => [attr.name, attr.value])) })) }; } throw new Error("unsupported metric " + metric); }`;
+  const property = JSON.stringify(row.property || "color");
+  return `() => { const elements = [...document.querySelectorAll(${selector})]; if (!elements.length) return JSON.stringify(null); const element = elements[0]; const metric = ${metric}; let value; if (metric === "count") value = elements.length; else if (metric === "heightPx") value = element.getBoundingClientRect().height; else if (metric === "widthPx") value = element.getBoundingClientRect().width; else if (metric === "fontSizePx") value = parseFloat(getComputedStyle(element).fontSize); else if (metric === "color") value = getComputedStyle(element)[${property}]; else if (metric === "svg") { const svg = element.tagName.toLowerCase() === "svg" ? element : element.querySelector("svg"); if (!svg) return JSON.stringify(null); value = { viewBox: svg.getAttribute("viewBox") || "", nodes: [...svg.querySelectorAll("*")].map((node) => ({ tag: node.tagName.toLowerCase(), attrs: Object.fromEntries([...node.attributes].map((attr) => [attr.name, attr.value])) })) }; } else throw new Error("unsupported metric " + metric); return JSON.stringify(value); }`;
 }
 
 function parseThreshold(value) {
@@ -140,7 +140,9 @@ function applyThreshold(contract, threshold) {
   }
   let matched = false;
   const rows = contract.rows.map((row) => {
-    if (row.key !== threshold.field && row.metric !== threshold.field) {
+    const rawKey = row.key ?? `${row.surface}.${row.element}.${row.state}.${row.metric}@${row.width}`;
+    const baseKey = rawKey.replace(/@\d+$/u, "");
+    if (rawKey !== threshold.field && baseKey !== threshold.field && row.metric !== threshold.field) {
       return row;
     }
     matched = true;
@@ -152,10 +154,10 @@ function applyThreshold(contract, threshold) {
   return { ...contract, rows };
 }
 
-function writeReport(out, report) {
+function writeReport(out, report, outputName) {
   const evidence = path.join(out, "evidence");
   fs.mkdirSync(evidence, { recursive: true });
-  const base = `parity-${report.area}-${report.width}${report.diagnostic ? "-diagnostic" : ""}`;
+  const base = outputName ? `parity-${report.area}-${report.width}-${outputName}` : `parity-${report.area}-${report.width}${report.diagnostic ? "-diagnostic" : ""}`;
   fs.writeFileSync(path.join(evidence, `${base}.json`), renderJson(report));
   fs.writeFileSync(path.join(evidence, `${base}.md`), renderMarkdown(report));
   console.log(`OK ${path.join(evidence, `${base}.json`)}`);
@@ -165,12 +167,23 @@ function writeReport(out, report) {
 function measure(state, contract, width, options) {
   const actualByKey = Object.create(null);
   const errorsByKey = Object.create(null);
-  for (const row of normalizeContract(contract, width)) {
+  for (const viewState of contractStates(contract.area)) {
+    const rows = normalizeContract({ area: viewState.area, rows: viewState.rows }, width);
     try {
-      const text = playwrightEval(state, measurementExpression(row));
-      actualByKey[row.key] = JSON.parse(text);
+      playwrightEval(state, preparationExpression(viewState));
+      for (const row of rows) {
+        try {
+          let measured = JSON.parse(playwrightEval(state, measurementExpression(row)));
+          if (typeof measured === "string") {
+            measured = JSON.parse(measured);
+          }
+          actualByKey[row.key] = measured;
+        } catch (error) {
+          errorsByKey[row.key] = error;
+        }
+      }
     } catch (error) {
-      errorsByKey[row.key] = error;
+      for (const row of rows) errorsByKey[row.key] = error;
     }
   }
   const rows = sortResults(evaluateContract(contract, actualByKey, { width, errorsByKey, diagnostic: options.diagnostic === true }));
@@ -206,10 +219,22 @@ function main() {
     if (!options.input || !fs.existsSync(options.input)) {
       fail("--input must identify an existing JSON measurement");
     }
-    const actual = JSON.parse(fs.readFileSync(options.input, "utf8"));
-    report = { area: contract.area, width, diagnostic: options.diagnostic === true, rows: sortResults(evaluateContract(contract, actual, { width, diagnostic: options.diagnostic === true })) };
+    const input = JSON.parse(fs.readFileSync(options.input, "utf8"));
+    if (Array.isArray(input.rows)) {
+      const normalizedContract = normalizeContract(contract, width);
+      const rows = input.rows.filter((row) => row.key.endsWith(`@${width}`)).map((saved) => {
+        const contractRow = normalizedContract.find((row) => row.key === saved.key);
+        if (!contractRow) throw new Error(`saved row is not in the contract: ${saved.key}`);
+        const baseline = evaluateContract({ area: contract.area, rows: [contractRow] }, { [saved.key]: contractRow.expected }, { width })[0];
+        const expectedMatches = saved.web === baseline.web;
+        return { ...saved, expected: baseline.expected, delta: expectedMatches ? "" : saved.delta, result: expectedMatches ? "pass" : "fail" };
+      });
+      report = { area: contract.area, width, diagnostic: options.diagnostic === true, rows: sortResults(rows) };
+    } else {
+      report = { area: contract.area, width, diagnostic: options.diagnostic === true, rows: sortResults(evaluateContract(contract, input, { width, diagnostic: options.diagnostic === true })) };
+    }
   }
-  writeReport(out, report);
+  writeReport(out, report, options.output);
   const summary = summarizeResults(report.rows);
   console.log(`OK ${contract.area} @${width}: ${JSON.stringify(summary)}`);
   if (hasOperationalFailure(report.rows) && !options.diagnostic) {

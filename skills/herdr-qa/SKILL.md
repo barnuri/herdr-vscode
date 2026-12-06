@@ -46,6 +46,8 @@ node scripts/qa.mjs record ID fail --note 'what the evidence shows' --actual 'ob
 node scripts/qa.mjs record ID blocked --note 'specific missing prerequisite, evidence or time limit'
 ```
 
+For `web-parity-01`, run only against an active loopback sandbox started with `QA_PARITY=1` and `QA_PARITY_PENDING_DEFAULT=1`; never use port 3333, the live web service, screenshots, or native actions. Measure at `1280x800` and `390x844`, preserve both `evidence/parity-parity-WIDTH.json` files, and record the case pass with those files as evidence. Replay either file with `node scripts/parity.mjs report --area parity --width WIDTH --output report --input evidence/parity-parity-WIDTH.json`. Verify regression detection once by adding a single `--threshold KEY=NUMBER` override and a separate `--output regression`; the command must exit 1 and report exactly one `fail` row. Then run `node scripts/qa.mjs report` and `node scripts/qa.mjs diff OLD NEW` when comparing a prior QA bug report.
+
 Check `OK ID STATUS`. Add `--same-as FIRST_ID` only for the same demonstrated defect. The first ID must be a primary failure in this run.
 
 Run the case's `cleanup` lines in order. Check each result. Do not continue from a dirty fixture if cleanup fails. Use the runbook recovery procedure.
