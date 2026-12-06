@@ -62,10 +62,11 @@
         "scripts/web-do.sh click '.graph-row:has-text(\"qa: add sub\")'",
         "sleep 1.5",
         "scripts/web-do.sh text '#sidebar-body' web-his-04",
+        "scripts/web-do.sh count '.graph-detail .detail-file-open' web-his-04-files",
         "scripts/web-shot.sh web-his-04"
       ],
       "expect": "The commit details show src/util.js.",
-      "judge": "pass if web-his-04.txt contains 'util.js' (case-insensitive), else fail",
+      "judge": "Open web-his-04.txt and read the whole file: the step output shows only its first characters, and the changed-file line (for example 'M src/util.js') comes last, after the tool names. Pass if web-his-04.txt contains 'util.js' (case-insensitive) or the web-his-04-files count is 1 or more, else fail. Do not judge from the screenshot: the detail pane is narrow and the file line can sit below the visible area.",
       "cleanup": []
     },
     {

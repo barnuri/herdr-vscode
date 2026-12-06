@@ -384,4 +384,7 @@ test("web-emp and web-his cases use selectors that match one element", () => {
     const text = web("history.json", id).steps.join("\n");
     assert.ok(!text.includes("#sidebar-body input") && !text.includes(":text("), `${id} uses a selector that matches nothing`);
   }
+  const his04 = web("history.json", "web-his-04");
+  assert.ok(his04.steps.some((line) => line.includes(".graph-detail .detail-file-open")), "web-his-04 counts the changed-file rows");
+  assert.ok(/whole file/u.test(his04.judge) && /screenshot/u.test(his04.judge), "web-his-04 judge says to read the full text file, not the screenshot");
 });
