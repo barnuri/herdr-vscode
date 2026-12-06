@@ -144,7 +144,7 @@ export const SETTINGS = Object.freeze([
   { section: "terminal", key: "tabs.location", type: "enum", enum: ["left", "right"], default: "left", description: "Side of the panel's terminal list (shown with 2+ terminals): `\"left\"` or `\"right\"`" },
   { section: "terminal", key: "tabs.width", type: "number", default: 170, min: 40, max: 600, description: "Width of that list in px (drag its edge; narrow shows icons only)" },
   { section: "pending", key: "auditScript", type: "string", default: "", docDefault: "`\"\"` (bundled script)", description: "Pending Repos audit script; falls back to its mod.json `settings`" },
-  { section: "pending", key: "root", type: "string", default: "", docDefault: "`\"\"` (`~/code`)", description: "Pending Repos folder to scan; falls back to its mod.json `settings`" },
+  { section: "pending", key: "root", type: "string", default: "", docDefault: "`\"\"` (effective root)", description: "Pending Repos folder to scan. Precedence: trimmed explicit setting, trimmed mod fallback, then the first existing `~/code` or `~/sandbox`. A configured missing path is an error; if neither default exists, set `pending.root` to an existing folder." },
   { section: "quickOpen", key: "position", type: "enum", enum: ["top", "center"], default: "top", description: "Command palette position" },
   { section: "workbench", key: "layoutControl", type: "boolean", default: true, description: "Show the title bar layout toolbar controls" },
   { section: "workbench", key: "colorCustomizations", type: "object", default: {}, description: "Theme color overrides keyed by Herdr theme color name" },

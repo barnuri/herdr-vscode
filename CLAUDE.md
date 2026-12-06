@@ -112,7 +112,7 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left"` or `"right"` |
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
 | `pending.auditScript` | `""` (bundled script) | Pending Repos audit script; falls back to its mod.json `settings` |
-| `pending.root` | `""` (`~/code`) | Pending Repos folder to scan; falls back to its mod.json `settings` |
+| `pending.root` | `""` (effective root) | Pending Repos folder to scan. Precedence: trimmed explicit setting, trimmed mod fallback, then the first existing `~/code` or `~/sandbox`. A configured missing path is an error; if neither default exists, set `pending.root` to an existing folder. |
 | `quickOpen.position` | `"top"` | Command palette position |
 | `workbench.layoutControl` | `true` | Show the title bar layout toolbar controls |
 | `workbench.colorCustomizations` | `{}` | Theme color overrides keyed by Herdr theme color name |
