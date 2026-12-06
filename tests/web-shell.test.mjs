@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clampSize, isAddress, keyBytes, openArgs, opArgs, parseControl, streamPath } from "../shared/web-terminal-core.js";
-import { ACTIVITY_VIEWS, WEB_ACTIVITY_BAR, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
+import { ACTIVITY_VIEWS, WEB_ACTIVITY_BAR, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, resizeShell, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
 test("streamPath builds the attach WebSocket path for a valid address", () => {
@@ -75,6 +75,14 @@ test("showFile hides the side bar only on a compact screen", () => {
   assert.deepEqual(showFile(shell, true), { ...shell, sidebar: false });
   assert.equal(showFile(shell, false), shell);
   assert.equal(showFile(shell).sidebar, true);
+});
+
+test("resizeShell closes a desktop sidebar when the viewport becomes compact", () => {
+  const shell = initialShell();
+  assert.deepEqual(resizeShell(shell, false, true), { ...shell, sidebar: false });
+  assert.equal(resizeShell(shell, true, true), shell);
+  assert.equal(resizeShell(shell, true, false), shell);
+  assert.equal(resizeShell({ ...shell, sidebar: false }, false, true).sidebar, false);
 });
 
 test("commandForKey maps VS Code workbench keybindings", () => {

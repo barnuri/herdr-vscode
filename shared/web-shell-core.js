@@ -62,6 +62,10 @@ export function restoreActivity(state, view) {
 /** @param {ShellState} state @returns {ShellState} */
 export const toggleSidebar = (state) => ({ ...state, sidebar: !state.sidebar });
 
+// A desktop sidebar cannot stay open over a phone-sized main surface after the viewport narrows.
+/** @param {ShellState} state @param {boolean} wasCompact @param {boolean} compact @returns {ShellState} */
+export const resizeShell = (state, wasCompact, compact) => (!wasCompact && compact && state.sidebar ? { ...state, sidebar: false } : state);
+
 /** @param {ShellState} state @returns {ShellState} */
 export const togglePanel = (state) => ({ ...state, panel: !state.panel });
 

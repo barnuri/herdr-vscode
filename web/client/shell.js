@@ -1,6 +1,6 @@
 import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sessionHistory } from "/shared/ai-core.js";
 import { READ, parseStatus } from "/shared/git-core.js";
-import { WEB_ACTIVITY_BAR, activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
+import { WEB_ACTIVITY_BAR, activityButtonOf, clickActivity, commandForKey, initialShell, resizeShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { activityModel, activityPrefs, orderActivity, panelLayoutModel } from "/shared/web-mods-core.js";
 import { streamPath } from "/shared/web-terminal-core.js";
 import { createEditorGroupsVm, diffTab } from "/shared/web-views-core.js";
@@ -81,7 +81,14 @@ function applyTheme() {
 applyTheme();
 colorScheme.addEventListener("change", applyTheme);
 const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "webterm."), params);
-let shell = initialShell(isCompact());
+let wasCompact = isCompact();
+let shell = initialShell(wasCompact);
+window.addEventListener("resize", () => {
+  const compact = isCompact();
+  const next = resizeShell(shell, wasCompact, compact);
+  wasCompact = compact;
+  if (next !== shell) { update(next); }
+});
 let terminals = [];
 let active = null;
 let terminalSocket = null;
