@@ -1,12 +1,13 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { theme, props, openOverlay, closeOverlay, exec, home, checking, nextCommand } from "herdr";
+import { theme, props, openOverlay, closeOverlay, exec, home, checking, nextCommand, layout } from "herdr";
 import { ctx, contextKey, repoTop } from "./ws.js";
 import { TEXT, Icon, IconButton, codeFont, viewRoot } from "./ui.js";
 import { SectionHead, sectionOpen } from "./side-sections.js";
 import { PM_ICON, store, save, findProject, pmOf, keyOf, allScripts, chosenOf, runScript } from "./scripts.js";
 import { TaskCommands, TasksPicker } from "./tasks-picker.js";
 import { PollPacer } from "./poll-core.js";
+import { findNode } from "./layout-core.js";
 import { featureEnabled, livePoll } from "./settings.js";
 
 /** @typedef {{root: string, name: string, on?: string|null, detected?: string, declared?: boolean, installed: string[], groups: ScriptGroup[], pm?: string, chosen?: Record<string, string>, recent?: Record<string, string[]>}} ScriptProject */
@@ -20,6 +21,7 @@ export default class HerdrVscodeScripts extends View {
   project = null;
 
   static MOD = "herdr-vscode-scripts";
+  static HOST_BLOCK = "scripts-host";
   static DETECT_MS = 400;
   static DETECT_MAX_MS = 2000;
   static REDETECT_MS = 15000;
@@ -50,6 +52,15 @@ export default class HerdrVscodeScripts extends View {
       this.initMenu(initProps, cx);
       return;
     }
+    if (initProps.host) {
+      // The layout's always-shown copy (block "scripts-host"): it only takes the task commands, so
+      // they exist at start whatever Explorer section or sidebar view is shown.
+      this.host = true;
+      if (!checking()) {
+        HerdrVscodeScripts.listenForTasks(cx);
+      }
+      return;
+    }
     if (initProps.section) {
       this.section = initProps.block ?? "npm";
     }
@@ -57,17 +68,25 @@ export default class HerdrVscodeScripts extends View {
       return;
     }
     // Tasks: Run Task / Run Build Task / Run Test Task arrive here (mod.json palette, keys.json).
-    const taskCommands = new TaskCommands();
-    cx.spawn(async (/** @type {any} */ loopCx) => {
-      for (;;) {
-        taskCommands.handle(await nextCommand(), loopCx);
-      }
-    });
+    // A layout with a host copy lets the host take them, so one command opens one picker.
+    if (!findNode(/** @type {any} */ (layout()), HerdrVscodeScripts.HOST_BLOCK)) {
+      HerdrVscodeScripts.listenForTasks(cx);
+    }
     this.detectPacer = new PollPacer({ baseMs: HerdrVscodeScripts.DETECT_MS, maxMs: HerdrVscodeScripts.DETECT_MAX_MS });
     this.scheduleDetect(cx);
     livePoll(cx, "scripts", "scriptsMs", HerdrVscodeScripts.REDETECT_MS, (/** @type {any} */ timerCx) => {
       this.key = null;
       this.detect(timerCx);
+    });
+  }
+
+  /** @param {any} cx */
+  static listenForTasks(cx) {
+    const taskCommands = new TaskCommands();
+    cx.spawn(async (/** @type {any} */ loopCx) => {
+      for (;;) {
+        taskCommands.handle(await nextCommand(), loopCx);
+      }
     });
   }
 
@@ -317,6 +336,9 @@ export default class HerdrVscodeScripts extends View {
   render() {
     if (this.tasksPicker) {
       return this.tasksPicker.render();
+    }
+    if (this.host) {
+      return div().id("herdr-vscode-scripts-host").size_full();
     }
     if (this.isMenu) {
       return this.renderMenu();

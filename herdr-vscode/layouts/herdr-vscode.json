@@ -400,6 +400,19 @@
       "size": {
         "px": 24
       }
+    },
+    {
+      "id": "scripts-host",
+      "type": "block",
+      "content": {
+        "mod": "herdr-vscode-scripts",
+        "props": {
+          "host": true
+        }
+      },
+      "size": {
+        "px": 0
+      }
     }
   ]
 }
