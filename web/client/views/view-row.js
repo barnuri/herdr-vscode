@@ -2,14 +2,15 @@ import { icon } from "../icons.js";
 
 // One flat list row, like the app's list views: icon, label, dim detail, and 24 px icon actions shown on hover.
 // The whole row runs `onOpen`. The primary button inside it makes that reachable by keyboard.
-export function viewRow({ icon: iconName, label, detail = "", title = "", onOpen = null, actions = [], className = "", selected = false }) {
+export function viewRow({ icon: iconName, label, detail = "", title = "", onOpen = null, actions = [], className = "", selected = false, collapsible = false }) {
   const row = document.createElement("div");
   row.className = ["view-row", className, selected ? "selected" : ""].filter(Boolean).join(" ");
   if (title) row.title = title;
   const main = document.createElement(onOpen ? "button" : "div");
   main.className = "view-row-main";
   if (onOpen) main.type = "button";
-  if (iconName) main.append(icon(iconName, { className: "view-row-icon" }));
+  if (collapsible) main.append(icon("chevron-right", { className: "view-row-chevron" }));
+  if (iconName) main.append(icon(iconName, { size: 14, className: "view-row-icon" }));
   main.append(span("view-row-label", label));
   if (detail) main.append(span("view-row-detail", detail));
   row.append(main);

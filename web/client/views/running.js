@@ -8,7 +8,7 @@ export const icon = "▶";
 
 export function mount(root, host) {
   const vm = createRunningVm(host);
-  root.classList.add("mod-view");
+  root.classList.add("mod-view", "running-view");
   return mountView(root, vm, (target, model) => {
     target.replaceChildren();
     const toolbar = document.createElement("div");
@@ -26,7 +26,7 @@ export function mount(root, host) {
         const actions = [];
         if (row.status === "working") actions.push({ icon: "stop", label: `Interrupt ${name}`, run: () => model.interrupt(row) });
         actions.push({ icon: "x", label: `Close ${name}`, run: () => { host.terminals.kill(row.terminal); void model.refresh(); } });
-        list.append(viewRow({ icon: "terminal", label: name, detail: row.orchSummary ?? row.status ?? "shell", title: row.cwd ?? row.title, className: `view-row-child running-status-${row.status ?? "shell"}`, actions }));
+        list.append(viewRow({ icon: row.program?.icon ?? (row.program?.shell === false ? "sparkles" : "terminal"), label: name, detail: row.orchSummary ?? row.status ?? "shell", title: row.cwd ?? row.title, className: `view-row-child running-status-${row.status ?? "shell"}`, actions, collapsible: true }));
       }
     }
     if (!model.state.folders.length) list.append(text("p", model.state.busy ? "Loading running terminals…" : "Nothing running.", "view-empty"));

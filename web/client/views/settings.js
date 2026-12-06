@@ -1,6 +1,7 @@
 import { SETTINGS, settingId } from "/shared/settings-schema.js";
 import { effectiveValue, filterSettings, formatValue, groupBySection, isModified, parseValue, settingTitle } from "/shared/settings-editor-core.js";
 import { WEB_APP_ONLY } from "/shared/web-settings-coverage.js";
+import { icon as svgIcon } from "../icons.js";
 import { text } from "./shared-dom.js";
 
 export const id = "settings";
@@ -83,8 +84,9 @@ export function mount(root, host, context = {}) {
   // The stored values at the last draw (JSON text).
   let drawn = "";
 
+  root.classList.add("settings-view");
   const header = document.createElement("div");
-  header.className = "view-header";
+  header.className = "view-header settings-header";
   const search = document.createElement("input");
   search.className = "view-search";
   search.type = "search";
@@ -98,8 +100,9 @@ export function mount(root, host, context = {}) {
   openJson.type = "button";
   openJson.className = "view-chip";
   openJson.dataset.action = "open-settings-json";
-  openJson.textContent = "Open settings.json";
+  openJson.append(svgIcon("file-code", { size: 16 }));
   openJson.title = "Edit the settings file in an editor tab";
+  openJson.setAttribute("aria-label", "Open settings.json");
   const jsonError = text("small", "", "view-error");
   jsonError.hidden = true;
   openJson.addEventListener("click", () => {
@@ -163,11 +166,15 @@ export function mount(root, host, context = {}) {
     if (WEB_APP_ONLY.has(settingId(spec))) row.append(text("small", "App only: the web does not apply this setting", "muted"));
     const field = control(spec, effectiveValue(values, spec), save);
     field.setAttribute("aria-label", settingId(spec));
+    field.classList.add("setting-control");
     row.append(field);
     if (modified) {
       const reset = document.createElement("button");
       reset.type = "button";
-      reset.textContent = "Reset";
+      reset.className = "setting-reset";
+      reset.title = "Reset setting";
+      reset.setAttribute("aria-label", `Reset ${settingId(spec)}`);
+      reset.append(svgIcon("discard", { size: 16 }));
       reset.addEventListener("click", () => void save(undefined));
       row.append(reset);
     }
@@ -193,7 +200,7 @@ export function mount(root, host, context = {}) {
       entry.type = "button";
       entry.className = "view-chip";
       entry.dataset.section = group.section;
-      entry.style.cssText = "justify-content: flex-start; text-align: left; min-height: 28px;";
+      entry.style.cssText = "justify-content: flex-start; text-align: left; min-height: 24px;";
       entry.textContent = `${group.title} (${group.specs.length})`;
       entry.addEventListener("click", () => headings[index].scrollIntoView({ block: "start" }));
       return entry;

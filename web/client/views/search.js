@@ -1,7 +1,7 @@
 import { createSearchVm } from "/shared/web-views-core.js";
 import { searchExcludeMap } from "/shared/search-core.js";
 import { searchOptionsFrom, toggleOption } from "/shared/web-search-settings-core.js";
-import { fileIcon } from "../icons.js";
+import { fileIcon, icon } from "../icons.js";
 
 export function mountSearch(element, context) {
   const vm = createSearchVm(context.host);
@@ -12,6 +12,9 @@ export function mountSearch(element, context) {
   input.type = "search";
   input.placeholder = "Search across the workspace";
   input.setAttribute("aria-label", "Search across the workspace");
+  const queryFrame = document.createElement("div");
+  queryFrame.className = "search-query-frame";
+  queryFrame.append(icon("search", { size: 14, className: "search-query-icon" }), input);
   const toggles = document.createElement("div");
   toggles.className = "search-toggles";
   let options = searchOptionsFrom(settings.get);
@@ -47,6 +50,7 @@ export function mountSearch(element, context) {
   const exclude = field("Files to exclude (e.g. test, *.md)");
   const replaceRow = document.createElement("div");
   replaceRow.className = "search-replace";
+  replaceRow.hidden = true;
   const replacement = document.createElement("input");
   replacement.className = "view-input";
   replacement.type = "text";
@@ -59,9 +63,26 @@ export function mountSearch(element, context) {
   previewButton.title = "Preview the replacement in every result file";
   previewButton.addEventListener("click", () => void vm.previewReplace(replacement.value));
   replaceRow.append(replacement, previewButton);
+  const advanced = document.createElement("button");
+  advanced.type = "button";
+  advanced.className = "search-toggle search-advanced-toggle";
+  advanced.title = "Toggle Search Details";
+  advanced.setAttribute("aria-label", "Toggle Search Details");
+  advanced.setAttribute("aria-expanded", "false");
+  advanced.append(icon("chevron-right", { size: 13 }));
+  advanced.addEventListener("click", () => {
+    const expanded = advanced.getAttribute("aria-expanded") === "true";
+    advanced.setAttribute("aria-expanded", String(!expanded));
+    advanced.replaceChildren(icon(expanded ? "chevron-right" : "chevron-down", { size: 13 }));
+    for (const control of [include, exclude, replaceRow]) control.hidden = expanded;
+  });
+  const optionsRow = document.createElement("div");
+  optionsRow.className = "search-options-row";
+  optionsRow.append(advanced, toggles);
+  for (const control of [include, exclude]) control.hidden = true;
   const results = document.createElement("div");
   results.className = "view-results";
-  element.append(input, toggles, include, exclude, replaceRow, results);
+  element.append(queryFrame, optionsRow, include, exclude, replaceRow, results);
   let timer = 0;
   const run = () => void vm.search(input.value, {
     caseSensitive: options.caseSensitive,
@@ -105,7 +126,7 @@ export function mountSearch(element, context) {
       const group = document.createElement("section");
       group.className = "search-file";
       const title = document.createElement("h3");
-      title.append(fileIcon(file.rel), document.createTextNode(file.rel));
+      title.append(icon("chevron-down", { size: 12, className: "search-group-chevron" }), fileIcon(file.rel), document.createTextNode(file.rel));
       group.append(title);
       for (const match of file.matches) {
         const row = document.createElement("button");
