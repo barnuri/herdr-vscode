@@ -95,6 +95,8 @@ let statusDispose = null;
 let mountVersion = 0;
 let root = null;
 let quickOpenSeed = "";
+let quickOpenDispose = null;
+let quickOpenRestore = null;
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
 const terminalTheme = () => xtermTheme(themeFromCssVars((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
@@ -212,6 +214,10 @@ function setRoute(id) {
 }
 
 function openView(id, { restore = false } = {}) {
+  if (id === "quick-open") {
+    void openQuickOpen(quickOpenSeed);
+    return;
+  }
   const view = viewById(id);
   if (!view) { return; }
   if (view.area === "panel") {
@@ -237,10 +243,32 @@ function openEditor(view, tab = null) {
   setRoute(view.id);
 }
 
+function closeQuickOpen() {
+  quickOpenDispose = dispose(quickOpenDispose);
+  element("quick-open-overlay").replaceChildren();
+  element("quick-open-overlay").hidden = true;
+  const restore = quickOpenRestore;
+  const selector = restore?.classList.contains("titlebar-search") ? ".titlebar-search" : null;
+  quickOpenRestore = null;
+  queueMicrotask(() => {
+    const target = restore?.isConnected ? restore : (selector ? document.querySelector(selector) : null);
+    target?.focus({ preventScroll: true });
+  });
+}
+
 // Always shows Quick Open (never toggles it off) with `seed` in the input: ">" opens the command palette.
-function openQuickOpen(seed) {
+async function openQuickOpen(seed, origin = null) {
   quickOpenSeed = seed;
-  openView("quick-open", { restore: true });
+  const overlayWasOpen = !element("quick-open-overlay").hidden;
+  if (!overlayWasOpen || origin) {
+    quickOpenRestore = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  }
+  quickOpenDispose = dispose(quickOpenDispose);
+  const overlay = element("quick-open-overlay");
+  const target = createElement("div", "quick-open-mount");
+  overlay.replaceChildren(target);
+  overlay.hidden = false;
+  quickOpenDispose = await mountView("quick-open", target, { closeQuickOpen });
 }
 
 // host.openFile (a view, or a server push) opens an absolute path as a file tab. Only a path inside the repo root
@@ -318,6 +346,7 @@ function context(extra = {}) {
     command,
     mac,
     runCommand: (id) => commands[id]?.(),
+    closeQuickOpen,
     takeQuickOpenQuery: () => {
       const seed = quickOpenSeed;
       quickOpenSeed = "";
@@ -548,7 +577,10 @@ function showPanel(view) {
 
 async function command(action) {
   if (action === "newterm") { return newTerminal(); }
-  if (action === "goto") { openQuickOpen(""); return; }
+  if (action === "goto") {
+    openQuickOpen("", document.querySelector(".titlebar-search"));
+    return;
+  }
   if (action === "projects") { openView("projects"); return; }
   if (action === "untitled") { newUntitled(); }
 }
@@ -732,8 +764,8 @@ const commands = {
   "workbench.view.projects": () => openView("projects", { restore: true }),
   "workbench.view.pending": () => openView("pending", { restore: true }),
   "workbench.view.updates": () => openView("updates", { restore: true }),
-  "workbench.action.quickOpen": () => openQuickOpen(""),
-  "workbench.action.showCommands": () => openQuickOpen(">"),
+  "workbench.action.quickOpen": () => { void openQuickOpen(""); },
+  "workbench.action.showCommands": () => { void openQuickOpen(">"); },
   "workbench.action.openGlobalKeybindings": () => openView("keyboard-shortcuts"),
   "workbench.action.openSettings": () => openView("settings"),
   "workbench.action.splitEditor": splitEditor,
@@ -752,6 +784,20 @@ window.addEventListener("hashchange", () => {
   captureBrowserHandoff(location.hash);
   const id = routeView();
   if (id) { openView(id, { restore: true }); }
+});
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !element("quick-open-overlay").hidden) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeQuickOpen();
+  }
+}, true);
+const quickOpenOverlay = createElement("div", "quick-open-overlay");
+quickOpenOverlay.id = "quick-open-overlay";
+quickOpenOverlay.hidden = true;
+element("workbench").append(quickOpenOverlay);
+quickOpenOverlay.addEventListener("pointerdown", (event) => {
+  if (event.target === quickOpenOverlay) { closeQuickOpen(); }
 });
 element("term-new").append(icon("plus", { size: 14 }));
 element("term-kill").append(icon("trash", { size: 14 }));
@@ -797,7 +843,9 @@ element("statusbar").addEventListener("click", (event) => {
 captureBrowserHandoff(location.hash);
 const initialView = routeView();
 const initialViewDef = initialView ? viewById(initialView) : null;
-if (initialViewDef?.area === "editor") {
+if (initialView === "quick-open") {
+  quickOpenSeed = "";
+} else if (initialViewDef?.area === "editor") {
   // An editor view (Settings, Keyboard Shortcuts) opens as a tab; render() below draws it.
   shell = { ...shell, sidebar: false };
   editorGroups.open({ id: `view:${initialViewDef.id}`, title: initialViewDef.title, view: initialViewDef.id });
@@ -806,6 +854,7 @@ if (initialViewDef?.area === "editor") {
 }
 await refreshList();
 await render();
+if (initialView === "quick-open") { await openQuickOpen(""); }
 schedulePendingAudit();
 setInterval(() => void pollScreen(), POLL_SCREEN_MS);
 setInterval(() => void refreshList(), POLL_LIST_MS);

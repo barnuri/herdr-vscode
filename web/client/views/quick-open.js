@@ -1,7 +1,7 @@
 import { filterCommands, keyLabel, shortcutRows } from "/shared/web-shell-core.js";
 import { createQuickOpenVm } from "/shared/web-views-core.js";
 import { chromeSettings } from "/shared/web-chrome-settings-core.js";
-import { fileIcon } from "../icons.js";
+import { fileIcon, icon } from "../icons.js";
 
 export function mountQuickOpen(element, context) {
   const vm = createQuickOpenVm(context.host);
@@ -28,8 +28,14 @@ export function mountQuickOpen(element, context) {
   const commandMode = () => input.value.startsWith(">");
   const commandRows = () => filterCommands(input.value.slice(1));
   const rowCount = () => (commandMode() ? commandRows().length : vm.state.results.length);
+  const close = () => context.closeQuickOpen?.();
   const runCommand = (command) => {
+    close();
     void context.runCommand(command.id);
+  };
+  const openFile = (file) => {
+    close();
+    openFromQuickOpen(file);
   };
   input.addEventListener("input", () => {
     selected = 0;
@@ -38,13 +44,25 @@ export function mountQuickOpen(element, context) {
   input.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      selected = rowCount() ? (selected + 1) % rowCount() : 0;
+      selected = rowCount() ? Math.min(selected + 1, rowCount() - 1) : 0;
       render(vm.state);
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      selected = rowCount() ? (selected - 1 + rowCount()) % rowCount() : 0;
+      selected = Math.max(0, selected - 1);
+      render(vm.state);
+      return;
+    }
+    if (event.key === "PageDown") {
+      event.preventDefault();
+      selected = rowCount() ? Math.min(selected + 17, rowCount() - 1) : 0;
+      render(vm.state);
+      return;
+    }
+    if (event.key === "PageUp") {
+      event.preventDefault();
+      selected = Math.max(0, selected - 17);
       render(vm.state);
       return;
     }
@@ -52,7 +70,7 @@ export function mountQuickOpen(element, context) {
       const target = commandMode() ? commandRows()[selected] : vm.state.results[selected];
       if (!target) { return; }
       event.preventDefault();
-      if (commandMode()) { runCommand(target); } else { openFromQuickOpen(target); }
+      if (commandMode()) { runCommand(target); } else { openFile(target); }
     }
   });
 
@@ -65,12 +83,13 @@ export function mountQuickOpen(element, context) {
       row.className = `quick-open-row${index === selected ? " selected" : ""}`;
       row.setAttribute("aria-selected", String(index === selected));
       row.addEventListener("click", () => runCommand(command));
+      const glyph = icon("terminal", { size: 14, className: "quick-open-command-icon" });
       const title = document.createElement("strong");
       title.textContent = command.title;
       const copy = document.createElement("span");
       copy.className = "quick-open-copy";
       copy.append(title);
-      row.append(copy);
+      row.append(glyph, copy);
       const keys = keyLabel(command.keys, context.mac);
       if (keys) {
         const hint = document.createElement("kbd");
@@ -79,6 +98,7 @@ export function mountQuickOpen(element, context) {
       }
       results.append(row);
     }
+    results.querySelector(".quick-open-row.selected")?.scrollIntoView({ block: "nearest" });
     if (!rows.length) {
       const empty = document.createElement("p");
       empty.className = "view-empty";
@@ -108,7 +128,7 @@ export function mountQuickOpen(element, context) {
       const row = document.createElement("button");
       row.className = `quick-open-row${index === selected ? " selected" : ""}`;
       row.setAttribute("aria-selected", String(index === selected));
-      row.addEventListener("click", () => openFromQuickOpen(file));
+      row.addEventListener("click", () => openFile(file));
       const name = document.createElement("strong");
       name.textContent = file.rel.split("/").pop() || file.rel;
       const path = document.createElement("span");
@@ -119,6 +139,7 @@ export function mountQuickOpen(element, context) {
       row.append(fileIcon(file.rel), copy);
       results.append(row);
     }
+    results.querySelector(".quick-open-row.selected")?.scrollIntoView({ block: "nearest" });
     if (state.query && !state.results.length) {
       const empty = document.createElement("p");
       empty.className = "view-empty";
