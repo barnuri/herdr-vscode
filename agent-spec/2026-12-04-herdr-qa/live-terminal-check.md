@@ -1,31 +1,45 @@
-# T5 live terminal check
+# T5 live terminal check rerun (TS7)
 
-## Verdict: blocked
+## Verdict: partial
 
-The isolated web server at `http://127.0.0.1:3397` loaded successfully (HTTP 200), but the terminal panel could not be exercised after creating a terminal. Playwright session `T5` created exactly one terminal, `t29m`. Selecting **New Terminal in the context repo** immediately collapsed the panel. Reopening it threw twice from the panel renderer:
+The panel now stays rendered after **New Terminal**, and the isolated web terminal behaved as a real PTY-backed terminal on `t29s`. Echo, Tab completion, history, Ctrl+C, Vim alternate-screen restore, live resize, and PNG upload all passed. The mobile terminal-key controls rendered at 390x844, but the Explorer overlay intercepted physical pointer clicks, so touch operation is not proven.
 
-```text
-TypeError: Cannot set properties of null (setting 'hidden')
-    at renderPanel (http://127.0.0.1:3397/views/panel.js:36:18)
-    at async renderPanel (http://127.0.0.1:3397/shell.js:485:18)
-    at async Promise.all (index 1)
-    at async render (http://127.0.0.1:3397/shell.js:578:3)
-```
+## Environment
 
-`web/client/views/panel.js:35-36` dereferences `document.querySelector("#panel .panel-actions")` without checking it. After the New Terminal action, that selector returned no node, so `renderPanel` stopped before restoring the terminal UI. No command could be entered, and the required echo, completion, history, interrupt, alternate-screen, resize, mobile-key, and PNG-upload checks were not reachable. No product source was changed by this QA node.
+- Temp server: `node web/server/server.js --port 3397 --no-token`; initial HTTP status `200`.
+- Browser: `playwright-cli -s=TS7`; page title `herdr-vscode web`.
+- Created terminal: `t29s`, agent `zsh`, cwd `/Users/barnu/sandbox/private/herdr-vscode`.
+- No existing terminal was selected or used. The only terminal created by this run was `t29s`.
+- Browser console: `0` errors and `0` warnings.
 
 ## Evidence
 
-- Browser: Playwright `T5`, page title `herdr-vscode web`, URL `http://127.0.0.1:3397/`.
-- Server: `curl http://127.0.0.1:3397` returned `200`; server then exited `143 (SIGTERM)` during cleanup.
-- New terminal: `hc ls --json` showed newly-created `t29m` with agent `zsh`, cwd `/Users/barnu/sandbox/private/herdr-vscode` and `state: live`. Pre-existing `t1qh`, `t28y`, `t29b`, and `t29k` were not interacted with.
-- Console evidence: two identical `TypeError` entries at `views/panel.js:36` and `shell.js:485`.
-- Screenshots: none could be saved after the failure because the Playwright CLI screenshot invocation used an invalid target; this report quotes the captured DOM snapshot and console output instead. The panel was absent from the post-failure snapshot, while the rest of the web shell and status bar remained rendered.
+| Check | Screenshot | Observed result |
+| --- | --- | --- |
+| Initial page | `00-initial.png` | The web shell loads on 3397 with the Terminal panel visible and existing terminal tabs. |
+| New Terminal | `01-new-terminal.png` | The panel remains rendered with a prompt; `t29s` is selected. This rerun does not reproduce the earlier null `.panel-actions` crash. |
+| Echo | `02-echo-hi.png` | `echo hi` prints `hi`, followed by a new prompt. |
+| Completion | `03-tab-complete.png` | Typing `ech` and pressing Tab completes the command line to `echo`. |
+| History | `04-arrow-up.png` | Arrow Up recalls the previous `echo hi` command. |
+| Interrupt | `05-ctrl-c.png` | `sleep 30` is interrupted; the screen shows `^C` and returns to a prompt. |
+| Alternate screen | `06-vim-alt-screen.png` | `vim -u NONE` draws Vim's full-screen editing interface. |
+| Alternate-screen restore | `07-vim-restored.png` | `:q!` exits Vim and restores the prior shell history and prompt. |
+| Resize before | `08-stty-before.png` | `stty size` reports `25 112`. |
+| Resize after | `09-stty-after.png` | After dragging the panel separator upward by 120 px, `stty size` reports `36 112`; rows increased from 25 to 36. |
+| Mobile keys visible | `10-mobile-keybar.png` | At 390x844, the `Terminal keys` toolbar renders Esc, Tab, arrows, Ctrl, Home, End, Paste, Photo and Camera. |
+| Mobile key handlers | `11-mobile-keys.png` | Esc, Tab, Up and Right handlers are invoked through DOM clicks. The same shell receives the bytes and returns to a prompt after Ctrl+C. Physical clicks are intercepted by the overlaid Explorer tree. |
+| PNG upload | `12-upload-path.png` | Uploading `preview.png` pastes `/Users/barnu/.local/state/herdr-core/default/files/t29s/upload-1796564535152.png` at the prompt. |
+
+All screenshots are in `/Users/barnu/.harness-orch/runs/herdr-qa-fixes/out/TS7/`.
+
+## New issue: mobile key bar is covered
+
+At viewport `390x844`, the Explorer sidebar remains over the terminal-key toolbar. A Playwright physical click on `Tab` timed out because a `.tree-row` inside `#sidebar` intercepted the pointer event. Programmatic DOM clicks reached the handlers, so key byte generation and delivery work, but physical touch interaction is not usable in this layout state. No product source was edited by this QA node.
 
 ## Cleanup
 
-- Playwright session `T5` was closed.
-- `t29m` was killed with `hc kill t29m`, then removed with `hc rm t29m`.
-- Final `hc ls --json` contained only the four pre-existing terminals listed above; `t29m` was absent.
-- Server PID 51948 on port 3397 was terminated. The shell result reported exit 143 (SIGTERM).
-- `git status --short` showed only unrelated pre-existing/unowned changes under `skills/herdr-qa/`; this task changed only this report.
+- `playwright-cli -s=TS7` was closed.
+- `t29s` was killed with `hc kill t29s` and removed with `hc rm t29s`.
+- Final `hc ls --json` contained only the pre-existing `t1qh`, `t28y`, `t29b`, and `t29r` terminals; `t29s` was absent.
+- Server PID `84109` was terminated; the server command exited `143 (SIGTERM)`, and a later request to port 3397 failed to connect.
+- The unrelated pre-existing `skills/herdr-qa/` working-tree changes were left untouched.
