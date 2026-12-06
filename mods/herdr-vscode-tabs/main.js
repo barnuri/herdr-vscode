@@ -7,7 +7,7 @@ import { ctx, contextKey, repoTop, baseName, workspace, rootFor, setActive } fro
 import { PM_ICON, findProject, pmOf, chosenOf, allScripts, runScript } from "./scripts.js";
 import { Button, Icon, FileIcon, RootIcon, TEXT, ConfirmView, viewRoot } from "./ui.js";
 import { createFileEditor, editorLine, fileEditors, keptTabs, pruneFileEditors, recordEditorLocation, routeFileOpen, showInViewer, tabFileEditor, updateFileEditor, viewerValue } from "./tabs.js";
-import { nativeDropIndex, resourceKey } from "./editor-tabs-core.js";
+import { closeCommandTab, nativeDropIndex, resourceKey } from "./editor-tabs-core.js";
 import { describeTab, tabIcon, repoColor } from "./kinds.js";
 import { popupMethods, postTabs, visibleTabs } from "./popups.js";
 import { loadIcons } from "./icons.js";
@@ -329,10 +329,8 @@ class HerdrVscodeTabs extends View {
         if (command === "prevEditor") {
           HerdrVscodeTabs.stepEditor(HerdrVscodeTabs.activeSpace(), -1);
         }
-        // A terminal in the bottom panel has the keyboard: ⌘W closes no editor tab.
-        const inPanelTerminal = Boolean(focused()?.terminal) && !focused()?.pane;
-        if (command === "close" && !inPanelTerminal) {
-          const tab = HerdrVscodeTabs.activeSpace()?.tabs?.find((candidate) => candidate.active);
+        if (command === "close") {
+          const tab = closeCommandTab(HerdrVscodeTabs.activeSpace(), focused());
           if (tab) {
             HerdrVscodeTabs.closeTab(tab, "command close");
           }

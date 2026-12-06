@@ -1,10 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editorTarget, keepEditor, matchingPaneIds, nativeDropIndex, resourceKey } from "../shared/editor-tabs-core.js";
+import { closeCommandTab, editorTarget, keepEditor, matchingPaneIds, nativeDropIndex, resourceKey } from "../shared/editor-tabs-core.js";
 import { stepLocation, visitLocation } from "../shared/nav-core.js";
 
 const first = { root: "/work/project", rel: "lib/file.js" };
 const second = { root: "/work/project", rel: "other.js" };
+
+test("Cmd+W keeps the active tab target when Explorer focus has terminal metadata", () => {
+  const active = { id: "active", active: true };
+  const space = { tabs: [{ id: "other", active: false }, active] };
+  assert.equal(closeCommandTab(space, null), active);
+  assert.equal(closeCommandTab(space, { terminal: true, pane: "explorer" }), active);
+  assert.equal(closeCommandTab(space, { terminal: true }), null);
+});
 
 test("editor identity normalizes paths but preserves machine and document kind", () => {
   assert.equal(resourceKey(first), resourceKey({ root: "/work/other/../project/", rel: "./lib//file.js", on: null }));
