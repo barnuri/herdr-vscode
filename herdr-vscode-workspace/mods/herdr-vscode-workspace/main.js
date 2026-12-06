@@ -503,7 +503,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
     const cwd = ctx().focus.cwd;
     const on = ctx().focus.space?.machine ?? null;
     const target = JSON.stringify([on, cwd]);
-    if (!cwd || this.openingWorkspace !== null || localStorage.getItem(HerdrVscodeWorkspace.KEY_CLOSED) === "1" || (this.ws && !this.ws.auto) || target === this.autoCwd) {
+    if (!cwd || this.openingWorkspace !== null || (this.ws && !this.ws.auto) || target === this.autoCwd) {
       return;
     }
     this.autoCwd = target;
