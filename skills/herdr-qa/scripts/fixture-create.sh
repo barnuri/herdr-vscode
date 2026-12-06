@@ -18,6 +18,9 @@ set -e
 mkdir "$QA_FIXTURE"
 trap 'echo "FAIL fixture incomplete at $QA_FIXTURE; keep it for inspection and start a new run"' ERR
 mkdir -p "$QA_FIXTURE/one/src" "$QA_FIXTURE/one/.vscode" "$QA_FIXTURE/one/docs" "$QA_FIXTURE/two"
+if [ "${QA_PARITY:-0}" = 1 ]; then
+  mkdir -p "$QA_FIXTURE/one/src/deep/level-three"
+fi
 g() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$1" -c core.hooksPath=/dev/null -c user.name="herdr-qa" -c user.email="qa@example.invalid" -c commit.gpgsign=false "${@:2}"; }
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 
@@ -81,6 +84,13 @@ printf '{\n  "name": "qa-data",\n  "count": 4\n}\n' > data.json && g . add data.
 trash deleted.txt                                                        # deleted, staged
 g . add -u -- deleted.txt
 printf 'untracked file\n' > untracked.txt                                # untracked
+if [ "${QA_PARITY:-0}" = 1 ]; then
+  printf 'deep parity fixture\nQA_NEEDLE deep tree\n' > src/deep/level-three/parity.txt
+  g . add src/deep/level-three/parity.txt
+  printf 'parity staged\n' >> src/deep/level-three/parity.txt
+  g . add src/deep/level-three/parity.txt
+  printf 'parity unstaged\n' >> src/deep/level-three/parity.txt
+fi
 
 cd "$QA_FIXTURE/two"
 printf 'file in folder two\nQA_NEEDLE two\n' > b.txt
@@ -116,6 +126,17 @@ sys.argv[0] = "repo_pending_audit.py"
 runpy.run_path("$PENDING_AUDIT", run_name="__main__")
 EOF
 chmod +x "$QA_FIXTURE/audit.py"
+
+if [ "${QA_PARITY_PENDING_DEFAULT:-0}" = 1 ]; then
+  mkdir -p "$QA_FIXTURE/sandbox/qa-dirty" "$QA_FIXTURE/sandbox/qa-clean"
+  for repo in dirty clean; do
+    g "$QA_FIXTURE/sandbox/qa-$repo" init -q -b main
+    printf '%s fixture\n' "$repo" > "$QA_FIXTURE/sandbox/qa-$repo/fixture.txt"
+    g "$QA_FIXTURE/sandbox/qa-$repo" add -A
+    g "$QA_FIXTURE/sandbox/qa-$repo" commit -q -m "qa: $repo initial"
+  done
+  printf 'pending change\n' >> "$QA_FIXTURE/sandbox/qa-dirty/fixture.txt"
+fi
 
 # Fixture Output log. app-space.sh open installs it as the log the Output view reads, so the Output cases
 # never show the user's log. Dated 2000-01-01 (older than any real line); every line has the qa-fixture-log marker.

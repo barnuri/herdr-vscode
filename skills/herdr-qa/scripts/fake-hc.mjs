@@ -22,9 +22,14 @@ const info = ({ screen, ...rest }) => rest;
 const [command, ...rest] = args.filter((arg) => arg !== "--json");
 
 if (command === "--qa") {
-  state.terminals = state.terminals.filter((terminal) => terminal.name !== "qa-fixture");
-  if (rest[0] === "seed") state.terminals.push({ address: `qa-fixture-${state.next++}`, name: "qa-fixture", cwd: process.env.QA_HC_CWD ?? (process.env.QA_OUT ? `${process.env.QA_OUT}/fixture/one` : "/"), state: "live", status: null, screen: "$ " });
-  else if (rest[0] !== "clear") die("usage: --qa seed|clear");
+  state.terminals = state.terminals.filter((terminal) => !terminal.name?.startsWith("qa-fixture"));
+  if (rest[0] === "seed") {
+    const cwd = process.env.QA_HC_CWD ?? (process.env.QA_OUT ? `${process.env.QA_OUT}/fixture/one` : "/");
+    state.terminals.push({ address: `qa-fixture-${state.next++}`, name: "qa-fixture", cwd, state: "live", status: null, screen: "$ ", program: { name: "zsh", shell: true, icon: null, tint: false, agent: false } });
+    if (process.env.QA_PARITY === "1") {
+      state.terminals.push({ address: `qa-fixture-agent-${state.next++}`, name: "qa-fixture-agent", cwd, state: "live", status: "working", screen: "Claude Code\n> ", program: { name: "Claude Code", shell: false, icon: "claude", tint: false, agent: true } });
+    }
+  } else if (rest[0] !== "clear") die("usage: --qa seed|clear");
   save(state);
   console.log(`OK fake hc ${rest[0]}`);
 } else if (command === "ls") {

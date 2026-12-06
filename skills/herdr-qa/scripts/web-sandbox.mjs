@@ -41,14 +41,32 @@ async function serve(id) {
 // projects.json goes under the sandbox HOME. The server reads fixture/web-settings.json (settingsPath).
 // QA_NO_AUDIT=1 leaves pending.auditScript unset, so Pending Repos has no audit (its empty state).
 export function pendingSettings(fixtureDir, env = process.env) {
+  if (env.QA_PARITY_PENDING_DEFAULT === "1") {
+    return { pending: {} };
+  }
   const pending = { root: fixtureDir };
   if (env.QA_NO_AUDIT !== "1") pending.auditScript = path.join(fixtureDir, "audit.py");
   return { pending };
 }
 
+export function prepareParityPendingDefault(fixtureDir, home, env = process.env) {
+  if (env.QA_PARITY_PENDING_DEFAULT !== "1") return null;
+  const target = path.join(home, "sandbox");
+  fs.cpSync(path.join(fixtureDir, "sandbox"), target, { recursive: true });
+  return target;
+}
+
+export function sandboxEnvironment(env = process.env) {
+  return {
+    QA_PARITY: env.QA_PARITY === "1" ? "1" : "0",
+    QA_PARITY_PENDING_DEFAULT: env.QA_PARITY_PENDING_DEFAULT === "1" ? "1" : "0",
+  };
+}
+
 function writeSandboxConfig(home) {
   const audit = path.join(fixture, "audit.py");
-  if (process.env.QA_NO_AUDIT !== "1" && !fs.existsSync(audit)) throw new Error("run fixture-create.sh first: no fixture audit script");
+  prepareParityPendingDefault(fixture, home);
+  if ((process.env.QA_PARITY_PENDING_DEFAULT === "1" || process.env.QA_NO_AUDIT !== "1") && !fs.existsSync(audit)) throw new Error("run fixture-create.sh first: no fixture audit script");
   const projects = path.join(home, ".config/herdr/plugins/config/barnuri.project-manager/projects.json");
   const settings = path.join(fixture, "web-settings.json");
   const roots = ["one", "two"].map((name) => ({ name, path: path.join(fixture, name) }));
@@ -83,7 +101,7 @@ async function main(mode, token) {
     const fd = fs.openSync(log, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", id], {
       cwd: home, detached: true, stdio: ["ignore", fd, fd],
-      env: { HOME: home, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, QA_OUT: out, PATH: "/usr/bin:/bin", HC: path.join(fixture, "bin/hc"), QA_HC_STATE: path.join(fixture, "hc-state.json"), QA_HC_CWD: path.join(fixture, "one") },
+      env: { HOME: home, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, QA_OUT: out, PATH: "/usr/bin:/bin", HC: path.join(fixture, "bin/hc"), QA_HC_STATE: path.join(fixture, "hc-state.json"), QA_HC_CWD: path.join(fixture, "one"), ...sandboxEnvironment() },
     });
     fs.closeSync(fd);
     child.unref();
