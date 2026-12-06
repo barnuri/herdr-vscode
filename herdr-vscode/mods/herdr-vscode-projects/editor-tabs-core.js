@@ -52,6 +52,14 @@ function sameProps(a, b) {
     && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => sameProps(a[key], b[key])));
 }
 
+/** @param {{tabs?: {active?: boolean}[]}|null|undefined} space @param {{terminal?: boolean, pane?: string}|null|undefined} focus */
+export function closeCommandTab(space, focus) {
+  if (focus?.terminal && !focus.pane) {
+    return null;
+  }
+  return (space?.tabs ?? []).find((tab) => tab.active) ?? null;
+}
+
 /** @param {string[]} ids @param {string} from @param {string} anchor @param {"before"|"after"} side */
 export function nativeDropIndex(ids, from, anchor, side) {
   if (from === anchor || !ids.includes(from)) {
