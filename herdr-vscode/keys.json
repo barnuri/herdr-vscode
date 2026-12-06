@@ -17,7 +17,7 @@
     "cmd-shift-r": "herdr-vscode-activity.running",
     "cmd-j": "herdr-vscode-activity.panel",
     "ctrl-`": "herdr-vscode-activity.panel",
-    "cmd-e": "herdr-vscode-tabs.switch",
+    "cmd-e": "herdr-vscode-files.edit",
     "cmd-\\": "herdr-vscode-tabs.splitright",
     "cmd-alt-b": "herdr-vscode-activity.secondary",
     "cmd-s": "herdr-vscode-files.save",
