@@ -9,6 +9,12 @@ const DEFAULT_GROUP_MS = 1000;
  * @typedef {{ value: string, start: number, end: number }} TextSnapshot
  */
 
+/** @param {string} value @param {number} [start] @param {number} [end] @returns {TextSnapshot} */
+function snapshot(value, start, end) {
+  const at = start ?? value.length;
+  return { value, start: at, end: end ?? at };
+}
+
 /**
  * @param {{ value: string, start?: number, end?: number }} initial
  * @param {{ limit?: number, groupMs?: number }} [options]
@@ -25,12 +31,6 @@ export function createTextHistory(initial, options = {}) {
   /** @type {"insert" | "delete" | null} */
   let lastKind = null;
   let lastTime = 0;
-
-  /** @param {string} value @param {number} [start] @param {number} [end] */
-  function snapshot(value, start, end) {
-    const at = start ?? value.length;
-    return { value, start: at, end: end ?? at };
-  }
 
   /** Typing continues the previous edit: same direction, next to the previous caret, soon enough. */
   function continues(/** @type {"insert" | "delete" | "other"} */ kind, /** @type {TextSnapshot} */ next, /** @type {number} */ now) {
