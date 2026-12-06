@@ -9,7 +9,7 @@ import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shar
 import { connectWsHost } from "./host-ws.js";
 import { PENDING_BADGE_KEY } from "/shared/pending-web-core.js";
 import { createPendingVm } from "/shared/web-view-models.js";
-import { icon, setIconThemeSource } from "./icons.js";
+import { fileIcon, icon, setIconThemeSource } from "./icons.js";
 import { captureBrowserHandoff, viewById as indexedViewById } from "./views/index.js";
 import { SETTINGS_PATH_KEY, canOpenHostPath } from "./views/settings.js";
 import { mountKeyboardShortcuts } from "./views/quick-open.js";
