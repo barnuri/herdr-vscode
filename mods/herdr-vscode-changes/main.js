@@ -12,6 +12,7 @@ import { loadIcons } from "./icons.js";
 import { RepoMenu } from "./repo-picker.js";
 import { ConfirmView } from "./ui.js";
 import { featureEnabled, getSetting } from "./settings.js";
+import { isGitWatched } from "./ws.js";
 import * as blockedHost from "herdr";
 import { blockedEditorNavigation, installBlockedFeatureHost, installBlockedFeatureToggle } from "./blocked-features.js";
 import { preparedReviewRuntime } from "./blocked-feature-wiring.js";
@@ -23,6 +24,7 @@ import { runBlockedCommand } from "./blocked-wiring-core.js";
 class HerdrVscodeChanges extends View {
   static FOLLOW_MS = 400;
   static REFRESH_MS = 10000;
+  static WATCHED_REFRESH_MS = 60000;
   // An unchanged repo backs off to this; a slow git call stretches it further.
   static REFRESH_MAX_MS = 60000;
   static COMMAND_MS = 50;
@@ -121,7 +123,9 @@ class HerdrVscodeChanges extends View {
   // unchanged or git is slow. A hidden window reads nothing.
   /** @param {any} cx @returns {void} */
   scheduleRefresh(cx) {
-    this.pollPacer.baseMs = configuredPollMs(getSetting("polling", "sourceControlMs", HerdrVscodeChanges.REFRESH_MS), HerdrVscodeChanges.REFRESH_MS);
+    // A watched repo is refreshed by its file watcher: the timer is only a safety net, once a minute.
+    const configuredMs = configuredPollMs(getSetting("polling", "sourceControlMs", HerdrVscodeChanges.REFRESH_MS), HerdrVscodeChanges.REFRESH_MS);
+    this.pollPacer.baseMs = isGitWatched(/** @type {any} */ (this).root) ? Math.max(configuredMs, HerdrVscodeChanges.WATCHED_REFRESH_MS) : configuredMs;
     this.pollPacer.maxMs = Math.max(this.pollPacer.baseMs, HerdrVscodeChanges.REFRESH_MAX_MS);
     cx.timer.after(this.pollPacer.nextMs(), (/** @type {any} */ cx) => {
       if (window()?.visible !== false) {
