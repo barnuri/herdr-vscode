@@ -6,6 +6,8 @@ import { icon } from "../icons.js";
 // logged so far, by remembering the last line of the channel at the time of Clear.
 let outputFollow = true;
 let outputCleared = null;
+// The actions bar is moved into each rendered header, so the first lookup is kept: a later render finds it detached from #panel.
+let panelActions = null;
 
 export default async function renderPanel(context) {
   const root = context.el("div", "web-panel-view");
@@ -32,7 +34,8 @@ export default async function renderPanel(context) {
     button.addEventListener("click", () => context.showPanel(item.id));
     tabs.append(button);
   }
-  const actions = document.querySelector("#panel .panel-actions");
+  panelActions ??= document.querySelector("#panel .panel-actions");
+  const actions = panelActions;
   actions.hidden = false;
   header.append(tabs, actions);
   root.append(header);
