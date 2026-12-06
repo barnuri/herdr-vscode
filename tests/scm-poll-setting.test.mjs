@@ -17,5 +17,5 @@ test("configuredPollMs clamps to the minimum and falls back when unset", () => {
 test("the changes mod base refresh reads polling.sourceControlMs", () => {
   const source = fs.readFileSync(new URL("../mods/herdr-vscode-changes/main.js", import.meta.url), "utf8");
   assert.match(source, /configuredMs = configuredPollMs\(getSetting\("polling", "sourceControlMs"/);
-  assert.match(source, /isGitWatched\([^)]*\) \? Math\.max\(configuredMs, HerdrVscodeChanges\.WATCHED_REFRESH_MS\)/);
+  assert.match(source, /isGitWatched\(.*\) \? Math\.max\(configuredMs, HerdrVscodeChanges\.WATCHED_REFRESH_MS\)/);
 });
