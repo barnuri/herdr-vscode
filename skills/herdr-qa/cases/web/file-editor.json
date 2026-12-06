@@ -168,13 +168,15 @@
       "steps": [
         "scripts/web-do.sh click '#editor-body textarea.file-editor'",
         "scripts/web-do.sh press End",
+        "scripts/web-do.sh value '#editor-body textarea.file-editor' web-ed-09-before",
         "scripts/web-do.sh type 'ZZQ'",
         "scripts/web-do.sh press Meta+z",
         "sleep 1",
+        "scripts/web-do.sh value '#editor-body textarea.file-editor' web-ed-09-after",
         "scripts/web-shot.sh web-ed-09"
       ],
-      "expect": "After Cmd+Z the 'ZZQ' text is gone.",
-      "judge": "pass if web-ed-09.png shows no 'ZZQ' in the editor; else fail",
+      "expect": "After Cmd+Z the whole typed 'ZZQ' is gone in one step: the editor text equals the text before typing.",
+      "judge": "pass if web-ed-09-after.txt equals web-ed-09-before.txt byte for byte (no 'Z' or 'Q' left); else fail. web-ed-09.png is a second look only",
       "cleanup": [
         "git -C \"$QA_FIXTURE/one\" show HEAD:notes.txt > \"$QA_FIXTURE/one/notes.txt\""
       ]

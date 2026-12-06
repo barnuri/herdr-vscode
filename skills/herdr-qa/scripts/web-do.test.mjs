@@ -94,3 +94,19 @@ test("pendingSettings leaves the audit script out only when QA_NO_AUDIT is 1", a
   assert.deepEqual(pendingSettings("/fixture", {}), { pending: { auditScript: "/fixture/audit.py", root: "/fixture" } });
   assert.equal(pendingSettings("/fixture", { QA_NO_AUDIT: "0" }).pending.auditScript, "/fixture/audit.py");
 });
+
+test("web-do.sh value saves the exact textarea value, newlines and trailing text included", () => {
+  const { out, run } = webRun();
+  const value = "line one\nZZ";
+  const result = run("web-do.sh", ["value", "#editor-body textarea.file-editor", "ed"], JSON.stringify(JSON.stringify(value)));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^OK .*ed\.txt: line one\|ZZ$/mu);
+  assert.equal(fs.readFileSync(path.join(out, "evidence", "ed.txt"), "utf8"), value);
+});
+
+test("web-do.sh value fails when no input or textarea matches", () => {
+  const { run } = webRun();
+  const result = run("web-do.sh", ["value", "#nothing", "ed"], JSON.stringify("null"));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^FAIL no input or textarea matches #nothing/mu);
+});

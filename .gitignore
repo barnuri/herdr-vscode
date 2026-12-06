@@ -272,6 +272,8 @@ mods/*/tests-core.js
 */mods/*/tests-core.js
 mods/*/text-core.js
 */mods/*/text-core.js
+mods/*/text-history-core.js
+*/mods/*/text-history-core.js
 mods/*/theme-core.js
 */mods/*/theme-core.js
 mods/*/tree-core.js

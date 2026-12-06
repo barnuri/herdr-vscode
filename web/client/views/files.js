@@ -5,6 +5,7 @@ import { buildPattern, findHighlights, findMatches, matchIndexAt, nextMatchIndex
 import { parseBlame } from "/shared/blame-core.js";
 import { blameRows, findStatus, highlightHtml, isMarkdownPath, renderMarkdown, tokenColorCss } from "/shared/web-editor-core.js";
 import { editorStyle, lineAtOffset, styleVars, tabInsertion } from "/shared/web-editor-settings-core.js";
+import { createTextHistory, historyKeyAction } from "/shared/text-history-core.js";
 import { fileIcon } from "../icons.js";
 
 function lineNumbers(text) {
@@ -29,6 +30,8 @@ export function mountFiles(element, context) {
   root.className = "file-preview";
   element.append(root);
   let editor = null;
+  // The editor owns its undo stack: the browser's breaks whenever the page removes a DOM node while the user types.
+  let undoHistory = null;
   // The editor.* look of the open file (font, tab size, indentation, row height). apply() redraws it.
   let look = editorStyle(context.host.settings.get);
 
@@ -178,6 +181,7 @@ export function mountFiles(element, context) {
     const text = fileEditorText(state);
     if (editor.value !== text) {
       editor.value = text;
+      undoHistory?.reset(text);
     }
     parts.refresh();
   };
@@ -199,6 +203,7 @@ export function mountFiles(element, context) {
   const build = (state) => {
     root.replaceChildren();
     editor = null;
+    undoHistory = null;
     parts = null;
     if (!state.file) {
       const empty = document.createElement("p");
@@ -285,6 +290,7 @@ export function mountFiles(element, context) {
     editor.setAttribute("aria-label", `Edit ${state.file.rel || state.file.path}`);
     editor.disabled = state.loading;
     editor.spellcheck = false;
+    undoHistory = createTextHistory({ value: "" });
     const preview = document.createElement("div");
     preview.className = "markdown-preview";
     preview.hidden = true;
@@ -485,13 +491,32 @@ export function mountFiles(element, context) {
         textarea.dispatchEvent(new Event("input"));
       }
     };
-    editor.addEventListener("input", () => {
+    const changed = () => {
       vm.edit(textarea.value);
       autoSaveLater();
       if (find.open) {
         computeMatches();
       }
       refreshCode();
+    };
+    editor.addEventListener("input", () => {
+      undoHistory.edit(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+      changed();
+    });
+    // Undo and redo run on the editor's own stack, from the keys and from the browser's Edit menu.
+    const stepHistory = (action) => {
+      const target = action === "redo" ? undoHistory.redo() : undoHistory.undo();
+      if (target) {
+        textarea.value = target.value;
+        textarea.setSelectionRange(target.start, target.end);
+        changed();
+      }
+    };
+    editor.addEventListener("beforeinput", (event) => {
+      if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+        event.preventDefault();
+        stepHistory(event.inputType === "historyRedo" ? "redo" : "undo");
+      }
     });
     editor.addEventListener("scroll", () => {
       lines.scrollTop = textarea.scrollTop;
@@ -505,7 +530,11 @@ export function mountFiles(element, context) {
       }
     });
     editor.addEventListener("keydown", (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      const historyAction = historyKeyAction(event);
+      if (historyAction) {
+        event.preventDefault();
+        stepHistory(historyAction);
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void save();
       } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {

@@ -10,6 +10,7 @@
 #   type TEXT                 type into the focused element
 #   press KEY                 for example Enter, Escape, Meta+p, Control+Backquote, Meta+s
 #   text SELECTOR NAME        save innerText of the first match to evidence NAME.txt, print its start
+#   value SELECTOR NAME       save the .value of the first input or textarea to evidence NAME.txt, print it (innerText does not show typed text)
 #   count SELECTOR [NAME]     print how many elements match and optionally save the count
 #   hasclass SELECTOR CLASS   print yes or no: whether the first match has the CSS class
 #   close                     close the browser session
@@ -100,6 +101,15 @@ case "$cmd" in
     case $? in 0) ;; 2) fail "no element matches $1" ;; *) fail "could not parse text of $1" ;; esac
     ok "$file: $(tr '\n' ' ' < "$file" | cut -c1-160)"
     ;;
+  value)
+    [ $# -ge 2 ] || fail "usage: web-do.sh value SELECTOR NAME"
+    file="$(evidence_path "$2" txt)" || { echo "$file"; exit 1; }
+    sel="$(js_str "$1")"
+    val="$(eval_js "() => { const e = document.querySelector($sel); return JSON.stringify(e && typeof e.value === 'string' ? e.value : null); }")" || fail "eval failed"
+    node -e 'const v=JSON.parse(JSON.parse(process.argv[1])); if(v===null) process.exit(2); require("fs").writeFileSync(process.argv[2],v)' "$val" "$file" 2>/dev/null
+    case $? in 0) ;; 2) fail "no input or textarea matches $1" ;; *) fail "could not parse value of $1" ;; esac
+    ok "$file: $(tr '\n' '|' < "$file" | cut -c1-200)"
+    ;;
   count)
     [ $# -ge 1 ] || fail "usage: web-do.sh count SELECTOR"
     sel="$(js_str "$1")"
@@ -136,5 +146,5 @@ case "$cmd" in
     out="$(pw close)" || fail "close failed: $(err "$out")"
     ok "session $QA_WEB_SESSION closed"
     ;;
-  *) fail "usage: web-do.sh open|view|reload|viewport|click|dblclick|hover|rclick|fill|type|press|text|count|hasclass|close (see the header of this file)" ;;
+  *) fail "usage: web-do.sh open|view|reload|viewport|click|dblclick|hover|rclick|fill|type|press|text|value|count|hasclass|close (see the header of this file)" ;;
 esac
