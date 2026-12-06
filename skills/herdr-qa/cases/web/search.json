@@ -9,7 +9,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' QA_NEEDLE",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' QA_NEEDLE",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh text '.search-view .view-results' web-sea-01"
@@ -26,7 +26,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' zz_no_such_text_qa",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' zz_no_such_text_qa",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh text '.search-view' web-sea-02",
@@ -44,7 +44,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' QA_NEEDLE",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' QA_NEEDLE",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh click '.search-view .search-row:has-text(\"alpha line\")'",
@@ -63,7 +63,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' qaGreeting",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' qaGreeting",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh text '.search-view .view-results' web-sea-04"
@@ -80,7 +80,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' qa_needle",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' qa_needle",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh text '.search-view .view-results' web-sea-05"
@@ -97,7 +97,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' 'file in folder two'",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' 'file in folder two'",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh text '.search-view .view-results' web-sea-06"
@@ -114,7 +114,7 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' '(a, b)'",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' '(a, b)'",
         "scripts/web-do.sh press Enter",
         "sleep 2",
         "scripts/web-do.sh text '.search-view' web-sea-07"
@@ -131,10 +131,10 @@
         "scripts/web-do.sh view search"
       ],
       "steps": [
-        "scripts/web-do.sh fill '.search-view .view-input' QA_NEEDLE",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' QA_NEEDLE",
         "scripts/web-do.sh press Enter",
         "sleep 2",
-        "scripts/web-do.sh fill '.search-view .view-input' ''",
+        "scripts/web-do.sh fill '.search-query-frame .view-input' ''",
         "scripts/web-do.sh press Enter",
         "sleep 1.5",
         "scripts/web-do.sh text '.search-view' web-sea-08"
