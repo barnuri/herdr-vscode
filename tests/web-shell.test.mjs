@@ -1,47 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyInput, clampSize, controlKey, emptyLine, isAddress, keyBytes, openArgs, opArgs, parseControl, screenFrame, streamPath, terminalSize } from "../shared/web-terminal-core.js";
+import { clampSize, isAddress, keyBytes, openArgs, opArgs, parseControl, streamPath } from "../shared/web-terminal-core.js";
 import { ACTIVITY_VIEWS, WEB_ACTIVITY_BAR, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
-
-test("controlKey names control characters and leaves printable ones", () => {
-  assert.equal(controlKey("\r"), "enter");
-  assert.equal(controlKey("\t"), "tab");
-  assert.equal(controlKey("\u007f"), "backspace");
-  assert.equal(controlKey("\u0003"), "ctrl+c");
-  assert.equal(controlKey("\u0004"), "ctrl+d");
-  assert.equal(controlKey("a"), null);
-  assert.equal(controlKey("!"), null);
-});
-
-test("applyInput buffers text, echoes it, and sends the line on Enter", () => {
-  let result = applyInput(emptyLine(), "echo \"hi\"!");
-  assert.deepEqual(result.ops, []);
-  assert.equal(result.echo, "echo \"hi\"!");
-  result = applyInput(result.state, "\r");
-  assert.deepEqual(result.ops, [{ type: "send", text: "echo \"hi\"!" }, { type: "keys", keys: ["enter"] }]);
-  assert.equal(result.state.line, "");
-  assert.equal(result.echo, "\r\n");
-});
-
-test("applyInput erases locally, and presses keys for control input", () => {
-  let result = applyInput(emptyLine(), "ab\u007f");
-  assert.equal(result.state.line, "a");
-  assert.equal(result.echo, "ab\b \b");
-  assert.deepEqual(result.ops, []);
-  result = applyInput(emptyLine(), "\u007f\r\u0003\u001b[A\u001b[D\u001b");
-  assert.deepEqual(result.ops, [{ type: "keys", keys: ["backspace", "enter", "ctrl+c", "up", "left", "esc"] }]);
-});
-
-test("applyInput keeps the order of sends and keys", () => {
-  const result = applyInput(emptyLine(), "ls\r\u0003pwd\r");
-  assert.deepEqual(result.ops, [
-    { type: "send", text: "ls" },
-    { type: "keys", keys: ["enter", "ctrl+c"] },
-    { type: "send", text: "pwd" },
-    { type: "keys", keys: ["enter"] },
-  ]);
-});
 
 test("streamPath builds the attach WebSocket path for a valid address", () => {
   assert.equal(streamPath("vps/t7", 80, 24), "/term/ws?address=vps%2Ft7&cols=80&rows=24");
@@ -79,16 +40,6 @@ test("opArgs and openArgs build hc argv", () => {
   assert.deepEqual(opArgs("t7", { type: "keys", keys: ["up", "enter"] }), ["keys", "t7", "up", "enter"]);
   assert.deepEqual(openArgs(), ["run", "--bg", "--no-parent", "--json"]);
   assert.deepEqual(openArgs({ folder: "/repo", argv: ["zsh"] }), ["run", "--bg", "--no-parent", "--json", "--cwd", "/repo", "zsh"]);
-});
-
-test("screenFrame redraws only on change and trims padding", () => {
-  assert.equal(screenFrame("a", "a"), null);
-  assert.equal(screenFrame(null, "$ ls   \nfile  \n\n\n"), "\u001b[H\u001b[2J$ ls\r\nfile");
-});
-
-test("terminalSize fits content with a usable minimum", () => {
-  assert.deepEqual(terminalSize(800, 400), { cols: 98, rows: 23 });
-  assert.deepEqual(terminalSize(0, 0), { cols: 2, rows: 2 });
 });
 
 test("isAddress accepts hc addresses and names only", () => {

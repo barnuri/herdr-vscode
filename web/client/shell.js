@@ -2,7 +2,7 @@ import { agentLaunchArgs, agentSessions, agentSlashCommand, aiReviewPrompt, sess
 import { READ, parseStatus } from "/shared/git-core.js";
 import { WEB_ACTIVITY_BAR, activityButtonOf, clickActivity, commandForKey, initialShell, restoreActivity, showFile, showPanelView, togglePanel, toggleSidebar, toggleTerminal } from "/shared/web-shell-core.js";
 import { activityModel, activityPrefs, orderActivity, panelLayoutModel } from "/shared/web-mods-core.js";
-import { applyInput, emptyLine, screenFrame, terminalSize } from "/shared/web-terminal-core.js";
+import { streamPath } from "/shared/web-terminal-core.js";
 import { createEditorGroupsVm, diffTab } from "/shared/web-views-core.js";
 import { LAYOUT_THEME, overrideCssVars, pickThemeName, themeFromCssVars, xtermTheme } from "/shared/web-theme-core.js";
 import { UNTITLED_COUNTER_KEY, UNTITLED_PREFIX, nextUntitledNumber } from "/shared/untitled-core.js";
@@ -15,8 +15,8 @@ import { SETTINGS_PATH_KEY, canOpenHostPath } from "./views/settings.js";
 import { mountKeyboardShortcuts } from "./views/quick-open.js";
 import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
 
-const POLL_SCREEN_MS = 400;
 const POLL_LIST_MS = 2000;
+const TERMINAL_RECONNECT_DELAYS = [500, 1000, 2000, 4000];
 const mac = /Mac/u.test(navigator.platform);
 // The Keyboard Shortcuts editor view lives here, next to the commands it lists.
 const SHORTCUTS_VIEW = Object.freeze({ id: "keyboard-shortcuts", title: "Keyboard Shortcuts", icon: "search", area: "editor", mount: mountKeyboardShortcuts });
@@ -84,10 +84,10 @@ const rpc = (method, params = {}) => host.call(method.replace(/^terminals\./u, "
 let shell = initialShell(isCompact());
 let terminals = [];
 let active = null;
-let line = emptyLine();
-let lastScreen = null;
+let terminalSocket = null;
+let terminalReconnectAttempt = 0;
+let terminalReconnectTimer = 0;
 let status = "";
-let inputChain = Promise.resolve();
 let sidebarDispose = null;
 let panelDispose = null;
 let titlebarDispose = null;
@@ -100,8 +100,22 @@ let quickOpenRestore = null;
 
 // @ts-ignore -- xterm.js loads as a global from the CDN script tag
 const terminalTheme = () => xtermTheme(themeFromCssVars((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
-const term = new window.Terminal({ convertEol: false, fontSize: 13, cursorBlink: true, theme: terminalTheme() });
-retheme = () => { term.options.theme = terminalTheme(); };
+const terminalFontFamily = () => host.settings.get("editor", "fontFamily", "") || undefined;
+const terminalFontSize = () => Number(host.settings.get("editor", "fontSize", 13)) || 13;
+const textEncoder = new TextEncoder();
+const term = new window.Terminal({
+  allowProposedApi: false,
+  convertEol: false,
+  cursorBlink: true,
+  fontFamily: terminalFontFamily(),
+  fontSize: terminalFontSize(),
+  lineHeight: 1,
+  scrollback: 5000,
+  theme: terminalTheme(),
+});
+// @ts-ignore -- addon-fit loads as a global from the CDN script tag
+const fitAddon = new window.FitAddon.FitAddon();
+term.loadAddon(fitAddon);
 const terminalElement = element("terminal-host");
 const terminalList = element("terminal-list");
 const editorBody = element("editor-body");
@@ -109,9 +123,15 @@ term.open(terminalElement);
 
 function fitTerminal() {
   if (terminalElement.hidden || !terminalElement.clientWidth || !terminalElement.clientHeight) { return; }
-  const { cols, rows } = terminalSize(terminalElement.clientWidth, terminalElement.clientHeight);
-  if (term.cols !== cols || term.rows !== rows) { term.resize(cols, rows); }
+  fitAddon.fit();
 }
+
+retheme = () => {
+  term.options.theme = terminalTheme();
+  term.options.fontFamily = terminalFontFamily();
+  term.options.fontSize = terminalFontSize();
+  requestAnimationFrame(fitTerminal);
+};
 
 const terminalResizeObserver = new ResizeObserver(() => {
   fitTerminal();
@@ -364,12 +384,9 @@ function context(extra = {}) {
       listener(connection);
       return () => connectionListeners.delete(listener);
     },
-    sendTerminalInput: async (ops) => {
-      if (!active) return false;
-      await rpc("terminals.input", { address: active, ops });
-      await pollScreen();
-      return true;
-    },
+    sendTerminalInput: (ops) => rpc("terminals.input", { address: active, ops }),
+    sendTerminalBytes: (bytes) => sendTerminalBytes(bytes),
+    terminalPaste: (text) => term.paste(text),
     putTerminalFile: (params) => rpc("terminals.putFile", params),
     ...extra,
   };
@@ -663,14 +680,90 @@ function renderTerminalList() {
   }));
 }
 
+function closeTerminalStream() {
+  clearTimeout(terminalReconnectTimer);
+  terminalReconnectTimer = 0;
+  const socket = terminalSocket;
+  terminalSocket = null;
+  if (socket && socket.readyState < WebSocket.CLOSING) {
+    socket.close(1000);
+  }
+}
+
+function sendTerminalBytes(bytes) {
+  if (!bytes || terminalSocket?.readyState !== WebSocket.OPEN) { return false; }
+  terminalSocket.send(textEncoder.encode(bytes));
+  return true;
+}
+
+function sendTerminalResize() {
+  if (terminalSocket?.readyState !== WebSocket.OPEN) { return; }
+  terminalSocket.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+}
+
+function writeTerminalEnded() {
+  term.write("\r\n\u001b[2m[terminal ended]\u001b[0m\r\n");
+}
+
+function connectTerminalStream(address) {
+  if (address !== active) { return; }
+  const path = streamPath(address, term.cols, term.rows);
+  if (!path) { return; }
+  const socket = new WebSocket(`${socketProtocol}//${location.host}${path}`);
+  socket.binaryType = "arraybuffer";
+  terminalSocket = socket;
+  socket.addEventListener("open", () => {
+    if (socket !== terminalSocket || address !== active) { socket.close(1000); return; }
+    terminalReconnectAttempt = 0;
+    sendTerminalResize();
+    term.focus();
+  });
+  socket.addEventListener("message", (event) => {
+    if (socket !== terminalSocket || address !== active) { return; }
+    if (event.data instanceof ArrayBuffer) {
+      term.write(new Uint8Array(event.data));
+      return;
+    }
+    try {
+      const control = JSON.parse(String(event.data));
+      if (control.type === "exit") {
+        writeTerminalEnded();
+        void refreshList();
+      }
+    } catch {}
+  });
+  socket.addEventListener("close", (event) => {
+    if (socket !== terminalSocket || address !== active) { return; }
+    terminalSocket = null;
+    if (event.code === 1000 || !terminals.some((terminal) => terminal.address === address)) { return; }
+    const delay = TERMINAL_RECONNECT_DELAYS[Math.min(terminalReconnectAttempt, TERMINAL_RECONNECT_DELAYS.length - 1)];
+    terminalReconnectAttempt += 1;
+    terminalReconnectTimer = window.setTimeout(async () => {
+      try {
+        const current = (await rpc("terminals.list")).filter((terminal) => terminal.live);
+        if (active !== address || !current.some((terminal) => terminal.address === address)) { return; }
+        terminals = current;
+        term.reset();
+        connectTerminalStream(address);
+      } catch {}
+    }, delay);
+  });
+}
+
 function select(address) {
+  closeTerminalStream();
+  terminalReconnectAttempt = 0;
   active = address;
-  line = emptyLine();
-  lastScreen = null;
   term.reset();
   renderTerminalList();
   void renderPanel();
-  if (address) { void pollScreen(); term.focus(); }
+  if (address) {
+    requestAnimationFrame(() => {
+      fitTerminal();
+      connectTerminalStream(address);
+    });
+    term.focus();
+  }
 }
 
 async function refreshList() {
@@ -684,20 +777,6 @@ async function refreshList() {
     }
     renderTerminalList();
     await renderChrome();
-  } catch (error) {
-    status = String(error instanceof Error ? error.message : error);
-    await renderChrome();
-  }
-}
-
-async function pollScreen() {
-  const address = active;
-  if (!address || !shell.panel || shell.panelView !== "terminal") { return; }
-  try {
-    const screen = await rpc("terminals.read", { address });
-    if (shell.view === "agents") { editorBody.textContent = sessionHistory(screen).join("\n"); }
-    const frame = address === active ? screenFrame(lastScreen, screen) : null;
-    if (frame !== null) { lastScreen = screen; term.write(frame + line.line); }
   } catch (error) {
     status = String(error instanceof Error ? error.message : error);
     await renderChrome();
@@ -738,15 +817,13 @@ async function agentCommand(name) {
   await rpc("terminals.input", { address: session.address, ops: [{ type: "send", text }] });
 }
 
-term.onData((data) => {
-  if (!active) { return; }
-  const result = applyInput(line, data);
-  line = result.state;
-  if (result.echo) { term.write(result.echo); }
-  if (!result.ops.length) { return; }
-  const address = active;
-  inputChain = inputChain.then(() => rpc("terminals.input", { address, ops: result.ops })).then(() => pollScreen()).catch((error) => { status = String(error instanceof Error ? error.message : error); });
-});
+const sendTerminalData = (data) => {
+  if (!data || terminalSocket?.readyState !== WebSocket.OPEN) { return; }
+  terminalSocket.send(textEncoder.encode(data));
+};
+term.onData(sendTerminalData);
+term.onBinary(sendTerminalData);
+term.onResize(() => sendTerminalResize());
 
 const commands = {
   "workbench.action.toggleSidebarVisibility": () => update(toggleSidebar(shell)),
@@ -856,5 +933,4 @@ await refreshList();
 await render();
 if (initialView === "quick-open") { await openQuickOpen(""); }
 schedulePendingAudit();
-setInterval(() => void pollScreen(), POLL_SCREEN_MS);
 setInterval(() => void refreshList(), POLL_LIST_MS);

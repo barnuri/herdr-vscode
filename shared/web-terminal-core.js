@@ -1,119 +1,7 @@
 import { imageExtensionForType } from "./clipboard-render-core.js";
 
-// Pure logic for the web terminal panel: turns xterm.js input into hc operations and hc screens
-// into xterm output. No DOM, no node, no herdr imports, so node tests cover it.
-//
-// Until hc streams output (herdr #1597), the web terminal is line based: printable input stays in
-// a local line buffer (echoed by the client), Enter submits it with `hc send`, and control keys go
-// out at once with `hc keys`. The screen comes from `hc read` polling.
-
 /** @typedef {{ type: "send", text: string } | { type: "keys", keys: string[] }} TerminalOp */
 /** @typedef {{ type: "resize", cols: number, rows: number }} ResizeControl */
-/** @typedef {{ line: string }} LineState */
-/** @typedef {{ state: LineState, ops: TerminalOp[], echo: string }} InputResult */
-
-/** @type {Record<string, string>} */
-const ESCAPE_KEYS = {
-  "\u001b[A": "up",
-  "\u001b[B": "down",
-  "\u001b[C": "right",
-  "\u001b[D": "left",
-  "\u001b[H": "home",
-  "\u001b[F": "end",
-  "\u001b[3~": "delete",
-  "\u001b[5~": "pageup",
-  "\u001b[6~": "pagedown",
-  "\u001bOP": "f1",
-  "\u001bOQ": "f2",
-  "\u001bOR": "f3",
-  "\u001bOS": "f4",
-};
-
-const ESCAPE_SEQUENCES = Object.keys(ESCAPE_KEYS).sort((left, right) => right.length - left.length);
-
-/** @returns {LineState} */
-export const emptyLine = () => ({ line: "" });
-
-/** @param {number} width @param {number} height @returns {{ cols: number, rows: number }} */
-export function terminalSize(width, height) {
-  return {
-    cols: Math.max(2, Math.floor((width - 16) / 8)),
-    rows: Math.max(2, Math.floor((height - 8) / 17)),
-  };
-}
-
-// The hc key name of one control character, or null for a printable one.
-/** @param {string} char @returns {string | null} */
-export function controlKey(char) {
-  const code = char.charCodeAt(0);
-  if (char === "\r" || char === "\n") {
-    return "enter";
-  }
-  if (char === "\t") {
-    return "tab";
-  }
-  if (char === "\u007f" || char === "\b") {
-    return "backspace";
-  }
-  if (char === "\u001b") {
-    return "esc";
-  }
-  if (code >= 1 && code <= 26) {
-    return `ctrl+${String.fromCharCode(code + 96)}`;
-  }
-  return null;
-}
-
-/** @param {TerminalOp[]} ops @param {string} key */
-function pushKey(ops, key) {
-  const last = ops.at(-1);
-  if (last?.type === "keys") {
-    last.keys.push(key);
-  } else {
-    ops.push({ type: "keys", keys: [key] });
-  }
-}
-
-// Applies one xterm `onData` chunk to the line buffer. Returns the new buffer, the hc operations to
-// run in order, and the text to echo locally.
-/** @param {LineState} state @param {string} data @returns {InputResult} */
-export function applyInput(state, data) {
-  let line = state.line;
-  let echo = "";
-  /** @type {TerminalOp[]} */
-  const ops = [];
-  let index = 0;
-  while (index < data.length) {
-    const sequence = data[index] === "\u001b" ? ESCAPE_SEQUENCES.find((candidate) => data.startsWith(candidate, index)) : undefined;
-    if (sequence) {
-      pushKey(ops, ESCAPE_KEYS[sequence]);
-      index += sequence.length;
-      continue;
-    }
-    const char = data[index];
-    index += 1;
-    const key = controlKey(char);
-    if (key === null) {
-      line += char;
-      echo += char;
-    } else if (key === "enter") {
-      if (line) {
-        ops.push({ type: "send", text: line });
-        pushKey(ops, "enter");
-        echo += "\r\n";
-        line = "";
-      } else {
-        pushKey(ops, "enter");
-      }
-    } else if (key === "backspace" && line) {
-      line = line.slice(0, -1);
-      echo += "\b \b";
-    } else {
-      pushKey(ops, key);
-    }
-  }
-  return { state: { line }, ops, echo };
-}
 
 /** @type {Record<string, string>} */
 const KEY_BYTES = {
@@ -202,20 +90,6 @@ export function parseControl(text) {
 /** @param {string} address @param {TerminalOp} op @returns {string[]} */
 export function opArgs(address, op) {
   return op.type === "send" ? ["send", address, op.text] : ["keys", address, ...op.keys];
-}
-
-// An `hc read` screen as xterm output: trailing blanks cut, lines joined with CRLF, drawn from the
-// top-left corner over a cleared screen. Null when the screen did not change.
-/** @param {string | null} previous @param {string} screen @returns {string | null} */
-export function screenFrame(previous, screen) {
-  if (previous === screen) {
-    return null;
-  }
-  const lines = screen.split("\n").map((row) => row.replace(/\s+$/u, ""));
-  while (lines.length > 1 && lines.at(-1) === "") {
-    lines.pop();
-  }
-  return `\u001b[H\u001b[2J${lines.join("\r\n")}`;
 }
 
 // The argv of `hc run` that opens a shell (or `argv`) in its own terminal, detached from the server.

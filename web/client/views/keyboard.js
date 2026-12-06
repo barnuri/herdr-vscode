@@ -1,4 +1,5 @@
 import { emptyKeyState, press, TERMINAL_KEYS } from "/shared/web-keys-core.js";
+import { keyBytes } from "/shared/web-terminal-core.js";
 import { icon as svgIcon } from "../icons.js";
 
 export const id = "keyboard";
@@ -24,7 +25,7 @@ export function mountKeyboard(root, context) {
     keyState = result.state;
     root.classList.toggle("ctrl-active", keyState.ctrl);
     if (result.send.length) {
-      void context.sendTerminalInput(result.send);
+      context.sendTerminalBytes(keyBytes(result.send));
     }
   };
   const bar = document.createElement("div");
@@ -65,7 +66,7 @@ export function mountKeyboard(root, context) {
   paste.setAttribute("aria-label", "Paste");
   paste.onclick = async () => {
     const text = await navigator.clipboard?.readText().catch(() => "");
-    if (text) void context.sendTerminalInput([{ type: "send", text }]);
+    if (text) context.terminalPaste(text);
   };
   bar.append(paste);
 
@@ -107,7 +108,7 @@ export function mountKeyboard(root, context) {
       reader.readAsDataURL(file);
     });
     const result = await context.putTerminalFile({ address: context.activeTerminal, name: file.name, mime: file.type, base64 });
-    if (result.path) void context.sendTerminalInput([{ type: "send", text: result.path }]);
+    if (result.path) context.terminalPaste(result.path);
   };
   upload.onchange = () => void readUpload(upload.files?.[0]).finally(() => { upload.value = ""; });
   cameraInput.onchange = () => void readUpload(cameraInput.files?.[0]).finally(() => { cameraInput.value = ""; });
