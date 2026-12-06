@@ -110,6 +110,109 @@ export function scanSettingsOf({ script, root, home, appCwd }) {
   return { script: path, root: String(root ?? "").trim() || DEFAULT_ROOT };
 }
 
+// The folder the audit scans. One pure selector for the app and the web view; the host-local directory probes
+// (`test -d` with argv, no shell) run outside it and arrive as `availableDirs` (existing, expanded paths) and
+// `probeErrors` (expanded path -> message, for a probe that failed to run, which is not "missing").
+// Precedence: the trimmed user setting, then the trimmed mod.json fallback, then the first existing of ~/code, ~/sandbox.
+// An explicit path is never replaced by a default. No fallback to /, $HOME, the cwd or a Projects folder.
+export const DEFAULT_ROOT_CANDIDATES = Object.freeze(["~/code", "~/sandbox"]);
+export const PENDING_PROBE_TIMEOUT_MS = 5000;
+export const NO_DEFAULT_ROOT_ERROR = `No default folder found (${DEFAULT_ROOT_CANDIDATES.join(", ")}). Set pending.root to the folder to scan.`;
+
+/** @param {unknown} path @returns {string} */
+const trimSlashes = (path) => {
+  const text = String(path ?? "").trim();
+  return text.length > 1 ? text.replace(/\/+$/, "") || "/" : text;
+};
+
+// A leading ~ becomes the host home, once. "~user" and a relative path stay as they are (not absolute: rejected by the selector).
+/** @param {unknown} path @param {unknown} home @returns {string} */
+export function expandHomeOnce(path, home) {
+  const text = String(path ?? "").trim();
+  const homeDir = trimSlashes(home);
+  return homeDir && /^~(?=\/|$)/.test(text) ? trimSlashes(`${homeDir}${text.slice(1)}`) : text;
+}
+
+/** @param {{userRoot?: unknown, modRoot?: unknown, home?: unknown}} input @returns {{source: "user"|"mod"|"default", paths: string[], error?: string}} */
+export function pendingRootCandidates({ userRoot, modRoot, home }) {
+  const user = String(userRoot ?? "").trim();
+  const mod = String(modRoot ?? "").trim();
+  const source = user ? "user" : mod ? "mod" : "default";
+  const raw = user || mod;
+  const wanted = raw ? [raw] : [...DEFAULT_ROOT_CANDIDATES];
+  if (wanted.some((path) => /^~(?=\/|$)/.test(path)) && !trimSlashes(home)) {
+    return { source, paths: [], error: "Cannot expand ~: the host home folder is unknown. Set pending.root to an absolute path." };
+  }
+  const paths = wanted.map((path) => expandHomeOnce(path, home));
+  const bad = raw ? paths.find((path) => !path.startsWith("/")) : null;
+  return bad ? { source, paths: [], error: `pending.root ${bad} is not an absolute path. Set pending.root to an absolute path or one starting with ~/.` } : { source, paths: paths.map(trimSlashes) };
+}
+
+/** @typedef {{ok: true, audit: true, root: string, source: "user"|"mod"|"default"}} PendingRootOk */
+/** @typedef {{ok: false, audit: false, kind: "invalid"|"missing"|"probe-error"|"no-default", source: "user"|"mod"|"default", root: string|null, transient: boolean, error: string}} PendingRootFail */
+/** @param {{userRoot?: unknown, modRoot?: unknown, home?: unknown, availableDirs?: Iterable<string>|null, probeErrors?: Record<string, string>|null}} input @returns {PendingRootOk|PendingRootFail} */
+export function selectPendingRoot({ userRoot, modRoot, home, availableDirs, probeErrors }) {
+  const { source, paths, error } = pendingRootCandidates({ userRoot, modRoot, home });
+  if (error) return { ok: false, audit: false, kind: "invalid", source, root: null, transient: false, error };
+  const available = new Set([...(availableDirs ?? [])].map(trimSlashes));
+  if (source === "default") {
+    const root = paths.find((path) => available.has(path));
+    return root
+      ? { ok: true, audit: true, root, source }
+      : { ok: false, audit: false, kind: "no-default", source, root: null, transient: false, error: NO_DEFAULT_ROOT_ERROR };
+  }
+  const root = /** @type {string} */ (paths[0]);
+  if (available.has(root)) return { ok: true, audit: true, root, source };
+  const probeError = probeErrors?.[root];
+  return probeError
+    ? { ok: false, audit: false, kind: "probe-error", source, root, transient: true, error: `Could not check pending.root ${root}: ${probeError}` }
+    : { ok: false, audit: false, kind: "missing", source, root, transient: false, error: `pending.root ${root} is not a folder. Set pending.root to an existing folder.` };
+}
+
+// The outcome of one `test -d <path>` run: exit 0 is a directory, exit 1 is not, anything else (a spawn failure,
+// a timeout, a signal) is a probe that did not run.
+/** @param {{code?: number|null, stderr?: string}|null|undefined} result @returns {{state: "dir"|"missing"|"error", message?: string}} */
+export function probeOutcomeOf(result) {
+  if (result?.code === 0) return { state: "dir" };
+  if (result?.code === 1) return { state: "missing" };
+  const message = String(result?.stderr ?? "").trim();
+  return { state: "error", message: message || `test -d exited ${result?.code ?? "without a code"}` };
+}
+
+// Probe the candidates with the host's `probe(path) -> {code, stderr}` (it must not throw; a rejection counts as an error), then select.
+// At most two probes (the defaults stop at the first directory), each one an argv call, so a path with spaces needs no quoting.
+/** @param {{userRoot?: unknown, modRoot?: unknown, home?: unknown, probe: (path: string) => Promise<{code?: number|null, stderr?: string}>}} input @returns {Promise<PendingRootOk|PendingRootFail>} */
+export async function resolvePendingRoot({ userRoot, modRoot, home, probe }) {
+  const { source, paths, error } = pendingRootCandidates({ userRoot, modRoot, home });
+  if (error) {
+    return selectPendingRoot({ userRoot, modRoot, home, availableDirs: [] });
+  }
+  /** @type {string[]} */
+  const availableDirs = [];
+  /** @type {Record<string, string>} */
+  const probeErrors = {};
+  for (const path of paths) {
+    const outcome = probeOutcomeOf(await probe(path).catch((/** @type {any} */ error) => /** @type {{code?: number|null, stderr?: string}} */ ({ code: null, stderr: String(error?.message ?? error) })));
+    if (outcome.state === "dir") availableDirs.push(path);
+    else if (outcome.state === "error") probeErrors[path] = outcome.message ?? "";
+    if (outcome.state === "dir" && source === "default") break;
+  }
+  return selectPendingRoot({ userRoot, modRoot, home, availableDirs, probeErrors });
+}
+
+// The Pending Repos badge: the number of pending repos (not repos scanned, not marker count), null for none.
+// A successful scan sets it (a successful empty scan hides it). A changed root hides it. A transient failure
+// (an audit that did not run, a probe that did not run) on the same root keeps the last good count and marks it
+// stale. Any other failure (no root, a missing folder) hides it.
+/** @param {{last?: {root: string|null, count: number|null}|null, root: string|null, ok: boolean, transient?: boolean, repoCount?: number}} input @returns {{root: string|null, count: number|null, stale: boolean, keepResult: boolean}} */
+export function nextPendingBadge({ last, root, ok, transient = false, repoCount = 0 }) {
+  if (ok) return { root, count: repoCount > 0 ? repoCount : null, stale: false, keepResult: false };
+  const sameRoot = Boolean(root) && last?.root === root;
+  return transient && sameRoot && last
+    ? { root, count: last.count, stale: true, keepResult: true }
+    : { root, count: null, stale: false, keepResult: false };
+}
+
 // "3 of 70 repos pending".
 /** @param {{repos: any[], scanned: number}} result @returns {string} */
 export function summaryText(result) {
@@ -130,5 +233,5 @@ export function scanIsStale({ scanning, startedAt, now, timeoutMs }) {
 export function headerText({ result, error, root }) {
   if (result && Array.isArray(result.repos)) return summaryText({ repos: result.repos, scanned: result.scanned ?? 0 });
   if (error) return "Scan failed";
-  return `Scanning ${root || DEFAULT_ROOT}…`;
+  return root ? `Scanning ${root}…` : "Scanning…";
 }

@@ -4,7 +4,7 @@
   "focusable": true,
   "settings": {
     "auditScript": "",
-    "root": "~/code"
+    "root": ""
   },
   "palette": [
     { "title": "Pending Repos: Open", "command": "mod.open", "args": { "name": "herdr-vscode-pending" }, "words": "repos git pending dirty audit open" },

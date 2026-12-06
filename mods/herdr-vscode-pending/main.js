@@ -8,7 +8,7 @@ import { timeAgo } from "./git-core.js";
 import { findNode } from "./layout-core.js";
 import { repoWebPage } from "./remote-url.js";
 import ContextMenu from "./context-menu.js";
-import { parseAudit, headerText, scanIsStale } from "./pending-web-core.js";
+import { parseAudit, headerText, scanIsStale, resolvePendingRoot, nextPendingBadge, PENDING_PROBE_TIMEOUT_MS } from "./pending-web-core.js";
 import { toast, logError } from "./log.js";
 import { runAction } from "./actions.js";
 import { featureEnabled, loadSettings, getSetting, pollInterval } from "./settings.js";
@@ -22,7 +22,6 @@ class HerdrVscodePending extends View {
   static BADGE_KEY = "herdr-vscode.pending.badge";
   // The audit script (read-only, never fetches): settings.json pending.auditScript, else mod.json settings.auditScript, else the bundled copy.
   static BUNDLED_SCRIPT = "repo_pending_audit.py";
-  static DEFAULT_ROOT = "~/code";
   static COPIED_TOAST_MS = 1500;
   static SCAN_TIMEOUT_MS = 60000;
   static REFRESH_MS = 300000;
@@ -46,7 +45,8 @@ class HerdrVscodePending extends View {
   }
 
   // settings.json "pending" wins; the installed mod.json "settings" (kept by sync.sh) is the fallback.
-  /** @returns {Promise<{script: string, root: string}>} */
+  // The two roots stay apart: selectPendingRoot picks between them and the default folders.
+  /** @returns {Promise<{script: string, userRoot: string, modRoot: string}>} */
   static async scanSettings() {
     await loadSettings();
     const dir = `${appHome()}/mods/${HerdrVscodePending.MOD}`;
@@ -60,7 +60,15 @@ class HerdrVscodePending extends View {
     }
     const auditScript = getSetting("pending", "auditScript", "") || settings.auditScript;
     const script = auditScript ? HerdrVscodePending.expandHome(auditScript) : `${dir}/${HerdrVscodePending.BUNDLED_SCRIPT}`;
-    return { script, root: getSetting("pending", "root", "") || settings.root || HerdrVscodePending.DEFAULT_ROOT };
+    return { script, userRoot: String(getSetting("pending", "root", "") ?? ""), modRoot: String(settings.root ?? "") };
+  }
+
+  // One bounded host probe: `test -d <path>` as argv (a path with spaces needs no quoting), never throws.
+  /** @param {string} path @returns {Promise<{code: number|null, stderr: string}>} */
+  static probeDir(path) {
+    return exec("test", ["-d", path], { timeout: PENDING_PROBE_TIMEOUT_MS })
+      .then((result) => ({ code: result.code, stderr: result.stderr }))
+      .catch((error) => ({ code: null, stderr: String(error?.message ?? error) }));
   }
 
   /** @param {string} path @returns {any|null} */
@@ -124,6 +132,9 @@ class HerdrVscodePending extends View {
     this.scanDone = () => {};
     this.scanRun = 0;
     this.scannedAt = null;
+    this.last = null;
+    this.stale = false;
+    this.root = null;
     this.wasShown = false;
     if (checking()) {
       return;
@@ -131,7 +142,7 @@ class HerdrVscodePending extends View {
     this.scanPacer = new PollPacer({ baseMs: HerdrVscodePending.REFRESH_MS, maxMs: HerdrVscodePending.REFRESH_MAX_MS });
     this.scanPacer.baseMs = pollInterval("pendingMs", HerdrVscodePending.REFRESH_MS, 10000);
     // The first scan starts from a timer, not from init: a task spawned inside init stalls at its first await
-    // (the view then reads "Scanning ~/code…" until the watchdog restarts the scan about 75 s later).
+    // (the view then reads "Scanning…" until the watchdog restarts the scan about 75 s later).
     cx.timer.after(HerdrVscodePending.FIRST_SCAN_MS, (/** @type {any} */ cx) => {
       if (featureEnabled("pendingRepos")) {
         this.scan(cx, () => this.scheduleScan(cx));
@@ -195,14 +206,20 @@ class HerdrVscodePending extends View {
     this.scan(cx, this.scanDone);
   }
 
-  /** @returns {Promise<{error: string|null, repos?: any[], scanned?: number, root?: string|null}>} */
+  // `selectedRoot` is the folder the audit ran on (null when none was chosen); `transient` marks a failure that
+  // may pass on the next scan, so the last good same-root result stays.
+  /** @returns {Promise<{error: string|null, transient: boolean, selectedRoot: string|null, repos?: any[], scanned?: number, root?: string|null}>} */
   async runAudit() {
-    const { script, root } = await HerdrVscodePending.scanSettings();
-    this.root = root;
-    const result = await exec("python3", ["-I", script, "--json", "--root", root], { timeout: HerdrVscodePending.SCAN_TIMEOUT_MS })
+    const { script, userRoot, modRoot } = await HerdrVscodePending.scanSettings();
+    const picked = await resolvePendingRoot({ userRoot, modRoot, home: home(), probe: HerdrVscodePending.probeDir });
+    this.root = picked.root;
+    if (!picked.ok) {
+      return { error: picked.error, transient: picked.transient, selectedRoot: picked.root };
+    }
+    const result = await exec("python3", ["-I", script, "--json", "--root", picked.root], { timeout: HerdrVscodePending.SCAN_TIMEOUT_MS })
       .catch((error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
     const parsed = result.code === 0 ? parseAudit(result.stdout) : { error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
-    return { ...parsed, error: parsed.error ?? null };
+    return { ...parsed, error: parsed.error ?? null, transient: true, selectedRoot: picked.root };
   }
 
   /** @param {any} cx @param {() => void} done @returns {void} */
@@ -223,25 +240,30 @@ class HerdrVscodePending extends View {
     const before = JSON.stringify(this.result);
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
-      /** @type {{error: string|null, repos?: any[], scanned?: number, root?: string|null}} */
+      /** @type {{error: string|null, transient?: boolean, selectedRoot?: string|null, repos?: any[], scanned?: number, root?: string|null}} */
       let parsed;
       try {
         parsed = await this.runAudit();
       } catch (error) {
         logError(HerdrVscodePending.MOD, "scan failed", String(/** @type {Error} */ (error)?.message ?? error));
-        parsed = { error: `Scan failed: ${String(/** @type {Error} */ (error)?.message ?? error)}` };
+        parsed = { error: `Scan failed: ${String(/** @type {Error} */ (error)?.message ?? error)}`, transient: true, selectedRoot: this.root ?? null };
       }
       if (run !== this.scanRun) {
         return;
       }
       this.error = parsed.error;
+      const next = nextPendingBadge({ last: this.last, root: parsed.selectedRoot ?? null, ok: !parsed.error, transient: parsed.transient, repoCount: parsed.repos?.length ?? 0 });
       if (!parsed.error) {
         this.result = parsed;
         this.scannedAt = Date.now();
+      } else if (!next.keepResult) {
+        this.result = null;
+        this.scannedAt = null;
       }
-      const badge = this.result && "repos" in this.result ? this.result.repos.length || null : null;
-      if (shared(HerdrVscodePending.BADGE_KEY) !== badge) {
-        setShared(HerdrVscodePending.BADGE_KEY, badge);
+      this.last = { root: next.root, count: next.count };
+      this.stale = next.stale;
+      if (shared(HerdrVscodePending.BADGE_KEY) !== next.count) {
+        setShared(HerdrVscodePending.BADGE_KEY, next.count);
       }
       this.scanning = false;
       this.scanPacer?.note({ changed: JSON.stringify(this.result) !== before, tookMs: Date.now() - startedAt });
@@ -286,8 +308,8 @@ class HerdrVscodePending extends View {
 
   /** @param {Record<string, any>} t @returns {any} */
   header(t) {
-    const summary = headerText({ result: this.result, error: this.error, root: this.root ?? HerdrVscodePending.DEFAULT_ROOT });
-    const ago = this.scannedAt ? `scanned ${timeAgo(this.scannedAt)} ago` : "";
+    const summary = headerText({ result: this.result, error: this.error, root: this.root });
+    const ago = this.scannedAt ? `scanned ${timeAgo(this.scannedAt)} ago${this.stale ? " (stale: the last scan failed)" : ""}` : "";
     return h_flex().h(30).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
       .child(div().flex_none().font_medium().child(summary))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(ago))

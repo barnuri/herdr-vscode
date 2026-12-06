@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scanIsStale, SCAN_STALE_GRACE_MS, headerText, emptyTextOf, scanSettingsOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
+import fs from "node:fs";
+import { scanIsStale, SCAN_STALE_GRACE_MS, headerText, emptyTextOf, scanSettingsOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf, selectPendingRoot, pendingRootCandidates, expandHomeOnce, probeOutcomeOf, resolvePendingRoot, nextPendingBadge, NO_DEFAULT_ROOT_ERROR } from "../shared/pending-web-core.js";
 
 const status = (overrides) => ({ branch: "master", upstream: true, behind: 0, ahead: 0, new: 0, untracked: 0, modify: 0, deleted: 0, merges: 0, ...overrides });
 
@@ -82,7 +83,134 @@ test("scanIsStale drops a scan only after the exec timeout plus the grace period
 
 test("headerText shows Scanning only while no audit failed", () => {
   assert.equal(headerText({ result: null, error: null, root: "/r" }), "Scanning /r…");
-  assert.equal(headerText({ result: null, error: null, root: null }), "Scanning ~/code…");
+  assert.equal(headerText({ result: null, error: null, root: null }), "Scanning…");
   assert.equal(headerText({ result: null, error: "boom", root: "/r" }), "Scan failed");
   assert.equal(headerText({ result: { repos: [{}], scanned: 3 }, error: "boom", root: "/r" }), "1 of 3 repos pending");
+});
+
+const HOME = "/home/me";
+
+test("selectPendingRoot: the user setting beats the mod fallback beats the defaults", () => {
+  const all = [`${HOME}/u`, `${HOME}/m`, `${HOME}/code`, `${HOME}/sandbox`];
+  assert.deepEqual(selectPendingRoot({ userRoot: "~/u", modRoot: "~/m", home: HOME, availableDirs: all }), { ok: true, audit: true, root: `${HOME}/u`, source: "user" });
+  assert.deepEqual(selectPendingRoot({ userRoot: "  ", modRoot: " ~/m ", home: HOME, availableDirs: all }), { ok: true, audit: true, root: `${HOME}/m`, source: "mod" });
+  assert.equal(selectPendingRoot({ userRoot: "", modRoot: "", home: HOME, availableDirs: all }).root, `${HOME}/code`);
+  assert.equal(selectPendingRoot({ home: HOME, availableDirs: [`${HOME}/sandbox`] }).root, `${HOME}/sandbox`);
+  assert.equal(selectPendingRoot({ userRoot: null, modRoot: undefined, home: HOME, availableDirs: [`${HOME}/sandbox`, `${HOME}/code`] }).root, `${HOME}/code`);
+});
+
+test("selectPendingRoot never replaces an explicit missing path with a default", () => {
+  const defaults = [`${HOME}/code`, `${HOME}/sandbox`];
+  const user = selectPendingRoot({ userRoot: "~/gone", modRoot: "~/m", home: HOME, availableDirs: [...defaults, `${HOME}/m`] });
+  assert.deepEqual([user.ok, user.audit, user.kind, user.root, user.transient], [false, false, "missing", `${HOME}/gone`, false]);
+  assert.match(user.error, /pending\.root \/home\/me\/gone is not a folder.*Set pending\.root/u);
+  const mod = selectPendingRoot({ userRoot: "", modRoot: "/nope/", home: HOME, availableDirs: defaults });
+  assert.deepEqual([mod.ok, mod.kind, mod.source, mod.root], [false, "missing", "mod", "/nope"]);
+});
+
+test("selectPendingRoot with no default folder returns a no-default result and runs no audit", () => {
+  for (const input of [{}, { userRoot: "", modRoot: " " }, { availableDirs: [] }, { availableDirs: ["/", HOME, process.cwd(), "/work/projects"] }]) {
+    const result = selectPendingRoot({ home: HOME, ...input });
+    assert.deepEqual([result.ok, result.audit, result.kind, result.root, result.transient, result.error], [false, false, "no-default", null, false, NO_DEFAULT_ROOT_ERROR]);
+  }
+  assert.match(NO_DEFAULT_ROOT_ERROR, /Set pending\.root/u);
+});
+
+test("selectPendingRoot keeps a probe error apart from a missing folder", () => {
+  const result = selectPendingRoot({ userRoot: "~/r", home: HOME, availableDirs: [], probeErrors: { [`${HOME}/r`]: "timed out" } });
+  assert.deepEqual([result.ok, result.kind, result.transient, result.root], [false, "probe-error", true, `${HOME}/r`]);
+  assert.match(result.error, /Could not check pending\.root \/home\/me\/r: timed out/u);
+});
+
+test("selectPendingRoot rejects ~ without a home and a relative path", () => {
+  assert.equal(selectPendingRoot({ userRoot: "~/r", home: "", availableDirs: ["~/r"] }).kind, "invalid");
+  assert.equal(selectPendingRoot({ home: " ", availableDirs: [] }).kind, "invalid");
+  const relative = selectPendingRoot({ userRoot: "repos/here", home: HOME, availableDirs: ["repos/here"] });
+  assert.deepEqual([relative.ok, relative.kind, relative.root], [false, "invalid", null]);
+  assert.equal(selectPendingRoot({ userRoot: "~bob/x", home: HOME, availableDirs: [] }).kind, "invalid");
+  assert.equal(selectPendingRoot({ userRoot: "/abs", home: "", availableDirs: ["/abs"] }).ok, true);
+});
+
+test("expandHomeOnce expands a leading ~ once and keeps spaces", () => {
+  assert.equal(expandHomeOnce("~/my repos/a b", "/Users/Jo Doe/"), "/Users/Jo Doe/my repos/a b");
+  assert.equal(expandHomeOnce("~", HOME), HOME);
+  assert.equal(expandHomeOnce("~/~/x", HOME), `${HOME}/~/x`);
+  assert.equal(expandHomeOnce("/x/~", HOME), "/x/~");
+  const result = selectPendingRoot({ userRoot: "~/my repos/", home: "/Users/Jo Doe", availableDirs: ["/Users/Jo Doe/my repos"] });
+  assert.deepEqual([result.ok, result.root], [true, "/Users/Jo Doe/my repos"]);
+});
+
+test("pendingRootCandidates lists only what the host must probe", () => {
+  assert.deepEqual(pendingRootCandidates({ home: HOME }), { source: "default", paths: [`${HOME}/code`, `${HOME}/sandbox`] });
+  assert.deepEqual(pendingRootCandidates({ userRoot: "/a b", modRoot: "~/m", home: HOME }), { source: "user", paths: ["/a b"] });
+});
+
+test("probeOutcomeOf: exit 0 is a folder, exit 1 missing, anything else an error", () => {
+  assert.deepEqual(probeOutcomeOf({ code: 0 }), { state: "dir" });
+  assert.deepEqual(probeOutcomeOf({ code: 1, stderr: "" }), { state: "missing" });
+  assert.deepEqual(probeOutcomeOf({ code: 2, stderr: " denied \n" }), { state: "error", message: "denied" });
+  assert.deepEqual(probeOutcomeOf({ code: null }), { state: "error", message: "test -d exited without a code" });
+  assert.equal(probeOutcomeOf(null).state, "error");
+});
+
+test("resolvePendingRoot probes with argv paths, at most two, and stops at the first default folder", async () => {
+  const calls = [];
+  const probeWith = (dirs) => async (path) => { calls.push(path); return { code: dirs.includes(path) ? 0 : 1, stderr: "" }; };
+  const both = await resolvePendingRoot({ home: HOME, probe: probeWith([`${HOME}/code`, `${HOME}/sandbox`]) });
+  assert.equal(both.root, `${HOME}/code`);
+  assert.deepEqual(calls.splice(0), [`${HOME}/code`]);
+  const second = await resolvePendingRoot({ home: HOME, probe: probeWith([`${HOME}/sandbox`]) });
+  assert.equal(second.root, `${HOME}/sandbox`);
+  assert.deepEqual(calls.splice(0), [`${HOME}/code`, `${HOME}/sandbox`]);
+  const none = await resolvePendingRoot({ home: HOME, probe: probeWith([]) });
+  assert.equal(none.kind, "no-default");
+  assert.equal(calls.splice(0).length, 2);
+  const spaced = await resolvePendingRoot({ userRoot: "~/my repos", modRoot: "~/m", home: HOME, probe: probeWith([`${HOME}/my repos`]) });
+  assert.deepEqual([spaced.ok, spaced.root], [true, `${HOME}/my repos`]);
+  assert.deepEqual(calls.splice(0), [`${HOME}/my repos`]);
+  const invalid = await resolvePendingRoot({ userRoot: "rel", home: HOME, probe: probeWith([]) });
+  assert.equal(invalid.kind, "invalid");
+  assert.deepEqual(calls, []);
+});
+
+test("resolvePendingRoot reports a probe that fails or rejects as a probe error, not missing", async () => {
+  const rejected = await resolvePendingRoot({ userRoot: "/r", home: HOME, probe: async () => { throw new Error("spawn test ENOENT"); } });
+  assert.deepEqual([rejected.kind, rejected.transient, rejected.root], ["probe-error", true, "/r"]);
+  assert.match(rejected.error, /spawn test ENOENT/u);
+  const failed = await resolvePendingRoot({ userRoot: "/r", home: HOME, probe: async () => ({ code: null, stderr: "" }) });
+  assert.equal(failed.kind, "probe-error");
+  const defaults = await resolvePendingRoot({ home: HOME, probe: async (path) => path.endsWith("code") ? { code: 3, stderr: "io error" } : { code: 1, stderr: "" } });
+  assert.equal(defaults.kind, "no-default");
+});
+
+test("resolvePendingRoot preserves candidate errors without probing", async () => {
+  const calls = [];
+  const missingHome = await resolvePendingRoot({ home: "", probe: async (path) => { calls.push(path); return { code: 1 }; } });
+  assert.deepEqual([missingHome.kind, missingHome.transient, missingHome.root], ["invalid", false, null]);
+  assert.match(missingHome.error, /host home folder is unknown/u);
+  const relative = await resolvePendingRoot({ userRoot: "relative", home: HOME, probe: async (path) => { calls.push(path); return { code: 0 }; } });
+  assert.equal(relative.kind, "invalid");
+  assert.deepEqual(calls, []);
+});
+
+test("nextPendingBadge counts pending repos, resets on a changed root, keeps the same-root count on a transient error", () => {
+  const same = { root: "/r", count: 3 };
+  assert.deepEqual(nextPendingBadge({ last: null, root: "/r", ok: true, repoCount: 4 }), { root: "/r", count: 4, stale: false, keepResult: false });
+  assert.equal(nextPendingBadge({ last: same, root: "/r", ok: true, repoCount: 0 }).count, null);
+  assert.deepEqual(nextPendingBadge({ last: same, root: "/other", ok: true, repoCount: 2 }), { root: "/other", count: 2, stale: false, keepResult: false });
+  assert.deepEqual(nextPendingBadge({ last: same, root: "/r", ok: false, transient: true }), { root: "/r", count: 3, stale: true, keepResult: true });
+  assert.deepEqual(nextPendingBadge({ last: same, root: "/other", ok: false, transient: true }), { root: "/other", count: null, stale: false, keepResult: false });
+  assert.equal(nextPendingBadge({ last: same, root: "/r", ok: false, transient: false }).count, null);
+  assert.deepEqual(nextPendingBadge({ last: { root: null, count: 2 }, root: null, ok: false, transient: true }), { root: null, count: null, stale: false, keepResult: false });
+  assert.equal(nextPendingBadge({ last: null, root: "/r", ok: false, transient: true }).count, null);
+});
+
+test("the native Pending view selects its root with the shared selector and keeps no ~/code default", () => {
+  const main = fs.readFileSync(new URL("../mods/herdr-vscode-pending/main.js", import.meta.url), "utf8");
+  assert.match(main, /resolvePendingRoot\(\{ userRoot, modRoot, home: home\(\), probe: HerdrVscodePending\.probeDir \}\)/u);
+  assert.match(main, /exec\("test", \["-d", path\]/u);
+  assert.match(main, /nextPendingBadge\(/u);
+  assert.doesNotMatch(main, /~\/code/u);
+  const mod = JSON.parse(fs.readFileSync(new URL("../mods/herdr-vscode-pending/mod.json", import.meta.url), "utf8"));
+  assert.equal(mod.settings.root, "");
 });
