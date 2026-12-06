@@ -9,6 +9,7 @@ import {
 } from "./ws.js";
 import { newWorkspace, stringifyWorkspace, workspaceName, parentOf, uniqueRecent, recentKey, recentDetail } from "./ws-core.js";
 import { parseStatus } from "./git-core.js";
+import { workspaceHealth, isGoneError, localRootPaths } from "./workspace-health-core.js";
 import { askConfirm, confirmMethods, runAction } from "./actions.js";
 import {
   CLIPBOARD_KEY, UNDO_DROP_KEY, pastePlans, trashTargets, dropPlan, undoDropSteps, clipPaths, journalPush, journalTop, journalPop, parseTrashMoves, renameSteps,
@@ -61,6 +62,8 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
   static KEY_RECENT = "recent";
   static KEY_CLOSED = "closed";
   static KEY_FILE = "file";
+  // Prints the arguments that are folders; paths travel as arguments, never as script.
+  static EXISTING_DIRS = 'for p; do [ -d "$p" ] && printf "%s\\n" "$p"; done; exit 0';
   static SHARED_WORKSPACE = "herdr-vscode.workspace";
   static SHARED_ACTIVE = "herdr-vscode.active";
   static SHARED_RECENT = "herdr-vscode.ws.recent";
@@ -221,6 +224,7 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       } else {
         this.refreshWorkspaceSettings(cx);
       }
+      this.dropIfMissing(cx);
     });
   }
 
@@ -386,6 +390,10 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       if (!current()) {
         return;
       }
+      if (quiet && isGoneError(error)) {
+        this.dropWorkspace(cx, "its .code-workspace file is gone");
+        return;
+      }
       if (quiet) {
         this.refreshWorkspaceSettings(cx);
       } else {
@@ -398,6 +406,53 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       if (!quiet && this.openingWorkspace === request) this.openingWorkspace = null;
     }
   }
+
+  // Closes a workspace whose file or folders are gone from disk, like Close Workspace but without the
+  // "closed" flag, so the Explorer follows the focused folder again and no view keeps the dead roots.
+  dropWorkspace(/** @type {any} */ cx, /** @type {string} */ why) {
+    const ws = this.ws;
+    if (!ws || this.openingWorkspace !== null) {
+      return;
+    }
+    this.workspaceSelection.begin();
+    this.error = null;
+    this.ws = null;
+    this.clearWorkspaceSettings();
+    setShared(HerdrVscodeWorkspace.SHARED_WORKSPACE, null);
+    setShared(HerdrVscodeWorkspace.SHARED_ACTIVE, null);
+    if (ws.file && localStorage.getItem(HerdrVscodeWorkspace.KEY_FILE) === ws.file) {
+      localStorage.removeItem(HerdrVscodeWorkspace.KEY_FILE);
+    }
+    if (!ws.auto) {
+      this.autoCwd = null;
+    }
+    logInfo("herdr-vscode-workspace", `workspace ${ws.name ?? ""} closed: ${why}`);
+    cx.notify();
+  }
+
+  // The open workspace's local folders were deleted: drop it. Some folders left: keep it as is.
+  async dropIfMissing(/** @type {any} */ cx) {
+    const before = this.ws;
+    const paths = localRootPaths(before);
+    if (!before || !paths.length || checking() || this.checkingRoots) {
+      return;
+    }
+    this.checkingRoots = true;
+    try {
+      const result = await exec("sh", ["-c", HerdrVscodeWorkspace.EXISTING_DIRS, "herdr-vscode-dirs", ...paths]).catch(() => /** @type {any} */ (null));
+      if (!result || result.code !== 0 || this.ws !== before) {
+        return;
+      }
+      const health = workspaceHealth(before, { existingDirs: new Set(String(result.stdout).split("\n").filter(Boolean)) });
+      if (health.action === "drop") {
+        this.dropWorkspace(cx, "its folders are gone");
+      }
+    } finally {
+      this.checkingRoots = false;
+    }
+  }
+
+  checkingRoots = false;
 
   async openDir(/** @type {string} */ dir, /** @type {any} */ cx) {
     const request = this.workspaceSelection.begin();
