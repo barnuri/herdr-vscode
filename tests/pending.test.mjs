@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyTextOf, scanSettingsOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
+import { scanIsStale, SCAN_STALE_GRACE_MS, headerText, emptyTextOf, scanSettingsOf, markersOf, relativeTo, parseAudit, summaryText, syncKindOf } from "../shared/pending-web-core.js";
 
 const status = (overrides) => ({ branch: "master", upstream: true, behind: 0, ahead: 0, new: 0, untracked: 0, modify: 0, deleted: 0, merges: 0, ...overrides });
 
@@ -70,4 +70,19 @@ test("syncKindOf: push or pull only when commits are the only pending work", () 
   assert.equal(syncKindOf({ ...base, has_remote: false }), null);
   assert.equal(syncKindOf({ ...base, head_never_pushed: true }), null);
   assert.equal(syncKindOf({ ...base, status: { ...base.status, upstream: false } }), null);
+});
+
+test("scanIsStale drops a scan only after the exec timeout plus the grace period", () => {
+  const base = { scanning: true, startedAt: 1000, timeoutMs: 60000 };
+  assert.equal(scanIsStale({ ...base, now: 1000 + 60000 + SCAN_STALE_GRACE_MS }), false);
+  assert.equal(scanIsStale({ ...base, now: 1000 + 60000 + SCAN_STALE_GRACE_MS + 1 }), true);
+  assert.equal(scanIsStale({ ...base, scanning: false, now: 10 ** 9 }), false);
+  assert.equal(scanIsStale({ ...base, startedAt: null, now: 10 ** 9 }), false);
+});
+
+test("headerText shows Scanning only while no audit failed", () => {
+  assert.equal(headerText({ result: null, error: null, root: "/r" }), "Scanning /r…");
+  assert.equal(headerText({ result: null, error: null, root: null }), "Scanning ~/code…");
+  assert.equal(headerText({ result: null, error: "boom", root: "/r" }), "Scan failed");
+  assert.equal(headerText({ result: { repos: [{}], scanned: 3 }, error: "boom", root: "/r" }), "1 of 3 repos pending");
 });

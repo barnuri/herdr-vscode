@@ -115,3 +115,20 @@ export function scanSettingsOf({ script, root, home, appCwd }) {
 export function summaryText(result) {
   return `${result.repos.length} of ${result.scanned} repo${result.scanned === 1 ? "" : "s"} pending`;
 }
+
+// A scan that has run longer than the audit's own exec timeout plus a grace period never ends: its
+// task was stranded (a mod reload) or a read hung. The next tick drops its flag and starts over.
+export const SCAN_STALE_GRACE_MS = 15000;
+
+/** @param {{scanning: boolean, startedAt: number|null|undefined, now: number, timeoutMs: number}} state @returns {boolean} */
+export function scanIsStale({ scanning, startedAt, now, timeoutMs }) {
+  return scanning && typeof startedAt === "number" && now - startedAt > timeoutMs + SCAN_STALE_GRACE_MS;
+}
+
+// The header line: the summary of the last audit, else a failure (never "Scanning" once the scan ended with an error).
+/** @param {{result: {repos?: any[], scanned?: number}|null|undefined, error: string|null|undefined, root: string|null|undefined}} state @returns {string} */
+export function headerText({ result, error, root }) {
+  if (result && Array.isArray(result.repos)) return summaryText({ repos: result.repos, scanned: result.scanned ?? 0 });
+  if (error) return "Scan failed";
+  return `Scanning ${root || DEFAULT_ROOT}…`;
+}

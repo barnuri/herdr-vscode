@@ -8,7 +8,7 @@ import { timeAgo } from "./git-core.js";
 import { findNode } from "./layout-core.js";
 import { repoWebPage } from "./remote-url.js";
 import ContextMenu from "./context-menu.js";
-import { parseAudit, summaryText } from "./pending-web-core.js";
+import { parseAudit, headerText, scanIsStale } from "./pending-web-core.js";
 import { toast, logError } from "./log.js";
 import { runAction } from "./actions.js";
 import { featureEnabled, loadSettings, getSetting, pollInterval } from "./settings.js";
@@ -119,6 +119,9 @@ class HerdrVscodePending extends View {
     this.result = null;
     this.error = null;
     this.scanning = false;
+    this.scanStartedAt = null;
+    this.scanDone = () => {};
+    this.scanRun = 0;
     this.scannedAt = null;
     this.wasShown = false;
     if (checking()) {
@@ -131,6 +134,7 @@ class HerdrVscodePending extends View {
     }
     cx.timer.every(HerdrVscodePending.SHOWN_POLL_MS, (/** @type {any} */ cx) => {
       if (featureEnabled("pendingRepos")) {
+        this.dropStaleScan(cx);
         this.rescanWhenShown(cx);
       }
     });
@@ -172,6 +176,30 @@ class HerdrVscodePending extends View {
     this.wasShown = shown;
   }
 
+  // A scan whose task never ended (stranded by a mod reload, a hung read) must not block every later scan.
+  /** @param {any} cx @returns {void} */
+  dropStaleScan(cx) {
+    if (!scanIsStale({ scanning: this.scanning, startedAt: this.scanStartedAt, now: Date.now(), timeoutMs: HerdrVscodePending.SCAN_TIMEOUT_MS })) {
+      return;
+    }
+    logError(HerdrVscodePending.MOD, "a scan did not finish, starting over", `started ${Math.round((Date.now() - this.scanStartedAt) / 1000)} s ago`);
+    this.scanRun += 1;
+    this.scanning = false;
+    this.error = "The last scan did not finish.";
+    cx.notify();
+    this.scan(cx, this.scanDone);
+  }
+
+  /** @returns {Promise<{error: string|null, repos?: any[], scanned?: number, root?: string|null}>} */
+  async runAudit() {
+    const { script, root } = await HerdrVscodePending.scanSettings();
+    this.root = root;
+    const result = await exec("python3", ["-I", script, "--json", "--root", root], { timeout: HerdrVscodePending.SCAN_TIMEOUT_MS })
+      .catch((error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
+    const parsed = result.code === 0 ? parseAudit(result.stdout) : { error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
+    return { ...parsed, error: parsed.error ?? null };
+  }
+
   /** @param {any} cx @param {() => void} done @returns {void} */
   scan(cx, done = () => {}) {
     if (!featureEnabled("pendingRepos")) {
@@ -183,16 +211,25 @@ class HerdrVscodePending extends View {
       return;
     }
     this.scanning = true;
-    const startedAt = Date.now();
+    this.scanDone = done;
+    this.scanStartedAt = Date.now();
+    const run = ++this.scanRun;
+    const startedAt = this.scanStartedAt;
     const before = JSON.stringify(this.result);
     cx.notify();
     cx.spawn(async (/** @type {any} */ cx) => {
-      const { script, root } = await HerdrVscodePending.scanSettings();
-      this.root = root;
-      const result = await exec("python3", ["-I", script, "--json", "--root", root], { timeout: HerdrVscodePending.SCAN_TIMEOUT_MS })
-        .catch((error) => ({ code: -1, stdout: "", stderr: String(error?.message ?? error) }));
-      const parsed = result.code === 0 ? parseAudit(result.stdout) : { error: result.stderr.trim() || `repo-pending-audit exited ${result.code}` };
-      this.error = parsed.error ?? null;
+      /** @type {{error: string|null, repos?: any[], scanned?: number, root?: string|null}} */
+      let parsed;
+      try {
+        parsed = await this.runAudit();
+      } catch (error) {
+        logError(HerdrVscodePending.MOD, "scan failed", String(/** @type {Error} */ (error)?.message ?? error));
+        parsed = { error: `Scan failed: ${String(/** @type {Error} */ (error)?.message ?? error)}` };
+      }
+      if (run !== this.scanRun) {
+        return;
+      }
+      this.error = parsed.error;
       if (!parsed.error) {
         this.result = parsed;
         this.scannedAt = Date.now();
@@ -244,7 +281,7 @@ class HerdrVscodePending extends View {
 
   /** @param {Record<string, any>} t @returns {any} */
   header(t) {
-    const summary = this.result && "repos" in this.result ? summaryText(/** @type {{repos: any[], scanned: number}} */ (this.result)) : `Scanning ${this.root ?? HerdrVscodePending.DEFAULT_ROOT}…`;
+    const summary = headerText({ result: this.result, error: this.error, root: this.root ?? HerdrVscodePending.DEFAULT_ROOT });
     const ago = this.scannedAt ? `scanned ${timeAgo(this.scannedAt)} ago` : "";
     return h_flex().h(30).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
       .child(div().flex_none().font_medium().child(summary))
