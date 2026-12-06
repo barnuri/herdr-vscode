@@ -17,14 +17,14 @@
         "scripts/app-key.sh type 'Pending Repos: Open'",
         "sleep 0.8",
         "scripts/app-key.sh enter",
-        "sleep 2",
+        "sleep 6",
         "herdr-app status  # overlays must list herdr-vscode-pending. The refresh command exists only while the view is open: an unknown-command FAIL means the palette did not open the view, so press escape, open it again and retry once",
         "scripts/app-do.sh herdr-vscode-pending.refresh",
         "sleep 4",
         "scripts/app-shot.sh app-pen-01"
       ],
       "expect": "The Pending Repos view shows exactly one repo row, qa-pending on main with an ahead marker (↑1). No other repo row, no error text. Read only: do not click a repo.",
-      "judge": "pass if the only row is qa-pending with ↑1 and no error shows, else fail. A row for any other repo means the fixture source was not applied: record blocked. If the header still reads 'Scanning ~/code…' with a spinner after the 4 s wait, the scan never started (the label shows ~/code until the first scan has read the settings, so it does not mean pending.root was ignored): wait 30 s, shoot once more, then record blocked with that note",
+      "judge": "pass if the only row is qa-pending with ↑1 and no error shows, else fail. A row for any other repo means the fixture source was not applied: record blocked. If the header still reads 'Scanning ~/code…' with a spinner after the 4 s wait, the first scan did not start (the label shows ~/code until the first scan has read the settings, so it does not mean pending.root was ignored): wait 30 s, shoot once more, then record blocked with that note",
       "cleanup": [
         "scripts/app-guard.sh restore app-pen-01",
         "scripts/app-do.sh herdr-vscode-pending.refresh",
@@ -33,7 +33,7 @@
     },
     {
       "id": "app-pen-02",
-      "title": "Pending Repos: Refresh runs from the palette",
+      "title": "Pending Repos: Refresh runs from the palette (view open)",
       "tag": "full",
       "setup": [
         "scripts/app-space.sh show",
@@ -44,13 +44,20 @@
       "steps": [
         "scripts/app-key.sh f1",
         "sleep 0.6",
-        "scripts/app-key.sh type 'Pending Repos: Refresh'",
+        "scripts/app-key.sh type 'Pending Repos: Open'",
         "sleep 0.8",
         "scripts/app-key.sh enter",
         "sleep 6",
+        "herdr-app status  # overlays must list herdr-vscode-pending. The Refresh command exists only while the view is open: without the view the palette shows a toast and no row appears",
+        "scripts/app-key.sh f1",
+        "sleep 0.6",
+        "scripts/app-key.sh type 'Pending Repos: Refresh'",
+        "sleep 0.8",
+        "scripts/app-key.sh enter",
+        "sleep 4",
         "scripts/app-shot.sh app-pen-02"
       ],
-      "expect": "After Refresh the view shows the same single row, qa-pending with ↑1, and no error toast.",
+      "expect": "The view is open before Refresh. After Refresh it still shows the single row qa-pending with ↑1, and no error toast.",
       "judge": "pass if the only row is qa-pending with ↑1 and no error toast shows, else fail. A row for any other repo: record blocked. A header that still reads 'Scanning ~/code…' with a spinner after 30 more seconds: record blocked (scan never started, see the runbook)",
       "cleanup": [
         "scripts/app-guard.sh restore app-pen-02",

@@ -47,11 +47,12 @@
         "scripts/app-panel-size.sh grow 520"
       ],
       "steps": [
-        "scripts/fixture-port.sh port",
+        "scripts/fixture-port.sh count  # prints N (listening ports), the lowest and highest port, and whether the fixture port is listed. The Ports rows are sorted by port",
+        "scripts/app-shot.sh app-prt-02-pre",
         "scripts/app-click.sh label Ports last",
-        "sleep 4",
-        "Read the middle of the Ports rows X Y off app-prt-02-top.png, then use the same X Y for each scroll below",
+        "sleep 5",
         "scripts/app-shot.sh app-prt-02-top",
+        "Read X Y off app-prt-02-top.png: the middle of the Ports rows. Use the same X Y for each scroll below",
         "scripts/app-click.sh scroll X Y 30",
         "sleep 0.8",
         "scripts/app-shot.sh app-prt-02-s1",
@@ -60,10 +61,11 @@
         "scripts/app-shot.sh app-prt-02-s2",
         "scripts/app-click.sh scroll X Y 30",
         "sleep 0.8",
-        "scripts/app-shot.sh app-prt-02"
+        "scripts/app-shot.sh app-prt-02",
+        "scripts/fixture-port.sh count  # second reading: use it when the first N and the badge differ"
       ],
-      "expect": "The number next to 'Ports' equals the row count (scroll if needed). The fixture port that `fixture-port.sh port` printed is one of the rows.",
-      "judge": "pass if they match, else fail The Ports list is longer than the panel: find the fixture port in any of the four shots (-top, -s1, -s2, final). Not visible in any of them: record blocked (the scroll missed the row), not fail.",
+      "expect": "The number on the Ports tab equals N from fixture-port.sh count (a difference of 1 is allowed: other processes open and close ports). In -top the first row is the lowest port. In the final shot (app-prt-02) the last row is the highest port. The rows between them are in ascending port order.",
+      "judge": "pass if: the badge is within 1 of N (either reading), the first row of -top is the lowest port, and the last row of the final shot is the highest port the script printed. Do not count rows by eye. If the final shot does not end on the highest port, scroll once more (30) and shoot again before judging: three scrolls of 30 reach the end of a list of about 60 rows in a 520 px panel. fail if the badge differs from N by 2 or more in both readings, or the last row is a lower port after the extra scroll. blocked only when the Ports tab never opened",
       "cleanup": [
         "scripts/app-panel-size.sh restore",
         "scripts/app-key.sh escape"

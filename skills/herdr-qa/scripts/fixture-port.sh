@@ -5,6 +5,8 @@
 #   stop   stop the listener, only by the pid in the marker and only while that pid still runs the listener
 #          (its command line has `herdr-qa-listener` and the fixture path). A stale pid is left alone.
 #   port   print the listener port.
+#   count  print how many distinct TCP ports listen now (the Ports tab badge and row count), the lowest and highest port
+#          (the rows are sorted by port) and whether the fixture port is among them. Same lsof call as the Ports mod.
 # The listener also exits by itself within 1 s when the marker is gone (fixture trashed).
 set -u
 . "$(dirname "$0")/lib.sh"
@@ -60,5 +62,14 @@ setInterval(() => { if (!fs.existsSync(marker)) process.exit(0); }, 1000);
     running >/dev/null || fail "no fixture listener running: run fixture-port.sh start"
     echo "$(field listener_port)"
     ;;
-  *) fail "usage: fixture-port.sh start|stop|port" ;;
+  count)
+    running >/dev/null || fail "no fixture listener running: run fixture-port.sh start"
+    ports="$(lsof -nP -iTCP -sTCP:LISTEN -F n 2>/dev/null | sed -n 's/^n//p' | sed 's/.*://' | sort -un)"
+    [ -n "$ports" ] || fail "lsof listed no listening port"
+    fixture="$(field listener_port)"
+    in_list=no
+    echo "$ports" | grep -qx "$fixture" && in_list=yes
+    ok "$(echo "$ports" | wc -l | tr -d ' ') listening ports, lowest $(echo "$ports" | head -1), highest $(echo "$ports" | tail -1), fixture port $fixture listed: $in_list"
+    ;;
+  *) fail "usage: fixture-port.sh start|stop|port|count" ;;
 esac
