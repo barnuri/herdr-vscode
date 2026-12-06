@@ -7,7 +7,7 @@
       "tag": "smoke",
       "setup": [
         "scripts/web-do.sh view running",
-        "sleep 2"
+        "sleep 5"
       ],
       "steps": [
         "scripts/web-do.sh text '#sidebar-body' web-run-01",

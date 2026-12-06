@@ -111,7 +111,7 @@
         "sleep 2"
       ],
       "steps": [
-        "scripts/web-do.sh hover '#sidebar-body .view-row'",
+        "scripts/web-do.sh hover '#sidebar-body .view-row:first-of-type'",
         "sleep 0.5",
         "scripts/web-shot.sh web-prj-07"
       ],
