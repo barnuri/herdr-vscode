@@ -252,15 +252,15 @@ class HerdrVscodeWorkspace extends /** @type {any} */ (View) {
       cx.notify();
       return;
     }
+    await loadSettings();
     const ws = workspace();
-    if (ws && (ws.roots?.length || ws.file)) {
+    if (ws && (ws.roots?.length || ws.file) && (ws.auto || getSetting("explorer", "restoreWorkspace", false))) {
       this.adopt(ws, cx);
       return;
     }
     // Like VS Code, the Explorer shows one folder (the focused terminal's repo) by default. A
     // workspace opens only when you open one, and comes back after a restart only with
     // explorer.restoreWorkspace on.
-    await loadSettings();
     const saved = localStorage.getItem(HerdrVscodeWorkspace.KEY_FILE);
     if (this.workspaceSelection.isCurrent(request) && saved && getSetting("explorer", "restoreWorkspace", false)) {
       await this.openFile(saved, cx);
