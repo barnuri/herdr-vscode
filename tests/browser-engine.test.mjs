@@ -206,6 +206,8 @@ function setup({ failLaunches = 0, launchDelay = 0, ...engineOptions } = {}) {
     newId: () => `tab${++counter}`,
     strayGraceMs: 10,
     closeTimeoutMs: 200,
+    // A double by default: a real proxy listens on a socket and keeps node --test alive when a test does not close its engine.
+    createEgressProxy: fakeEgress().create,
     ...engineOptions,
   });
   return { engine, home, launches, chromium };
