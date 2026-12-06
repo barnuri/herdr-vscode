@@ -211,6 +211,27 @@ function setup({ failLaunches = 0, launchDelay = 0, ...engineOptions } = {}) {
   return { engine, home, launches, chromium };
 }
 
+/** An egress proxy double that records its policy options and closes. */
+function fakeEgress({ failListen = false, port = 41234 } = {}) {
+  const made = [];
+  return {
+    made,
+    create(policyOptions) {
+      const proxy = { policyOptions, closed: 0, listens: 0, async listen() {
+        proxy.listens += 1;
+        if (failListen) {
+          throw new Error("EADDRINUSE");
+        }
+        return { address: "127.0.0.1", port };
+      }, async close() {
+        proxy.closed += 1;
+      } };
+      made.push(proxy);
+      return proxy;
+    },
+  };
+}
+
 function session(engine, ownerId = "owner-1") {
   const events = [];
   const handle = engine.openSession(ownerId, (event) => events.push(event));
@@ -332,6 +353,24 @@ test("executable: resolution uses the service home, not a shell, and never downl
   assert.throws(() => resolveExecutable({ home: "/svc", env: { HOME: "/other" }, platform: "darwin", arch: "arm64", revision: "9", isExecutable: (file) => (probed.push(file), false) }));
   assert.ok(probed.some((file) => file.startsWith("/svc/Library/Caches/ms-playwright/chromium-9/")));
   assert.ok(!probed.some((file) => file.startsWith("/other")));
+});
+
+test("launch options: the egress proxy is required, loopback only, with loopback not bypassed", () => {
+  const ok = { chromiumSandbox: true, args: ["--disable-smooth-scrolling"], proxy: { server: "http://127.0.0.1:41234", bypass: "<-loopback>" } };
+  assertSafeLaunchOptions(ok, { requireProxy: true });
+  assert.throws(() => assertSafeLaunchOptions({ chromiumSandbox: true }, { requireProxy: true }), (error) => error.code === "unsafe-launch");
+  for (const proxy of [
+    { server: "http://127.0.0.1:41234" },
+    { server: "http://127.0.0.1:41234", bypass: "localhost" },
+    { server: "http://127.0.0.1:41234", bypass: "<loopback>" },
+    { server: "http://proxy.example:3128", bypass: "<-loopback>" },
+    { server: "socks5://127.0.0.1:1080", bypass: "<-loopback>" },
+  ]) {
+    assert.throws(() => assertSafeLaunchOptions({ ...ok, proxy }, { requireProxy: true }), (error) => error.code === "unsafe-launch", JSON.stringify(proxy));
+  }
+  for (const arg of ["--proxy-server=http://x:1", "--proxy-bypass-list=<-loopback>", "--proxy-pac-url=http://x/pac", "--no-proxy-server", "--proxy-auto-detect", "--host-resolver-rules=MAP * x"]) {
+    assert.throws(() => assertSafeLaunchOptions({ ...ok, args: [arg] }, { requireProxy: true }), (error) => error.code === "unsafe-launch", arg);
+  }
 });
 
 test("launch options: sandbox and TLS checks must stay on", () => {
@@ -1021,4 +1060,46 @@ test("shutdown: with nothing started it is a no-op", async () => {
   const { engine, launches } = setup();
   await engine.shutdown();
   assert.equal(launches.length, 0);
+});
+
+test("egress: Chromium launches through the loopback proxy, loopback is not bypassed, local is allowed", async () => {
+  const egress = fakeEgress({ port: 45555 });
+  const { engine, launches } = setup({ createEgressProxy: egress.create, workbenchPort: 3333 });
+  await engine.ensureStarted();
+  const options = launches[0].options;
+  assert.deepEqual(options.proxy, { server: "http://127.0.0.1:45555", bypass: "<-loopback>" });
+  assert.equal(options.args.some((arg) => arg.startsWith("--proxy")), false);
+  assert.equal(options.args.some((arg) => arg.includes("loopback") && !arg.startsWith("--proxy")), false);
+  assert.deepEqual(egress.made.map((proxy) => proxy.policyOptions), [{ allowLocal: true, deniedPorts: [3333] }]);
+  assert.equal(egress.made[0].closed, 0);
+  await engine.shutdown();
+  assert.equal(egress.made[0].closed, 1);
+});
+
+test("egress: a proxy that cannot start fails closed, Chromium is not launched and the lock is free", async () => {
+  const egress = fakeEgress({ failListen: true });
+  const { engine, launches } = setup({ createEgressProxy: egress.create });
+  await assert.rejects(engine.ensureStarted(), (error) => error instanceof BrowserError && error.code === "unavailable" && error.message === "the browser could not start");
+  assert.equal(launches.length, 0);
+  assert.equal(egress.made[0].closed, 1);
+  const retry = fakeEgress();
+  const second = setup({ createEgressProxy: retry.create });
+  await second.engine.ensureStarted();
+  assert.equal(second.launches.length, 1);
+  await second.engine.shutdown();
+});
+
+test("egress: a failed Chromium launch closes its proxy, and a Chromium exit closes it too", async () => {
+  const egress = fakeEgress();
+  const { engine, launches } = setup({ failLaunches: 1, createEgressProxy: egress.create });
+  await assert.rejects(engine.ensureStarted(), (error) => error.code === "unavailable");
+  assert.equal(egress.made[0].closed, 1);
+  const context = await engine.ensureStarted();
+  assert.equal(egress.made.length, 2);
+  assert.equal(egress.made[1].closed, 0);
+  context.emit("close");
+  await flush();
+  assert.equal(egress.made[1].closed, 1);
+  assert.equal(launches.length, 2);
+  await engine.shutdown();
 });

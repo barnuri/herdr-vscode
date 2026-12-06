@@ -6,6 +6,8 @@ import tls from "node:tls";
 
 const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
 const METADATA_HOSTS = new Set(["metadata.google.internal", "metadata.azure.internal"]);
+// Cloud metadata endpoints. Denied in every mode, also with allowLocal and an admin allowlist.
+const METADATA_ADDRESSES = Object.freeze(["169.254.169.254", "169.254.170.2", "168.63.129.16", "100.100.100.200", "fd00:ec2::254"]);
 
 export class BrowserEgressError extends Error {
   constructor(code, message) {
@@ -26,7 +28,11 @@ function parseAddress(value) {
   let address = String(value).toLowerCase().split("%")[0];
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/u.exec(address);
   if (mapped) {
-    address = mapped[1];
+    return mapped[1];
+  }
+  const words = net.isIP(address) === 6 ? ipv6Words(address) : null;
+  if (words && words.slice(0, 5).every((word) => word === 0) && words[5] === 0xffff) {
+    return `${words[6] >> 8}.${words[6] & 255}.${words[7] >> 8}.${words[7] & 255}`;
   }
   return address;
 }
@@ -102,6 +108,21 @@ function isPublicAddress(address) {
   return true;
 }
 
+/** Loopback, private (RFC 1918, fc00::/7) and link-local addresses: what "allow local" opens. Metadata addresses are denied separately. */
+function isLocalAddress(address) {
+  const normalized = parseAddress(address);
+  const version = net.isIP(normalized);
+  if (version === 4) {
+    const [a, b] = normalized.split(".").map(Number);
+    return a === 127 || a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 169 && b === 254;
+  }
+  const words = version === 6 ? ipv6Words(normalized) : null;
+  if (!words) {
+    return false;
+  }
+  return words.slice(0, 7).every((word) => word === 0) && words[7] === 1 || (words[0] & 0xfe00) === 0xfc00 || (words[0] & 0xffc0) === 0xfe80;
+}
+
 function cidrContains(address, cidr) {
   const slash = cidr.lastIndexOf("/");
   const network = slash === -1 ? cidr : cidr.slice(0, slash);
@@ -170,10 +191,13 @@ function normalizeAllowlist(entries) {
 
 export function createBrowserEgressPolicy(options = {}) {
   const resolver = options.resolve ?? ((host) => dnsLookup(host, { all: true, verbatim: true }));
-  const deniedAddresses = new Set((options.deniedAddresses ?? []).map(parseAddress));
+  const deniedAddresses = [...METADATA_ADDRESSES, ...(options.deniedAddresses ?? [])];
   const privateAllowlist = normalizeAllowlist(options.privateAllowlist ?? []);
   const deniedPorts = new Set(options.deniedPorts ?? []);
   const adminAllowlist = options.adminAllowlist === true;
+  // allowLocal opens loopback, private and link-local targets (localhost dev servers). It never lifts
+  // metadata hosts and addresses, deniedAddresses, or deniedPorts. Without it only public addresses pass.
+  const allowLocal = options.allowLocal === true;
 
   function privateMatch(host, port, address) {
     if (!adminAllowlist) {
@@ -183,7 +207,8 @@ export function createBrowserEgressPolicy(options = {}) {
   }
 
   async function resolve(host, port) {
-    if (net.isIP(host) === 0 && (!host.includes(".") || host.endsWith(".local") || METADATA_HOSTS.has(host))) {
+    const named = net.isIP(host) === 0;
+    if (named && (METADATA_HOSTS.has(host.replace(/\.$/u, "")) || !allowLocal && (!host.includes(".") || host.endsWith(".local")))) {
       throw new BrowserEgressError("blocked-target", "the browser proxy target is not a public host");
     }
     if (deniedPorts.has(port)) {
@@ -193,14 +218,17 @@ export function createBrowserEgressPolicy(options = {}) {
       throw new BrowserEgressError("dns-failed", "the browser proxy could not resolve the target");
     });
     const addresses = records.map((record) => typeof record === "string" ? record : record.address).map(parseAddress);
-    const allowed = addresses.filter((address) => isPublicAddress(address) && !deniedAddresses.has(address) || privateMatch(host, port, address) && !deniedAddresses.has(address));
+    const allowed = addresses.filter((address) => !deniedAddresses.some((range) => cidrContains(address, range))
+      && (isPublicAddress(address) || allowLocal && isLocalAddress(address) || privateMatch(host, port, address)));
     if (allowed.length === 0) {
       throw new BrowserEgressError("blocked-target", "the browser proxy target resolved only to blocked addresses");
     }
     return { host, port, addresses: allowed };
   }
 
-  return { resolve, checkUrl: (value) => {
+  return { resolve, denyPort: (port) => {
+    deniedPorts.add(port);
+  }, checkUrl: (value) => {
     const target = targetFromUrl(value);
     return resolve(target.host, target.port).then((resolved) => ({ ...target, ...resolved }));
   }, checkConnect: (value) => {
@@ -236,6 +264,29 @@ export function createBrowserEgressProxy(options = {}) {
   const policy = options.policy ?? createBrowserEgressPolicy(options);
   const connect = options.connect ?? ((address, port) => net.connect({ host: address, port }));
   const sockets = new Set();
+
+  /** Connect to the first checked address that answers (localhost resolves to ::1 and 127.0.0.1). */
+  async function connectChecked(target) {
+    let failure = new Error("no address");
+    for (const address of target.addresses) {
+      const upstream = connect(address, target.port, target.host);
+      sockets.add(upstream);
+      upstream.once("close", () => sockets.delete(upstream));
+      try {
+        await new Promise((resolve, reject) => {
+          upstream.once("connect", resolve);
+          upstream.once("error", reject);
+        });
+        upstream.on("error", () => upstream.destroy());
+        return upstream;
+      } catch (error) {
+        failure = error;
+        upstream.destroy();
+      }
+    }
+    throw failure;
+  }
+
   let listeningAddress = null;
   const server = http.createServer();
 
@@ -249,17 +300,18 @@ export function createBrowserEgressProxy(options = {}) {
       const requestTarget = request.url?.startsWith("/") ? `http://${request.headers.host}${request.url}` : request.url;
       const target = await policy.checkUrl(requestTarget ?? "");
       const requestModule = target.url.protocol === "https:" ? https : http;
+      const socket = await connectChecked(target);
       const upstream = requestModule.request({
         protocol: target.url.protocol,
         host: target.addresses[0],
         port: target.port,
         method: request.method,
         path: `${target.url.pathname}${target.url.search}`,
-        headers: { ...forwardHeaders(request.headers), host: target.url.host },
+        headers: { ...forwardHeaders(request.headers), host: target.url.host, connection: "close" },
         servername: target.host,
         createConnection: target.url.protocol === "https:"
-          ? () => tls.connect({ socket: connect(target.addresses[0], target.port, target.host), servername: target.host })
-          : () => connect(target.addresses[0], target.port, target.host),
+          ? () => tls.connect({ socket, servername: target.host })
+          : () => socket,
       }, (upstreamResponse) => {
         response.writeHead(upstreamResponse.statusCode ?? 502, forwardHeaders(upstreamResponse.headers));
         upstreamResponse.pipe(response);
@@ -276,13 +328,8 @@ export function createBrowserEgressProxy(options = {}) {
     let upstream;
     try {
       const target = await policy.checkConnect(request.url ?? "");
-      upstream = connect(target.addresses[0], target.port, target.host);
-      sockets.add(upstream);
-      upstream.once("close", () => sockets.delete(upstream));
-      await new Promise((resolve, reject) => {
-        upstream.once("connect", resolve);
-        upstream.once("error", reject);
-      });
+      clientSocket.on("error", () => upstream?.destroy());
+      upstream = await connectChecked(target);
       clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length > 0) {
         upstream.write(head);
@@ -304,6 +351,7 @@ export function createBrowserEgressProxy(options = {}) {
         server.listen(0, "127.0.0.1", resolve);
       });
       const bound = server.address();
+      policy.denyPort?.(bound.port);
       listeningAddress = { available: true, kind: "loopback-proxy", address: "127.0.0.1", port: bound.port };
       return listeningAddress;
     },

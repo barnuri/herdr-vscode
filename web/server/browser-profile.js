@@ -266,18 +266,25 @@ export function browserChildEnv(env) {
 }
 
 /** Launch arguments and options that must never appear. The engine refuses a launch that has one. */
-const FORBIDDEN_ARGS = Object.freeze(["--no-sandbox", "--disable-setuid-sandbox", "--disable-web-security", "--ignore-certificate-errors", "--allow-running-insecure-content", "--disable-site-isolation-trials", "--remote-debugging-port", "--remote-debugging-address", "--proxy-server", "--auth-server-whitelist", "--user-data-dir", "--disable-features"]);
+const FORBIDDEN_ARGS = Object.freeze(["--no-sandbox", "--disable-setuid-sandbox", "--disable-web-security", "--ignore-certificate-errors", "--allow-running-insecure-content", "--disable-site-isolation-trials", "--remote-debugging-port", "--remote-debugging-address", "--proxy-server", "--proxy-bypass-list", "--proxy-pac-url", "--proxy-auto-detect", "--no-proxy-server", "--host-resolver-rules", "--auth-server-whitelist", "--user-data-dir", "--disable-features"]);
 
 /**
- * Throws when launch options weaken the sandbox or TLS, or expose a debugging port.
- * @param {{ args?: string[], chromiumSandbox?: boolean, ignoreHTTPSErrors?: boolean, bypassCSP?: boolean, acceptDownloads?: boolean, ignoreDefaultArgs?: unknown }} options
+ * Throws when launch options weaken the sandbox or TLS, expose a debugging port, or route around the
+ * egress proxy. The proxy option, when present, is the loopback egress proxy with loopback NOT bypassed:
+ * `<-loopback>` removes Chromium's implicit loopback and link-local bypass, so those hosts go to the proxy too.
+ * `requireProxy` makes a missing proxy an error.
+ * @param {{ args?: string[], chromiumSandbox?: boolean, ignoreHTTPSErrors?: boolean, bypassCSP?: boolean, acceptDownloads?: boolean, ignoreDefaultArgs?: unknown, proxy?: { server?: string, bypass?: string } }} options
+ * @param {{ requireProxy?: boolean }} [rules]
  */
-export function assertSafeLaunchOptions(options) {
+export function assertSafeLaunchOptions(options, rules = {}) {
   if (options.chromiumSandbox !== true) {
     throw new BrowserProfileError("unsafe-launch", "the Chromium sandbox must stay on");
   }
   if (options.ignoreHTTPSErrors || options.bypassCSP || options.acceptDownloads === true || options.ignoreDefaultArgs) {
     throw new BrowserProfileError("unsafe-launch", "unsafe launch option");
+  }
+  if (options.proxy === undefined ? rules.requireProxy : !/^http:\/\/127\.0\.0\.1:\d{1,5}$/u.test(String(options.proxy.server)) || options.proxy.bypass !== "<-loopback>") {
+    throw new BrowserProfileError("unsafe-launch", "the browser must launch through the loopback egress proxy");
   }
   for (const arg of options.args ?? []) {
     const name = String(arg).split("=")[0];

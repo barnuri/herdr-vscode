@@ -4,8 +4,12 @@
 // session. A session belongs to one owner (one WebSocket in B6) and sees only its own tabs: a tab id
 // from another owner is "not-found". The engine knows nothing about sockets, epochs or frame acks.
 //
-// The engine launches Chromium directly with the Chromium sandbox on and certificate checks on.
-// There is no egress proxy: admission is the Origin/Host guard in front of the Browser routes.
+// The engine launches Chromium with the Chromium sandbox on and certificate checks on, behind one
+// loopback egress proxy (browser-egress.js) that it starts first. Chromium sends every request
+// through it, loopback hosts included (`<-loopback>` removes Chromium's implicit loopback bypass), so
+// the proxy decides. It allows public, loopback and private targets and always denies cloud metadata,
+// the workbench's own port and the proxy's own port. If the proxy cannot start, Chromium is not
+// launched. Admission to the Browser routes is the Origin/Host guard in front of them.
 // Nothing here is a script RPC. The only code run in a page is the fixed find function below.
 
 import { homedir } from "node:os";
@@ -15,6 +19,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { validateWebUrl } from "../../shared/browser-favorites-core.js";
 import { MAX_FIND_TERM, MAX_FRAME_BYTES, MAX_KEY_NAME, MAX_TABS_PER_SOCKET, MAX_TEXT_INPUT, MAX_TITLE, MAX_VIEWPORT_HEIGHT, MAX_VIEWPORT_WIDTH, MAX_WHEEL_DELTA, isOpaqueId } from "../../shared/browser-stream-core.js";
+import { assertBrowserIsolation, createBrowserEgressPolicy, createBrowserEgressProxy } from "./browser-egress.js";
 import { BrowserProfileError, acquireProfileLock, assertSafeLaunchOptions, browserChildEnv, prepareProfileDir, resolveExecutable, withRestrictiveUmask } from "./browser-profile.js";
 
 export const DEFAULT_VIEWPORT = Object.freeze({ width: 1280, height: 720 });
@@ -156,6 +161,8 @@ const isAbort = (error) => /ERR_ABORTED|frame was detached|Target closed|Navigat
  *   env?: Record<string, string | undefined>,
  *   loadPlaywright?: () => Promise<{ chromium: any, revision: string | null }>,
  *   profile?: Partial<{ prepareProfileDir: typeof prepareProfileDir, acquireProfileLock: typeof acquireProfileLock, resolveExecutable: typeof resolveExecutable }>,
+ *   workbenchPort?: number,
+ *   createEgressProxy?: (policyOptions: { allowLocal: boolean, deniedPorts: number[] }) => { listen: () => Promise<{ address: string, port: number }>, close: () => Promise<void> },
  *   maxTabs?: number,
  *   maxTabsPerOwner?: number,
  *   launchTimeoutMs?: number,
@@ -177,9 +184,12 @@ export function createBrowserEngine(options = {}) {
   const strayGraceMs = options.strayGraceMs ?? STRAY_PAGE_GRACE_MS;
   const newId = options.newId ?? (() => randomBytes(9).toString("base64url"));
   const log = options.log ?? (() => {});
+  const createEgressProxy = options.createEgressProxy ?? ((policyOptions) => createBrowserEgressProxy({ policy: createBrowserEgressPolicy(policyOptions) }));
 
   /** @type {any} */
   let context = null;
+  /** The egress proxy of the running context. @type {{ close: () => Promise<void> } | null} */
+  let egress = null;
   /** @type {{ release: () => void } | null} */
   let lock = null;
   /** @type {Promise<any> | null} */
@@ -255,12 +265,19 @@ export function createBrowserEngine(options = {}) {
   async function launch() {
     /** @type {{ release: () => void } | null} */
     let held = null;
+    /** @type {{ close: () => Promise<void> } | null} */
+    let proxy = null;
     try {
       const { chromium, revision } = await load();
       const executable = profile.resolveExecutable({ home, env, revision });
       const dir = profile.prepareProfileDir({ home });
       held = profile.acquireProfileLock(dir);
+      // Fail closed: no proxy, no browser.
+      const { proxyUrl, bypassList } = await startEgressProxy((started) => {
+        proxy = started;
+      });
       const launchOptions = {
+        proxy: { server: proxyUrl, bypass: bypassList },
         executablePath: executable.path,
         headless: true,
         chromiumSandbox: true,
@@ -274,18 +291,36 @@ export function createBrowserEngine(options = {}) {
         // Home/End/PageUp/PageDown otherwise animate and stream a burst of frames per key.
         args: ["--disable-smooth-scrolling"],
       };
-      assertSafeLaunchOptions(launchOptions);
+      assertSafeLaunchOptions(launchOptions, { requireProxy: true });
       const created = await withRestrictiveUmask(() => chromium.launchPersistentContext(dir, launchOptions));
       created.on("close", () => onContextClosed(created));
       watchStrayPages(created);
       context = created;
       lock = held;
+      egress = proxy;
       spare = [...created.pages()];
       launchCount += 1;
       return created;
     } catch (error) {
+      await proxy?.close().catch(() => {});
       held?.release();
       throw launchError(error);
+    }
+  }
+
+  /**
+   * Starts the egress proxy and returns its isolation contract. Allows local targets (a dev server on
+   * this machine) and always denies the workbench port. The proxy denies its own port after it binds.
+   * @param {(proxy: { close: () => Promise<void> }) => void} remember
+   */
+  async function startEgressProxy(remember) {
+    try {
+      const started = createEgressProxy({ allowLocal: true, deniedPorts: options.workbenchPort === undefined ? [] : [options.workbenchPort] });
+      remember(started);
+      const bound = await started.listen();
+      return assertBrowserIsolation({ available: true, kind: "loopback-proxy", address: bound.address, port: bound.port });
+    } catch {
+      throw new BrowserError("unavailable", "the browser could not start");
     }
   }
 
@@ -308,6 +343,12 @@ export function createBrowserEngine(options = {}) {
     return starting;
   }
 
+  function closeEgress() {
+    const stopping = egress;
+    egress = null;
+    stopping?.close().catch(() => {});
+  }
+
   /** @param {any} closed */
   function onContextClosed(closed) {
     if (context !== closed) {
@@ -317,6 +358,7 @@ export function createBrowserEngine(options = {}) {
     spare = [];
     lock?.release();
     lock = null;
+    closeEgress();
     const lost = [...tabs.values()];
     for (const tab of lost) {
       dropTab(tab, "browser-closed");
@@ -958,6 +1000,9 @@ export function createBrowserEngine(options = {}) {
       }
       lock?.release();
       lock = null;
+      const proxy = egress;
+      egress = null;
+      await proxy?.close().catch(() => {});
     } finally {
       closing = false;
     }

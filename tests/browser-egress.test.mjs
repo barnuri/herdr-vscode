@@ -157,3 +157,86 @@ test("proxy pins CONNECT to a checked address", async (t) => {
   assert.equal(connectedAddress, "93.184.216.34");
   client.destroy();
 });
+
+test("allowLocal: loopback, localhost and private targets pass, public still passes", async () => {
+  const answers = { "localhost": ["::1", "127.0.0.1"], "dev.internal.test": ["10.1.2.3"], "lan.test": ["192.168.1.9"], "web.test": ["172.20.0.5"], "example.com": ["93.184.216.34"], "ula.test": ["fd12::5"] };
+  const policy = createBrowserEgressPolicy({ allowLocal: true, deniedPorts: [3333], resolve: async (host) => (answers[host] ?? []).map((address) => ({ address })) });
+  assert.deepEqual((await policy.checkUrl("http://localhost:8080/")).addresses, ["::1", "127.0.0.1"]);
+  assert.deepEqual((await policy.checkUrl("http://127.0.0.1:5173/")).addresses, ["127.0.0.1"]);
+  assert.deepEqual((await policy.checkUrl("http://[::1]:5173/")).addresses, ["::1"]);
+  assert.deepEqual((await policy.checkUrl("http://dev.internal.test/")).addresses, ["10.1.2.3"]);
+  assert.deepEqual((await policy.checkUrl("http://lan.test/")).addresses, ["192.168.1.9"]);
+  assert.deepEqual((await policy.checkUrl("http://web.test/")).addresses, ["172.20.0.5"]);
+  assert.deepEqual((await policy.checkUrl("http://ula.test/")).addresses, ["fd12::5"]);
+  assert.deepEqual((await policy.checkUrl("https://example.com/")).addresses, ["93.184.216.34"]);
+  assert.deepEqual((await policy.checkConnect("localhost:8443")).addresses, ["::1", "127.0.0.1"]);
+});
+
+test("allowLocal: workbench port, cloud metadata and non-local ranges stay denied", async () => {
+  const answers = { "evil.test": ["169.254.169.254"], "mixed.test": ["127.0.0.1", "169.254.169.254"], "cgnat.test": ["100.64.0.1"], "multicast.test": ["224.0.0.1"], "unspecified.test": ["0.0.0.0"] };
+  const policy = createBrowserEgressPolicy({ allowLocal: true, deniedPorts: [3333], resolve: async (host) => (answers[host] ?? ["127.0.0.1"]).map((address) => ({ address })) });
+  await assert.rejects(policy.checkUrl("http://127.0.0.1:3333/"), /port is not allowed/);
+  await assert.rejects(policy.checkUrl("http://localhost:3333/"), /port is not allowed/);
+  await assert.rejects(policy.checkConnect("localhost:3333"), /port is not allowed/);
+  for (const url of ["http://169.254.169.254/latest/meta-data/", "http://[fd00:ec2::254]/", "http://[::ffff:169.254.169.254]/", "http://metadata.google.internal/", "http://metadata.azure.internal./", "http://evil.test/", "http://169.254.170.2/", "http://168.63.129.16/", "http://100.100.100.200/"]) {
+    await assert.rejects(policy.checkUrl(url), /not a public host|blocked addresses/, url);
+  }
+  assert.deepEqual((await policy.checkUrl("http://mixed.test/")).addresses, ["127.0.0.1"]);
+  for (const host of ["cgnat.test", "multicast.test", "unspecified.test"]) {
+    await assert.rejects(policy.checkUrl(`http://${host}/`), /blocked addresses/, host);
+  }
+});
+
+test("allowLocal: an admin allowlist cannot reach cloud metadata", async () => {
+  const policy = createBrowserEgressPolicy({
+    allowLocal: true,
+    adminAllowlist: true,
+    privateAllowlist: [{ host: "meta.test", port: 80, addresses: ["169.254.169.254"] }],
+    resolve: async () => [{ address: "169.254.169.254" }],
+  });
+  await assert.rejects(policy.checkUrl("http://meta.test/"), /blocked addresses/);
+});
+
+test("strict default: loopback, localhost, private and metadata stay denied, public passes", async () => {
+  const policy = createBrowserEgressPolicy({ resolve: async (host) => [{ address: host === "example.com" ? "93.184.216.34" : "127.0.0.1" }] });
+  await assert.rejects(policy.checkUrl("http://localhost:8080/"), /not a public host/);
+  await assert.rejects(policy.checkUrl("http://127.0.0.1:8080/"), /blocked addresses/);
+  await assert.rejects(policy.checkUrl("http://169.254.169.254/"), /blocked addresses/);
+  await assert.rejects(policy.checkUrl("http://metadata.google.internal/"), /not a public host/);
+  assert.deepEqual((await policy.checkUrl("http://example.com/")).addresses, ["93.184.216.34"]);
+});
+
+test("the proxy denies its own port after listen", async (t) => {
+  const policy = createBrowserEgressPolicy({ allowLocal: true });
+  const proxy = createBrowserEgressProxy({ policy });
+  t.after(() => proxy.close());
+  const bound = await proxy.listen();
+  await assert.rejects(policy.checkUrl(`http://127.0.0.1:${bound.port}/`), /port is not allowed/);
+  await assert.rejects(policy.checkUrl(`http://localhost:${bound.port}/`), /port is not allowed/);
+});
+
+test("the proxy tunnels to a local server in allowLocal mode and blocks the workbench port", async (t) => {
+  const origin = http.createServer((request, response) => response.end("local-ok"));
+  await new Promise((resolve) => origin.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => origin.close(resolve)));
+  const originPort = origin.address().port;
+  const policy = createBrowserEgressPolicy({ allowLocal: true, deniedPorts: [1] });
+  const proxy = createBrowserEgressProxy({ policy });
+  t.after(() => proxy.close());
+  const bound = await proxy.listen();
+  const body = await new Promise((resolve, reject) => {
+    http.get({ hostname: bound.address, port: bound.port, path: `http://localhost:${originPort}/x`, headers: { host: `localhost:${originPort}` } }, (response) => {
+      let text = "";
+      response.on("data", (chunk) => { text += chunk; });
+      response.on("end", () => resolve(`${response.statusCode} ${text}`));
+    }).on("error", reject);
+  });
+  assert.equal(body, "200 local-ok");
+  const denied = await new Promise((resolve, reject) => {
+    http.get({ hostname: bound.address, port: bound.port, path: "http://127.0.0.1:1/x", headers: { host: "127.0.0.1:1" } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on("error", reject);
+  });
+  assert.equal(denied, 403);
+});

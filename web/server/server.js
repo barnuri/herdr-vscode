@@ -448,7 +448,7 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
   const address = /** @type {import("node:net").AddressInfo} */ (server.address());
   proxy = createPortProxy({ bind, pool: proxyPorts, selfPort: address.port });
   const log = browser.log ?? (() => {});
-  const stream = browser.stream ?? createBrowserStream({ engine: browser.engine ?? createBrowserEngine({ log }), log });
+  const stream = browser.stream ?? createBrowserStream({ engine: browser.engine ?? createBrowserEngine({ log, workbenchPort: address.port }), log });
   const access = browser.access ?? createTailnetAccess({ port: address.port, readTailscaleStatus: browser.readTailscaleStatus ?? tailscaleStatusReader(), getPeers: () => configuredPeers(nodeHost.settingsSnapshot()) });
   /** @type {Map<import("ws").WebSocket, any>} */
   const browserSockets = new Map();
