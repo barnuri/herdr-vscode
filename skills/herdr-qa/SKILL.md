@@ -69,6 +69,9 @@ If the runbook cannot set up safely, record each ID from `todo` as `blocked` wit
    A bug in the old file with `status` `blocked_api`, `accepted` or `fixed_unit_tested` and a `status_reason` is listed only under `accepted (not counted)`, never as still open or not rechecked, even when its case fails.
 7. Follow the surface runbook's **Clean up**. Keep the run output.
 
+Slices: `recheck OLD --cases id1,id2` runs only those cases (an unknown or unlisted id is refused). Run one slice at a time, report each,
+then `diff OLD NEW1 NEW2 ...` merges them: a later file overrides an earlier record of the same case.
+
 If `recheck` refuses a retired case ID, keep the old report intact. Start a new run on the same surface and record the replacement case if one exists. Do not call the old defect fixed from that result alone.
 
 ## Report

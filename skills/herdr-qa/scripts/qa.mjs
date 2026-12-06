@@ -33,10 +33,12 @@ const HELP = `usage: node qa.mjs <command>
          X-<area>-<n> ids (exploration, no case file) need --title "..." and no show; fail also needs --expected and --steps
   todo                                               print the cases in this session not recorded yet
   report                                             write bugs.json and bugs.md, print a 5-line summary
-  diff OLD.json NEW.json                             list fixed, still open, new, not rechecked and accepted bugs
-  recheck BUGS.json [--surface web|app] [--by MODEL] [--out DIR]
+  diff OLD.json NEW.json [NEW2.json ...]            list fixed, still open, new, not rechecked and accepted bugs;
+                                                     several NEW files (same surface) merge: a later file is a rerun
+  recheck BUGS.json [--surface web|app] [--cases id1,id2] [--by MODEL] [--out DIR]
                                                      start a session with only the cases of those bugs;
-                                                     a merged file without a top-level surface needs --surface
+                                                     a merged file without a top-level surface needs --surface;
+                                                     --cases narrows it to those case ids (a slice of a long recheck)
   selftest                                           test this CLI with the fixture cases in cases/selftest`;
 
 function die(message) {
@@ -527,13 +529,42 @@ function cmdReport() {
 // Statuses in the OLD file that take a bug out of the open count, with a status_reason.
 const ACCEPTED_STATUSES = ["blocked_api", "accepted", "fixed_unit_tested"];
 
+// Merge NEW reports of one surface, in order. A later file is a rerun of an earlier one:
+// bugs are the union by fingerprint, passed_cases the union, and a later record of a case
+// replaces the earlier one (a bug whose every case passes later is dropped, a case that
+// fails later is no longer passed).
+function mergeNewReports(files) {
+  const reports = files.map((file) => readJson(file));
+  const surface = reports[0].surface;
+  for (const [index, report] of reports.entries()) {
+    if (report.surface !== surface) die(`reports must use the same surface (${files[index]})`);
+  }
+  const bugs = new Map();
+  const passed = new Set();
+  for (const report of reports) {
+    const reportPassed = new Set(report.passed_cases || []);
+    for (const [print, bug] of bugs) {
+      if (bug.case_ids.every((id) => reportPassed.has(id))) bugs.delete(print);
+    }
+    for (const bug of report.bugs) {
+      bugs.set(bug.fingerprint, bug);
+      for (const id of bug.case_ids) passed.delete(id);
+    }
+    for (const id of reportPassed) passed.add(id);
+  }
+  return { surface, bugs: [...bugs.values()], passed_cases: [...passed] };
+}
+
 function cmdDiff(args) {
-  const [oldFile, newFile] = args.positional;
-  if (!oldFile || !newFile) {
-    die("usage: diff OLD.json NEW.json");
+  const [oldFile, ...newFiles] = args.positional;
+  if (!oldFile || !newFiles.length) {
+    die("usage: diff OLD.json NEW.json [NEW2.json ...]");
   }
   const older = readJson(oldFile);
-  const newer = readJson(newFile);
+  const newer = newFiles.length === 1 ? readJson(newFiles[0]) : mergeNewReports(newFiles);
+  if (newFiles.length > 1) {
+    console.log(`new files read (${newFiles.length}, later overrides earlier): ${newFiles.join(", ")}`);
+  }
   // A merged OLD file has no top-level surface: keep only the bugs of NEW's surface.
   if (older.surface && older.surface !== newer.surface) die("reports must use the same surface");
   if (!older.surface && !newer.surface) die("reports must use the same surface");
@@ -605,9 +636,20 @@ function cmdRecheck(args) {
   const surface = old.surface || wanted;
   if (!surface) die(`${file} has no top-level surface (merged report): pass --surface web|app`);
   const bugs = old.surface ? old.bugs : old.bugs.filter((bug) => bug.surface === surface);
-  const only = [...new Set(bugs.flatMap((bug) => bug.case_ids))];
+  let only = [...new Set(bugs.flatMap((bug) => bug.case_ids))];
   if (!only.length) {
     die(`${file} has no ${surface} bugs to recheck`);
+  }
+  const slice = args.one("cases");
+  if (slice !== undefined) {
+    const wantedIds = slice.split(",").map((id) => id.trim()).filter(Boolean);
+    if (!wantedIds.length) die("--cases needs at least one case id");
+    for (const id of wantedIds) {
+      if (only.includes(id)) continue;
+      if (!isExplore(id) && !loadCases(surface).some((item) => item.id === id)) die(`--cases: unknown case id ${id} on surface ${surface}`);
+      die(`--cases: no bug in ${file} lists case ${id}`);
+    }
+    only = only.filter((id) => wantedIds.includes(id));
   }
   for (const id of only.filter((entry) => !isExplore(entry))) findCase(id, surface);
   startSession({ surface, by: args.one("by"), out: args.one("out"), only, prev: path.resolve(file) });
@@ -799,10 +841,10 @@ if (!Object.hasOwn(commands, command)) {
 const shape = {
   start: [0, "surface tag area by out"], list: [0, "surface area tag"], areas: [0, "surface"],
   show: [1, ""], record: [2, "note evidence actual expected steps severity same-as title"],
-  todo: [0, ""], report: [0, ""], diff: [2, ""], recheck: [1, "surface by out"], selftest: [0, ""],
+  todo: [0, ""], report: [0, ""], diff: [2, ""], recheck: [1, "surface by out cases"], selftest: [0, ""],
 };
 const [count, allowed] = shape[command];
-if (args.positional.length !== count) die(`${command} needs ${count} positional arguments (see help)`);
+if (command === "diff" ? args.positional.length < count : args.positional.length !== count) die(`${command} needs ${command === "diff" ? "at least " : ""}${count} positional arguments (see help)`);
 for (const key of Object.keys(args.flags)) {
   if (!allowed.split(" ").includes(key)) die(`unknown --${key} for ${command}`);
 }

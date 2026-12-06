@@ -160,6 +160,46 @@ test("diff lists accepted bugs under their own heading and never counts them", (
   assert.match(diff, /accepted \(not counted\): 3\n {2}A \[blocked_api\] no drop event\n {2}B \[accepted\] needs undo stack\n {2}C \[fixed_unit_tested\] unit tested/u);
 });
 
+test("recheck --cases keeps a slice and refuses unknown or unlisted ids", () => {
+  const { out, tmp, run, start, fail } = fixture();
+  start();
+  for (const id of ["st-fail", "st-same"]) run(["show", id]);
+  fail("st-fail");
+  fail("st-same");
+  run(["report"]);
+  const old = path.join(out, "bugs.json");
+  const bugs = JSON.parse(fs.readFileSync(old, "utf8")).bugs;
+  assert.equal(bugs.length, 2);
+  run(["recheck", old, "--cases", "st-same", "--out", path.join(tmp, "slice")]);
+  const todo = run(["todo"], { out: path.join(tmp, "slice") });
+  assert.ok(todo.includes("st-same") && !todo.includes("st-fail"), todo);
+  assert.match(run(["recheck", old, "--cases", "st-fail,nope-1", "--out", path.join(tmp, "s2")], { status: 1 }), /unknown case id nope-1/u);
+  assert.match(run(["recheck", old, "--cases", "st-pass", "--out", path.join(tmp, "s3")], { status: 1 }), /no bug in .* lists case st-pass/u);
+});
+
+test("diff merges several NEW files: union of bugs and passes, a later pass overrides an earlier fail", () => {
+  const { tmp, run } = fixture();
+  const bug = (id, extra = {}) => ({ id, severity: "low", surface: "selftest", case_id: `c-${id}`, case_ids: [`c-${id}`], title: `bug ${id}`, fingerprint: `fp-${id}`, ...extra });
+  const write = (name, data) => {
+    const file = path.join(tmp, name);
+    fs.writeFileSync(file, JSON.stringify({ surface: "selftest", ...data }));
+    return file;
+  };
+  const old = write("old.json", { bugs: [bug("A"), bug("B"), bug("C"), bug("D"), bug("E")] });
+  // Slice 1: A still fails, B passes, C fails. Slice 2: C passes (rerun), D still fails, a new bug N appears, B is not run.
+  const one = write("new1.json", { passed_cases: ["c-B"], bugs: [bug("A"), bug("C")] });
+  const two = write("new2.json", { passed_cases: ["c-C"], bugs: [bug("D"), bug("N")] });
+  const diff = run(["diff", old, one, two]);
+  assert.match(diff, /^new files read \(2, later overrides earlier\): .*new1\.json, .*new2\.json\n/u);
+  assert.match(diff, /fixed: 2\n {2}B .*\n {2}C /u);
+  assert.match(diff, /still open: 2\n {2}A .*\n {2}D /u);
+  assert.match(diff, /new: 1\n {2}N /u);
+  assert.match(diff, /not rechecked .*: 1\n {2}E /u);
+  assert.match(run(["diff", old, one, write("other.json", { surface: "web", bugs: [] })], { status: 1 }), /same surface/u);
+  // One NEW file prints no "new files read" line.
+  assert.doesNotMatch(run(["diff", old, one]), /new files read/u);
+});
+
 test("empty-editor setup closes tabs with a selector that matches one element", () => {
   const cases = JSON.parse(fs.readFileSync(path.join(skill, "cases", "web", "empty-editor.json"), "utf8")).cases;
   for (const testCase of cases.filter((item) => item.id === "web-emp-01" || item.id === "web-emp-02")) {
