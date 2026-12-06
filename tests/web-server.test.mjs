@@ -220,3 +220,84 @@ test("the web host shares the home folder the Projects, Pending and Updates view
   const host = createNodeHost({ settingsPath: "/nonexistent/settings.json", hc: "/nonexistent-hc" });
   assert.equal(host.sharedSnapshot()["herdr-vscode.home"], homedir());
 });
+
+/** A fake pty: echoes input as output and records resizes and kills. */
+function fakePty() {
+  /** @type {Array<{ args: string[], options: any, term: any }>} */
+  const spawned = [];
+  const spawn = (/** @type {string} */ _file, /** @type {string[]} */ args, /** @type {any} */ options) => {
+    const term = {
+      emit: /** @type {(data: Buffer) => void} */ (() => {}),
+      resizes: /** @type {number[][]} */ ([]),
+      killed: false,
+      onData: (/** @type {(data: Buffer) => void} */ listener) => {
+        term.emit = listener;
+      },
+      onExit: () => {},
+      write: (/** @type {Buffer} */ data) => term.emit(Buffer.concat([Buffer.from("echo:"), data])),
+      resize: (/** @type {number} */ cols, /** @type {number} */ rows) => term.resizes.push([cols, rows]),
+      kill: () => {
+        term.killed = true;
+      },
+      pause: () => {},
+      resume: () => {},
+    };
+    spawned.push({ args, options, term });
+    return term;
+  };
+  return { spawn, spawned };
+}
+
+/** @param {string} url @param {Record<string, string>} headers */
+const openTerminalSocket = (url, headers) =>
+  new Promise((resolve) => {
+    const socket = new WsClient(url, { headers });
+    socket.on("unexpected-response", (_request, response) => resolve(response.statusCode));
+    socket.on("open", () => resolve(socket));
+    socket.on("error", () => {});
+  });
+
+test("/term/ws refuses a missing Origin (403), a bad token (401) and a bad address (400)", async () => {
+  const unauthed = await startServer({ port: 0, noToken: true, settingsPath: path.join(work, "term-open-settings.json"), terminal: { spawn: fakePty().spawn } });
+  const guarded = await startServer({ port: 0, token: "good-token", settingsPath: path.join(work, "term-token-settings.json"), terminal: { spawn: fakePty().spawn } });
+  try {
+    const open = `ws://127.0.0.1:${unauthed.port}/term/ws?address=t1&cols=80&rows=24`;
+    assert.equal(await openTerminalSocket(open, {}), 403);
+    assert.equal(await openTerminalSocket(open, { origin: "http://evil.example" }), 403);
+    assert.equal(await openTerminalSocket(`ws://127.0.0.1:${unauthed.port}/term/ws?address=--all`, { origin: unauthed.origin }), 400);
+    assert.equal(await openTerminalSocket(`ws://127.0.0.1:${unauthed.port}/term/ws`, { origin: unauthed.origin }), 400);
+    assert.equal(await openTerminalSocket(`ws://127.0.0.1:${guarded.port}/term/ws?address=t1&token=wrong`, { origin: guarded.origin }), 401);
+    assert.equal(await openTerminalSocket(`ws://127.0.0.1:${guarded.port}/term/ws?address=t1`, { origin: guarded.origin }), 401);
+    assert.equal(await openTerminalSocket(`ws://127.0.0.1:${guarded.port}/term/ws?address=--all&token=good-token`, { origin: guarded.origin }), 400);
+  } finally {
+    await unauthed.close();
+    await guarded.close();
+  }
+});
+
+test("/term/ws attaches the address, echoes input, resizes, kills the viewer on close and on server close", async () => {
+  const fake = fakePty();
+  const unauthed = await startServer({ port: 0, noToken: true, settingsPath: path.join(work, "term-echo-settings.json"), terminal: { spawn: fake.spawn } });
+  try {
+    const socket = /** @type {import("ws").WebSocket} */ (await openTerminalSocket(`ws://127.0.0.1:${unauthed.port}/term/ws?address=t7&cols=100&rows=30`, { origin: unauthed.origin }));
+    assert.equal(typeof socket, "object");
+    const received = new Promise((resolve) => socket.once("message", (data) => resolve(String(data))));
+    socket.send(Buffer.from("echo hi\r"));
+    assert.equal(await received, "echo:echo hi\r");
+    assert.equal(fake.spawned.length, 1);
+    assert.deepEqual(fake.spawned[0].args.slice(-1), ["t7"]);
+    assert.equal(fake.spawned[0].options.cols, 100);
+    assert.equal(fake.spawned[0].options.rows, 30);
+    socket.send(JSON.stringify({ type: "resize", cols: 120, rows: 40 }));
+    for (let wait = 0; wait < 50 && fake.spawned[0].term.resizes.length === 0; wait += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(fake.spawned[0].term.resizes, [[120, 40]]);
+    const closed = new Promise((resolve) => socket.once("close", resolve));
+    await unauthed.close();
+    await closed;
+    assert.equal(fake.spawned[0].term.killed, true);
+  } finally {
+    await unauthed.close().catch(() => {});
+  }
+});

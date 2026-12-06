@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyInput, controlKey, emptyLine, isAddress, openArgs, opArgs, screenFrame, terminalSize } from "../shared/web-terminal-core.js";
+import { applyInput, clampSize, controlKey, emptyLine, isAddress, keyBytes, openArgs, opArgs, parseControl, screenFrame, streamPath, terminalSize } from "../shared/web-terminal-core.js";
 import { ACTIVITY_VIEWS, WEB_ACTIVITY_BAR, WEB_COMMANDS, activityButtonOf, clickActivity, commandForKey, filterCommands, initialShell, keyLabel, restoreActivity, showFile, shortcutRows, showPanelView, toggleSidebar, togglePanel, toggleTerminal } from "../shared/web-shell-core.js";
 import { createTerminalService } from "../web/server/terminal-service.mjs";
 
@@ -41,6 +41,37 @@ test("applyInput keeps the order of sends and keys", () => {
     { type: "send", text: "pwd" },
     { type: "keys", keys: ["enter"] },
   ]);
+});
+
+test("streamPath builds the attach WebSocket path for a valid address", () => {
+  assert.equal(streamPath("vps/t7", 80, 24), "/term/ws?address=vps%2Ft7&cols=80&rows=24");
+  assert.equal(streamPath("t1; rm", 80, 24), null);
+  assert.equal(streamPath("--all", 80, 24), null);
+  assert.equal(streamPath("t7", 9999, 0), "/term/ws?address=t7&cols=500&rows=2");
+});
+
+test("clampSize keeps sizes in 2..500 and maps non-numbers to 2", () => {
+  assert.equal(clampSize(1), 2);
+  assert.equal(clampSize(80.9), 80);
+  assert.equal(clampSize(501), 500);
+  assert.equal(clampSize("abc"), 2);
+  assert.equal(clampSize(undefined), 2);
+});
+
+test("keyBytes turns hc key names and text into terminal bytes in order", () => {
+  assert.equal(keyBytes([{ type: "keys", keys: ["enter", "tab", "esc", "backspace"] }]), "\r\t\u001b\u007f");
+  assert.equal(keyBytes([{ type: "keys", keys: ["up", "left", "delete", "f1", "f5"] }]), "\u001b[A\u001b[D\u001b[3~\u001bOP\u001b[15~");
+  assert.equal(keyBytes([{ type: "keys", keys: ["ctrl+c", "ctrl+a"] }]), "\u0003\u0001");
+  assert.equal(keyBytes([{ type: "send", text: "ls" }, { type: "keys", keys: ["enter"] }]), "ls\r");
+  assert.equal(keyBytes([{ type: "keys", keys: ["unknown"] }]), "");
+});
+
+test("parseControl accepts a resize message and rejects everything else", () => {
+  assert.deepEqual(parseControl("{\"type\":\"resize\",\"cols\":100,\"rows\":30}"), { type: "resize", cols: 100, rows: 30 });
+  assert.deepEqual(parseControl("{\"type\":\"resize\",\"cols\":9000,\"rows\":1}"), { type: "resize", cols: 500, rows: 2 });
+  assert.equal(parseControl("{\"type\":\"resize\",\"cols\":\"x\",\"rows\":30}"), null);
+  assert.equal(parseControl("{\"type\":\"other\"}"), null);
+  assert.equal(parseControl("not json"), null);
 });
 
 test("opArgs and openArgs build hc argv", () => {

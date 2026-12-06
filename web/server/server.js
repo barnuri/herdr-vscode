@@ -3,6 +3,7 @@
 // endpoint (/rpc) that runs the Host calls of web/client/host-ws.js on host-node.js.
 // Every request needs the random token printed at start (kept in a cookie after the first visit),
 // a browser Origin must name this server (a token-free server also refuses /rpc without Origin), and it binds 127.0.0.1 unless --allow-remote is passed.
+// The terminal panel streams over GET /term/ws (hc attach under a pty). It has the /rpc guard and never reaches /rpc.
 // The Browser has its own routes, /browser/ws and POST /browser/favorites. They pass the Browser access guard and never reach /rpc.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -15,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { FAVORITES_SECTION, MAX_FAVORITES_BODY_BYTES } from "../../shared/browser-favorites-core.js";
 import { MAX_CONTROL_BYTES } from "../../shared/browser-stream-core.js";
+import { isAddress } from "../../shared/web-terminal-core.js";
 import { parseSettings } from "../../shared/settings-core.js";
 import {
   CANCEL_METHOD,
@@ -38,9 +40,12 @@ import { createBrowserStream } from "./browser-stream.js";
 import { createNodeHost } from "./host-node.js";
 import { createPortProxy } from "./port-proxy.mjs";
 import { createTerminalService } from "./terminal-service.mjs";
+import { createTerminalStreams } from "./terminal-stream.mjs";
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const BROWSER_WS_PATH = "/browser/ws";
+const TERMINAL_WS_PATH = "/term/ws";
+const TERMINAL_MAX_PAYLOAD = 64 * 1024;
 const BROWSER_FAVORITES_PATH = "/browser/favorites";
 const BROWSER_RECHECK_MS = 5000;
 const CLOSE_POLICY = 1008;
@@ -237,8 +242,9 @@ function readBoundedBody(request, limit) {
  * @param {{ port?: number, host?: string | null, allowRemote?: boolean, token?: string, noToken?: boolean, settingsPath?: string, root?: string, proxyPorts?: number[], browser?: BrowserOptions }} [options]
  *   `port` 0 picks a free port.
  *   `browser` replaces the Browser parts: `access` (the guard), `stream` or `engine`, `readTailscaleStatus`, `recheckMs` and `log`.
+ *   `terminal` sets the terminal stream options: `spawn` (a pty spawn, for tests), `hcPath`, `maxStreams`, `log`.
  */
-export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token, noToken = false, settingsPath, root = repoRoot, proxyPorts = Array.from({ length: 20 }, (_, index) => 3340 + index), browser = {} } = {}) {
+export async function startServer({ port = DEFAULT_PORT, host = null, allowRemote = false, token, noToken = false, settingsPath, root = repoRoot, proxyPorts = Array.from({ length: 20 }, (_, index) => 3340 + index), browser = {}, terminal = {} } = {}) {
   token = token || (noToken ? "" : randomBytes(24).toString("base64url"));
   const bind = resolveBindHost({ host, allowRemote });
   /** @type {Set<import("ws").WebSocket>} */
@@ -331,19 +337,35 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
   const browserSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_CONTROL_BYTES });
+  const terminalSocketServer = new WebSocketServer({ noServer: true, maxPayload: TERMINAL_MAX_PAYLOAD });
+  const terminalStreams = createTerminalStreams(terminal);
   server.on("upgrade", (request, socket, head) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
     if (pathname === BROWSER_WS_PATH) {
       void admitBrowserSocket(request, socket, head);
       return;
     }
-    // RPC can run commands: without a token, only a browser page of this server (it sends Origin) may call it.
-    if (pathname === "/rpc" && !isAllowedOrigin(request.headers.origin, request.headers.host, { required: noToken })) {
+    // RPC and terminal streams can run commands: without a token, only a browser page of this server (it sends Origin) may call them.
+    if ((pathname === "/rpc" || pathname === TERMINAL_WS_PATH) && !isAllowedOrigin(request.headers.origin, request.headers.host, { required: noToken })) {
       socket.end("HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
       return;
     }
-    if (pathname !== "/rpc" || !authorized(request).ok) {
+    if ((pathname !== "/rpc" && pathname !== TERMINAL_WS_PATH) || !authorized(request).ok) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
+      return;
+    }
+    if (pathname === TERMINAL_WS_PATH) {
+      const query = new URL(request.url ?? "/", "http://localhost").searchParams;
+      const address = query.get("address");
+      if (!isAddress(address)) {
+        socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
+        return;
+      }
+      const cols = query.get("cols") ?? 80;
+      const rows = query.get("rows") ?? 24;
+      terminalSocketServer.handleUpgrade(request, socket, head, (ws) => {
+        void terminalStreams.attach(ws, { address, cols: Number(cols), rows: Number(rows) });
+      });
       return;
     }
     sockets.handleUpgrade(request, socket, head, (client) => serveClient(client, request.headers.host));
@@ -500,10 +522,12 @@ export async function startServer({ port = DEFAULT_PORT, host = null, allowRemot
         client.terminate();
       }
       browserSockets.clear();
+      terminalStreams.closeAll();
       await stream.shutdown();
       await proxy.closeAll();
       await new Promise((resolve) => {
         sockets.close();
+        terminalSocketServer.close();
         server.closeAllConnections();
         server.close(() => resolve(undefined));
       });
