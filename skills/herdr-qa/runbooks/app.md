@@ -13,7 +13,7 @@ Run in the user's running Herdr app. The run opens ONE space of its own (`qa-<id
 | 4 | Run `scripts/app-space.sh open`. | It prints the owned space ID and `$QA_FIXTURE/one`. |
 | 5 | Run `scripts/app-do.sh layout.select --stack sidebar-views --child explorer`. | It prints `OK layout.select`. |
 | 6 | Run `scripts/app-workspace.sh open`. | It saves `evidence/workspace-action.png`. This does not open a workspace. |
-| 7 | Follow **Workspace actions** for `open`. | The last screenshot shows `qa (Workspace)`, `one` and `two`. |
+| 7 | Follow **Workspace actions** for `open`. | The last screenshot shows `qa (Workspace)`, `one` and `two`. In one-folder mode (`explorer.restoreWorkspace` off) it shows only the root `one`: see **One-folder mode** below. |
 
 Continue with **Run cases** in `SKILL.md`. Never start, quit or restart Herdr. Never send input to a terminal the run did not create.
 
@@ -23,6 +23,7 @@ The app has no setting or environment variable for another config folder, so the
 
 - `app-space.sh open` runs `app-guard.sh save run`. `close` runs `app-guard.sh restore run`: it copies back every changed file (a file the user did not have goes to the Trash), compares the SHA-256 of every file again and fails on a difference. A `FAIL` at close leaves the backup in `$QA_OUT/native/guard-run`: copy the files back by hand and compare them before you go on.
 - A case that opens or writes one of these files runs `app-guard.sh save <case id>` in setup and `app-guard.sh restore <case id>` in cleanup: `app-key-02`, `app-set-05`, `app-set-06`, `app-set-08`, `app-set-10`, `app-prt-08`, `app-prj-01`, `app-prj-02`, `app-pen-01`, `app-pen-02`. A `FAIL` from the restore means record the case `blocked`.
+- `app-space.sh open` and `close` run `app-guard.sh leaks`. It fails and names every guard a case saved and never restored (an interrupted node). Run `app-guard.sh restore TAG` for each, then retry.
 - `app-guard.sh check <tag>` lists the files that changed since `save <tag>`.
 - Never edit these files by hand during a run. A case that needs a setting changes it through the UI, then restores.
 
@@ -93,6 +94,14 @@ Typed text reaches a terminal only when the terminal has focus. The user's saved
 4. `scripts/app-key.sh type 'TEXT'`, then take a shot and check TEXT shows after the prompt. That is the focus check. If it is missing, click the body once more, type again and shoot again. Still missing: record `blocked`.
 5. `scripts/app-key.sh enter`, wait 1 s, take a shot, judge the output.
 6. `scripts/app-panel-size.sh restore` in cleanup.
+
+## One-folder mode
+
+With `explorer.restoreWorkspace` off (the default), the Explorer shows the folder of the focused space. `app-space.sh open` creates the space in `$QA_FIXTURE/one`, so the Explorer root is `one` with no workspace open. In this mode **Open Workspace…** can open 0 folder panels (RC22). Do not record the case `blocked` for that alone:
+
+1. Run `scripts/app-workspace.sh verify`. If it prints `OK no workspace file open` and the Explorer shows the root `one`, the setup is valid. Skip the **Workspace actions** open steps.
+2. Run the case on the root `one`. A case that needs the second root `two` or the title `qa (Workspace)` needs a workspace: record it `blocked` with the screenshot of the failed **Open Workspace…**.
+3. Clean-up needs no **Close Workspace**. Run `scripts/app-workspace.sh verify` and check `OK`.
 
 ## Workspace actions
 

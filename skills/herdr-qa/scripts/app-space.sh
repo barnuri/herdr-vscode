@@ -61,6 +61,7 @@ case "${1:-}" in
     if [ -z "$space" ]; then
       [ "$1" = open ] || fail "no QA space: run app-space.sh open"
       [ ! -s "$QA_CACHE/space-id" ] || fail "saved QA space no longer exists; start a new run"
+      line="$("$QA_SCRIPTS/app-guard.sh" leaks run)" || fail "${line#FAIL }"
       save_state
       argv="$(node -p 'JSON.stringify(["/usr/bin/env","-i",`HOME=${process.env.QA_FIXTURE}/one`,"PATH=/usr/bin:/bin","TERM=xterm-256color","/bin/sh"])')"
       app do space.new --name "$name" --folder "$QA_FIXTURE/one" --argv "$argv" >/dev/null || fail "space.new failed"
@@ -92,6 +93,7 @@ case "${1:-}" in
       fi
       mv "$saved" "$saved.done.$(date +%s)" || fail "cannot record the restore"
     fi
+    line="$("$QA_SCRIPTS/app-guard.sh" leaks)" || fail "${line#FAIL }"
     ok "space ${space:-none} closed, $restored, shown ${prev:-current}"
     ;;
   *) fail "usage: app-space.sh open|show|close" ;;

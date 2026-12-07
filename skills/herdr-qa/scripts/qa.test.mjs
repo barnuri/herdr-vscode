@@ -409,6 +409,12 @@ test("app fixture sources: Projects and Pending Repos read only the fixture, and
   assert.equal(fs.readFileSync(projectsFile, "utf8"), userProjects);
   assert.equal(fs.readFileSync(settingsFile, "utf8"), userSettings);
   assert.ok(!fs.existsSync(cacheFile), "the user had no projects cache");
+
+  assert.match(sh("app-guard.sh", ["save", "app-leak"]).stdout, /^OK guard app-leak saved/);
+  assert.match(sh("app-guard.sh", ["leaks"]).stdout, /^FAIL unrestored guards: app-leak/);
+  assert.match(sh("app-guard.sh", ["leaks", "app-leak"]).stdout, /^OK no unrestored guards/);
+  sh("app-guard.sh", ["restore", "app-leak"]);
+  assert.match(sh("app-guard.sh", ["leaks"]).stdout, /^OK no unrestored guards/);
   assert.match(sh("fixture-port.sh", ["stop"]).stdout, /^OK listener pid \d+ stopped/);
 });
 

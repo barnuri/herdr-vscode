@@ -9,6 +9,8 @@
 #   ~/.config/herdr/plugins/state/barnuri.project-manager/projects-cache.json   Projects view cache (the view rewrites it)
 #   save TAG      copy each file and write a SHA-256 manifest (a missing file is recorded as absent)
 #   check TAG     compare every file with the manifest (FAIL names the changed files)
+#   leaks [SKIP]  list every saved guard that was never restored (an interrupted case), except tag SKIP. FAIL names each
+#                 tag with the files that differ from its snapshot. Restore each with `restore TAG`.
 #   restore TAG   put every changed file back (a file that was absent is moved to the Trash), compare the
 #                 SHA-256 of every file again, then close TAG. FAIL leaves the snapshot in place.
 # TAG is a short word (run, or a case ID). `app-space.sh open` saves TAG run, `close` restores it.
@@ -20,6 +22,19 @@ require_fixture_path
 QA_CACHE="$QA_OUT/native"
 home="${QA_GUARD_HOME:-$HOME}"
 files=(.config/herdr-vscode/settings.json .config/herdr-vscode/settings-export.json .config/herdr-app/settings.json .config/herdr-app/keys.json .config/herdr/plugins/config/barnuri.project-manager/projects.json .config/herdr/plugins/state/barnuri.project-manager/projects-cache.json)
+
+if [ "${1:-}" = leaks ]; then
+  skip="${2:-}"; open=""
+  for d in "$QA_CACHE"/guard-*; do
+    [ -f "$d/manifest" ] || continue
+    t="${d##*/guard-}"
+    case "$t" in *.done.*|*.tmp) continue ;; esac
+    [ "$t" != "$skip" ] || continue
+    open="$open $t"
+  done
+  [ -z "$open" ] || fail "unrestored guards:$open (run app-guard.sh restore TAG for each, then retry)"
+  ok "no unrestored guards"
+fi
 
 tag="${2:-}"
 [[ "$tag" =~ ^[A-Za-z0-9_-]+$ ]] || fail "usage: app-guard.sh save|check|restore TAG (TAG: letters, digits, - and _)"
