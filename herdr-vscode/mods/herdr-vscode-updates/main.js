@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, updates, agents, checking, nextCommand, presentUpdateNotes, shared, setShared } from "herdr";
 import { TEXT, Icon, Button, Badge, SectionHead, viewRoot } from "./ui.js";
 import { timeAgo } from "./git-core.js";
-import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, appPlan, corePlan, waitingNotes, newSpotlightVersions, busyAgents } from "./updates-core.js";
+import { UPDATE_TOGGLES, readUpdateConfig, appPlan, corePlan, waitingNotes, newSpotlightVersions, busyAgents } from "./updates-core.js";
 import UpdatesWorker from "./updates-worker.js";
 import { featureEnabled } from "./settings.js";
 
@@ -159,7 +159,7 @@ class HerdrVscodeUpdates extends View {
         .child(`config.json is not valid JSON (${this.config.error}); defaults are used.`)))
       .children(UPDATE_TOGGLES.map((key) => this.toggleRow(t, key)))
       .child(div().px(12).py(4).text_size(TEXT.caption).text_color(t.dim).whitespace_normal()
-        .child(`Checks every ${config.checkIntervalMinutes} min (checkIntervalMinutes, at least 15). Shared with the herdr-auto-update plugin: ~/${UPDATE_CONFIG_FILE}`));
+        .child(`Checks every ${config.checkIntervalMinutes} min (checkIntervalMinutes, at least 15).`));
   }
 }
 

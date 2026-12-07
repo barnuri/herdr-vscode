@@ -1,8 +1,8 @@
-import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, interruptArgs, planClose, DEFAULT_PREFS, SORTS, GROUPINGS } from "./running-web-core.js";
+import { filterRunningPanes, groupRunning, sortFolders, buildTree, CLOSE_MODES, interruptArgs, planClose, DEFAULT_PREFS, SORTS, GROUPINGS, pickPrefs } from "./running-web-core.js";
 import { allScripts, pmOf } from "./scripts-core.js";
-import { fuzzyFilter, sortProjects, parseConfigText, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CONFIG_FILE, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
+import { fuzzyFilter, sortProjects, normalizeConfig, discovered, mergeProjects, pickCache, discoveryPlan, findArgs, findMatches, baseName, CACHE_FILE, addManualProject, removeManualProject } from "./projects-web-core.js";
 import { PENDING_BADGE_KEY, nextPendingBadge, parseAudit, resolvePendingRoot, scanSettingsOf, summaryText } from "./pending-web-core.js";
-import { UPDATE_CONFIG_FILE, UPDATE_TOGGLES, readUpdateConfig, withUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
+import { UPDATE_TOGGLES, UPDATE_DEFAULTS, readUpdateConfig, appPlan, corePlan, waitingNotes, busyAgents } from "./updates-core.js";
 
 function baseState() {
   return { busy: false, error: null, updatedAt: 0 };
@@ -36,6 +36,17 @@ export function createRunningVm(host) {
       state.error = null;
       emit();
       try {
+        await host.settings.whenReady();
+        state.prefs = pickPrefs({
+          sort: host.settings.get("running", "sort", DEFAULT_PREFS.sort),
+          grouping: host.settings.get("running", "grouping", DEFAULT_PREFS.grouping),
+          spacing: host.settings.get("running", "spacing", DEFAULT_PREFS.spacing),
+          confirmKill: host.settings.get("running", "confirmKill", DEFAULT_PREFS.confirmKill),
+          collapsible: host.settings.get("running", "collapsible", DEFAULT_PREFS.collapsible),
+          collapsed: host.settings.get("running", "collapsed", DEFAULT_PREFS.collapsed),
+          cardBackgrounds: host.settings.get("running", "cardBackgrounds", DEFAULT_PREFS.cardBackgrounds),
+          hideOrchTerminals: host.settings.get("running", "hideOrchTerminals", DEFAULT_PREFS.hideOrchTerminals),
+        });
         // list() is the cache from the last read, so the first refresh of a new view would draw stale rows.
         await host.terminals.refresh?.().catch(() => {});
         const rows = filterRunningPanes(panes(), state.prefs.hideOrchTerminals);
@@ -51,6 +62,7 @@ export function createRunningVm(host) {
     },
     setPref(patch) {
       state.prefs = { ...state.prefs, ...patch };
+      for (const [key, value] of Object.entries(patch)) void host.settings.set("running", key, value);
       emit();
     },
     cycleSort() { this.setPref({ sort: SORTS[(SORTS.indexOf(state.prefs.sort) + 1) % SORTS.length] }); },
@@ -162,10 +174,9 @@ export function createProjectsVm(host) {
       try {
         const cached = pickCache(JSON.parse(await host.fs.read(`${home}/${CACHE_FILE}`) ?? "null"));
         if (!state.projects.length && cached.length) state.projects = cached;
-        const configText = await host.fs.read(`${home}/${CONFIG_FILE}`);
-        const parsed = parseConfigText(configText);
-        if (parsed.error) throw new Error(`projects.json: ${parsed.error}`);
-        const config = normalizeConfig(parsed.raw, home);
+        await host.settings.whenReady();
+        const raw = Object.fromEntries(["globs", "excludes", "projects", "autoOpen"].map((key) => [key, host.settings.get("projects", key, undefined)]));
+        const config = normalizeConfig(raw, home);
         const plan = discoveryPlan(config.globs, config.excludes, home);
         // One lookup per root: a slow or failing root must not fail the others, so each settles on its own.
         const lookups = [
@@ -191,12 +202,9 @@ export function createProjectsVm(host) {
       }
     },
     async edit(path, remove = false) {
-      const file = `${home}/${CONFIG_FILE}`;
-      const text = await host.fs.read(file);
-      const parsed = parseConfigText(text);
-      if (parsed.error) throw new Error(parsed.error);
-      const raw = remove ? removeManualProject(parsed.raw, path) : addManualProject(parsed.raw, path, baseName(path));
-      await host.fs.write(file, `${JSON.stringify(raw, null, 2)}\n`, text);
+      const raw = Object.fromEntries(["globs", "excludes", "projects", "autoOpen"].map((key) => [key, host.settings.get("projects", key, undefined)]));
+      const next = /** @type {{ projects: unknown[] }} */ (remove ? removeManualProject(raw, path) : addManualProject(raw, path, baseName(path)));
+      await host.settings.set("projects", "projects", next.projects);
       await this.refresh();
     },
     open(project) {
@@ -310,7 +318,6 @@ export function createUpdatesVm(host) {
   const state = { ...baseState(), config: readUpdateConfig(null), info: {} };
   const listeners = new Set();
   const emit = () => listeners.forEach((listener) => listener(state));
-  const home = host.shared.get("herdr-vscode.home");
   return {
     state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -319,8 +326,16 @@ export function createUpdatesVm(host) {
       state.error = null;
       emit();
       try {
-        const text = await host.fs.read(`${home}/${UPDATE_CONFIG_FILE}`);
-        state.config = readUpdateConfig(text);
+        await host.settings.whenReady();
+        const stored = {
+          autoUpdateMajors: host.settings.get("updates", "autoUpdateMajors", UPDATE_DEFAULTS.autoUpdateMajors),
+          autoUpdateMinors: host.settings.get("updates", "autoUpdateMinors", UPDATE_DEFAULTS.autoUpdateMinors),
+          autoUpdatePatches: host.settings.get("updates", "autoUpdatePatches", UPDATE_DEFAULTS.autoUpdatePatches),
+          checkIntervalMinutes: host.settings.get("updates", "checkIntervalMinutes", UPDATE_DEFAULTS.checkIntervalMinutes),
+          autoUpdateApp: host.settings.get("updates", "autoUpdateApp", UPDATE_DEFAULTS.autoUpdateApp),
+          autoUpdateCore: host.settings.get("updates", "autoUpdateCore", UPDATE_DEFAULTS.autoUpdateCore),
+        };
+        state.config = readUpdateConfig(JSON.stringify(stored));
         state.info = host.shared.get("herdr-vscode.updates.info") ?? {};
         state.updatedAt = Date.now();
       } catch (error) {
@@ -336,10 +351,7 @@ export function createUpdatesVm(host) {
     },
     async toggle(key) {
       if (!UPDATE_TOGGLES.includes(key)) return;
-      const file = `${home}/${UPDATE_CONFIG_FILE}`;
-      const text = await host.fs.read(file);
-      const next = withUpdateConfig(readUpdateConfig(text).raw, { [key]: !state.config.config[key] });
-      await host.fs.write(file, `${JSON.stringify(next, null, 2)}\n`, text);
+      await host.settings.set("updates", key, !state.config.config[key]);
       await this.refresh();
     },
     async action(action, ask = confirmInBrowser) {

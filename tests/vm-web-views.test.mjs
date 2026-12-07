@@ -5,7 +5,6 @@ import { createVm as createGraphVm } from "../shared/vm-graph.js";
 import { createVm as createCiVm } from "../shared/vm-ci.js";
 import { createProjectsVm } from "../shared/web-view-models.js";
 import { createWorkspaceVm } from "../shared/web-views-core.js";
-import { CONFIG_FILE } from "../shared/projects-web-core.js";
 
 const COMMIT = "abc1234567890123456789012345678901234567";
 
@@ -57,7 +56,7 @@ test("projects vm: a root whose lookup fails keeps the other root's projects and
   const config = { globs: ["/root1/*/.git", "/root2/*/.git"] };
   const host = createFakeHost({
     shared: { "herdr-vscode.home": home },
-    files: { [`${home}/${CONFIG_FILE}`]: JSON.stringify(config) },
+    settings: { projects: config },
     exec: (command, args) => {
       if (command === "find" && args[0] === "/root1") throw new Error("find: /root1: timed out");
       if (command === "find" && args[0] === "/root2") return { stdout: "/root2/proj/.git\n" };

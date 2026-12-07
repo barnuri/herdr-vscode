@@ -5,6 +5,24 @@ import { rootFor } from "./ws-core.js";
 /** @param {unknown} value @returns {value is Record<string, any>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+// Imports a legacy section once, only while that section is absent from settings.json.
+/**
+ * @param {unknown} settings
+ * @param {string} section
+ * @param {unknown} legacy
+ * @param {(legacy: unknown) => Record<string, unknown> | null} normalize
+ */
+export function importLegacySection(settings, section, legacy, normalize) {
+  const base = isObject(settings) ? settings : {};
+  if (Object.prototype.hasOwnProperty.call(base, section) || !isObject(legacy)) {
+    return { settings: base, changed: false };
+  }
+  const imported = normalize(legacy);
+  return isObject(imported)
+    ? { settings: { ...base, [section]: imported }, changed: true }
+    : { settings: base, changed: false };
+}
+
 // A missing or empty file is no settings; a broken file reports its error and is not used.
 /**
  * @param {string | null | undefined} text

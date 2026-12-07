@@ -3,7 +3,9 @@
 // setSetting() updates the cache and writes the file (read-modify-write, so other keys stay).
 import { shared, setShared, home, exec, readTextFile, writeTextFile, checking, watchFolder } from "herdr";
 import { logError } from "./log.js";
-import { parseSettings, withSettings, mergeSettingsText, resolveScopedSetting, exportSettings, importSettings } from "./settings-core.js";
+import { parseSettings, withSettings, mergeSettingsText, resolveScopedSetting, exportSettings, importSettings, importLegacySection } from "./settings-core.js";
+import { normalizeConfig } from "./projects-web-core.js";
+import { readUpdateConfig } from "./updates-core.js";
 
 const MOD = "herdr-vscode-settings";
 const CACHE_KEY = "herdr-vscode.settings";
@@ -11,6 +13,8 @@ const CACHE_KEY = "herdr-vscode.settings";
 const WORKSPACE_CACHE_KEY = "herdr-vscode.settings.workspaceLayers";
 const SETTINGS_DIR = ".config/herdr-vscode";
 const SETTINGS_FILE = "settings.json";
+const LEGACY_PROJECTS_FILE = ".config/herdr/plugins/config/barnuri.project-manager/projects.json";
+const LEGACY_UPDATES_FILE = ".config/herdr/plugins/config/barnuri.auto-update/config.json";
 export const SETTINGS_BACKUP_FILE = "settings-export.json";
 const MKDIR_TIMEOUT_MS = 5000;
 const SAVE_ATTEMPTS = 3;
@@ -32,14 +36,47 @@ async function readSettingsFile() {
   return { text, settings, error };
 }
 
+/** @param {string} file */
+async function readLegacyJson(file) {
+  const text = await readTextFile(`${home()}/${file}`).catch(/** @returns {null} */ () => null);
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function importLegacySettings() {
+  const current = await readSettingsFile();
+  if (current.error) return current.settings;
+  let next = current.settings;
+  let changed = false;
+  /** @type {Array<[string, Record<string, unknown> | null, (value: Record<string, unknown>) => Record<string, unknown>]>} */
+  const imports = [
+    ["projects", await readLegacyJson(LEGACY_PROJECTS_FILE), (value) => normalizeConfig(value, "~")],
+    ["updates", await readLegacyJson(LEGACY_UPDATES_FILE), (value) => readUpdateConfig(JSON.stringify(value)).config],
+  ];
+  for (const [section, legacy, normalize] of imports) {
+    const imported = importLegacySection(next, /** @type {string} */ (section), legacy, /** @type {(value: unknown) => Record<string, unknown> | null} */ (normalize));
+    next = imported.settings;
+    changed ||= imported.changed;
+  }
+  if (!changed) return next;
+  await exec("mkdir", ["-p", settingsDir()], { timeout: MKDIR_TIMEOUT_MS });
+  await writeTextFile(settingsPath(), `${JSON.stringify(next, null, 2)}\n`, current.text);
+  return next;
+}
+
 // Fills the cache from the file once; `force` re-reads it (the activity mod does at startup).
 export function loadSettings({ force = false } = {}) {
   const cached = shared(CACHE_KEY);
   if (cached && !force) {
     return Promise.resolve(cached);
   }
-  loading ??= readSettingsFile()
-    .then(({ settings }) => {
+  loading ??= writing.then(() => importLegacySettings())
+    .then((settings) => {
       setShared(CACHE_KEY, settings);
       return settings;
     })

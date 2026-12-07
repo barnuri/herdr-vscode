@@ -3,15 +3,14 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { theme, spaces, panes, run, exec, home, readTextFile, writeTextFile, checking, nextCommand, props } from "herdr";
 import { focusInfo } from "./ws.js";
-import { showInViewer } from "./tabs.js";
 import { TEXT, Icon, IconButton, FileIcon, Dot, viewRoot } from "./ui.js";
 import { loadIcons } from "./icons.js";
 import ProjectsMenu from "./projects-menu.js";
 import {
-  CONFIG_FILE, CACHE_FILE, DEFAULT_CONFIG, MANUAL, normalizeConfig, addManualProject, removeManualProject, pickCache, discovered, mergeProjects,
-  sortProjects, parseConfigText, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, baseName, progressLines, failureText,
+  CACHE_FILE, DEFAULT_CONFIG, MANUAL, normalizeConfig, addManualProject, removeManualProject, pickCache, discovered, mergeProjects,
+  sortProjects, fuzzyFilter, spaceFor, busyPaths, discoveryPlan, findArgs, findMatches, progressLines, failureText,
 } from "./projects-web-core.js";
-import { featureEnabled, livePoll } from "./settings.js";
+import { featureEnabled, livePoll, loadSettings, getSetting, setSetting } from "./settings.js";
 
 /** @typedef {import("./projects-web-core.js").Project} Project */
 
@@ -22,7 +21,6 @@ class HerdrVscodeProjects extends View {
   static REFRESH_MS = 300000;
   static OPEN_REFRESH_MS = 1500;
   static DISCOVER_TIMEOUT_MS = 120000;
-  static FILES_MOD = "herdr-vscode-files";
   static REMOVE_PREFIX = "remove:";
   static SCRIPT_NAME = "herdr-vscode-projects";
   // zsh: each argument is a glob pattern (~ already expanded); prints every match.
@@ -33,14 +31,6 @@ class HerdrVscodeProjects extends View {
     /** @type {Record<string, any>} */
     const byStatus = { working: colors.working, blocked: colors.blocked, done: colors.done, idle: colors.idle };
     return byStatus[space?.status] ?? colors.ansi2;
-  }
-
-  // A herdr-vscode-files tab of the shown space already named after the config file.
-  /** @param {string} name */
-  static openConfigTab(name) {
-    const space = spaces().find((candidate) => candidate.active);
-    const fileTabs = new Set(panes().filter((pane) => pane.mod === HerdrVscodeProjects.FILES_MOD).map((pane) => pane.tab));
-    return space?.tabs.find((tab) => tab.name === name && fileTabs.has(tab.id))?.id ?? null;
   }
 
   /** @param {string|null} text */
@@ -109,8 +99,11 @@ class HerdrVscodeProjects extends View {
   }
 
   async readConfig() {
-    const text = await readTextFile(this.path(CONFIG_FILE)).catch(() => /** @type {string|null} */ (null));
-    return { text, ...parseConfigText(text) };
+    await loadSettings();
+    return {
+      raw: Object.fromEntries(["globs", "excludes", "projects", "autoOpen"].map((key) => [key, getSetting("projects", key, DEFAULT_CONFIG[key])])),
+      error: null,
+    };
   }
 
   // The cache paints at once; discovery then replaces it.
@@ -137,7 +130,7 @@ class HerdrVscodeProjects extends View {
       try {
         const read = await this.readConfig();
         if (read.error) {
-          throw new Error(`~/${CONFIG_FILE} is not valid JSON (${read.error}); the list is kept until it is fixed.`);
+          throw new Error(`projects settings are invalid (${read.error}); the list is kept until they are fixed.`);
         }
         const config = normalizeConfig(read.raw, home());
         const { matches, failed } = await this.globMatches(config);
@@ -215,18 +208,17 @@ class HerdrVscodeProjects extends View {
   /** @param {any} change @param {any} done @param {any} cx */
   editConfigFile(change, done, cx) {
     cx.spawn(async (/** @type {any} */ cx) => {
-      const { text, raw, error } = await this.readConfig();
-      const file = this.path(CONFIG_FILE);
+      const { raw, error } = await this.readConfig();
       if (error) {
-        toast("herdr-vscode-projects", { title: "projects.json is not valid JSON", body: `Fix it first: ${error}`, level: "error" });
+        toast("herdr-vscode-projects", { title: "Projects settings are invalid", body: `Fix them first: ${error}`, level: "error" });
         return;
       }
       try {
-        await this.ensureFolder(file);
-        await writeTextFile(file, `${JSON.stringify(change(raw ?? DEFAULT_CONFIG), null, 2)}\n`, text);
+        const next = change(raw ?? DEFAULT_CONFIG);
+        await setSetting("projects", "projects", next.projects);
         toast("herdr-vscode-projects", { ...done, level: "success" });
       } catch (error) {
-        toast("herdr-vscode-projects", { title: "Couldn't change projects.json", body: String(/** @type {any} */ (error)?.message ?? error), level: "error" });
+        toast("herdr-vscode-projects", { title: "Couldn't change projects settings", body: String(/** @type {any} */ (error)?.message ?? error), level: "error" });
       }
       this.discover(cx);
     });
@@ -247,22 +239,10 @@ class HerdrVscodeProjects extends View {
     this.editConfigFile((/** @type {any} */ raw) => removeManualProject(raw, project.path), { title: "Project removed", body: project.path }, cx);
   }
 
-  // Opens projects.json in the herdr-vscode-files viewer, in Edit mode (⌘S saves).
   /** @param {any} cx */
   editConfig(cx) {
     cx.spawn(async () => {
-      const file = this.path(CONFIG_FILE);
-      if ((await this.readConfig()).text === null) {
-        await this.ensureFolder(file);
-        await writeTextFile(file, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`, null).catch(() => /** @type {any} */ (null));
-      }
-      const open = HerdrVscodeProjects.openConfigTab(baseName(file));
-      if (open) {
-        run("tab.select", { id: open });
-        return;
-      }
-      const root = file.replace(/\/[^/]*$/, "");
-      showInViewer(HerdrVscodeProjects.FILES_MOD, { root, on: null, rel: baseName(file), edit: true }, baseName(file));
+      run("herdr-vscode-activity.settings");
     });
   }
 
@@ -338,13 +318,13 @@ class HerdrVscodeProjects extends View {
       .child(Icon("search", 12).text_color(colors.dim).ml(4))
       .child(Input.new(this.filter).flex_1().h(24).text_size(TEXT.small))
       .child(IconButton({ id: "add", icon: "plus", label: "Add the focused folder as a project", onClick: (cx) => this.addCurrent(cx) }))
-      .child(IconButton({ id: "edit", icon: "gear", label: "Edit projects.json (globs, excludes, projects)", onClick: (cx) => this.editConfig(cx) }))
+      .child(IconButton({ id: "edit", icon: "gear", label: "Edit Projects settings (globs, excludes, projects)", onClick: (cx) => this.editConfig(cx) }))
       .child(IconButton({ id: "refresh", icon: "refresh", label: "Discover again", spinning: this.scanning, onClick: (cx) => this.discover(cx) }));
   }
 
   emptyText() {
     if (this.projects.length === 0) {
-      return this.scanning ? "Looking for projects…" : `No projects. Add globs such as "~/src/*/.git" to ~/${CONFIG_FILE}, or + to add the focused folder.`;
+      return this.scanning ? "Looking for projects…" : `No projects. Add globs such as "~/src/*/.git" in Projects settings, or + to add the focused folder.`;
     }
     return "No project matches.";
   }

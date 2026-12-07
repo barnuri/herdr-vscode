@@ -237,6 +237,16 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `terminal.scope` | `"space"` | Terminals the panel lists: the active space's (`"space"`) or every space's (`"all"`) |
 | `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left"` or `"right"` |
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
+| `projects.globs` | `[]` | Glob patterns used to discover projects |
+| `projects.excludes` | `[]` | Glob patterns excluded from project discovery |
+| `projects.projects` | `[]` | Pinned project entries with `name` and `path` |
+| `projects.autoOpen` | `true` | Open a newly added project automatically |
+| `updates.autoUpdateMajors` | `true` | Automatically apply major updates |
+| `updates.autoUpdateMinors` | `true` | Automatically apply minor updates |
+| `updates.autoUpdatePatches` | `true` | Automatically apply patch updates |
+| `updates.checkIntervalMinutes` | `360` | Minutes between update checks |
+| `updates.autoUpdateApp` | `true` | Automatically restart into app updates |
+| `updates.autoUpdateCore` | `true` | Automatically install herdr-core updates |
 | `pending.auditScript` | `""` (bundled script) | Pending Repos audit script; falls back to its mod.json `settings` |
 | `pending.root` | `""` (effective root) | Pending Repos folder to scan. Precedence: trimmed explicit setting, trimmed mod fallback, then the first existing `~/code` or `~/sandbox`. A configured missing path is an error; if neither default exists, set `pending.root` to an existing folder. |
 | `quickOpen.position` | `"top"` | Command palette position |

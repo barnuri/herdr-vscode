@@ -111,6 +111,16 @@ Every user-facing setting, preference or toggle is stored with `shared/settings.
 | `terminal.scope` | `"space"` | Terminals the panel lists: the active space's (`"space"`) or every space's (`"all"`) |
 | `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left"` or `"right"` |
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
+| `projects.globs` | `[]` | Glob patterns used to discover projects |
+| `projects.excludes` | `[]` | Glob patterns excluded from project discovery |
+| `projects.projects` | `[]` | Pinned project entries with `name` and `path` |
+| `projects.autoOpen` | `true` | Open a newly added project automatically |
+| `updates.autoUpdateMajors` | `true` | Automatically apply major updates |
+| `updates.autoUpdateMinors` | `true` | Automatically apply minor updates |
+| `updates.autoUpdatePatches` | `true` | Automatically apply patch updates |
+| `updates.checkIntervalMinutes` | `360` | Minutes between update checks |
+| `updates.autoUpdateApp` | `true` | Automatically restart into app updates |
+| `updates.autoUpdateCore` | `true` | Automatically install herdr-core updates |
 | `pending.auditScript` | `""` (bundled script) | Pending Repos audit script; falls back to its mod.json `settings` |
 | `pending.root` | `""` (effective root) | Pending Repos folder to scan. Precedence: trimmed explicit setting, trimmed mod fallback, then the first existing `~/code` or `~/sandbox`. A configured missing path is an error; if neither default exists, set `pending.root` to an existing folder. |
 | `quickOpen.position` | `"top"` | Command palette position |
@@ -221,12 +231,14 @@ activity mod watches the file.
 
 ## Exceptions: shared configs
 
+Projects (`projects`) and Updates (`updates`) live in `settings.json`. The first read imports the old plugin files
+(`barnuri.project-manager/projects.json`, `barnuri.auto-update/config.json`) once and never edits them, so the plugins
+keep their own copy. The Projects discovery cache stays in `~/.config/herdr/plugins/state/barnuri.project-manager/`.
+
 These settings stay in files that the Herdr plugins share, so one config drives both:
 
 - Running view settings (sort, grouping, spacing, confirm kill, ...):
   `~/.local/state/herdr-folders/state.json` (herdr-folders).
-- Projects: `~/.config/herdr/plugins/config/barnuri.project-manager/projects.json`.
-- Updates: `~/.config/herdr/plugins/config/barnuri.auto-update/config.json`.
 - Terminal font, size and line height: Herdr's own `~/.config/herdr-app/settings.json`.
 - Theme: the layout's root `theme` (the theme picker changes it); `themes/herdr-vscode-*.json` come
   from `node tools/build-vscode-themes.mjs`.

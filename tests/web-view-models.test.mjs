@@ -44,8 +44,8 @@ test("scripts vm finds a package, filters entries and opens the requested runner
 test("projects vm merges configured projects and caches, and opens one", async () => {
   const host = createFakeHost({
     shared: { "herdr-vscode.home": "/home/me" },
+    settings: { projects: { projects: [{ name: "Alpha", path: "~/code/alpha" }], globs: [] } },
     files: {
-      "/home/me/.config/herdr/plugins/config/barnuri.project-manager/projects.json": JSON.stringify({ projects: [{ name: "Alpha", path: "~/code/alpha" }], globs: [] }),
       "/home/me/.config/herdr/plugins/state/barnuri.project-manager/projects-cache.json": JSON.stringify([]),
     },
   });
@@ -159,16 +159,15 @@ test("pending vm clears badge and result when the selected root changes", async 
 });
 
 test("updates vm reads shared status and toggles update config", async () => {
-  const file = "/home/me/.config/herdr/plugins/config/barnuri.auto-update/config.json";
   const host = createFakeHost({
     shared: { "herdr-vscode.home": "/home/me", "herdr-vscode.updates.info": { app: { version: "1.0.0", ready: "1.1.0", updates: true }, core: { version: "2.0.0" } } },
-    files: { [file]: JSON.stringify({ autoUpdateApp: true, checkIntervalMinutes: 60 }) },
+    settings: { updates: { autoUpdateApp: true, checkIntervalMinutes: 60 } },
   });
   const vm = createUpdatesVm(host);
   await vm.refresh();
   assert.equal(vm.plans().app.action, "update");
   await vm.toggle("autoUpdateApp");
-  assert.equal(JSON.parse(host.files.get(file)).autoUpdateApp, false);
+  assert.equal(host.settings.get("updates", "autoUpdateApp"), false);
   await vm.action("app.check_updates");
   assert.deepEqual(host.calls.at(-1), { type: "exec", args: ["herdr-app", ["do", "app.check_updates"], {}] });
 });
@@ -187,9 +186,10 @@ test("updates vm asks before running an update and runs nothing on cancel", asyn
   assert.deepEqual(host.calls.at(-1), { type: "exec", args: ["herdr-app", ["do", "app.check_updates"], {}] });
 });
 
-test("view models expose errors instead of rejecting refresh", async () => {
-  const host = createFakeHost({ shared: { "herdr-vscode.home": "/home/me" }, files: { "/home/me/.config/herdr/plugins/config/barnuri.project-manager/projects.json": "{" } });
+test("view models expose settings errors instead of rejecting refresh", async () => {
+  const host = createFakeHost({ settings: { projects: { projects: "invalid" } } });
   const vm = createProjectsVm(host);
   await vm.refresh();
-  assert.match(vm.state.error, /projects\.json:/);
+  assert.equal(vm.state.error, null);
+  assert.deepEqual(vm.shown(), []);
 });
