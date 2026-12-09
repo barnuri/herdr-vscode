@@ -52,7 +52,7 @@ const RULER_ALPHA = "cc";
 /** @typedef {{scope?: string, sha?: string, ref?: string, base?: string, head?: string, path: string, root: string, on?: string, untracked?: boolean, subject?: string, copy?: string}} DiffTarget */
 /** @typedef {{kind?: string, text?: string, old?: number, next?: number, left?: any, right?: any, hunk?: number}} DiffRow */
 /** @typedef {{hunks: any[][], head: any[]}} HunkData */
-/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, markdownDiff?: boolean, markdownDiffEnabled?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, picked?: Set<string>, pickAnchor?: number|null, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>, applyPatch: (patch: string, label: string, cx: any) => void}} DiffState */
+/** @typedef {{viewSpace?: any, propsTarget?: DiffTarget|null, fixed?: boolean, split?: boolean, markdownDiff?: boolean, markdownDiffEnabled?: boolean, scroller?: any, myTab?: any, diffKey?: string, linkBase?: any, target?: DiffTarget|null, rows?: DiffRow[]|null, problem?: string|null, hunk?: number, hunks?: HunkData|null, lastRaw?: string|null, fullLines?: string[]|null, truncated?: boolean, lines?: DiffRow[]|null, pairs?: DiffRow[]|null, adds?: number, dels?: number, loadingDiff?: boolean, loadSeq?: number, picked?: Set<string>, pickAnchor?: number|null, editor?: any, saved?: string, editorTarget?: DiffTarget|null, editedAt?: number, savingWorking?: boolean, applying?: boolean, dragRatio?: number|null, splitDragging?: boolean, editing?: boolean, icons?: any, lastLines?: any, hScroll?: {left: number, right: number}, sideWidths?: {left: number, right: number}, syncDiff: (cx: any, poll?: boolean) => void, openWorkingEditor: (target: DiffTarget, text: string, cx: any) => void, workingDirty: () => boolean, adoptKeptTab: () => void, releaseWorkingEditor: (cx: any) => void, loadDiff: (cx: any, force?: boolean) => void, untrackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, trackedLines: (target: DiffTarget, seq: number) => Promise<string[]|null>, applyLines: (lines: string[]) => void, loadWorkingText: (target: DiffTarget, cx: any) => Promise<void>, lineNumbers: (colors: any, row: DiffRow, side: "inline"|"left"|"right", size: number) => any[], revealWorkingLine: (hunk: any) => void, autoSaveWorking: (cx: any, leaving?: boolean) => void, goHunk: (step: number, cx: any) => void, saveWorking: (cx: any, options?: {quiet?: boolean}) => void, loadConflicts: (target: DiffTarget) => Promise<void>, applyPatch: (patch: string, label: string, cx: any) => void}} DiffState */
 
 // diffEditor.ignoreTrimWhitespace (ED-29): hide leading/trailing whitespace changes. Off by default
 // here; hunks are not stageable while it is on, because the shown patch differs from the file.
@@ -104,6 +104,9 @@ export const diffMethods = /** @type {any} */ ({
       cx.notify();
     });
     this.scroller = VirtualListScrollHandle.new();
+    // Side by side: sideways offset of each panel and the width of its widest line.
+    this.hScroll = { left: 0, right: 0 };
+    this.sideWidths = { left: 0, right: 0 };
     // The target is cheap to check: follow a click at once, reload git every POLL_MS.
     cx.timer.every(FOLLOW_MS, (/** @type {any} */ cx) => this.syncDiff(cx));
     cx.timer.every(POLL_MS, (/** @type {any} */ cx) => {
@@ -159,8 +162,9 @@ export const diffMethods = /** @type {any} */ ({
       this.fullLines = null;
       this.picked = new Set();
       this.pickAnchor = null;
-      // The scroll handle is shared by every diff: start each new file at its top.
+      // The scroll handle is shared by every diff: start each new file at its top and left.
       this.scroller.scroll_to_item(0, "top");
+      this.hScroll = { left: 0, right: 0 };
     }
     // A new file starts its own load at once; a poll waits for the load in flight.
     this.loadDiff(cx, changed);
@@ -763,7 +767,41 @@ export const diffMethods = /** @type {any} */ ({
     if (row.kind === "") {
       return h_flex().h(height).w_full().px(10).items_center().text_color(colors.dim).child(row.text);
     }
+    if (this.split) {
+      // Each side is clipped to its half and moves sideways by its own offset (see scrollSide).
+      return h_flex().h(height).w_full()
+        .child(this.sidePane(colors, syntax, lang, row, "left"))
+        .child(this.splitDivider(colors))
+        .child(this.sidePane(colors, syntax, lang, row, "right"));
+    }
     return h_flex().h(height).w_full().child(this.cell(colors, syntax, row, lang, "inline"));
+  },
+
+  /** @param {any} colors @param {any} syntax @param {any} lang @param {any} row @param {"left"|"right"} side */
+  sidePane(colors, syntax, lang, row, side) {
+    const pane = side === "left" ? div().w(this.splitWidth()) : div().flex_1();
+    return pane.min_w(0).h_full().overflow_hidden()
+      .on_scroll_wheel((/** @type {any} */ event, /** @type {any} */ cx) => this.scrollSide(side, event, cx))
+      .child(div().relative().left(-this.hScroll[side]).h_full().child(this.cell(colors, syntax, row[side], lang, side)));
+  },
+
+  // Sideways scroll of one side: horizontal trackpad or Shift+wheel. Plain vertical wheel is left to the list.
+  /** @this {DiffState} @param {"left"|"right"} side @param {any} event @param {any} cx */
+  scrollSide(side, event, cx) {
+    const delta = event.delta ?? { x: 0, y: 0 };
+    const shift = event.modifiers?.shift === true;
+    if (!shift && Math.abs(delta.x) <= Math.abs(delta.y)) {
+      return;
+    }
+    const dx = shift && !delta.x ? delta.y : delta.x;
+    const viewport = event.bounds?.size?.width ?? 0;
+    const max = Math.max(0, (this.sideWidths?.[side] ?? 0) - viewport);
+    const next = Math.min(max, Math.max(0, this.hScroll[side] - dx));
+    cx.stop_propagation();
+    if (next !== this.hScroll[side]) {
+      this.hScroll[side] = next;
+      cx.notify();
+    }
   },
 
   /** @param {any} colors @param {any} kind */
@@ -876,58 +914,32 @@ export const diffMethods = /** @type {any} */ ({
     const items = (this.split ? this.pairs : this.lines) ?? this.rows ?? [];
     const listId = `diff-${this.diffKey}-${this.split ? "s" : "i"}`;
     const itemKey = (/** @type {number} */ index) => (items[index]?.kind === HUNK_ROW ? `${HUNK_KEY_PREFIX}${items[index].hunk}` : `r${index}`);
-    const list = (/** @type {string} */ id, /** @type {(row: any) => any} */ draw) => v_virtual_list(id, items.length, height, itemKey, (/** @type {any} */ range) => items.slice(range.start, range.end).map(draw))
-      .track_scroll(this.scroller)
-      .on_item_click((key, cx) => this.selectHunkByKey(key, cx))
-      .size_full();
-    const body = div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
+    const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map((/** @type {any} */ row) => this.diffRow(colors, syntax, lang, height, row));
+    // Widest line sets the content width, so long lines scroll sideways instead of clipping.
+    // Side by side, each side is scrolled sideways on its own: its content is its own widest line.
+    let widest = 0;
+    const sideWidest = { left: 0, right: 0 };
+    for (const row of items) {
+      widest = Math.max(widest, row.text?.length ?? 0);
+      sideWidest.left = Math.max(sideWidest.left, row.left?.text?.length ?? 0);
+      sideWidest.right = Math.max(sideWidest.right, row.right?.text?.length ?? 0);
+    }
+    this.sideWidths = { left: sideWidest.left * DIFF_CHAR_RATIO * size, right: sideWidest.right * DIFF_CHAR_RATIO * size };
+    const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
+    return div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
       .on_mouse_down("left", (event) => this.notePickModifiers(event))
       .on_window_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
-      .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx));
-    if (!this.split) {
-      // Widest line sets the content width, so long lines scroll sideways instead of clipping.
-      let widest = 0;
-      for (const row of items) {
-        widest = Math.max(widest, row.text?.length ?? 0);
-      }
-      const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
-      const draw = (/** @type {any} */ row) => this.diffRow(colors, syntax, lang, height, row);
-      body.child(div().id("d-x").size_full().overflow_x_scrollbar()
-        .child(div().h_full().min_w(minWidth).child(list(listId, draw))));
-      body.child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0());
-      return body.child(this.changeRuler(colors, items));
-    }
-    // Side by side: each side scrolls sideways on its own, so a long line on one side does not move the other.
-    // Both lists share one scroll handle, so they scroll up and down together.
-    const sideWidth = (/** @type {"left"|"right"} */ side) => {
-      let widest = 0;
-      for (const row of items) {
-        widest = Math.max(widest, row[side]?.text?.length ?? 0);
-      }
-      return (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size;
-    };
-    const sidePanel = (/** @type {"left"|"right"} */ side) => {
-      const draw = (/** @type {any} */ row) => {
-        if (row.kind === HUNK_ROW || row.kind === "") {
-          if (side === "right") {
-            return div().h(height).w_full();
-          }
-          return row.kind === HUNK_ROW
-            ? this.hunkHeaderRow(colors, row, height)
-            : h_flex().h(height).w_full().px(10).items_center().text_color(colors.dim).child(row.text);
-        }
-        return h_flex().h(height).w_full().child(this.cell(colors, syntax, row[side], lang, side));
-      };
-      const area = div().id(`d-x-${side}`).min_w(0).h_full().overflow_x_scrollbar();
-      return (side === "left" ? area.w(this.splitWidth()) : area.flex_1())
-        .child(div().h_full().w_full().min_w(sideWidth(side)).child(list(`${listId}-${side}`, draw)));
-    };
-    body.child(h_flex().size_full()
-      .child(sidePanel("left"))
-      .child(this.draggableDivider(this.splitDivider(colors).hover((/** @type {any} */ handle) => handle.bg(tint(/** @type {any} */ (colors.accent), SPLIT_HANDLE_HOVER)))))
-      .child(sidePanel("right")));
-    body.child(Scrollbar.vertical(`${listId}-left`).viewport_from_layout().absolute().inset_0());
-    return body.child(this.changeRuler(colors, items));
+      .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx))
+      .child(div().id("d-x").size_full().when(!this.split, (el) => el.overflow_x_scrollbar())
+        .child(div().h_full().when(this.split, (el) => el.w_full()).when(!this.split, (el) => el.min_w(minWidth))
+          .child(v_virtual_list(listId, items.length, height, itemKey, drawRange)
+            .track_scroll(this.scroller)
+            .on_item_click((key, cx) => this.selectHunkByKey(key, cx))
+            .size_full())))
+      .child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0())
+      .child(this.changeRuler(colors, items))
+      .when(this.split, (el) => el.child(this.draggableDivider(div().absolute().top_0().left(this.splitWidth()).w(SPLIT_DIVIDER_WIDTH).h_full())
+        .hover((/** @type {any} */ handle) => handle.bg(tint(/** @type {any} */ (colors.accent), SPLIT_HANDLE_HOVER)))));
   },
 
   renderDiff() {
