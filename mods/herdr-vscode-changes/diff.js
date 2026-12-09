@@ -763,13 +763,6 @@ export const diffMethods = /** @type {any} */ ({
     if (row.kind === "") {
       return h_flex().h(height).w_full().px(10).items_center().text_color(colors.dim).child(row.text);
     }
-    if (this.split) {
-      // Each side takes half the row, so a long line on one side never pushes the other off screen.
-      return h_flex().h(height).w_full()
-        .child(div().w(this.splitWidth()).min_w(0).h_full().overflow_hidden().child(this.cell(colors, syntax, row.left, lang, "left")))
-        .child(this.splitDivider(colors))
-        .child(div().flex_1().min_w(0).h_full().overflow_hidden().child(this.cell(colors, syntax, row.right, lang, "right")));
-    }
     return h_flex().h(height).w_full().child(this.cell(colors, syntax, row, lang, "inline"));
   },
 
@@ -883,29 +876,58 @@ export const diffMethods = /** @type {any} */ ({
     const items = (this.split ? this.pairs : this.lines) ?? this.rows ?? [];
     const listId = `diff-${this.diffKey}-${this.split ? "s" : "i"}`;
     const itemKey = (/** @type {number} */ index) => (items[index]?.kind === HUNK_ROW ? `${HUNK_KEY_PREFIX}${items[index].hunk}` : `r${index}`);
-    const drawRange = (/** @type {any} */ range) => items.slice(range.start, range.end).map((/** @type {any} */ row) => this.diffRow(colors, syntax, lang, height, row));
-    // Widest line sets the content width, so long lines scroll sideways instead of clipping.
-    // Side by side, each side gets half the width, so the content is twice the widest side.
-    let widest = 0;
-    for (const row of items) {
-      const width = this.split ? 2 * Math.max(row.left?.text?.length ?? 0, row.right?.text?.length ?? 0) : (row.text?.length ?? 0);
-      widest = Math.max(widest, width);
-    }
-    const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
-    return div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
+    const list = (/** @type {string} */ id, /** @type {(row: any) => any} */ draw) => v_virtual_list(id, items.length, height, itemKey, (/** @type {any} */ range) => items.slice(range.start, range.end).map(draw))
+      .track_scroll(this.scroller)
+      .on_item_click((key, cx) => this.selectHunkByKey(key, cx))
+      .size_full();
+    const body = div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
       .on_mouse_down("left", (event) => this.notePickModifiers(event))
       .on_window_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
-      .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx))
-      .child(div().id("d-x").size_full().when(!this.split, (el) => el.overflow_x_scrollbar())
-        .child(div().h_full().when(this.split, (el) => el.w_full()).when(!this.split, (el) => el.min_w(minWidth))
-          .child(v_virtual_list(listId, items.length, height, itemKey, drawRange)
-            .track_scroll(this.scroller)
-            .on_item_click((key, cx) => this.selectHunkByKey(key, cx))
-            .size_full())))
-      .child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0())
-      .child(this.changeRuler(colors, items))
-      .when(this.split, (el) => el.child(this.draggableDivider(div().absolute().top_0().left(this.splitWidth()).w(SPLIT_DIVIDER_WIDTH).h_full())
-        .hover((/** @type {any} */ handle) => handle.bg(tint(/** @type {any} */ (colors.accent), SPLIT_HANDLE_HOVER)))));
+      .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx));
+    if (!this.split) {
+      // Widest line sets the content width, so long lines scroll sideways instead of clipping.
+      let widest = 0;
+      for (const row of items) {
+        widest = Math.max(widest, row.text?.length ?? 0);
+      }
+      const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
+      const draw = (/** @type {any} */ row) => this.diffRow(colors, syntax, lang, height, row);
+      body.child(div().id("d-x").size_full().overflow_x_scrollbar()
+        .child(div().h_full().min_w(minWidth).child(list(listId, draw))));
+      body.child(Scrollbar.vertical(listId).viewport_from_layout().absolute().inset_0());
+      return body.child(this.changeRuler(colors, items));
+    }
+    // Side by side: each side scrolls sideways on its own, so a long line on one side does not move the other.
+    // Both lists share one scroll handle, so they scroll up and down together.
+    const sideWidth = (/** @type {"left"|"right"} */ side) => {
+      let widest = 0;
+      for (const row of items) {
+        widest = Math.max(widest, row[side]?.text?.length ?? 0);
+      }
+      return (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size;
+    };
+    const sidePanel = (/** @type {"left"|"right"} */ side) => {
+      const draw = (/** @type {any} */ row) => {
+        if (row.kind === HUNK_ROW || row.kind === "") {
+          if (side === "right") {
+            return div().h(height).w_full();
+          }
+          return row.kind === HUNK_ROW
+            ? this.hunkHeaderRow(colors, row, height)
+            : h_flex().h(height).w_full().px(10).items_center().text_color(colors.dim).child(row.text);
+        }
+        return h_flex().h(height).w_full().child(this.cell(colors, syntax, row[side], lang, side));
+      };
+      const area = div().id(`d-x-${side}`).min_w(0).h_full().overflow_x_scrollbar();
+      return (side === "left" ? area.w(this.splitWidth()) : area.flex_1())
+        .child(div().h_full().w_full().min_w(sideWidth(side)).child(list(`${listId}-${side}`, draw)));
+    };
+    body.child(h_flex().size_full()
+      .child(sidePanel("left"))
+      .child(this.draggableDivider(this.splitDivider(colors).hover((/** @type {any} */ handle) => handle.bg(tint(/** @type {any} */ (colors.accent), SPLIT_HANDLE_HOVER)))))
+      .child(sidePanel("right")));
+    body.child(Scrollbar.vertical(`${listId}-left`).viewport_from_layout().absolute().inset_0());
+    return body.child(this.changeRuler(colors, items));
   },
 
   renderDiff() {
