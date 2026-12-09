@@ -529,6 +529,9 @@ export default class HerdrVscodePanel extends View {
     if (splitNode && splitShown && JSON.stringify(splitNode.content) !== JSON.stringify({ terminal: state.split })) {
       next = withContent(next, HerdrVscodePanel.SPLIT_BLOCK, { terminal: state.split }) ?? next;
     }
+    // The list side goes into the same layout write as a rebuilt terminal block: otherwise the list
+    // shows on the wrong side for one frame and arrangeList moves it back.
+    next = withChildAt(next, HerdrVscodePanel.TERM_ROW, HerdrVscodePanel.LIST_BLOCK, HerdrVscodePanel.listSide()) ?? next;
     if (next !== tree) {
       run("layout.set", { layout: next });
       this.nudgeSize();
@@ -750,6 +753,11 @@ export default class HerdrVscodePanel extends View {
 
   // VS Code's terminal tabs list: shown with more than one shell, on the side settings.json
   // terminal."tabs.location" names ("left" or "right"), its width kept in "tabs.width".
+  /** @returns {"left"|"right"} */
+  static listSide() {
+    return getSetting("terminal", "tabs.location", "left") === "right" ? "right" : "left";
+  }
+
   /** @param {PanelState} state */
   arrangeList(state) {
     const tree = /** @type {any} */ (layout());
@@ -757,7 +765,7 @@ export default class HerdrVscodePanel extends View {
     if (!node) {
       return;
     }
-    const side = getSetting("terminal", "tabs.location", "left") === "right" ? "right" : "left";
+    const side = HerdrVscodePanel.listSide();
     const moved = withChildAt(tree, HerdrVscodePanel.TERM_ROW, HerdrVscodePanel.LIST_BLOCK, side);
     if (moved) {
       run("layout.set", { layout: moved });
