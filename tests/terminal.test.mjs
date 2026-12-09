@@ -153,3 +153,9 @@ test("AI-06 agent launch arguments stay explicit", () => {
   assert.deepEqual(agentArgs({ harness: "claude" }), ["claude"]);
   assert.deepEqual(agentArgs({}), ["opencode"]);
 });
+
+test("panelTerminals: a terminal seen twice is listed once", () => {
+  const owned = [{ address: "t1", labels: { [SPACE_LABEL]: "s1" } }];
+  const list = panelTerminals({ spaces, panes, owned, order: ["t1"], scope: "space", spaceId: "s1", spaceLabel: SPACE_LABEL });
+  assert.equal(list.filter((entry) => entry.address === "t1").length, 1);
+});

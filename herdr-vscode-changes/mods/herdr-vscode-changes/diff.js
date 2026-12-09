@@ -782,7 +782,7 @@ export const diffMethods = /** @type {any} */ ({
     const pane = side === "left" ? div().w(this.splitWidth()) : div().flex_1();
     return pane.min_w(0).h_full().overflow_hidden()
       .on_scroll_wheel((/** @type {any} */ event, /** @type {any} */ cx) => this.scrollSide(side, event, cx))
-      .child(div().relative().left(-this.hScroll[side]).h_full().child(this.cell(colors, syntax, row[side], lang, side)));
+      .child(h_flex().relative().left(-this.hScroll[side]).h_full().w_full().min_w(this.sideWidths[side] + DIFF_GUTTER * /** @type {number} */ (codeSize())).child(this.cell(colors, syntax, row[side], lang, side)));
   },
 
   // Sideways scroll of one side: horizontal trackpad or Shift+wheel. Plain vertical wheel is left to the list.

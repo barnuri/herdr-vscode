@@ -86,7 +86,9 @@ export function panelTerminals({ spaces = [], panes = [], owned = [], order = []
   const own = owned.filter((terminal) => inScope(terminal.labels?.[spaceLabel]))
     .sort((a, b) => rank(a.address) - rank(b.address))
     .map((terminal) => entryOf(terminal, { tab: null, space: terminal.labels?.[spaceLabel] ?? null, owned: true }));
-  return [...fromTabs, ...own];
+  // One row per terminal: the same address twice (a tab's pane and an owned shell, or a synced pane) gives two rows with one id, and only one answers clicks.
+  const seen = new Set();
+  return [...fromTabs, ...own].filter((entry) => !seen.has(entry.address) && seen.add(entry.address));
 }
 
 // The terminal to keep showing: the current one while listed, else the last listed.
