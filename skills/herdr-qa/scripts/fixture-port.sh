@@ -7,7 +7,8 @@
 #   port   print the listener port.
 #   count  print how many distinct TCP ports listen now (the Ports tab badge and row count), the lowest and highest port
 #          (the rows are sorted by port) and whether the fixture port is among them. Same lsof call as the Ports mod.
-# The listener also exits by itself within 1 s when the marker is gone (fixture trashed).
+# The listener also exits by itself within 5 s when the marker is gone (fixture trashed),
+# and always after 1 hour, so a fixture that is never trashed does not leak a listener.
 set -u
 . "$(dirname "$0")/lib.sh"
 require_fixture_path
@@ -33,7 +34,8 @@ case "${1:-}" in
 const net = require("node:net"), fs = require("node:fs");
 const marker = process.argv[2] + "/.herdr-qa-fixture";
 net.createServer((socket) => socket.end()).listen(0, "127.0.0.1", function () { process.stdout.write(String(this.address().port)); });
-setInterval(() => { if (!fs.existsSync(marker)) process.exit(0); }, 1000);
+setInterval(() => { if (!fs.existsSync(marker)) process.exit(0); }, 5000);
+setTimeout(() => process.exit(0), 60 * 60 * 1000);
 '
     portfile="$QA_FIXTURE/listener.port"
     : > "$portfile"
