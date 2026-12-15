@@ -55,6 +55,8 @@
   "mod:herdr-vscode-files": {
     "cmd-g": "herdr-vscode-files.findNext",
     "cmd-shift-g": "herdr-vscode-files.findPrev",
+    "ctrl-f": "herdr-vscode-files.find",
+    "ctrl-h": "herdr-vscode-files.replace",
     "alt-z": "herdr-vscode-files.toggleWordWrap",
     "cmd-/": "herdr-vscode-files.toggleLineComment",
     "shift-alt-a": "herdr-vscode-files.toggleBlockComment",
