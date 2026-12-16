@@ -473,3 +473,11 @@ export function commitSearchArgs(mode, query, limit) {
 export function hasConflictMarkers(text) {
   return CONFLICT_MARKER.test(String(text ?? ""));
 }
+
+// Side by side: which side a wheel event over the diff body belongs to (left of the divider or right of it).
+export function wheelSide(localX, width, ratio) {
+  if (!Number.isFinite(localX) || !width) {
+    return "right";
+  }
+  return localX < width * ratio ? "left" : "right";
+}

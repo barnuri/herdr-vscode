@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, TextView, VirtualListScrollHandle, EditorState, Editor } from "gpui-base";
 import { theme, readTextFile, writeTextFile, exec, window } from "herdr";
 import { git, bump } from "./ws.js";
-import { linesPatch, lineKey, pickLines, hunkPatch, ratioFromPointer } from "./scm-core.js";
+import { linesPatch, lineKey, pickLines, hunkPatch, ratioFromPointer, wheelSide } from "./scm-core.js";
 import { lineStartOffset } from "./git-core.js";
 import { MAX_ROWS, HUNK_ROW, ADDED, REMOVED, CONTEXT, FULL_CONTEXT, LOCAL_SCOPE, SAVE_PATCH, diffOk, applyPatchArgs, diffArgs, scopeLabel, changeRuns, lineNumber, editableTarget, targetKey, untrackedDiff, fullContextLines, trackedDiff, buildDiffView, stepHunk, hunkFirstLine, headCompareable, diffTabName, hunkStageable, textCompareable, textCompareTarget, isCompareTemp, COMPARE_TEMP_SCRIPT } from "./vm-diff.js";
 import { lexCached, languageOf, syntaxColors, editorSyntax, editorLanguageOf } from "./syntax-core.js";
@@ -781,7 +781,6 @@ export const diffMethods = /** @type {any} */ ({
   sidePane(colors, syntax, lang, row, side) {
     const pane = side === "left" ? div().w(this.splitWidth()) : div().flex_1();
     return pane.min_w(0).h_full().overflow_hidden()
-      .on_scroll_wheel((/** @type {any} */ event, /** @type {any} */ cx) => this.scrollSide(side, event, cx))
       .child(h_flex().relative().left(-this.hScroll[side]).h_full().w_full().min_w(this.sideWidths[side] + DIFF_GUTTER * /** @type {number} */ (codeSize())).child(this.cell(colors, syntax, row[side], lang, side)));
   },
 
@@ -794,7 +793,8 @@ export const diffMethods = /** @type {any} */ ({
       return;
     }
     const dx = shift && !delta.x ? delta.y : delta.x;
-    const viewport = event.bounds?.size?.width ?? 0;
+    const width = event.bounds?.size?.width ?? event.bounds?.width ?? 0;
+    const viewport = side === "left" ? width * this.splitRatio() : width * (1 - this.splitRatio());
     const max = Math.max(0, (this.sideWidths?.[side] ?? 0) - viewport);
     const next = Math.min(max, Math.max(0, this.hScroll[side] - dx));
     cx.stop_propagation();
@@ -928,6 +928,8 @@ export const diffMethods = /** @type {any} */ ({
     const minWidth = Math.max(DIFF_MIN_WIDTH, (widest * DIFF_CHAR_RATIO + DIFF_GUTTER) * size);
     return div().id("d-body").flex_1().min_h(0).relative().font_family(codeFont()).text_size(size)
       .on_mouse_down("left", (event) => this.notePickModifiers(event))
+      // One handler on the body, never one per row: an on_scroll_wheel inside a virtual list's rows leaves the whole list blank.
+      .when(this.split, (el) => el.on_scroll_wheel((/** @type {any} */ event, /** @type {any} */ cx) => this.scrollSide(wheelSide(event.local_position?.x, event.bounds?.width, this.splitRatio()), event, cx)))
       .on_window_mouse_move((event, cx) => this.moveSplitDrag(event, cx))
       .on_window_mouse_up("left", (_event, cx) => this.endSplitDrag(cx))
       .child(div().id("d-x").size_full().when(!this.split, (el) => el.overflow_x_scrollbar())

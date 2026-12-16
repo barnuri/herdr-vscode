@@ -129,3 +129,20 @@ test("git round trip: stage one added line of a new hunk at the end of the file"
   apply(linesPatch(unstaged.head, unstaged.hunks, ["+14"]), "--cached");
   assert.equal(git("show", ":f"), `${[...lines, "tail 2"].join("\n")}\n`);
 });
+
+import { wheelSide } from "../shared/scm-core.js";
+import fs from "node:fs";
+
+test("wheelSide: left of the divider is the left side, the rest the right side", () => {
+  assert.equal(wheelSide(100, 1000, 0.5), "left");
+  assert.equal(wheelSide(600, 1000, 0.5), "right");
+  assert.equal(wheelSide(undefined, 1000, 0.5), "right");
+});
+
+// Regression: an on_scroll_wheel on a side pane (a row of the virtual list) left the whole side by side diff blank in the Herdr app.
+test("split diff: the wheel handler is on the diff body, not on the per-row side panes", () => {
+  const source = fs.readFileSync(new URL("../mods/herdr-vscode-changes/diff.js", import.meta.url), "utf8");
+  const pane = source.slice(source.indexOf("  sidePane("), source.indexOf("  scrollSide("));
+  assert.ok(!pane.includes("on_scroll_wheel"), "sidePane must not register on_scroll_wheel");
+  assert.match(source, /id\("d-body"\)[\s\S]{0,600}on_scroll_wheel/);
+});
