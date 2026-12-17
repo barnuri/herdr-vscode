@@ -11,6 +11,9 @@ import { connectWsHost } from "../web/client/host-ws.js";
 import { TOKEN_COOKIE } from "../shared/web-rpc-core.js";
 import { startServer } from "../web/server/server.js";
 
+// The browser client code uses the global WebSocket; Node v20 has none, so stand in with the `ws` client.
+globalThis.WebSocket = WsClient;
+
 const work = mkdtempSync(path.join(tmpdir(), "herdr-vscode-web-"));
 const repo = path.join(work, "repo");
 /** @type {Awaited<ReturnType<typeof startServer>>} */

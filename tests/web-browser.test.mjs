@@ -8,6 +8,9 @@ import { WebSocket as WsClient } from "ws";
 import { startServer } from "../web/server/server.js";
 import { browserProxyUrl, createBrowserViewModel, decodeBrowserOrigin, encodeBrowserOrigin, normalizeBrowserUrl, pushBrowserHistory } from "../shared/browser-core.js";
 
+// The browser client code uses the global WebSocket; Node v20 has none, so stand in with the `ws` client.
+globalThis.WebSocket = WsClient;
+
 test("browser URLs normalize input and reject unsupported schemes", () => {
   assert.equal(normalizeBrowserUrl("example.com/path"), "https://example.com/path");
   assert.equal(normalizeBrowserUrl("http://example.com/a#section"), "http://example.com/a");

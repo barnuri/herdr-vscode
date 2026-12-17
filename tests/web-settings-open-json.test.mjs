@@ -8,8 +8,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { WebSocket as WsClient } from "ws";
 import { connectWsHost } from "../web/client/host-ws.js";
 import { startServer } from "../web/server/server.js";
+
+// The browser client code uses the global WebSocket; Node v20 has none, so stand in with the `ws` client.
+globalThis.WebSocket = WsClient;
 
 // settings.js imports "/shared/..." URLs: a loader maps them to the repo.
 const sharedDir = pathToFileURL(new URL("../shared/", import.meta.url).pathname).href;
