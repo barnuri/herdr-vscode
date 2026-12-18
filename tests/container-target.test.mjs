@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -11,9 +11,16 @@ import { CONTAINER_PREFIX, containerName, containerRun, containerShellArgv, cont
 import { createNodeHost } from "../web/server/host-node.js";
 
 const STUBS = { herdr: new URL("./fixtures/herdr-stub.mjs", import.meta.url).href, "gpui-kit": new URL("./fixtures/gpui-kit-stub.mjs", import.meta.url).href };
-registerHooks({
-  resolve: (specifier, context, nextResolve) => (Object.hasOwn(STUBS, specifier) ? { url: STUBS[specifier], shortCircuit: true } : nextResolve(specifier, context)),
-});
+const hooks = `
+const stubs = ${JSON.stringify(STUBS)};
+export async function resolve(specifier, context, next) {
+  if (Object.hasOwn(stubs, specifier)) {
+    return { url: stubs[specifier], shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+`;
+register(`data:text/javascript,${encodeURIComponent(hooks)}`);
 const { createHerdrHost } = await import("../shared/prepared/host-herdr.js");
 const { execOn, readEncoded } = await import("../shared/encoding-io.js");
 

@@ -1,6 +1,6 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { register } from "node:module";
 import { randomUUID } from "node:crypto";
 import { bufferRecoveryKey, recoveryFile, recoveryIdentity, usesRecovery } from "../shared/buffer-recovery-core.js";
 
@@ -21,15 +21,17 @@ const stubs = {
   "fs/promises": `export async function unlink(path) { recoveryTest.files.delete(path); }`,
   "./log.js": `export function toast(mod, spec) { recoveryTest.notices.push(spec); }`,
 };
-const hooks = registerHooks({
-  resolve(specifier, context, next) {
-    return Object.hasOwn(stubs, specifier)
-      ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stubs[specifier])}` }
-      : next(specifier, context);
-  },
-});
+const hooks = `
+const stubs = ${JSON.stringify(stubs)};
+export async function resolve(specifier, context, next) {
+  if (Object.hasOwn(stubs, specifier)) {
+    return { url: "data:text/javascript," + encodeURIComponent(stubs[specifier]), shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+`;
+register(`data:text/javascript,${encodeURIComponent(hooks)}`);
 const { latestRecovery, loadRecovery, writeRecovery } = await import("../shared/local-buffer-recovery.js");
-hooks.deregister();
 
 const record = (saved, text) => ({ saved, text, at: Date.now() });
 const manifest = (path) => `${directory}/v2-${recoveryIdentity(path)}`;
@@ -100,8 +102,8 @@ test("a delayed clear cannot remove a newer draft from a split view", async () =
   const path = "/repo/split";
   await writeRecovery(path, "first", record("base", "first draft"));
   const first = latestRecovery(path);
-  const entered = Promise.withResolvers();
-  const gate = Promise.withResolvers();
+  const entered = (() => { let resolve; const promise = new Promise((res) => { resolve = res; }); return { promise, resolve }; })();
+  const gate = (() => { let resolve; const promise = new Promise((res) => { resolve = res; }); return { promise, resolve }; })();
   host.beforeWrite = async (_target, text) => {
     if (JSON.parse(text).chunks === 0) {
       entered.resolve();

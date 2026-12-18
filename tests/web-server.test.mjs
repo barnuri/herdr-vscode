@@ -304,3 +304,24 @@ test("/term/ws attaches the address, echoes input, resizes, kills the viewer on 
     await unauthed.close().catch(() => {});
   }
 });
+
+test("malformed WebSocket JSON messages are ignored and the host stays alive", async () => {
+  const WebSocketServer = (await import("ws")).WebSocketServer;
+  const wss = new WebSocketServer({ port: 0 });
+  await new Promise((resolve) => wss.once("listening", resolve));
+  const port = /** @type {import("net").AddressInfo} */ (wss.address()).port;
+  let serverSocket;
+  wss.on("connection", (socket) => {
+    serverSocket = socket;
+    socket.send(JSON.stringify({ method: "hello", params: { version: "1", capabilities: [], settings: {}, terminals: [], app: {}, shared: {} } }));
+  });
+  try {
+    const host = await connectWsHost(`ws://127.0.0.1:${port}/rpc`);
+    if (serverSocket) serverSocket.send("not valid json{{{");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.ok(host);
+    host.close();
+  } finally {
+    wss.close();
+  }
+});
