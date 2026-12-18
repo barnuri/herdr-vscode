@@ -4,7 +4,7 @@
 // stands in for them. Every child() argument of both render states is checked.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { register } from "node:module";
 
 const FAKE_SOURCE = `
 const ELEMENT = Symbol.for("fake-element");
@@ -58,10 +58,18 @@ export const partialFeatureWiring = () => ({ apply: null });
 const state = { children: [], query: "", commands: [], keys: [] };
 globalThis.__keybindingsFake = state;
 const FAKE_URL = `data:text/javascript;base64,${Buffer.from(FAKE_SOURCE).toString("base64")}`;
-const FAKED = new Set(["gpui-kit", "gpui-base", "herdr", "./ui.js", "./tabs.js", "./log.js", "./blocked-features.js", "./partial-feature-core.js"]);
-registerHooks({
-  resolve: (specifier, context, nextResolve) => (FAKED.has(specifier) && context.parentURL?.endsWith("/keybindings-editor.js") ? { url: FAKE_URL, shortCircuit: true } : nextResolve(specifier, context)),
-});
+const FAKED = ["gpui-kit", "gpui-base", "herdr", "./ui.js", "./tabs.js", "./log.js", "./blocked-features.js", "./partial-feature-core.js"];
+const hooks = `
+const faked = ${JSON.stringify(FAKED)};
+const fakeUrl = ${JSON.stringify(FAKE_URL)};
+export async function resolve(specifier, context, next) {
+  if (faked.includes(specifier) && context.parentURL?.endsWith("/keybindings-editor.js")) {
+    return { url: fakeUrl, shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+`;
+register(`data:text/javascript,${encodeURIComponent(hooks)}`);
 const { keybindingsEditorMethods } = await import("../mods/herdr-vscode-activity/keybindings-editor.js");
 
 const editor = (overrides = {}) => ({

@@ -1,33 +1,34 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { register } from "node:module";
 import { nextUntitledNumber, isUntitledName, untitledDirtyKey, resolveSaveAs, finishSaveAs, canFinishClose } from "../shared/untitled-core.js";
 
 const filesMod = "herdr-vscode-files";
 const tabsHost = globalThis.untitledTabsHost = { tabs: [], panes: [], shared: new Map() };
-const tabsHooks = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier !== "herdr") {
-      return next(specifier, context);
-    }
-    const stub = `export const spaces = () => [{ id: 's1', tabs: untitledTabsHost.tabs }];
-      export const panes = () => untitledTabsHost.panes;
-      export const shared = (key) => untitledTabsHost.shared.get(key);
-      export const run = () => {};
-      export const focused = () => null;
-      export const exec = () => {};
-      export const home = () => '';
-      export const notify = () => {};
-      export const checking = () => false;
-      export const readTextFile = () => {};
-      export const writeTextFile = () => {};
-      export const watchFolder = () => {};
-      export const setShared = () => {};`;
-    return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
-  },
-});
+const stub = `export const spaces = () => [{ id: 's1', tabs: untitledTabsHost.tabs }];
+  export const panes = () => untitledTabsHost.panes;
+  export const shared = (key) => untitledTabsHost.shared.get(key);
+  export const run = () => {};
+  export const focused = () => null;
+  export const exec = () => {};
+  export const home = () => '';
+  export const notify = () => {};
+  export const checking = () => false;
+  export const readTextFile = () => {};
+  export const writeTextFile = () => {};
+  export const watchFolder = () => {};
+  export const setShared = () => {};`;
+const hooks = `
+const stubs = ${JSON.stringify({ herdr: `data:text/javascript,${encodeURIComponent(stub)}` })};
+export async function resolve(specifier, context, next) {
+  if (Object.hasOwn(stubs, specifier)) {
+    return { url: stubs[specifier], shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+`;
+register(`data:text/javascript,${encodeURIComponent(hooks)}`);
 const { isPreviewTab, viewerTab } = await import("../shared/tabs.js");
-tabsHooks.deregister();
 
 test("an unregistered or kept Untitled is not reused, but a real file named Untitled-N is", () => {
   tabsHost.tabs = [{ id: "t1", name: "Untitled-1" }, { id: "t2", name: "Untitled-2" }];

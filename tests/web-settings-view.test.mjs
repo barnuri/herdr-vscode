@@ -5,10 +5,14 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { WebSocket as WsClient } from "ws";
 import { connectWsHost } from "../web/client/host-ws.js";
 import { filterSettings, groupBySection } from "../shared/settings-editor-core.js";
 import { SETTINGS } from "../shared/settings-schema.js";
 import { startServer } from "../web/server/server.js";
+
+// The browser client code uses the global WebSocket; Node v20 has none, so stand in with the `ws` client.
+globalThis.WebSocket = WsClient;
 
 test("the web registry has a settings editor view", async () => {
   const source = await readFile(new URL("../web/client/views/index.js", import.meta.url), "utf8");
