@@ -72,3 +72,15 @@ test("fake hc parity seed has plain and recognized program terminals", () => {
   assert.equal(terminals[1].program.agent, true);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test("web settings carry the fixture projects the Projects view reads", async () => {
+  const { webSettings } = await sandboxModule();
+  const settings = webSettings("/fixture", {});
+  assert.deepEqual(settings.projects, {
+    globs: [],
+    excludes: [],
+    projects: [{ name: "one", path: "/fixture/one" }, { name: "two", path: "/fixture/two" }],
+    autoOpen: false,
+  });
+  assert.deepEqual(settings.pending, { root: "/fixture", auditScript: "/fixture/audit.py" });
+});
