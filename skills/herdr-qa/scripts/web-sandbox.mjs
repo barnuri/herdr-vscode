@@ -49,6 +49,12 @@ export function pendingSettings(fixtureDir, env = process.env) {
   return { pending };
 }
 
+// The web host reads the Projects view from settings.json section "projects" (host.settings.get("projects", ...)).
+export function webSettings(fixtureDir, env = process.env) {
+  const roots = ["one", "two"].map((name) => ({ name, path: path.join(fixtureDir, name) }));
+  return { ...pendingSettings(fixtureDir, env), projects: { globs: [], excludes: [], projects: roots, autoOpen: false } };
+}
+
 export function prepareParityPendingDefault(fixtureDir, home, env = process.env) {
   if (env.QA_PARITY_PENDING_DEFAULT !== "1") return null;
   const target = path.join(home, "sandbox");
@@ -78,7 +84,7 @@ function writeSandboxConfig(home) {
   const wrapper = path.join(fixture, "bin/hc");
   const fake = fileURLToPath(new URL("./fake-hc.mjs", import.meta.url));
   fs.writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o700 });
-  fs.writeFileSync(settings, `${JSON.stringify(pendingSettings(fixture), null, 2)}\n`, { mode: 0o600 });
+  fs.writeFileSync(settings, `${JSON.stringify(webSettings(fixture), null, 2)}\n`, { mode: 0o600 });
 }
 
 
