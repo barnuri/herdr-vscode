@@ -11,6 +11,9 @@ import { connectWsHost } from "../web/client/host-ws.js";
 import { TOKEN_COOKIE } from "../shared/web-rpc-core.js";
 import { startServer } from "../web/server/server.js";
 
+// The browser client code uses the global WebSocket; Node v20 has none, so stand in with the `ws` client.
+globalThis.WebSocket = WsClient;
+
 const work = mkdtempSync(path.join(tmpdir(), "herdr-vscode-web-"));
 const repo = path.join(work, "repo");
 /** @type {Awaited<ReturnType<typeof startServer>>} */
@@ -299,5 +302,26 @@ test("/term/ws attaches the address, echoes input, resizes, kills the viewer on 
     assert.equal(fake.spawned[0].term.killed, true);
   } finally {
     await unauthed.close().catch(() => {});
+  }
+});
+
+test("malformed WebSocket JSON messages are ignored and the host stays alive", async () => {
+  const WebSocketServer = (await import("ws")).WebSocketServer;
+  const wss = new WebSocketServer({ port: 0 });
+  await new Promise((resolve) => wss.once("listening", resolve));
+  const port = /** @type {import("net").AddressInfo} */ (wss.address()).port;
+  let serverSocket;
+  wss.on("connection", (socket) => {
+    serverSocket = socket;
+    socket.send(JSON.stringify({ method: "hello", params: { version: "1", capabilities: [], settings: {}, terminals: [], app: {}, shared: {} } }));
+  });
+  try {
+    const host = await connectWsHost(`ws://127.0.0.1:${port}/rpc`);
+    if (serverSocket) serverSocket.send("not valid json{{{");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.ok(host);
+    host.close();
+  } finally {
+    wss.close();
   }
 });

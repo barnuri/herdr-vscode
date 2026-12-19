@@ -144,7 +144,12 @@ export async function connectWsHost(url, hooks = {}) {
       if (generation !== socketGeneration) {
         return;
       }
-      const message = JSON.parse(String(event.data));
+      let message;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
       if (message.id === undefined || message.id === null) {
         if (message.method) {
           onPush(message.method, message.params);

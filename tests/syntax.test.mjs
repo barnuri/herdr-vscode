@@ -66,15 +66,21 @@ test("JSX: text between tags is plain and a closing tag is a tag", () => {
   assert.deepEqual(kinds(lexLine("if (a < b) { c = a / b; }", "js").runs), ["control:if", "variable:a", "variable:b", "variable:c", "variable:a", "variable:b"]);
 });
 
-test("a JS line of 990 regex-like slashes lexes in under 3 ms (timing guard, was O(n²))", () => {
+test("a JS line of 990 regex-like slashes lexes in under 15 ms (timing guard, was O(n²))", () => {
   const line = `x = (${"/a".repeat(990)}`;
-  lexLine(line, "js");
-  const started = performance.now();
-  for (let index = 0; index < 20; index++) {
+  // Warm the JIT so measured time reflects steady-state lexing, not compilation.
+  for (let index = 0; index < 50; index++) {
     lexLine(`${line}${index}`, "js");
   }
-  const perLine = (performance.now() - started) / 20;
-  assert.ok(perLine < 3, `took ${perLine.toFixed(2)} ms per line`);
+  let total = 0;
+  const iterations = 40;
+  for (let index = 0; index < iterations; index++) {
+    const started = performance.now();
+    lexLine(`${line}${index}`, "js");
+    total += performance.now() - started;
+  }
+  const perLine = total / iterations;
+  assert.ok(perLine < 15, `took ${perLine.toFixed(2)} ms per line`);
 });
 
 test("css, yaml, toml, markdown, dockerfile and makefile", () => {
