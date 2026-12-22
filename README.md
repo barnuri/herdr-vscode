@@ -411,6 +411,12 @@ refuses if the file changed on disk since you opened it. **Run checks** runs the
 `typecheck` / `lint` scripts from `package.json` when you click it. **Ports** lists listening
 programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`git grep`).
 
+## Troubleshooting
+
+- **Stale build / card copies**: If you edit files in `shared/` or `mods/`, run `node tools/build.mjs` before running tests or syncing. A stale build causes `tests/build.test.mjs` to fail.
+- **Missing CI CLI tools**: The CI / CD panel requires GitHub (`gh`) or GitLab (`glab`) CLI tools installed and authenticated. If missing or unauthenticated, pipeline discovery will fail or show no runs.
+- **Settings documentation sync**: When adding or updating user settings in `shared/settings-schema.js`, run `node tools/settings-docs.mjs` to regenerate settings tables. Tests will fail if documentation differs from the schema.
+
 ## Development
 
 `shared/` holds the code every mod uses; `tools/build.mjs` copies it into each mod folder (a Herdr mod
