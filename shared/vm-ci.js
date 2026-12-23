@@ -71,6 +71,7 @@ async function cliJson(host, command, args, cwd) {
   return JSON.parse(result.stdout || "null");
 }
 
+// createVm: the CI view model factory; wires host settings and listeners into one vm object.
 /** @param {import("./host.js").Host} host @param {{ repo: string }} options */
 export function createVm(host, { repo }) {
   const listeners = new Set();
