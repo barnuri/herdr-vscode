@@ -418,6 +418,7 @@ can only import from its own folder, and people install a mod by copying it). `*
 pure and tested under node.
 
 ```sh
+npm install    # install dependencies
 npm test       # node --test tests/
 ./sync.sh      # build, herdr-app check, install mods + themes + our installed layouts (atomic; unchanged skipped)
 node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
