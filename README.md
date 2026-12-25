@@ -411,6 +411,12 @@ refuses if the file changed on disk since you opened it. **Run checks** runs the
 `typecheck` / `lint` scripts from `package.json` when you click it. **Ports** lists listening
 programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`git grep`).
 
+## Troubleshooting
+
+- **Mod errors or a missing view** — run `herdr-app status` (errors should be `[]`). Logs: `~/Library/Logs/herdr-vscode/herdr-vscode.log` (errors also in `herdr-vscode-error.log`).
+- **A change didn't take effect** — run `./sync.sh` (builds, checks, installs; unchanged mods are skipped). Reopen the view; some settings are read when a view loads.
+- **A setting seems ignored** — confirm it in `~/.config/herdr-vscode/settings.json` (section/key in the Settings table). Exceptions: terminal font/size are in Herdr's `~/.config/herdr-app/settings.json`, and Running view state is in `~/.local/state/herdr-folders/state.json`.
+
 ## Development
 
 `shared/` holds the code every mod uses; `tools/build.mjs` copies it into each mod folder (a Herdr mod
