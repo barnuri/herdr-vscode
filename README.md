@@ -411,6 +411,12 @@ refuses if the file changed on disk since you opened it. **Run checks** runs the
 `typecheck` / `lint` scripts from `package.json` when you click it. **Ports** lists listening
 programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`git grep`).
 
+## Troubleshooting
+
+- **Check logs.** Look at `~/Library/Logs/herdr-vscode/herdr-vscode.log` and `~/Library/Logs/herdr-vscode/herdr-vscode-error.log` for errors.
+- **Verify the local install.** Run `npm test`, then `herdr-app check mods/<mod>/` for changed mods, `./sync.sh`, and confirm `herdr-app status` reports `errors: []`.
+- **Confirm settings and builds.** Make sure `~/.config/herdr-vscode/settings.json` is valid JSON with the expected keys, and run `node tools/build.mjs` after edits in `shared/` or `mods/` before `npm test`.
+
 ## Development
 
 `shared/` holds the code every mod uses; `tools/build.mjs` copies it into each mod folder (a Herdr mod
