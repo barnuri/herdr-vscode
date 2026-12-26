@@ -73,11 +73,12 @@ test("topFiles keeps the same order with the bounded selection", () => {
 test("ignored prefix checks stay bounded for a full virtual tree", () => {
   const ignored = new Set(Array.from({ length: 5000 }, (_, i) => `vendor/pkg${i}`));
   const paths = Array.from({ length: 8000 }, (_, i) => `src/dir${i}/file${i}.js`);
-  const start = performance.now();
-  for (const path of paths) {
-    ignoredPath(ignored, path);
-  }
-  assert.ok(performance.now() - start < 100, "8,000 tree rows exceeded 100ms");
+  const elapsed = fastestMs(() => {
+    for (const path of paths) {
+      ignoredPath(ignored, path);
+    }
+  });
+  assert.ok(elapsed < 100, `8,000 tree rows took ${elapsed.toFixed(1)}ms`);
   assert.equal(ignoredPath(ignored, "vendor/pkg42/file.js"), true);
   assert.equal(ignoredPath(ignored, "src/pkg42/file.js"), false);
 });

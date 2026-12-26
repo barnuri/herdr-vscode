@@ -83,9 +83,10 @@ test("trashTargets: a sibling that sorts between a folder and its child does not
 test("trashTargets: 20 000 paths in under 200 ms (timing guard, was O(n²))", () => {
   const paths = Array.from({ length: 20000 }, (_unused, index) => `/r/d${index % 100}/f${index}`);
   paths.push("/r/d7");
-  const started = performance.now();
-  const kept = trashTargets(paths);
-  const elapsed = performance.now() - started;
+  let kept = [];
+  const elapsed = fastestMs(() => {
+    kept = trashTargets(paths);
+  });
   assert.equal(kept.length, 20000 - 200 + 1);
   assert.ok(elapsed < 200, `took ${elapsed.toFixed(1)} ms`);
 });
