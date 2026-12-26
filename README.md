@@ -416,12 +416,9 @@ programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`g
 - **Check logs.** Look at `~/Library/Logs/herdr-vscode/herdr-vscode.log` and `~/Library/Logs/herdr-vscode/herdr-vscode-error.log` for errors.
 - **Verify the local install.** Run `npm test`, then `herdr-app check mods/<mod>/` for changed mods, `./sync.sh`, and confirm `herdr-app status` reports `errors: []`.
 - **Confirm settings and builds.** Make sure `~/.config/herdr-vscode/settings.json` is valid JSON with the expected keys, and run `node tools/build.mjs` after edits in `shared/` or `mods/` before `npm test`.
-
-## Development
-
-`shared/` holds the code every mod uses; `tools/build.mjs` copies it into each mod folder (a Herdr mod
-can only import from its own folder, and people install a mod by copying it). `*-core.js` files are
-pure and tested under node.
+- **Fix TypeScript errors.** Run `node tools/autofix.mjs` before committing. It applies oxlint fixes and runs lint/typecheck. Manual fixes needed for type errors: use JSDoc (`/** @type {string} */`), never use `?.` to satisfy tsc.
+- **Resolve workspace issues.** If Explorer shows stale workspace data, run `scripts/app-workspace.sh verify` and use `scripts/app-space.sh close` to reset the workspace state.
+- **Handle mod reload issues.** If mods fail to load, check `herdr-app status` for "a reload stranded script tasks" and restart the affected mod space.
 
 ```sh
 npm test       # node --test tests/
