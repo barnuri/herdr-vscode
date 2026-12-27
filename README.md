@@ -427,7 +427,7 @@ How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The d
 recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
 
 ## Running tests
-run npm ci, then npm test
+Run `npm ci`, then `npm test`.
 
 ## Credits and licences
 
