@@ -24,7 +24,7 @@ Two layouts:
 
 ### Explorer and Search
 
-Every root of your `.code-workspace` (or a folder of repos) with its file tree, git colours and a
+Every root of your `.code-workspace` (or a folder of repos) with its file tree, git colors and a
 filter across all roots. Search runs `git grep` over every repo.
 
 ![Explorer and Search](docs/media/explorer.gif)
@@ -61,11 +61,11 @@ pipeline, dispatch a workflow, download artifacts. Every action asks first.
 
 | Mod | Where | What |
 |---|---|---|
-| **herdr-vscode-workspace** | Explorer | The Explorer: every root of the workspace (vscode-icons root-folder icons, branch, status dot) with its file tree, git colours, ignored folders dimmed and a filter across all roots. Add / remove / rename / drag-reorder roots (written to the `.code-workspace` the way VS Code writes it); Open, Recent, New, Save As and Close workspace. |
+| **herdr-vscode-workspace** | Explorer | The Explorer: every root of the workspace (vscode-icons root-folder icons, branch, status dot) with its file tree, git colors, ignored folders dimmed and a filter across all roots. Add / remove / rename / drag-reorder roots (written to the `.code-workspace` the way VS Code writes it); Open, Recent, New, Save As and Close workspace. |
 | **herdr-vscode-changes** | Source Control | VS Code's Source Control: a commit box with Commit All, Commit & Push / Sync and Amend; staged / unstaged / merge changes with stage, unstage and discard per file (hover or right-click) and **per hunk** in the diff tab; pull, push, publish, sync, fetch, stash and new branch. Plus GitLens-style Commits (graph lanes, authors, branch and tag pills, incoming / outgoing), Branches (switch, delete), Remotes (check out), Stashes (apply, pop, drop), Tags, and Search & Compare. |
 | **herdr-vscode-ci** | CI panel (⌘⌥C) | GitLab pipelines (via `glab`) and GitHub Actions runs (via `gh`): runs, jobs by stage, retry, cancel, run a pipeline or dispatch a workflow, download artifacts. |
 | **herdr-vscode-graph** | centre tab | Commit Graph: branch lanes, branch and tag labels, commit details and their diffs. |
-| **herdr-vscode-files** | centre tab | File preview: syntax colours, Markdown, images, GitLens blame with an age heatmap, file and line history, and **Edit** (Herdr's code editor, ⌘S saves). Also the Timeline side-bar section. |
+| **herdr-vscode-files** | centre tab | File preview: syntax colors, Markdown, images, GitLens blame with an age heatmap, file and line history, and **Edit** (Herdr's code editor, ⌘S saves). Also the Timeline side-bar section. |
 | **herdr-vscode-tabs** | tab bar | Tabs with icons and repo context, italic preview tabs (double-click keeps one), pinned tabs, a right-click menu (Keep Open, Pin, Rename, Close Others / to the Right, Put Away), drag to reorder, all-tabs list and ⌘E switcher in recent order, a dot for unsaved edits, the package-script runner; in herdr-vscode also the breadcrumbs. |
 | **herdr-vscode-scripts** | popup | Every `package.json` script (workspace packages too), run in a new tab or beside you, with npm / pnpm / yarn / bun detected and switchable. Also the NPM Scripts side-bar section. |
 | **herdr-vscode-status** | bottom bar | Repo, branch, ↑↓ with fetch / pull / push, changes, conflicts, stashes; in herdr-vscode also `✕ errors ⚠ warnings` (opens Problems), the listening-port count (opens Ports) and the repo's last pipeline. |
@@ -427,10 +427,10 @@ node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
 How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The demo GIFs are
 recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
 
-## Credits and licences
+## Credits and licenses
 
 MIT, see [LICENSE](LICENSE). Based on [herdr-vx](https://github.com/sardar099/herdr-vx) (MIT). The
-vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is in
+vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their license is in
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
