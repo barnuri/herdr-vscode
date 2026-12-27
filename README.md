@@ -411,8 +411,16 @@ refuses if the file changed on disk since you opened it. **Run checks** runs the
 `typecheck` / `lint` scripts from `package.json` when you click it. **Ports** lists listening
 programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`git grep`).
 
-## Development
+## Troubleshooting
 
+- **Mods not loading after install** — run `./sync.sh` (it checks every mod first) and
+  `herdr-app check mods/<mod>/` for each changed mod; confirm `herdr-app status` reports errors `[]`.
+- **Settings not applying** — reopen the view, or check `~/.config/herdr-vscode/settings.json`; settings
+  are read on view load and written by `setSetting`/`setSettings`.
+- **Build seems stale** — run `node tools/build.mjs` before `npm test`; the gallery card copies under
+  `herdr-vscode/` and `herdr-vscode-running/` are regenerated from `mods/` and `shared/`.
+
+## Development
 `shared/` holds the code every mod uses; `tools/build.mjs` copies it into each mod folder (a Herdr mod
 can only import from its own folder, and people install a mod by copying it). `*-core.js` files are
 pure and tested under node.
