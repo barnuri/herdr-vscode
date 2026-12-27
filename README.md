@@ -434,3 +434,5 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
+
+- **Platform or bug report.** macOS is tested; folder listings use `sh`, so Linux should work; Windows isn't supported. For a bug, include the Herdr and herdr-vscode versions, `herdr-app status` output and the action or command that failed.
