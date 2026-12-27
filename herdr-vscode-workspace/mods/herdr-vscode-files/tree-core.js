@@ -56,6 +56,9 @@ export function clampIndent(value) {
 /** @param {unknown} value */
 export const guideMode = (value) => (GUIDE_MODES.includes(/** @type {string} */ (value)) ? /** @type {string} */ (value) : GUIDES_ALWAYS);
 
+/** @type {WeakMap<Set<string>, { prefixes: Set<string>, roots: Set<string> }>} */
+const ignoredPrefixes = new WeakMap();
+
 /** @param {Set<string>} ignored @param {string} rel */
 export function ignoredPath(ignored, rel) {
   if (!ignored.size) {
@@ -64,8 +67,25 @@ export function ignoredPath(ignored, rel) {
   if (ignored.has(rel)) {
     return true;
   }
+  let prefixes = ignoredPrefixes.get(ignored);
+  if (!prefixes) {
+    const builtPrefixes = new Set();
+    const roots = new Set();
+    for (const path of ignored) {
+      builtPrefixes.add(path);
+      const root = path.split("/", 1)[0];
+      if (root) roots.add(root);
+      for (let cut = path.indexOf("/"); cut > 0; cut = path.indexOf("/", cut + 1)) {
+        builtPrefixes.add(path.slice(0, cut));
+      }
+    }
+    prefixes = { prefixes: builtPrefixes, roots };
+    ignoredPrefixes.set(ignored, prefixes);
+  }
+  const root = rel.split("/", 1)[0];
+  if (!prefixes.roots.has(root)) return false;
   for (let i = rel.indexOf("/"); i > 0; i = rel.indexOf("/", i + 1)) {
-    if (ignored.has(rel.slice(0, i))) {
+    if (prefixes.prefixes.has(rel.slice(0, i))) {
       return true;
     }
   }

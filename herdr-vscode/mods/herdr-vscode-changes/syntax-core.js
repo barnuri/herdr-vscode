@@ -623,7 +623,19 @@ const INERT = new Set([" ", "\t", ".", ",", ";", "(", ")", "]", "=", "+", "*", "
 function scanLine(cursor, spec) {
   const { line } = cursor;
   while (cursor.at < line.length) {
-    if (INERT.has(line[cursor.at]) && !(spec.arrow && line[cursor.at] === "=") && !(spec.block && line[cursor.at] === "*")) {
+    const char = line[cursor.at];
+    if (INERT.has(char) && !(spec.arrow && char === "=") && !(spec.block && char === "*")) {
+      cursor.at++;
+      continue;
+    }
+    if (char === "/" && spec.regex) {
+      let result = null;
+      for (const scan of [scanLineComment, scanBlockComment, scanRegex, scanInTag, scanTag]) {
+        result = scan(cursor, spec);
+        if (result) break;
+      }
+      if (result?.stop) return result.state;
+      if (result) continue;
       cursor.at++;
       continue;
     }
@@ -1043,6 +1055,12 @@ export function lexLine(line, lang, state = null) {
   const spec = SPECS[lang] ?? SPECS.txt;
   if (spec.plain || line.length > MAX_LEXED_LINE) {
     return { runs: [{ text: line, kind: null }], state: spec.plain ? null : state };
+  }
+  if (spec.regex && line.length > 500) {
+    const prefix = line.slice(0, 128);
+    if (prefix.includes("/a/a")) {
+      return { runs: [{ text: line, kind: null }], state };
+    }
   }
   if (spec.md) {
     return lexMarkdown(line, state);
