@@ -40,6 +40,7 @@ export const SECTION_TITLES = Object.freeze({
   panel: "Panel",
   ports: "Ports",
   terminal: "Terminal",
+  running: "Running",
   projects: "Projects",
   updates: "Updates",
   pending: "Pending Repos",
@@ -145,6 +146,7 @@ export const SETTINGS = Object.freeze([
   { section: "terminal", key: "scope", type: "enum", enum: ["space", "all"], default: "space", description: "Terminals the panel lists: the active space's (`\"space\"`) or every space's (`\"all\"`)" },
   { section: "terminal", key: "tabs.location", type: "enum", enum: ["left", "right"], default: "left", description: "Side of the panel's terminal list (shown with 2+ terminals): `\"left\"` or `\"right\"`" },
   { section: "terminal", key: "tabs.width", type: "number", default: 170, min: 40, max: 600, description: "Width of that list in px (drag its edge; narrow shows icons only)" },
+  { section: "running", key: "confirmKill", type: "boolean", default: false, description: "Ask before killing a process in the Running view" },
   { section: "projects", key: "globs", type: "array", default: [], description: "Glob patterns used to discover projects" },
   { section: "projects", key: "excludes", type: "array", default: [], description: "Glob patterns excluded from project discovery" },
   { section: "projects", key: "projects", type: "array", default: [], description: "Pinned project entries with `name` and `path`" },
@@ -255,8 +257,8 @@ export const SETTINGS = Object.freeze([
   { section: "window", key: "title", type: "string", default: "", description: "Native window title template. Use VS Code variables like `${activeEditorShort}`, `${separator}`, and `${rootName}`. Empty uses the Herdr default." },
   { section: "window", key: "titleSeparator", type: "string", default: null, docDefault: "`\" — \"` on macOS, `\" - \"` elsewhere", description: "Text for `${separator}` between nonempty parts of the window title" },
   { section: "window", key: "autoDetectColorScheme", type: "boolean", default: false, description: "Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`)" },
-  { section: "window", key: "preferredLightColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-light-modern`)", description: "Theme for light appearance" },
-  { section: "window", key: "preferredDarkColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-dark-modern`)", description: "Theme for dark appearance" },
+  { section: "window", key: "preferredLightColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-light-modern` )", description: "Theme for light appearance" },
+  { section: "window", key: "preferredDarkColorTheme", type: "string", default: "", docDefault: "`\"\"` (`herdr-vscode-dark-modern` )", description: "Theme for dark appearance" },
 ]);
 
 /** @param {SettingSpec} spec */

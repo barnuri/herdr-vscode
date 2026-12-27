@@ -1,6 +1,7 @@
 // Shares ~/.local/state/herdr-folders/state.json with herdr-folders, so a setting changed in one
 // shows in the other. Only keys of the right type are read; every other key is kept on write.
 import { home, readTextFile, writeTextFile } from "herdr";
+import { getSetting } from "./settings.js";
 import { pickPrefs, DEFAULT_PREFS } from "./running-web-core.js";
 import { logError } from "./log.js";
 
@@ -14,7 +15,10 @@ const statePath = () => `${home()}/${STATE_FILE}`;
 export async function loadPrefs() {
   try {
     const text = await readTextFile(statePath());
-    return pickPrefs(text ? JSON.parse(text) : null);
+    const prefs = pickPrefs(text ? JSON.parse(text) : null);
+    // Use setting from settings.json if available
+    const confirmKill = getSetting("running", "confirmKill", prefs.confirmKill);
+    return { ...prefs, confirmKill };
   } catch {
     return { ...DEFAULT_PREFS };
   }
