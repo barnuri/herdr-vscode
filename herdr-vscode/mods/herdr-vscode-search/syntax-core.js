@@ -672,17 +672,6 @@ function scanKey(cursor, spec) {
 function lexCode(line, spec, state) {
   const cursor = createCursor(line);
   if (state?.kind && !resumeState(cursor, spec, state)) {
-  // Fast path for repetitive slash patterns (common in regex)
-  if (line.length > 100 && spec.regex && line.startsWith("/")) {
-    let slashCount = 0;
-    for (let i = 0; i < line.length && line[i] === "/"; i++) {
-      slashCount++;
-    }
-    if (slashCount > 20) {
-      cursor.push(slashCount, "punct");
-      cursor.at = slashCount;
-    }
-  }
     return { runs: cursor.finish(), state };
   }
   if (spec.tables) {
