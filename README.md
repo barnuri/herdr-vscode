@@ -434,3 +434,36 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
+
+## Development Setup
+
+### Prerequisites
+- Node.js 20.x or later
+- npm (comes with Node.js)
+
+### Installation
+```bash
+# Install dependencies
+npm install
+
+# Run tests
+npm test
+
+# Run linting
+npm run lint
+
+# Run type checking (requires full Herdr development environment)
+npm run typecheck
+```
+
+### Development Workflow
+1. Make changes to the source code in `shared/` or individual mod folders
+2. Run `npm test` to ensure all tests pass
+3. Run `npm run lint` to check code quality
+4. Commit your changes
+
+### Troubleshooting
+- If tests fail due to missing dependencies, run `npm install`
+- If linting shows errors, fix them or run `npm run lint -- --fix` for automatic fixes
+- Type checking errors are expected without the full Herdr development environment
+
