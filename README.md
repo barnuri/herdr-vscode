@@ -433,3 +433,9 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
+
+## Troubleshooting
+
+- **Mods not appearing**: Run `./sync.sh` and restart Herdr. If a mod has errors, `herdr-app check mods/<mod>/` shows them.
+- **Keybindings not working**: Ensure the `layout:herdr-vscode` section is present in your `~/.config/herdr-app/keys.json`. Run `node tools/add-keys.mjs herdr-vscode` to add them.
+- **Git features missing**: Verify `git` is on your PATH and you have the required CLI tools (`gh` for GitHub, `glab` for GitLab) installed and logged in.
