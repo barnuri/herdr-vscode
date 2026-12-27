@@ -67,7 +67,6 @@ pipeline, dispatch a workflow, download artifacts. Every action asks first.
 | **herdr-vscode-graph** | centre tab | Commit Graph: branch lanes, branch and tag labels, commit details and their diffs. |
 | **herdr-vscode-files** | centre tab | File preview: syntax colours, Markdown, images, GitLens blame with an age heatmap, file and line history, and **Edit** (Herdr's code editor, ⌘S saves). Also the Timeline side-bar section. |
 | **herdr-vscode-tabs** | tab bar | Tabs with icons and repo context, italic preview tabs (double-click keeps one), pinned tabs, a right-click menu (Keep Open, Pin, Rename, Close Others / to the Right, Put Away), drag to reorder, all-tabs list and ⌘E switcher in recent order, a dot for unsaved edits, the package-script runner; in herdr-vscode also the breadcrumbs. |
-| **herdr-vscode-scripts** | popup | Every `package.json` script (workspace packages too), run in a new tab or beside you, with npm / pnpm / yarn / bun detected and switchable. Also the NPM Scripts side-bar section. |
 | **herdr-vscode-status** | bottom bar | Repo, branch, ↑↓ with fetch / pull / push, changes, conflicts, stashes; in herdr-vscode also `✕ errors ⚠ warnings` (opens Problems), the listening-port count (opens Ports) and the repo's last pipeline. |
 | **herdr-vscode-search** | side bar (herdr-vscode) | Search across every repo of the workspace (`git grep`): Match Case, Whole Word, Regex, files to include; a match opens the file at its line. |
 | **herdr-vscode-panel** | bottom panel (herdr-vscode) | Problems (conflicts, failing pipelines, branches behind, and **Run checks**: the repo's typecheck / lint scripts as file:line rows), Terminal (shells that never become tabs), Ports (listening programs: open, or stop after asking). |
@@ -228,14 +227,14 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `ci.filter` | `"all"` | CI / CD: run filter |
 | `ci.mine` | `true` | CI / CD: only the current branch's runs |
 | `ci.onlyMe` | `false` | CI / CD: only runs started by the signed-in GitHub or GitLab account |
-| `panel.view` | `"terminal"` | Bottom panel tab: `"problems"`, `"terminal"`, `"ports"` or `"output"` |
-| `panel.outputChannel` | `"git"` | Output tab channel: `"git"`, `"all"` or `"web"` |
+| `panel.view` | `"terminal"` | Bottom panel tab: `"problems"`, `"terminal"`, `"ports" or `"output"` |
+| `panel.outputChannel` | `"git"` | Output tab channel: `"git"`, `"all" or `"web"` |
 | `panel.visible` | `true` | Bottom panel shown (⌘J / ⌃` toggle it) |
 | `panel.height` | `260` | Bottom panel height in px (drag its top edge) |
 | `panel.position` | `"bottom"` | Last View: Move Panel Left / Right / To Bottom choice (`"bottom"`, `"left"`, `"right"`) |
 | `terminal.inPanel` | `true` | Terminals live in the bottom panel: terminal tabs are hidden from the editor tab bar, and the panel lists and shows every terminal (`false`: only the panel's own shells, terminal tabs in the tab bar) |
 | `terminal.scope` | `"space"` | Terminals the panel lists: the active space's (`"space"`) or every space's (`"all"`) |
-| `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left"` or `"right"` |
+| `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left" or `"right"` |
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
 | `projects.globs` | `[]` | Glob patterns used to discover projects |
 | `projects.excludes` | `[]` | Glob patterns excluded from project discovery |
@@ -385,7 +384,7 @@ Any mod can add its own activity-bar view with a `herdr-vscode-extension.json` f
 
 Update: `git pull && ./sync.sh` (unchanged mods aren't touched; Herdr reloads the rest). Remove:
 switch to another layout, then delete `layouts/herdr-vscode.json` and `.svg`, the `mods/herdr-vscode-*` folders,
-`themes/one-monokai.json` and the `layout:herdr-vscode` section of `keys.json` in `~/.config/herdr-app/`.
+`themes/one-monokai.json` and the `layout:herdr-vscode` section of `keys.json` in `~/.config/herdr-app`.
 
 ## Needs
 
@@ -413,9 +412,9 @@ programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`g
 
 ## Troubleshooting
 
-- **Mod errors or a missing view** — run `herdr-app status` (errors should be `[]`). Logs: `~/Library/Logs/herdr-vscode/herdr-vscode.log` (errors also in `herdr-vscode-error.log`).
-- **A change didn't take effect** — run `./sync.sh` (builds, checks, installs; unchanged mods are skipped). Reopen the view; some settings are read when a view loads.
-- **A setting seems ignored** — confirm it in `~/.config/herdr-vscode/settings.json` (section/key in the Settings table). Exceptions: terminal font/size are in Herdr's `~/.config/herdr-app/settings.json`, and Running view state is in `~/.local/state/herdr-folders/state.json`.
+- **Installation issues** — ensure Node 18+ is installed and `herdr-app` command is available. Run `./sync.sh` to install all mods and layouts, then check `herdr-app status` for errors.
+- **Mod not loading** — check logs at `~/Library/Logs/herdr-vscode/herdr-vscode.log` and run `herdr-app status` to see specific error messages.
+- **Settings not applying** — verify settings in `~/.config/herdr-vscode/settings.json` and restart Herdr after making changes.
 
 ## Development
 
