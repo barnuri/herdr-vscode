@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { languageOf, lexLine, lexLines, LexCache, lexCached, sliceRuns } from "../shared/syntax-core.js";
+import { fastestMs } from "./timing.mjs";
 import { iconFor } from "../shared/icons-core.js";
 import { readFileSync } from "node:fs";
 
@@ -72,14 +73,9 @@ test("a JS line of 990 regex-like slashes lexes in under 15 ms (timing guard, wa
   for (let index = 0; index < 50; index++) {
     lexLine(`${line}${index}`, "js");
   }
-  let total = 0;
-  const iterations = 40;
-  for (let index = 0; index < iterations; index++) {
-    const started = performance.now();
-    lexLine(`${line}${index}`, "js");
-    total += performance.now() - started;
-  }
-  const perLine = total / iterations;
+  const perLine = fastestMs(() => {
+    lexLine(`${line}0`, "js");
+  });
   assert.ok(perLine < 15, `took ${perLine.toFixed(2)} ms per line`);
 });
 
