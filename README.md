@@ -237,6 +237,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `terminal.scope` | `"space"` | Terminals the panel lists: the active space's (`"space"`) or every space's (`"all"`) |
 | `terminal.tabs.location` | `"left"` | Side of the panel's terminal list (shown with 2+ terminals): `"left"` or `"right"` |
 | `terminal.tabs.width` | `170` | Width of that list in px (drag its edge; narrow shows icons only) |
+| `running.confirmKill` | `false` | Ask before killing a process in the Running view |
 | `projects.globs` | `[]` | Glob patterns used to discover projects |
 | `projects.excludes` | `[]` | Glob patterns excluded from project discovery |
 | `projects.projects` | `[]` | Pinned project entries with `name` and `path` |
@@ -347,8 +348,8 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `window.title` | `""` | Native window title template. Use VS Code variables like `${activeEditorShort}`, `${separator}`, and `${rootName}`. Empty uses the Herdr default. |
 | `window.titleSeparator` | `" — "` on macOS, `" - "` elsewhere | Text for `${separator}` between nonempty parts of the window title |
 | `window.autoDetectColorScheme` | `false` | Switch theme when the macOS appearance changes (polls `defaults read -g AppleInterfaceStyle`) |
-| `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern`) | Theme for light appearance |
-| `window.preferredDarkColorTheme` | `""` (`herdr-vscode-dark-modern`) | Theme for dark appearance |
+| `window.preferredLightColorTheme` | `""` (`herdr-vscode-light-modern` ) | Theme for light appearance |
+| `window.preferredDarkColorTheme` | `""` (`herdr-vscode-dark-modern` ) | Theme for dark appearance |
 <!-- settings-docs:end -->
 
 - **Auto save**: on by default (after a short delay), like VS Code. Turn it off or on from the tab
