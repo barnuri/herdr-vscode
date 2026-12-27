@@ -427,7 +427,7 @@ node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
 How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The demo GIFs are
 recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
 
-## Credits and licences
+## Credits and licenses
 
 MIT, see [LICENSE](LICENSE). Based on [herdr-vx](https://github.com/sardar099/herdr-vx) (MIT). The
 vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is in
