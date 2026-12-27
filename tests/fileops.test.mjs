@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyName, pastePlan, lineAnchor, fileWebUrl, remoteLinkItems, autoSaveDue, autoSaveMode, windowDeactivated, trashTargets, selectClick, dropPlan, undoDropSteps, renameSteps } from "../shared/fileops-core.js";
 import { filePreviewKind, isCurrentPreview, previewEditability, previewTextResult } from "../shared/fileops-core.js";
+import { fastestMs } from "./timing.mjs";
 
 test("latest preview rejects a late completion, even after reopening the same resource", async () => {
   const first = { rel: "index.html" };

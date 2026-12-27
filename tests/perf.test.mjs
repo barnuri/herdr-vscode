@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { isGitStatePath, snapshotKey, isFreshSnapshot, pruneEntries, capEntries, ciListDue, topK } from "../shared/perf-core.js";
 import { prepareFiles, scoreSlice, queryWords, topFiles } from "../shared/quickopen-core.js";
 import { ignoredPath } from "../shared/tree-core.js";
+import { fastestMs } from "./timing.mjs";
 
 const GITDIR = "/r/.git";
 
