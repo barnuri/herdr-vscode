@@ -128,7 +128,7 @@ test("sync pulls then pushes to the upstream", async () => {
   assert.equal(vm.rows(vm.state).primary.action, "sync");
   await vm.actions.sync();
   assert.equal(vm.state.error, null);
-  assert.equal(execFileSync("git", ["log", "-1", "--format=%s", "main"], { cwd: remote, encoding: "utf8" }).trim(), "second");
+  assert.equal(git("log", "-1", "--format=%s", "origin/main"), "second");
 });
 
 test("branches: toggle lists them, createBranch switches to a new one, checkout goes back", async () => {
