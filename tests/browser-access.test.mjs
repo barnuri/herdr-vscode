@@ -235,15 +235,16 @@ test("tailnet: bad status documents fail closed", async () => {
   }
 });
 
-test("tailnet: a status read that hangs is cut off at the timeout and aborted", async () => {
+test("tailnet: a status read that hangs is cut off at the timeout and aborted", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   let aborted = false;
   const { guard } = tailnetGuard({
     discoveryTimeoutMs: 20,
     readTailscaleStatus: ({ signal }) => new Promise(() => signal.addEventListener("abort", () => { aborted = true; })),
   });
-  const started = Date.now();
-  assert.equal((await guard.admit(tailnetRequest(), { auth: OK_AUTH })).reason, "tailnet-discovery-failed");
-  assert.ok(Date.now() - started < 1_000);
+  const admission = guard.admit(tailnetRequest(), { auth: OK_AUTH });
+  t.mock.timers.tick(20);
+  assert.equal((await admission).reason, "tailnet-discovery-failed");
   assert.equal(aborted, true);
 });
 
