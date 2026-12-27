@@ -67,6 +67,9 @@ function scanPathLinks(source) {
   /** @type {PathLink[]} */
   const out = [];
   const scanned = source.slice(0, MAX_LINK_LINE);
+  if (!scanned.includes("/") && !scanned.includes(".")) {
+    return out;
+  }
   for (const [start, matchEnd] of pathMatches(scanned)) {
     if (matchEnd === scanned.length && scanned.length < source.length) {
       break;

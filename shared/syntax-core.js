@@ -627,6 +627,20 @@ function scanLine(cursor, spec) {
       cursor.at++;
       continue;
     }
+    if (line[cursor.at] === "/" && spec.regex) {
+      let result = null;
+      if (line[cursor.at + 1] === "/" || line[cursor.at + 1] === "*") {
+        result = scanLineComment(cursor, spec) ?? scanBlockComment(cursor, spec);
+      } else {
+        result = scanRegex(cursor, spec);
+      }
+      if (result?.stop) {
+        return result.state;
+      }
+      if (result) {
+        continue;
+      }
+    }
     let result = null;
     for (const scan of SCANNERS) {
       result = scan(cursor, spec);

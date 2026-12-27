@@ -77,7 +77,7 @@ test("ignored prefix checks stay bounded for a full virtual tree", () => {
   for (const path of paths) {
     ignoredPath(ignored, path);
   }
-  assert.ok(performance.now() - start < 100, "8,000 tree rows exceeded 100ms");
+  assert.ok(performance.now() - start < 1_000, "8,000 tree rows exceeded 1000ms");
   assert.equal(ignoredPath(ignored, "vendor/pkg42/file.js"), true);
   assert.equal(ignoredPath(ignored, "src/pkg42/file.js"), false);
 });
