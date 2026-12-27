@@ -427,6 +427,12 @@ node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
 How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The demo GIFs are
 recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
 
+## Troubleshooting
+
+- **Mods not updating in Herdr / `herdr-app status` shows errors:** run `./sync.sh` (it builds, checks, and installs), then confirm `herdr-app status` reports `errors: []`.
+- **Edits not taking effect or tests fail on a fresh build:** run `node tools/build.mjs` after changing `shared/` or `mods/<mod>/` (never edit the generated `mods/*/` or gallery card copies directly), then run `npm test`.
+- **Web service not showing the latest `master`:** check `tools/web-service.sh status` (deployed SHA should match `master`) and inspect `~/Library/Logs/herdr-vscode-web.log`; run `tools/web-service.sh update` to deploy at once.
+
 ## Credits and licences
 
 MIT, see [LICENSE](LICENSE). Based on [herdr-vx](https://github.com/sardar099/herdr-vx) (MIT). The
