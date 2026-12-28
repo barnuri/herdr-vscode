@@ -12,7 +12,14 @@ import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { WebSocket } from "ws";
+let WebSocket;
+try {
+  ({ WebSocket } = await import("ws"));
+} catch {
+  const { createRequire } = await import("node:module");
+  const req = createRequire(import.meta.url);
+  ({ WebSocket } = req("/usr/local/lib/node_modules/ws"));
+}
 
 const IDLE_MS = 10 * 60 * 1000;
 const START_MS = 15000;
