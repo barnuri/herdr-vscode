@@ -14,8 +14,8 @@
   "license": "MIT",
   "description": "VS Code-style workspace mods for the Herdr desktop app, based on herdr-vx",
   "devDependencies": {
-    "oxlint": "^1.95.0",
-    "typescript": "^7.0.2"
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "node-pty": "^1.1.0",
