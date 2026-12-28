@@ -264,4 +264,3 @@ export const settingId = (spec) => `${spec.section}.${spec.key}`;
 
 /** @param {string} id */
 export const findSetting = (id) => SETTINGS.find((spec) => settingId(spec) === id) ?? null;
-  { section: "editor", key: "cursorBlinkRate", type: "number", default: 530, min: 0, max: 2000, description: "Cursor blink rate in milliseconds (0 to disable blinking)" },
