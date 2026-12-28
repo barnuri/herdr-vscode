@@ -48,6 +48,14 @@ test("HTTP without the token gets 401", async () => {
   assert.equal(wrong.status, 401);
 });
 
+test("a malformed Cookie header gets 401 without crashing the server", async () => {
+  const response = await fetch(`${server.origin}/`, { headers: { cookie: "x=%E0%A4%A" } });
+  assert.equal(response.status, 401);
+  // A percent-escape bug used to throw out of the async handler; the next valid request proves the process lived.
+  const alive = await fetch(`${server.origin}/`, { headers: { authorization: `Bearer ${server.token}` } });
+  assert.equal(alive.status, 200);
+});
+
 test("the token in the URL sets the cookie and redirects; the cookie then serves files", async () => {
   const first = await fetch(server.url, { redirect: "manual" });
   assert.equal(first.status, 303);
