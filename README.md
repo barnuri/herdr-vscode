@@ -414,8 +414,22 @@ programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`g
 ## Troubleshooting
 
 - **Check logs.** Look at `~/Library/Logs/herdr-vscode/herdr-vscode.log` and `~/Library/Logs/herdr-vscode/herdr-vscode-error.log` for errors.
-- **Verify install.** Run `npm test`, then `herdr-app check mods/<mod>/` for changed mods, `./sync.sh`, and confirm `herdr-app status` reports `errors: []`.
-- **Reset workspace.** If Explorer shows stale data, run `scripts/app-workspace.sh verify` and use `scripts/app-space.sh close` to reset.## Credits and licences
+- **Verify the local install.** Run `npm test`, then `herdr-app check mods/<mod>/` for changed mods, `./sync.sh`, and confirm `herdr-app status` reports `errors: []`.
+- **Confirm settings and builds.** Make sure `~/.config/herdr-vscode/settings.json` is valid JSON with the expected keys, and run `node tools/build.mjs` after edits in `shared/` or `mods/` before `npm test`.
+- **Fix TypeScript errors.** Run `node tools/autofix.mjs` before committing. It applies oxlint fixes and runs lint/typecheck. Manual fixes needed for type errors: use JSDoc (`/** @type {string} */`), never use `?.` to satisfy tsc.
+- **Resolve workspace issues.** If Explorer shows stale workspace data, run `scripts/app-workspace.sh verify` and use `scripts/app-space.sh close` to reset the workspace state.
+- **Handle mod reload issues.** If mods fail to load, check `herdr-app status` for "a reload stranded script tasks" and restart the affected mod space.
+
+```sh
+npm test       # node --test tests/
+./sync.sh      # build, herdr-app check, install mods + themes + our installed layouts (atomic; unchanged skipped)
+node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
+```
+
+How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The demo GIFs are
+recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
+
+## Credits and licences
 
 MIT, see [LICENSE](LICENSE). Based on [herdr-vx](https://github.com/sardar099/herdr-vx) (MIT). The
 vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is in
