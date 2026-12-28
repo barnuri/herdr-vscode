@@ -439,8 +439,3 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
-
-## Troubleshooting
-- **Stale build**: Run `node tools/build.mjs` after editing `shared/` to avoid test failures.
-- **Missing CI tools**: Install `gh` or `glab` and authenticate; otherwise CI panel shows no runs.
-- **Settings sync**: After changing `shared/settings-schema.js`, run `node tools/settings-docs.mjs` to regenerate docs; mismatched docs cause test failures.
