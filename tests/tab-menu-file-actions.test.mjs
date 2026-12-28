@@ -18,3 +18,11 @@ test("Copy Path writes the absolute file path to the clipboard", () => {
   assert.ok(popups.includes("cx.write_to_clipboard(item.copy)"), "clickMenuItem copies item.copy");
   assert.ok(popups.includes("`${described.value.root}/${described.value.rel ?? described.value.path}`"), "path is root plus relative file");
 });
+
+test("Copy Path and Reveal in Finder are omitted when no filePath", () => {
+  const popups = read("mods/herdr-vscode-tabs/popups.js");
+  const hasCopyPath = popups.includes('id: "copyPath"');
+  const hasReveal = popups.includes('id: "reveal"');
+  assert.ok(!hasCopyPath, "Copy Path menu item should not be added when no filePath");
+  assert.ok(!hasReveal, "Reveal in Finder menu item should not be added when no filePath");
+});

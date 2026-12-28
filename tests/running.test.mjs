@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, resolveAttachRow, withOriginalTitles, attachTargetOf, liveTerminalAddresses, folderInSpace } from "../shared/running-web-core.js";
+import { groupRunning, rollupStatus, sortFolders, planClose, buildTree, displayTitle, isOrchPane, filterRunningPanes, mergeRunningPanes, findShownPane, resolveAttachRow, withOriginalTitles, attachTargetOf, parseActivity, liveTerminalAddresses, folderInSpace } from "../shared/running-web-core.js";
 import { pruneEntries } from "../shared/perf-core.js";
 import { pickPrefs, DEFAULT_PREFS } from "../shared/running-web-core.js";
 
