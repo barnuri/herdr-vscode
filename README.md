@@ -64,8 +64,8 @@ pipeline, dispatch a workflow, download artifacts. Every action asks first.
 | **herdr-vscode-workspace** | Explorer | The Explorer: every root of the workspace (vscode-icons root-folder icons, branch, status dot) with its file tree, git colours, ignored folders dimmed and a filter across all roots. Add / remove / rename / drag-reorder roots (written to the `.code-workspace` the way VS Code writes it); Open, Recent, New, Save As and Close workspace. |
 | **herdr-vscode-changes** | Source Control | VS Code's Source Control: a commit box with Commit All, Commit & Push / Sync and Amend; staged / unstaged / merge changes with stage, unstage and discard per file (hover or right-click) and **per hunk** in the diff tab; pull, push, publish, sync, fetch, stash and new branch. Plus GitLens-style Commits (graph lanes, authors, branch and tag pills, incoming / outgoing), Branches (switch, delete), Remotes (check out), Stashes (apply, pop, drop), Tags, and Search & Compare. |
 | **herdr-vscode-ci** | CI panel (⌘⌥C) | GitLab pipelines (via `glab`) and GitHub Actions runs (via `gh`): runs, jobs by stage, retry, cancel, run a pipeline or dispatch a workflow, download artifacts. |
-| **herdr-vscode-graph** | centre tab | Commit Graph: branch lanes, branch and tag labels, commit details and their diffs. |
-| **herdr-vscode-files** | centre tab | File preview: syntax colours, Markdown, images, GitLens blame with an age heatmap, file and line history, and **Edit** (Herdr's code editor, ⌘S saves). Also the Timeline side-bar section. |
+| **herdr-vscode-graph** | center tab | Commit Graph: branch lanes, branch and tag labels, commit details and their diffs. |
+| **herdr-vscode-files** | center tab | File preview: syntax colours, Markdown, images, GitLens blame with an age heatmap, file and line history, and **Edit** (Herdr's code editor, ⌘S saves). Also the Timeline side-bar section. |
 | **herdr-vscode-tabs** | tab bar | Tabs with icons and repo context, italic preview tabs (double-click keeps one), pinned tabs, a right-click menu (Keep Open, Pin, Rename, Close Others / to the Right, Put Away), drag to reorder, all-tabs list and ⌘E switcher in recent order, a dot for unsaved edits, the package-script runner; in herdr-vscode also the breadcrumbs. |
 | **herdr-vscode-scripts** | popup | Every `package.json` script (workspace packages too), run in a new tab or beside you, with npm / pnpm / yarn / bun detected and switchable. Also the NPM Scripts side-bar section. |
 | **herdr-vscode-status** | bottom bar | Repo, branch, ↑↓ with fetch / pull / push, changes, conflicts, stashes; in herdr-vscode also `✕ errors ⚠ warnings` (opens Problems), the listening-port count (opens Ports) and the repo's last pipeline. |
@@ -400,7 +400,7 @@ switch to another layout, then delete `layouts/herdr-vscode.json` and `.svg`, th
 Reads use `git --no-optional-locks -c core.fsmonitor=false`, so nothing writes under `.git` behind
 your back. Programs get argument lists, never shell strings built from file names or API data.
 Anything that changes a repo or CI asks first and shows the commands it will run: push, pull,
-sync, publish, fetch, retry, cancel, run pipeline, dispatch, switch or delete branch (`branch -d`,
+sync, publish, fetch, retry, cancel, run pipeline, dispatch a workflow, switch or delete branch (`branch -d`,
 which refuses unmerged work), apply / pop / drop stash, and **discard**. Discard puts edited files
 back to their last staged or committed copy and moves new files to the macOS Trash (staged changes
 stay). Stage and unstage (also per hunk) touch only the index; commit is a button; new branch and
