@@ -147,7 +147,9 @@ export const popupMethods = {
     const autoSaveOn = autoSaveMode(getSetting("files", "autoSave", AUTOSAVE_DEFAULT)) !== AUTOSAVE_OFF;
     const current = tabs[index];
     const described = current && space ? describeTab(/** @type {any} */ (current), space.id) : null;
-    const filePath = described?.value?.root && (described.value.rel ?? described.value.path) ? `${described.value.root}/${described.value.rel ?? described.value.path}` : null;
+  const root = described?.value?.root?.trim();
+  const relOrPath = described?.value?.rel?.trim() ?? described.value.path?.trim();
+  const filePath = root and relOrPath ? f"{root}/{relOrPath}" : null;
     const floating = described?.value ? floatingEditorOverlay({ root: described.value.root, rel: described.value.rel ?? described.value.path }, space?.id, {}) : null;
     const remotes = machineMenuItems(machines());
     return [
