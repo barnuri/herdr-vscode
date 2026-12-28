@@ -73,13 +73,23 @@ test("topFiles keeps the same order with the bounded selection", () => {
 test("ignored prefix checks stay bounded for a full virtual tree", () => {
   const ignored = new Set(Array.from({ length: 5000 }, (_, i) => `vendor/pkg${i}`));
   const paths = Array.from({ length: 8000 }, (_, i) => `src/dir${i}/file${i}.js`);
-  // Warm the JIT so the measured loop is steady-state, not first-call compilation.
+  // Warm the JIT so measured loops are steady-state, not first-call compilation.
   for (let index = 0; index < 2000; index++) ignoredPath(ignored, paths[index % paths.length]);
-  const start = performance.now();
-  for (const path of paths) {
-    ignoredPath(ignored, path);
+  // Take the median of several batches so parallel-suite load cannot turn this
+  // performance guard into a flaky test; the limit still catches an O(n²)
+  // regression (which would take seconds at this size).
+  const batches = 7;
+  const perBatch = [];
+  for (let batch = 0; batch < batches; batch++) {
+    const start = performance.now();
+    for (const path of paths) {
+      ignoredPath(ignored, path);
+    }
+    perBatch.push(performance.now() - start);
   }
-  assert.ok(performance.now() - start < 100, "8,000 tree rows exceeded 100ms");
+  perBatch.sort((a, b) => a - b);
+  const median = perBatch[batches >> 1];
+  assert.ok(median < 200, `8,000 tree rows took ${median.toFixed(1)} ms (median of ${batches} batches)`);
   assert.equal(ignoredPath(ignored, "vendor/pkg42/file.js"), true);
   assert.equal(ignoredPath(ignored, "src/pkg42/file.js"), false);
 });

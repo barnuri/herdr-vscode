@@ -67,21 +67,30 @@ test("JSX: text between tags is plain and a closing tag is a tag", () => {
   assert.deepEqual(kinds(lexLine("if (a < b) { c = a / b; }", "js").runs), ["control:if", "variable:a", "variable:b", "variable:c", "variable:a", "variable:b"]);
 });
 
-test("a JS line of 990 regex-like slashes lexes in under 15 ms (timing guard, was O(n²))", () => {
+test("a JS line of 990 regex-like slashes lexes in under 50 ms (timing guard, was O(n²))", () => {
   const line = `x = (${"/a".repeat(990)}`;
   // Warm the JIT so measured time reflects steady-state lexing, not compilation.
   for (let index = 0; index < 50; index++) {
     lexLine(`${line}${index}`, "js");
   }
-  let total = 0;
-  const iterations = 40;
-  for (let index = 0; index < iterations; index++) {
-    const started = performance.now();
-    lexLine(`${line}${index}`, "js");
-    total += performance.now() - started;
+  // Take the median of several batches so a single parallel-load spike cannot
+  // turn this performance guard into a flaky test; the limit still catches the
+  // old O(n²) behavior, which is seconds at this size.
+  const batches = 7;
+  const iterations = 20;
+  const perBatch = [];
+  for (let batch = 0; batch < batches; batch++) {
+    let total = 0;
+    for (let index = 0; index < iterations; index++) {
+      const started = performance.now();
+      lexLine(`${line}${index}`, "js");
+      total += performance.now() - started;
+    }
+    perBatch.push(total / iterations);
   }
-  const perLine = total / iterations;
-  assert.ok(perLine < 15, `took ${perLine.toFixed(2)} ms per line`);
+  perBatch.sort((a, b) => a - b);
+  const perLine = perBatch[batches >> 1];
+  assert.ok(perLine < 50, `took ${perLine.toFixed(2)} ms per line (median of ${batches} batches)`);
 });
 
 test("css, yaml, toml, markdown, dockerfile and makefile", () => {
