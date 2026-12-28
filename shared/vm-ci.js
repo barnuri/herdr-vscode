@@ -4,6 +4,7 @@ import { parseRemote, providerOf } from "./git-core.js";
 const FILTERS = [["all", "All"], ["running", "Running"], ["failure", "Failed"], ["success", "Passed"]];
 const CLI_TIMEOUT_MS = 30000;
 
+// matchesCiFilter: whether a CI run matches the selected status filter.
 export function matchesCiFilter(run, filter) {
   if (filter === "all") return true;
   if (filter === "failure") return ["failure", "warning"].includes(run.kind);
