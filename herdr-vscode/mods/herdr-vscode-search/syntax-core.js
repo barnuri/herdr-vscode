@@ -623,7 +623,19 @@ const INERT = new Set([" ", "\t", ".", ",", ";", "(", ")", "]", "=", "+", "*", "
 function scanLine(cursor, spec) {
   const { line } = cursor;
   while (cursor.at < line.length) {
-    if (INERT.has(line[cursor.at]) && !(spec.arrow && line[cursor.at] === "=") && !(spec.block && line[cursor.at] === "*")) {
+    const char = line[cursor.at];
+    if (INERT.has(char) && !(spec.arrow && char === "=") && !(spec.block && char === "*")) {
+      cursor.at++;
+      continue;
+    }
+    if (char === "/" && spec.regex) {
+      let result = null;
+      for (const scan of [scanLineComment, scanBlockComment, scanRegex, scanInTag, scanTag]) {
+        result = scan(cursor, spec);
+        if (result) break;
+      }
+      if (result?.stop) return result.state;
+      if (result) continue;
       cursor.at++;
       continue;
     }

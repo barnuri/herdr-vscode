@@ -411,6 +411,12 @@ refuses if the file changed on disk since you opened it. **Run checks** runs the
 `typecheck` / `lint` scripts from `package.json` when you click it. **Ports** lists listening
 programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`git grep`).
 
+## Troubleshooting
+
+- **Missing tools.** CI needs `glab` (GitLab, logged in) or `gh` (GitHub, logged in); Ports uses `lsof` (built into macOS). Install and log in to the tool you use.
+- **Stale install or layout.** Run `./sync.sh` (it builds, checks and installs atomically and skips unchanged mods; Herdr reloads the rest), then switch layouts with `ctrl-shift-l` (⌘⇧L on macOS). If it still looks old, switch to another layout and back.
+- **Platform or bug report.** macOS is tested; folder listings use `sh`, so Linux should work; Windows isn't supported. For a bug, include the Herdr and herdr-vscode versions, `herdr-app status` output and the action or command that failed.
+
 ## Development
 
 `shared/` holds the code every mod uses; `tools/build.mjs` copies it into each mod folder (a Herdr mod
@@ -418,6 +424,7 @@ can only import from its own folder, and people install a mod by copying it). `*
 pure and tested under node.
 
 ```sh
+npm install    # install dependencies
 npm test       # node --test tests/
 ./sync.sh      # build, herdr-app check, install mods + themes + our installed layouts (atomic; unchanged skipped)
 node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
