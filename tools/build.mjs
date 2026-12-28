@@ -71,7 +71,7 @@ console.log(`build: ${copies} shared copies in ${modNames.length} mods (${change
 
 // RECIPE.md and preview.png in each card folder are written by hand; everything else is copied.
 function copyDir(from, to) {
-  fs.rmSync(to, { recursive: true, force: true });
+  if (fs.existsSync(to)) { fs.rmSync(to, { recursive: true, force: true }); }
   fs.cpSync(from, to, { recursive: true, filter: (file) => !COPY_EXCLUDE.test(file) });
 }
 
