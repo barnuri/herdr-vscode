@@ -85,6 +85,7 @@ test("findPathLinks: long lines stay fast and keep paths before the scan limit",
     assert.ok(performance.now() - started < 50, `${line.length} chars took too long`);
   }
   assert.deepEqual(found(`see src/a.ts:3 ${"x".repeat(50_000)}`), [["src/a.ts", 3, null]]);
+  assert.deepEqual(found(`${" ".repeat(1900)}src/long/path.ts`), [["src/long/path.ts", null, null]]);
   assert.deepEqual(found(`${" ".repeat(1995)}src/long/path.ts`), []);
 });
 

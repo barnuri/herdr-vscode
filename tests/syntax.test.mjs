@@ -48,6 +48,7 @@ test("VS Code scopes: control keywords, members, regex, escapes, interpolation",
   assert.deepEqual(kinds(lexLine("return this.items.map((x) => x.id);", "js").runs),
     ["control:return", "keyword:this", "variable:items", "fn:map", "variable:x", "arrow:=>", "variable:x", "variable:id"]);
   assert.deepEqual(kinds(lexLine("const re = /a\\/b[/]/g;", "js").runs), ["keyword:const", "variable:re", "regexp:/a\\/b[/]/g"]);
+
   assert.deepEqual(kinds(lexLine("`a ${b} \\n`", "js").runs), ["string:`a ", "interp:${", "variable:b", "interp:}", "string: ", "escape:\\n", "string:`"]);
   assert.deepEqual(kinds(lexLine('f"{x}"', "py").runs), ["keyword:f", 'string:"', "interp:{", "variable:x", "interp:}", 'string:"']);
   assert.deepEqual(kinds(lexLine("fn new(name: &'a str) {", "rs").runs), ["keyword:fn", "fn:new", "variable:name", "keyword:'a", "type:str"]);
@@ -116,4 +117,21 @@ test("editorLanguageOf names languages the way the built-in editor knows them", 
   assert.equal(editorLanguageOf("src/a.tsx"), "tsx");
   assert.equal(editorLanguageOf("lib.rs"), "rust");
   assert.equal(editorLanguageOf("Dockerfile"), "bash");
+});
+
+
+test("lexLine: a long line with /a/a keeps its tokenization (no plain fallback)", () => {
+  const body = "const x = 1; ".repeat(60);
+  const inString = lexLine(`const s = '/a/a'; ${body}`, "js");
+  assert.ok(inString.runs.length > 1, "long string line must not be one plain run");
+  assert.ok(inString.runs.some((run) => run.kind === "string" && run.text.includes("/a/a")));
+
+  const inComment = lexLine(`// /a/a ${body}`, "js");
+  assert.equal(inComment.runs.length, 1);
+  assert.equal(inComment.runs[0].kind, "comment");
+
+  const regexLine = `const re = /a/a/; ${body}`;
+  const inRegex = lexLine(regexLine, "js");
+  assert.ok(inRegex.runs.length > 1, "long regex line must not be one plain run");
+  assert.equal(inRegex.runs.map((run) => run.text).join(""), regexLine);
 });

@@ -1056,12 +1056,6 @@ export function lexLine(line, lang, state = null) {
   if (spec.plain || line.length > MAX_LEXED_LINE) {
     return { runs: [{ text: line, kind: null }], state: spec.plain ? null : state };
   }
-  if (spec.regex && line.length > 500) {
-    const prefix = line.slice(0, 128);
-    if (prefix.includes("/a/a")) {
-      return { runs: [{ text: line, kind: null }], state };
-    }
-  }
   if (spec.md) {
     return lexMarkdown(line, state);
   }

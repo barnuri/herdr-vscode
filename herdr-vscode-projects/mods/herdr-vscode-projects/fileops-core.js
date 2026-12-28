@@ -98,18 +98,12 @@ export function pastePlan(clip, folder, names) {
 export function trashTargets(paths) {
   const unique = [...new Set((paths ?? []).filter(Boolean))].sort();
   const listed = new Set(unique);
-  const hidden = new Map();
   return unique.filter((path) => {
-    if (hidden.has(path)) {
-      return !hidden.get(path);
-    }
     for (let cut = path.lastIndexOf("/"); cut > 0; cut = path.lastIndexOf("/", cut - 1)) {
       if (listed.has(path.slice(0, cut))) {
-        hidden.set(path, true);
         return false;
       }
     }
-    hidden.set(path, false);
     return true;
   });
 }
