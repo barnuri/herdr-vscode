@@ -79,10 +79,26 @@ test("parseLinkTarget: a stray % does not throw", () => {
 });
 
 test("findPathLinks: long lines stay fast and keep paths before the scan limit", () => {
-  for (const line of ["x".repeat(50_000), "/".concat("x".repeat(50_000)), "a.b".repeat(20_000), `see src/a.ts:3 ${"x".repeat(50_000)}`]) {
-    const started = performance.now();
+  const shapes = (suffix) => [
+    `${"x".repeat(50_000)}${suffix}`,
+    `/${"x".repeat(50_000)}${suffix}`,
+    `${"a.b".repeat(20_000)}${suffix}`,
+    `see src/a.ts:3 ${"x".repeat(50_000)}${suffix}`,
+  ];
+  // One cold sample is at the mercy of GC and scheduler spikes (it has been seen at ~60 ms).
+  // Warm the regexes and JIT, then keep the fastest of several distinct inputs per shape: a
+  // quadratic scan stays slow on every try, while a single spike no longer fails the run.
+  for (const line of shapes("-warm")) {
     findPathLinks(line);
-    assert.ok(performance.now() - started < 50, `${line.length} chars took too long`);
+  }
+  for (const shape of [0, 1, 2, 3]) {
+    let best = Infinity;
+    for (let sample = 0; sample < 5; sample++) {
+      const started = performance.now();
+      findPathLinks(shapes(`-${shape}-${sample}`)[shape]);
+      best = Math.min(best, performance.now() - started);
+    }
+    assert.ok(best < 50, `long line shape ${shape} took ${best.toFixed(1)}ms`);
   }
   assert.deepEqual(found(`see src/a.ts:3 ${"x".repeat(50_000)}`), [["src/a.ts", 3, null]]);
   assert.deepEqual(found(`${" ".repeat(1995)}src/long/path.ts`), []);
