@@ -47,6 +47,9 @@ export function nativeFileTarget({ link, source }) {
 /** @param {unknown} text */
 export function findPathLinks(text) {
   const source = String(text ?? "");
+  if (!source.includes("/") && !source.includes(".") && !source.includes("~") && !source.includes("@")) {
+    return [];
+  }
   let links = linkCache.get(source);
   if (!links) {
     if (linkCache.size >= LINK_CACHE_LIMIT) {
@@ -103,8 +106,12 @@ function inUrl(source, start, end) {
 /** @param {string} text @returns {[number, number][]} */
 function pathMatches(text) {
   const length = text.length;
-  const isPath = Array.from({ length }, (_unused, index) => PATH_CHAR.test(text[index]));
-  const isName = Array.from({ length }, (_unused, index) => NAME_CHAR.test(text[index]));
+  const isPath = new Uint8Array(length);
+  const isName = new Uint8Array(length);
+  for (let index = 0; index < length; index++) {
+    isPath[index] = PATH_CHAR.test(text[index]) ? 1 : 0;
+    isName[index] = NAME_CHAR.test(text[index]) ? 1 : 0;
+  }
   const pathRunEnd = new Int32Array(length + 1).fill(length);
   const slashAhead = new Uint8Array(length + 1);
   const lastExtension = new Int32Array(length + 1).fill(-1);
