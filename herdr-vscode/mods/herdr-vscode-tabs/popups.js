@@ -149,8 +149,6 @@ export const popupMethods = {
     const described = current && space ? describeTab(/** @type {any} */ (current), space.id) : null;
   const root = described?.value?.root?.trim();
   const relOrPath = described?.value?.rel?.trim() ?? described.value.path?.trim();
-  const root = described?.value?.root?.trim();
-  const relOrPath = described.value.rel?.trim() ?? described.value.path?.trim();
   const filePath = root && relOrPath ? `${described.value.root}/${described.value.rel ?? described.value.path}` : null;
     return [
       menu.preview && { id: "keep", icon: "check", label: "Keep Open", run: () => postTabs({ cmd: "keep", tab: menu.tab }) },
