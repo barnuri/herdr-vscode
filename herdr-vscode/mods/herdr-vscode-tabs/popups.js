@@ -149,9 +149,9 @@ export const popupMethods = {
     const described = current && space ? describeTab(/** @type {any} */ (current), space.id) : null;
   const root = described?.value?.root?.trim();
   const relOrPath = described?.value?.rel?.trim() ?? described.value.path?.trim();
-  const filePath = root and relOrPath ? f"{root}/{relOrPath}" : null;
-    const floating = described?.value ? floatingEditorOverlay({ root: described.value.root, rel: described.value.rel ?? described.value.path }, space?.id, {}) : null;
-    const remotes = machineMenuItems(machines());
+  const root = described?.value?.root?.trim();
+  const relOrPath = described.value.rel?.trim() ?? described.value.path?.trim();
+  const filePath = root && relOrPath ? `${described.value.root}/${described.value.rel ?? described.value.path}` : null;
     return [
       menu.preview && { id: "keep", icon: "check", label: "Keep Open", run: () => postTabs({ cmd: "keep", tab: menu.tab }) },
       { id: "pin", icon: pinned ? "minus" : "up", label: pinned ? "Unpin" : "Pin", run: () => postTabs({ cmd: pinned ? "unpin" : "pin", tab: menu.tab }) },
