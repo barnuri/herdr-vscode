@@ -150,15 +150,14 @@ export const popupMethods = {
   const root = described?.value?.root?.trim();
   const relOrPath = described?.value?.rel?.trim() ?? described.value.path?.trim();
   const filePath = root && relOrPath ? `${described.value.root}/${described.value.rel ?? described.value.path}` : null;
+  const copyPathId = "copyPath";
+  const revealId = "reveal";
     return [
       menu.preview && { id: "keep", icon: "check", label: "Keep Open", run: () => postTabs({ cmd: "keep", tab: menu.tab }) },
       { id: "pin", icon: pinned ? "minus" : "up", label: pinned ? "Unpin" : "Pin", run: () => postTabs({ cmd: pinned ? "unpin" : "pin", tab: menu.tab }) },
       { id: "rename", icon: "pencil", label: "Rename…", run: () => run("tab.rename", { id: menu.tab }) },
-      // Only show Copy Path and Reveal in Finder when there is a filePath
-      ...(filePath ? [
-        { id: "copyPath", icon: "copy", label: "Copy Path", copy: filePath },
-        { id: "reveal", icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", filePath]).catch(/** @returns {void} */ () => {}) }
-      ] : [])
+      filePath && { id: copyPathId, icon: "copy", label: "Copy Path", copy: filePath },
+      filePath && { id: revealId, icon: "folder", label: "Reveal in Finder", run: () => exec("open", ["-R", "--", filePath]).catch(/** @returns {void} */ () => {}) },
       floating && { id: "floatEditor", icon: "external", label: "Open in Floating Window", run: () => openOverlay(floating) },
       // Split acts on the active tab, so the row shows only for it.
       current?.active && { id: "splitDown", icon: "split", label: "Split Down", run: () => /** @type {any} */ (this.constructor).splitEditor("down") },
