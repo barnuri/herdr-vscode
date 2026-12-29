@@ -173,7 +173,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `git.autofetchPeriod` | `180` | Seconds between autofetches (minimum 30) |
 | `git.enableSmartCommit` | `true` | Smart Commit: with nothing staged, the primary button is "Commit All" (stages every change, then commits). Off: nothing staged means nothing to commit |
 | `git.postCommitCommand` | `"none"` | Run after every commit made in Source Control: `"push"` or `"sync"` (asks to confirm as for a manual one). Not after an amend |
-| `git.autoStash` | `false` | Pull and Sync run `git pull --autostash`: stash local changes before the pull, restore them after |
+| `git.autoStash` | `false" | Pull and Sync run `git pull --autostash`: stash local changes before the pull, restore them after |
 | `git.pruneOnFetch` | `true` | Fetch and autofetch run with `--prune`: drop remote branches that no longer exist |
 | `git.followTagsWhenSync` | `false` | Push and Sync run `git push --follow-tags`: annotated tags reachable from the pushed commits go along |
 | `git.alwaysSignOff` | `false` | Commit and Amend run with `--signoff`: add a Signed-off-by line |
@@ -308,7 +308,7 @@ by hand with **Preferences: Open User Settings (JSON)**. Every key:
 | `features.multiCursor` | `true` | Enable multi-cursor, occurrence and column selection when Herdr exposes editor selections |
 | `features.editorDecorations` | `true` | Enable bracket, occurrence, whitespace, unicode and indent decorations when Herdr supports them |
 | `features.editorViewport` | `true` | Enable sticky scroll and viewport-driven editor features when Herdr exposes visible ranges |
-| `features.editorOptions` | `true` | Enable minimap, rulers, render whitespace and overtype options when Herdr exposes editor options |
+| `features.editorOptions` | `true" | Enable minimap, rulers, render whitespace and overtype options when Herdr exposes editor options |
 | `features.caretCompletions` | `true` | Enable snippets and Emmet insertion when Herdr exposes a caret popup |
 | `features.markdownPasteImages` | `true` | Enable Markdown image paste when Herdr exposes clipboard images |
 | `features.richCopyDrop` | `true` | Enable rich clipboard copy and editor drops when Herdr exposes them |
@@ -413,9 +413,9 @@ programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`g
 
 ## Troubleshooting
 
-- **Missing tools.** CI needs `glab` (GitLab, logged in) or `gh` (GitHub, logged in); Ports uses `lsof` (built into macOS). Install and log in to the tool you use.
-- **Stale install or layout.** Run `./sync.sh` (it builds, checks and installs atomically and skips unchanged mods; Herdr reloads the rest), then switch layouts with `ctrl-shift-l` (⌘⇧L on macOS). If it still looks old, switch to another layout and back.
-- **Platform or bug report.** macOS is tested; folder listings use `sh`, so Linux should work; Windows isn't supported. For a bug, include the Herdr and herdr-vscode versions, `herdr-app status` output and the action or command that failed.
+- **Mods not updating / `herdr-app status` has errors**: Run `./sync.sh` to rebuild and install, then check `herdr-app status` (it must be `[]`).
+- **Edits or tests not updating**: Edit files in `shared/` or `mods/<mod>/` only (never in card copies), then run `node tools/build.mjs` and `npm test`.
+- **Web service stale**: Run `tools/web-service.sh status` to check the SHA; run `tools/web-service.sh update` to deploy master and check `~/Library/Logs/herdr-vscode-web.log`.
 
 ## Development
 
@@ -433,12 +433,6 @@ node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
 How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The demo GIFs are
 recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
 
-## Troubleshooting
-
-- **Mods not updating in Herdr / `herdr-app status` shows errors:** run `./sync.sh` (it builds, checks, and installs), then confirm `herdr-app status` reports `errors: []`.
-- **Edits not taking effect or tests fail on a fresh build:** run `node tools/build.mjs` after changing `shared/` or `mods/<mod>/` (never edit the generated `mods/*/` or gallery card copies directly), then run `npm test`.
-- **Web service not showing the latest `master`:** check `tools/web-service.sh status` (deployed SHA should match `master`) and inspect `~/Library/Logs/herdr-vscode-web.log`; run `tools/web-service.sh update` to deploy at once.
-
 ## Credits and licences
 
 MIT, see [LICENSE](LICENSE). Based on [herdr-vx](https://github.com/sardar099/herdr-vx) (MIT). The
@@ -446,9 +440,3 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
-
-## Troubleshooting
-
-- Run `./sync.sh` after any change to rebuild and install; verify `herdr-app status` shows no errors.
-- Edit files only in `shared/` or `mods/<mod>/` (not in generated copies) and run `node tools/build.mjs` then `npm test`.
-- Check `tools/web-service.sh status`; if the deployed SHA is outdated, run `tools/web-service.sh update` and inspect logs in `~/Library/Logs/herdr-vscode-web.log`.
