@@ -11,6 +11,7 @@ export function matchesCiFilter(run, filter) {
   return run.kind === filter;
 }
 
+// elapsedCiSeconds: seconds a CI run has been running, or null when it has not started.
 export function elapsedCiSeconds(run, now = Date.now()) {
   if (!run.started) return null;
   return ((run.finished ? Date.parse(run.finished) : now) - Date.parse(run.started)) / 1000;
