@@ -1,5 +1,14 @@
 :root {
   font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg);
+  /* Faint text and icons, and the Source Control diff tints, all derived from the theme tokens. */
+  --dim: color-mix(in srgb, var(--muted) 72%, var(--bg));
+  --line: var(--border);
+  --add: color-mix(in srgb, var(--ansi2) 18%, transparent);
+  --del: color-mix(in srgb, var(--ansi1) 18%, transparent);
+  --green: var(--ansi2);
+  --yellow: var(--ansi3);
+  --red: var(--ansi1);
+  --shadow-color: rgba(0, 0, 0, .4);
 }
 * { box-sizing: border-box; scrollbar-color: var(--muted) transparent; scrollbar-width: thin; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -80,7 +89,7 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .terminal-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .terminal-list.icon-only .terminal-tab-button { justify-content: center; padding: 0; }
 .terminal-list.icon-only .terminal-tab-name { display: none; }
-.panel-empty { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; gap: 6px; padding: 12px; color: var(--dim); font-size: 11px; }
+.panel-empty { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; gap: 6px; padding: 12px; color: var(--muted); font-size: 11px; }
 .statusbar { height: 24px; background: var(--status); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-x: auto; }
 .browser-view { flex: 1; min-width: 0; min-height: 0; width: 100%; align-self: stretch; display: flex; flex-direction: column; overflow: hidden; color: var(--fg); background: var(--bg); }
 .browser-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 4px 0; overflow-x: auto; background: var(--side); }
@@ -157,7 +166,7 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .status-action { min-height: 24px; padding: 2px 6px; }
 .web-titlebar { height: 38px; justify-content: center; padding: 0 8px; font-size: 12px; }
 .titlebar-workspace { max-width: 170px; height: 24px; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); padding: 0 6px; }
-.titlebar-search { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; max-width: 520px; height: 24px; min-height: 24px; color: var(--dim); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.titlebar-search { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; max-width: 520px; height: 24px; min-height: 24px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .titlebar-search svg { width: 12px; height: 12px; }
 .icon-button { display: grid; place-items: center; width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; color: var(--dim); }
 .web-titlebar .icon-button.active { color: var(--fg); }

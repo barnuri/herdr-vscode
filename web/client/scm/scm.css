@@ -1,4 +1,5 @@
-:root { --bg: #1e1e1e; --side: #252526; --fg: #cccccc; --dim: #8b8b8b; --line: #3c3c3c; --accent: #0e639c;
+/* Standalone page defaults only: a workbench page carries data-theme and loads the theme tokens. */
+:root:not([data-theme]) { --bg: #1e1e1e; --side: #252526; --fg: #cccccc; --dim: #8b8b8b; --line: #3c3c3c; --accent: #0e639c;
   --add: rgba(155, 185, 85, .2); --del: rgba(255, 0, 0, .2); --green: #73c991; --yellow: #e2c08d; --red: #f14c4c; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-system, system-ui, sans-serif; }
@@ -6,19 +7,19 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .scm.busy { cursor: progress; }
 .scm-side { width: 320px; background: var(--side); overflow: auto; padding-bottom: 12px; border-right: 1px solid var(--line); }
 .title { display: flex; justify-content: space-between; padding: 8px 12px; font-size: 11px; }
-.repo { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 12px; color: var(--dim); font-size: 11px; }
+.repo { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 12px; color: var(--muted); font-size: 11px; }
 .repo-asset { display: inline-flex; width: 14px; height: 14px; }
-.message { display: block; width: calc(100% - 24px); margin: 4px 12px 0; min-height: 52px; background: #3c3c3c; color: var(--fg); border: 1px solid var(--line); padding: 4px 6px; font: inherit; resize: vertical; }
-.primary { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 24px); min-height: 0; height: 26px; margin: 6px 12px; background: var(--accent); color: #fff; border: 0; padding: 0 8px; cursor: pointer; }
+.message { display: block; width: calc(100% - 24px); margin: 4px 12px 0; min-height: 52px; background: var(--input); color: var(--fg); border: 1px solid var(--line); padding: 4px 6px; font: inherit; resize: vertical; }
+.primary { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 24px); min-height: 0; height: 26px; margin: 6px 12px; background: var(--accent); color: var(--accent-fg); border: 0; padding: 0 8px; cursor: pointer; }
 .primary-icon { display: inline-flex; width: 14px; height: 14px; }
 .error { margin: 6px 12px; color: var(--red); white-space: pre-wrap; }
 .group header { display: flex; align-items: center; height: 22px; padding: 0 12px 0 4px; font-weight: 600; font-size: 11px; text-transform: uppercase; }
 .group header .label { flex: 1; }
-.count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; background: #4d4d4d; border-radius: 9px; padding: 0 6px; margin-left: 4px; }
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; background: var(--raised); border-radius: 9px; padding: 0 6px; margin-left: 4px; }
 .file { display: flex; align-items: center; gap: 4px; height: 22px; min-width: 0; padding: 0 12px 0 4px; cursor: pointer; }
-.file:hover { background: #2a2d2e; }
+.file:hover { background: var(--hover); }
 .file .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file .dir { color: var(--dim); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .dir { color: var(--muted); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file .letter { width: 14px; flex: none; text-align: center; font-size: 11px; }
 .letter.modified { color: var(--yellow); } .letter.added, .letter.untracked { color: var(--green); } .letter.deleted, .letter.conflict { color: var(--red); }
 .inline-actions { display: none; gap: 0; }
@@ -29,33 +30,33 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .file-asset { width: 16px; height: 16px; }
 .file-icon { display: block; width: 16px; height: 16px; }
 .twistie-slot { width: 14px; height: 14px; color: var(--dim); }
-.action:hover { background: #3c3c3c; }
+.action:hover { background: var(--hover); }
 .diff-view { flex: 1; overflow: auto; }
-.diff-view.empty { display: flex; align-items: center; justify-content: center; color: var(--dim); }
+.diff-view.empty { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .diff-view header { display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
 .diff-view header .label { flex: 1; }
 .diff { border-collapse: collapse; width: 100%; font: 12px Menlo, monospace; }
 .diff td { padding: 0 6px; white-space: pre; vertical-align: top; }
-.diff .ln { color: var(--dim); text-align: right; width: 1%; user-select: none; }
+.diff .ln { color: var(--muted); text-align: right; width: 1%; user-select: none; }
 .diff.split .code { width: 50%; }
 .diff tr.add, .diff td.add { background: var(--add); }
 .diff tr.del, .diff td.del { background: var(--del); }
-.diff td.empty { background: #2a2a2a; }
-.diff tr.hunk td { color: var(--dim); background: #262b33; padding: 2px 6px; }
+.diff td.empty { background: var(--hover); }
+.diff tr.hunk td { color: var(--muted); background: color-mix(in srgb, var(--side) 80%, var(--bg)); padding: 2px 6px; }
 .diff tr.hunk .inline-actions { display: inline-flex; margin-left: 12px; }
 .tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 6px; }
 .tools .action { border: 1px solid var(--line); padding: 1px 8px; }
 .confirm { padding: 0 12px; }
 .confirm .primary { width: 100%; margin: 4px 0; }
 .branch-create { display: flex; gap: 4px; padding: 2px 12px; }
-.branch-name { flex: 1; min-width: 0; background: #3c3c3c; color: var(--fg); border: 1px solid var(--line); padding: 2px 6px; font: inherit; }
+.branch-name { flex: 1; min-width: 0; background: var(--input); color: var(--fg); border: 1px solid var(--line); padding: 2px 6px; font: inherit; }
 .file .inline-actions .action { display: inline-block; }
 
 /* View as Tree: --depth is set per row, --indent (px per level) from the explorer.indent setting. */
 .tree-dir { position: relative; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 12px 0 calc(4px + var(--depth, 0) * var(--indent, 16px)); color: var(--muted, var(--dim)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file.tree-file { position: relative; padding-left: calc(4px + var(--depth, 0) * var(--indent, 16px)); }
 .tree-guides { position: absolute; inset: 0 auto 0 0; width: calc(var(--depth, 0) * var(--indent, 16px)); pointer-events: none; background-image: linear-gradient(to right, transparent calc(var(--indent, 16px) / 2 - .5px), var(--line) calc(var(--indent, 16px) / 2 - .5px), var(--line) calc(var(--indent, 16px) / 2 + .5px), transparent calc(var(--indent, 16px) / 2 + .5px)); background-size: var(--indent, 16px) 100%; }
-.file:hover { background: var(--hover, #2a2d2e); }
+.file:hover { background: var(--hover); }
 
 /* Disabled primary button (Smart Commit off, nothing staged): the tip says why. */
 .primary:disabled { opacity: .5; cursor: not-allowed; }
@@ -64,9 +65,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 /* The title bar menu of the shell sidebar: "More Actions". */
 .scm-title-actions { position: relative; }
 .scm-title-actions .action.on, .ws-toggle.on { background: color-mix(in srgb, var(--accent) 30%, transparent); outline: 1px solid var(--accent); }
-.scm-menu { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 190px; display: flex; flex-direction: column; padding: 4px; background: var(--side); border: 1px solid var(--border, var(--line)); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); text-transform: none; letter-spacing: 0; }
+.scm-menu { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 190px; display: flex; flex-direction: column; padding: 4px; background: var(--side); border: 1px solid var(--border, var(--line)); border-radius: 6px; box-shadow: 0 6px 18px var(--shadow-color); text-transform: none; letter-spacing: 0; }
 .scm-menu .menu-item { display: block; width: 100%; text-align: left; white-space: nowrap; padding: 4px 10px; border-radius: 4px; min-height: 28px; }
-.scm-menu .menu-item:hover, .scm-menu .menu-item:focus-visible { background: var(--selected, var(--hover, #2a2d2e)); }
+.scm-menu .menu-item:hover, .scm-menu .menu-item:focus-visible { background: var(--selected, var(--hover)); }
 .scm-menu .menu-item.checked { color: var(--accent); }
 
 /* Side by side diff: fixed columns, and a draggable divider between the two sides (--split is the left share). */

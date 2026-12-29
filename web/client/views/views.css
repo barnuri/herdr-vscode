@@ -52,7 +52,7 @@
 .quick-open-copy { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
 .quick-open-row span { min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-open-copy strong { flex: none; color: var(--fg); font-weight: 600; }
-.quick-open-copy span { color: var(--dim); }
+.quick-open-copy span { color: var(--muted); }
 .quick-open-row kbd { margin-left: auto; font-size: 11px; }
 @media (max-width: 720px), (pointer: coarse) {
   .quick-open-view { width: 100%; }
