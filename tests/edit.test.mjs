@@ -238,11 +238,25 @@ test("transposeCharacters swaps around the cursor, or the last two at the line e
   assert.deepEqual(transposeCharacters("abcd", at(0)), { text: "abcd", start: 0, end: 0 });
 });
 
+test("transposeCharacters swaps a surrogate pair whole and never splits it", () => {
+  assert.deepEqual(transposeCharacters("😀", at(2)), { text: "😀", start: 2, end: 2 }, "one character: nothing to swap");
+  assert.deepEqual(transposeCharacters("ab😀", at(4)), { text: "a😀b", start: 4, end: 4 }, "the two code points at the line end");
+  const { text } = transposeCharacters("a😀", at(1));
+  assert.equal(text, "😀a");
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text), "no lone surrogate");
+});
+
 test("deleteAllSide removes to the line start or end, and joins lines at the edge", () => {
   assert.deepEqual(deleteAllSide("hello world", at(5), -1), { text: " world", start: 0, end: 0 });
   assert.deepEqual(deleteAllSide("hello world", at(5), 1), { text: "hello", start: 5, end: 5 });
   assert.deepEqual(deleteAllSide("a\nb", at(1), 1), { text: "ab", start: 1, end: 1 });
   assert.deepEqual(deleteAllSide("hello world", { start: 2, end: 5 }, -1), { text: "he world", start: 2, end: 2 });
+});
+
+test("deleteAllSide joining the line above drops the whole break, the CR too in a CRLF file", () => {
+  assert.deepEqual(deleteAllSide("a\r\nb", at(3), -1), { text: "ab", start: 1, end: 1 });
+  assert.deepEqual(deleteAllSide("a\r\n", at(3), -1), { text: "a", start: 1, end: 1 });
+  assert.deepEqual(deleteAllSide("a\nb", at(2), -1), { text: "ab", start: 1, end: 1 }, "an LF file still joins");
 });
 
 test("duplicateSelection copies the selection after itself and selects the copy", () => {
