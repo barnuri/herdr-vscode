@@ -27,19 +27,19 @@ function jsonArgs(provider, host, endpoint) {
   return ["api", ...(host === "gitlab.com" ? [] : ["--hostname", host]), endpoint];
 }
 
-// API arguments for the current user.
+// `api user`: the signed-in account, for the "only me" filter.
 /** @param {string} provider @param {string} host */
 export function userArgs(provider, host) {
   return ["api", ...(host === (provider === "github" ? "github.com" : "gitlab.com") ? [] : ["--hostname", host]), "user"];
 }
 
-// Add HTTP method to CLI args and optional fields.
+// `api` arguments for a write call: the method, and `key=value` fields sent as the request body.
 /** @param {string[]} args @param {"POST" | "PUT"} method @param {Record<string, string>} [fields] */
 export function withMethod(args, method, fields = {}) {
   return [...args, "-X", method, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`])];
 }
 
-// Endpoint and body fields for retry, cancel or run actions.
+// The endpoint (relative to the repo or project) and body fields that retry, cancel or start a run.
 /** @param {"retry" | "cancel" | "run"} action @param {any} project @param {{ id?: string | number, kind?: string }} [run] @param {string} [ref] */
 export function ciWriteCall(action, project, run = {}, ref = "") {
   const github = project.provider === "github";
@@ -57,7 +57,7 @@ export function ciWriteCall(action, project, run = {}, ref = "") {
   return { endpoint: `projects/${project.id}/pipelines/${run.id}/${action}`, fields: {} };
 }
 
-// List artifacts from GitHub actions or GitLab jobs.
+// What a run's artifacts section lists: GitHub's artifact objects, GitLab jobs that kept an archive.
 /** @param {any} project @param {any} run @param {any[]} artifacts @param {any[]} jobs */
 export function ciArtifacts(project, run, artifacts, jobs) {
   if (project.provider === "github") {
@@ -74,7 +74,7 @@ async function cliJson(host, command, args, cwd) {
   return JSON.parse(result.stdout || "null");
 }
 
-// CI view model factory that wires host settings and listeners into one vm object.
+// createVm: the CI view model factory; wires host settings and listeners into one vm object.
 /** @param {import("./host.js").Host} host @param {{ repo: string }} options */
 export function createVm(host, { repo }) {
   const listeners = new Set();
