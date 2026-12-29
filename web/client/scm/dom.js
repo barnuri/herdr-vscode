@@ -178,28 +178,13 @@ export function mountScm(root, vm, toolbar = [], options = {}) {
     }
   });
   root.addEventListener("keydown", (event) => {
-    const target = /** @type {HTMLElement} */ (event.target);
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && target.matches("textarea.message")) {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && /** @type {HTMLElement} */ (event.target).matches("textarea.message")) {
       event.preventDefault();
       const primary = vm.rows(vm.state).primary;
       if (primary && !primary.disabled) {
         void run(vm, primary.action, primary.args ?? []);
       }
-      return;
     }
-    // A row carries role="button" and tabindex="0"; its inner action buttons are real buttons and
-    // activate themselves, so only the row is handled here.
-    const activating = event.key === "Enter" || event.key === " ";
-    if (!activating) {
-      return;
-    }
-    const row = target.closest?.("[data-action]");
-    const fromRow = row && root.contains(row) && row.tagName !== "BUTTON";
-    if (!fromRow) {
-      return;
-    }
-    event.preventDefault();
-    void run(vm, String(row.getAttribute("data-action")), JSON.parse(row.getAttribute("data-args") || "[]"));
   });
 
   const detachSplit = attachSplitDivider(root, (ratio) => run(vm, "setSplitRatio", [ratio]));

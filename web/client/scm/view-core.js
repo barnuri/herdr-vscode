@@ -42,12 +42,15 @@ function fileRowLabel(file) {
 function fileRow(file, depth = null) {
   const open = file.actions?.find((/** @type {Action} */ action) => action.id === "openDiff");
   const tree = depth !== null;
-  return h("div", { class: tree ? "file tree-file" : "file", style: tree ? `--depth:${depth}` : undefined, "data-action": open?.id, "data-args": open ? JSON.stringify(open.args ?? []) : undefined, title: file.path, role: open ? "button" : undefined, tabindex: open ? "0" : undefined, "aria-label": fileRowLabel(file) }, [
+  return h("div", { class: tree ? "file tree-file" : "file", style: tree ? `--depth:${depth}` : undefined, "data-action": open?.id, "data-args": open ? JSON.stringify(open.args ?? []) : undefined, title: file.path }, [
     tree ? h("span", { class: "tree-guides", "aria-hidden": "true" }) : null,
     h("span", { class: "twistie-slot", "aria-hidden": "true" }),
     h("span", { class: "file-asset", "data-file-icon": file.path, "aria-hidden": "true" }),
-    h("span", { class: "name" }, [file.name ?? file.path]),
-    file.dir && !tree ? h("span", { class: "dir" }, [file.dir]) : null,
+    // The keyboard target: a sibling of the row's action buttons, never their parent. Its click bubbles to the row's data-action.
+    h(open ? "button" : "span", { class: "file-open", type: open ? "button" : undefined, "aria-label": open ? fileRowLabel(file) : undefined }, [
+      h("span", { class: "name" }, [file.name ?? file.path]),
+      file.dir && !tree ? h("span", { class: "dir" }, [file.dir]) : null,
+    ]),
     h("span", { class: "inline-actions" }, (file.actions ?? []).filter((/** @type {Action} */ action) => action.id !== "openDiff").map((/** @type {Action} */ action) => actionButton(action))),
     h("span", { class: `letter ${file.color ?? ""}`.trim() }, [file.letter ?? ""]),
   ]);

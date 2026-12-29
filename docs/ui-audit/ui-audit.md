@@ -64,7 +64,7 @@ actual: The row is a div with no tabindex and no role, so Tab skips it; the per-
 user_impact: A keyboard or screen-reader user cannot review, stage, unstage or discard a change — the core task of the view
 evidence: [web/client/scm/view-core.js:35 (h("div", ...) with data-action only), web/client/scm/scm.css:24-25 (:hover only, no :focus-within), web/client/scm/dom.js:164 (click delegation only; the only keydown handler covers Cmd+Enter in the message box)]
 rule: frontend-guidelines.md "Accessibility" — a div with a click handler is a defect; every interactive element is reachable with Tab and has a visible :focus-visible outline; WCAG 2.1.1
-suggested_fix: Give the file row role="button", tabindex="0" and an aria-label, run its action on Enter and Space, keep the row's actions visible on :focus-within, and add a focus ring
+suggested_fix: Put a real button with an aria-label inside the file row, beside (not around) the action buttons, keep the row's actions visible on :focus-within, and add a focus ring
 regression_test: tests/web-scm-keyboard.test.mjs
 fix_status: FIXED
 fix_commit: 5dfda2f
@@ -311,7 +311,7 @@ the ability to complete the screen's task without a mouse.
 
 - `node tools/build.mjs` — 855 shared copies, 8 mod cards and 1 layout card refreshed; the new
   `shared/web-notification-core.js` line lands in `.gitignore`.
-- `npm test` — see the QA report beside this audit; all tests pass, including the eight new files.
+- `npm test` — all tests pass, including the new web tests.
 - `npm run lint` — 0 errors (455 warnings, all pre-existing and in `mods/`).
 - `npm run typecheck` — 0 projects checked: `tools/typecheck.mjs` skips every project in this sandbox
   because `herdr-app check` has not generated `gpui-kit.d.ts`, so nothing was type-checked here. The
