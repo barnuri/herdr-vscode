@@ -35,6 +35,32 @@ export function mixHex(color, towards, weight) {
 // in all four themes, little enough that green still reads as green (tests/web-colors.test.mjs).
 const STATUS_TOWARDS_TEXT = 0.55;
 
+// Meta text (paths, counts, empty-state copy) must clear AA, but as dim as the theme allows so it
+// stays a step below the body text. Lights themes need a higher weight than dark ones, so the weight
+// is found per theme instead of fixed (tests/web-contrast.test.mjs).
+const TEXT_META_MIN_CONTRAST = 4.6;
+
+/** @param {string} a @param {string} b */
+function contrastRatio(a, b) {
+  const [high, low] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/**
+ * @param {{ background: string, foreground: string, colors: Record<string, string> }} theme
+ * @returns {string} the most muted colour that still clears TEXT_META_MIN_CONTRAST on every surface
+ */
+export function metaTextColor(theme) {
+  const surfaces = [theme.background, theme.colors.chrome];
+  for (let step = 40; step <= 100; step++) {
+    const color = mixHex(theme.foreground, theme.background, step / 100);
+    if (surfaces.every((surface) => contrastRatio(color, surface) >= TEXT_META_MIN_CONTRAST)) {
+      return color;
+    }
+  }
+  return theme.foreground;
+}
+
 /**
  * @param {{ background: string, foreground: string, selection: string, cursor: string,
  *   ansi: string[], colors: Record<string, string> }} theme
@@ -65,6 +91,7 @@ export function themeCssVars(theme) {
     "--danger": theme.ansi[1],
     // Text roles that must clear 4.5:1: the accent and the ansi colours are surface fills in VS Code,
     // not text, so a component may not use them directly as a label colour.
+    "--text-meta": metaTextColor(theme),
     "--text-link": towards(c.accent),
     "--status-success": towards(theme.ansi[2]),
     "--status-failure": towards(theme.ansi[1]),

@@ -19,6 +19,7 @@
   --selection: #264f78;
   --cursor: #cccccc;
   --danger: #cd3131;
+  --text-meta: #898989;
   --text-link: #5c9ed0;
   --status-success: #63c39e;
   --status-failure: #cd7777;
@@ -65,6 +66,7 @@
   --selection: #264f78;
   --cursor: #d4d4d4;
   --danger: #cd3131;
+  --text-meta: #8d8d8d;
   --text-link: #5fa5d4;
   --status-success: #67c7a2;
   --status-failure: #d07a7a;
@@ -111,6 +113,7 @@
   --selection: #add6ff;
   --cursor: #005fb8;
   --danger: #cd3131;
+  --text-meta: #707070;
   --text-link: #1b4f80;
   --status-success: #235f23;
   --status-failure: #8b3636;
@@ -157,6 +160,7 @@
   --selection: #3e4451;
   --cursor: #f8f8f0;
   --danger: #e06c75;
+  --text-meta: #8e95a0;
   --text-link: #7a9de2;
   --status-success: #a1bb99;
   --status-failure: #c88c96;
