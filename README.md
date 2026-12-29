@@ -415,6 +415,7 @@ programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`g
 
 - **Missing tools.** CI needs `glab` (GitLab, logged in) or `gh` (GitHub, logged in); Ports uses `lsof` (built into macOS). Install and log in to the tool you use.
 - **Stale install or layout.** Run `./sync.sh` (it builds, checks and installs atomically and skips unchanged mods; Herdr reloads the rest), then switch layouts with `ctrl-shift-l` (⌘⇧L on macOS). If it still looks old, switch to another layout and back.
+- **Tests fail on a fresh checkout.** A new clone has no `node_modules` and none of the per-mod `*-core.js` copies: both are gitignored build output. Run `npm install` once; `npm test` builds the copies first (its `pretest` runs `node tools/build.mjs`). Bare `node --test` fails with `Cannot find package 'ws'` or `Cannot find module …/mods/…-core.js` until that has happened.
 - **Platform or bug report.** macOS is tested; folder listings use `sh`, so Linux should work; Windows isn't supported. For a bug, include the Herdr and herdr-vscode versions, `herdr-app status` output and the action or command that failed.
 
 ## Development
@@ -425,7 +426,7 @@ pure and tested under node.
 
 ```sh
 npm install    # install dependencies
-npm test       # node --test tests/
+npm test       # builds, then node --test tests/*.test.mjs
 ./sync.sh      # build, herdr-app check, install mods + themes + our installed layouts (atomic; unchanged skipped)
 node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
 ```
