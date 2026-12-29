@@ -417,15 +417,45 @@ programs with `lsof`; Stop sends SIGTERM and asks first. Search is read-only (`g
 can only import from its own folder, and people install a mod by copying it). `*-core.js` files are
 pure and tested under node.
 
+### Prerequisites
+
+- Node.js 20.x or later
+- npm (comes with Node.js)
+
+### Install and check
+
 ```sh
-npm install    # install dependencies
-npm test       # node --test tests/
+npm install     # install dependencies
+npm test        # node --test tests/*.test.mjs
+npm run lint    # oxlint
+npm run typecheck   # tsc on shared/ and each mod; needs `herdr-app check` to generate gpui-kit.d.ts
+```
+
+If `npm install` fails while building `node-pty` (no C toolchain / `make` on this machine), install
+with `npm install --ignore-scripts`; the tests mock `node-pty`.
+
+### Workflow
+
+1. Make changes in `shared/` or an individual mod folder under `mods/`.
+2. Run `npm test` to ensure all tests pass.
+3. Run `npm run lint` to check code quality.
+4. Commit your changes.
+
+```sh
 ./sync.sh      # build, herdr-app check, install mods + themes + our installed layouts (atomic; unchanged skipped)
 node tools/add-keys.mjs herdr-vscode   # merge a layout card's keys
 ```
 
 How it's put together, for an agent rebuilding it: [RECIPE.md](RECIPE.md). The demo GIFs are
 recorded from fake repos by [skills/herdr-vscode-demo](skills/herdr-vscode-demo/SKILL.md).
+
+### Troubleshooting
+
+- If tests fail due to missing dependencies, run `npm install`.
+- If `npm install` cannot build `node-pty` (no C toolchain / `make`), run `npm install --ignore-scripts`.
+- If linting shows errors, fix them or run `npm run lint -- --fix`.
+- Type checking errors are expected without the full Herdr development environment: `npm run typecheck`
+  skips mods whose generated `gpui-kit.d.ts` is missing until `herdr-app check` has run.
 
 ## Credits and licences
 
@@ -434,36 +464,4 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `mods/herdr-vscode-icons/LICENSE-vscode-icons.txt`. To rebuild them from a vscode-icons release:
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
-
-## Development Setup
-
-### Prerequisites
-- Node.js 20.x or later
-- npm (comes with Node.js)
-
-### Installation
-```bash
-# Install dependencies
-npm install
-
-# Run tests
-npm test
-
-# Run linting
-npm run lint
-
-# Run type checking (requires full Herdr development environment)
-npm run typecheck
-```
-
-### Development Workflow
-1. Make changes to the source code in `shared/` or individual mod folders
-2. Run `npm test` to ensure all tests pass
-3. Run `npm run lint` to check code quality
-4. Commit your changes
-
-### Troubleshooting
-- If tests fail due to missing dependencies, run `npm install`
-- If linting shows errors, fix them or run `npm run lint -- --fix` for automatic fixes
-- Type checking errors are expected without the full Herdr development environment
 
