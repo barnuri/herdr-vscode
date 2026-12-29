@@ -97,27 +97,15 @@ export function pastePlan(clip, folder, names) {
 /** @param {string[] | null | undefined} paths */
 export function trashTargets(paths) {
   const unique = [...new Set((paths ?? []).filter(Boolean))].sort();
-  const pathSet = new Set(unique);
-  const kept = [];
-  
-  for (const path of unique) {
-    let hasParent = false;
-    
-    // Check all possible parents, not just immediate parent
+  const listed = new Set(unique);
+  return unique.filter((path) => {
     for (let cut = path.lastIndexOf("/"); cut > 0; cut = path.lastIndexOf("/", cut - 1)) {
-      const parent = path.slice(0, cut);
-      if (pathSet.has(parent)) {
-        hasParent = true;
-        break;
+      if (listed.has(path.slice(0, cut))) {
+        return false;
       }
     }
-    
-    if (!hasParent) {
-      kept.push(path);
-    }
-  }
-  
-  return kept;
+    return true;
+  });
 }
 
 // What a drop of `sources` on `targetDir` does (names = what is in it now). Nested and duplicate
