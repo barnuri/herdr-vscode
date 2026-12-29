@@ -13,10 +13,10 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .primary { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 24px); min-height: 0; height: 26px; margin: 6px 12px; background: var(--accent); color: var(--accent-fg); border: 0; padding: 0 8px; cursor: pointer; }
 .primary-icon { display: inline-flex; width: 14px; height: 14px; }
 .error { margin: 6px 12px; color: var(--red); white-space: pre-wrap; }
-.group header { display: flex; align-items: center; height: 22px; padding: 0 12px 0 4px; font-weight: 600; font-size: 11px; text-transform: uppercase; }
+.group header { display: flex; align-items: center; height: 24px; padding: 0 12px 0 4px; font-weight: 600; font-size: 11px; text-transform: uppercase; }
 .group header .label { flex: 1; }
 .count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; background: var(--raised); border-radius: 9px; padding: 0 6px; margin-left: 4px; }
-.file { display: flex; align-items: center; gap: 4px; height: 22px; min-width: 0; padding: 0 12px 0 4px; cursor: pointer; }
+.file { display: flex; align-items: center; gap: 4px; height: 24px; min-width: 0; padding: 0 12px 0 4px; cursor: pointer; }
 .file:hover { background: var(--hover); }
 .file .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file .dir { color: var(--muted); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -24,7 +24,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .letter.modified { color: var(--yellow); } .letter.added, .letter.untracked { color: var(--green); } .letter.deleted, .letter.conflict { color: var(--red); }
 .inline-actions { display: none; gap: 0; }
 .file:hover .inline-actions, .group header:hover .inline-actions, .title .inline-actions, .diff-view .action { display: inline-flex; }
-.action { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; background: none; border: 0; color: var(--fg); cursor: pointer; padding: 0; }
+.action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: none; border: 0; color: var(--fg); cursor: pointer; padding: 0; }
 .action-content, .file-asset, .twistie-slot { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .action-content { width: 14px; height: 14px; }
 .file-asset { width: 16px; height: 16px; }
@@ -53,7 +53,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .file .inline-actions .action { display: inline-block; }
 
 /* View as Tree: --depth is set per row, --indent (px per level) from the explorer.indent setting. */
-.tree-dir { position: relative; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 12px 0 calc(4px + var(--depth, 0) * var(--indent, 16px)); color: var(--muted, var(--dim)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-dir { position: relative; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 12px 0 calc(4px + var(--depth, 0) * var(--indent, 16px)); color: var(--muted, var(--dim)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file.tree-file { position: relative; padding-left: calc(4px + var(--depth, 0) * var(--indent, 16px)); }
 .tree-guides { position: absolute; inset: 0 auto 0 0; width: calc(var(--depth, 0) * var(--indent, 16px)); pointer-events: none; background-image: linear-gradient(to right, transparent calc(var(--indent, 16px) / 2 - .5px), var(--line) calc(var(--indent, 16px) / 2 - .5px), var(--line) calc(var(--indent, 16px) / 2 + .5px), transparent calc(var(--indent, 16px) / 2 + .5px)); background-size: var(--indent, 16px) 100%; }
 .file:hover { background: var(--hover); }
@@ -79,8 +79,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 /* The two code columns share what the line number columns leave, in the ratio of --split (percent only: Chrome ignores a calc that mixes % and px on a col). */
 .diff.split.fixed td.code { width: auto; overflow: hidden; text-overflow: clip; }
 .diff.split.fixed .ln { width: var(--ln); }
-.split-divider { position: absolute; top: 0; bottom: 0; left: calc(var(--ln) + (100% - 2 * var(--ln)) * var(--split, .5)); width: 8px; margin-left: -4px; cursor: col-resize; touch-action: none; z-index: 5; }
-.split-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--border, var(--line)); }
+.split-divider { position: absolute; top: 0; bottom: 0; left: calc(var(--ln) + (100% - 2 * var(--ln)) * var(--split, .5)); width: 24px; margin-left: -12px; cursor: col-resize; touch-action: none; z-index: 5; }
+.split-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 11px; width: 2px; background: var(--border, var(--line)); }
 .split-divider:hover::after, .split-divider:focus-visible::after, .split-divider.dragging::after { background: var(--accent); }
 .split-divider:focus-visible { outline: none; }
 .ws-toggle { padding: 0 6px; border-radius: 4px; }

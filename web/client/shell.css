@@ -50,7 +50,7 @@ button:focus-visible { background: var(--hover); outline: 2px solid var(--accent
 .editor-group-bar .tabs { flex: 1; min-width: 0; overflow-x: auto; border-bottom: 0; }
 .editor-breadcrumbs { display: flex; align-items: center; gap: 2px; flex: 0 0 24px; height: 24px; min-width: 0; padding: 0 12px; overflow: hidden; background: var(--bg); color: var(--muted); font-size: 12px; white-space: nowrap; }
 .editor-breadcrumbs[hidden] { display: none; }
-.breadcrumb-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 20px; max-width: 220px; padding: 0 3px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumb-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 24px; max-width: 220px; padding: 0 3px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.breadcrumb-item:hover { color: var(--fg); }
 .breadcrumb-item:last-child { color: var(--fg); flex-direction: row-reverse; }
 .breadcrumb-item:last-child .file-icon { width: 13px; height: 13px; flex-basis: 13px; }
@@ -73,7 +73,7 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .web-panel-tab.active .web-panel-tab-label { border-bottom-color: var(--fg); }
 .web-panel-count { align-self: center; display: flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--raised, var(--side)); color: var(--fg); font-size: 10px; }
 .panel-actions { display: flex; flex: none; align-items: center; gap: 2px; }
-.panel-actions button { display: flex; align-items: center; justify-content: center; min-width: 22px; width: 22px; min-height: 22px; height: 22px; padding: 0; color: var(--dim); }
+.panel-actions button { display: flex; align-items: center; justify-content: center; min-width: 24px; width: 24px; min-height: 24px; height: 24px; padding: 0; color: var(--dim); }
 .panel-actions button:hover { color: var(--fg); }
 .web-panel-content { display: flex; flex: 1; min-height: 0; overflow: auto; }
 .output-channels { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); }
@@ -83,8 +83,8 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .terminal-host { flex: 1; padding: 4px 8px; min-width: 0; overflow: hidden; }
 .terminal-host .xterm, .terminal-host .xterm-screen, .terminal-host .xterm-viewport { max-width: 100%; }
 .terminal-list { width: var(--terminal-list-width, 170px); max-width: 35%; flex: 0 0 auto; margin: 0; padding: 2px 0; list-style: none; border-left: 1px solid var(--border); overflow: auto; background: var(--bg); font-size: 11px; }
-.terminal-list li { height: 22px; min-height: 22px; }
-.terminal-tab-button { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; min-width: 0; min-height: 22px; padding: 0 8px 0 4px; border-radius: 0; color: var(--muted); text-align: left; white-space: nowrap; overflow: hidden; }
+.terminal-list li { height: 24px; min-height: 24px; }
+.terminal-tab-button { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; min-width: 0; min-height: 24px; padding: 0 8px 0 4px; border-radius: 0; color: var(--muted); text-align: left; white-space: nowrap; overflow: hidden; }
 .terminal-tab-button:hover, .terminal-list li.active .terminal-tab-button { background: var(--selected); color: var(--fg); }
 .terminal-tab-icon { flex: none; width: 14px; height: 14px; }
 .terminal-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
