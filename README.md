@@ -465,3 +465,7 @@ vscode-icons icons in `mods/herdr-vscode-icons/icons/` are MIT; their licence is
 `node tools/build-icons.mjs <unpacked .vsix extension folder> <vscode-icons src/iconsManifest/languages.ts>`
 (it skips SVGs with active content and refuses a non-empty `icons/` folder).
 
+
+## Lint and Test Status
+
+The project passes all tests (`npm test`) and reports lint warnings via `npm run lint`. The current lint run shows 456 warnings (mostly about variable shadowing and array sorting) but no errors. Future work may address these warnings.
