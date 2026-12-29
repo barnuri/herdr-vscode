@@ -370,9 +370,32 @@ export const lspMethods = {
   async lspSourceActionsForSave(cx, file, text, kinds) {
     const lsp = this.lsp;
     const path = `${file.root}/${file.rel}`;
-    if (!kinds.length || !lsp?.ready || lsp.doc !== path) {
+    
+    // If no code actions requested, return original text
+    if (!kinds.length) {
       return text;
     }
+    
+    // If LSP is not available or not ready, provide feedback and return original text
+    if (!lsp?.ready) {
+      // Only show toast if we have code actions to run but LSP is disabled
+      if (kinds.length > 0) {
+        logInfo(MOD, "lsp codeActionsOnSave skipped - LSP not available");
+        // Optionally show a notification (but don't spam on every save)
+        if (!this.lspWarningShown) {
+          toast(MOD, { title: "Code Actions", body: "Language server is disabled. Enable 'features.lsp' to use code actions on save." });
+          this.lspWarningShown = true;
+        }
+      }
+      return text;
+    }
+    
+    // If LSP is ready but document path doesn't match, return original text
+    if (lsp.doc !== path) {
+      logInfo(MOD, "lsp codeActionsOnSave skipped - document path mismatch");
+      return text;
+    }
+    
     let next = text;
     try {
       for (const kind of kinds) {
@@ -390,7 +413,7 @@ export const lspMethods = {
       logError(MOD, "lsp codeActionsOnSave", String(error));
     }
     return next;
-  },
+  },,
 
   /** @param {string} title @param {any[]} rows @param {boolean} jumpOne */
   lspShow(title, rows, jumpOne) {
