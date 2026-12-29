@@ -162,6 +162,16 @@
 .job-row { display: block; width: 100%; text-align: left; padding: 7px 10px; }
 .view-empty { display: flex; min-height: 120px; align-items: center; justify-content: center; padding: 14px; color: var(--text-meta); line-height: 1.5; }
 .view-error { padding: 10px 12px; color: var(--danger); white-space: pre-wrap; }
+/* Skeleton rows while a list loads: the real row height, so the page does not jump on arrival. */
+.skeleton-list { display: flex; flex-direction: column; }
+.skeleton-row { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-height: 44px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.skeleton-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 14%, transparent); animation: skeleton-pulse 1.4s ease-in-out infinite; }
+.skeleton-row .skeleton-bar:nth-child(2) { animation-delay: 120ms; }
+.skeleton-row .skeleton-bar:nth-child(3) { animation-delay: 240ms; }
+@keyframes skeleton-pulse { 50% { opacity: .45; } }
+.slow-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.slow-retry { min-height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .skeleton-bar { animation: none; } }
 .mod-view .view-list { gap: 0; padding-bottom: 0; }
 .view-row { position: relative; display: flex; align-items: center; gap: 4px; width: 100%; min-height: 22px; padding: 0 8px; border: 0; border-radius: 0; background: none; color: var(--fg); cursor: pointer; }
 .view-row:hover, .view-row:focus-within { background: var(--hover); }
