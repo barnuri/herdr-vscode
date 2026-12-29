@@ -4,14 +4,6 @@ import { parseRemote, providerOf } from "./git-core.js";
 const FILTERS = [["all", "All"], ["running", "Running"], ["failure", "Failed"], ["success", "Passed"]];
 const CLI_TIMEOUT_MS = 30000;
 
-/**
- * @typedef {{ type: string, host: string, repo: string, cli: string, user?: any }} CiProvider
- * @typedef {{ provider: CiProvider | null, runs: any[], onlyMe: boolean, mine: boolean, filter: string, selected: any, detail: any, detailRuns: any[], detailJobs: any[], detailArtifacts: any[], loading: boolean, detailLoading: boolean, writing: string, dispatch: any, dispatchRef: string, dispatchInputs: Record<string, any>, dispatchBusy: boolean, error: string }} CiState
- * @typedef {{ refresh: () => Promise<void>, setFilter: (value: string) => void, toggleOnlyMe: () => Promise<void>, toggleMine: () => void, select: (run: any) => Promise<void>, back: () => void, write: (action: string, id?: any) => Promise<void>, retry: (run?: any) => Promise<void>, cancel: (run?: any) => Promise<void>, openDispatch: () => Promise<void>, closeDispatch: () => void, setDispatchRef: (value: string) => void, dispatchRun: (inputs?: Record<string, any>) => Promise<void>, openUrl: (url?: string) => void }} CiActions
- * @typedef {{ state: CiState, actions: CiActions, rows: () => any[], refresh: () => Promise<void>, subscribe: (listener: () => void) => () => void }} CiVm
- * @typedef {{ repo: () => string, getPat: (host: string) => Promise<string>, onError?: (message: string) => void, onInfo?: (message: string) => void }} CiVmOptions
- */
-
 /** @param {any} run @param {string} filter @returns {boolean} */
 export function matchesCiFilter(run, filter) {
   if (filter === "all") return true;
