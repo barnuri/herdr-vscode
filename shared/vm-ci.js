@@ -17,6 +17,7 @@ export function elapsedCiSeconds(run, now = Date.now()) {
   return ((run.finished ? Date.parse(run.finished) : now) - Date.parse(run.started)) / 1000;
 }
 
+// groupCiJobs: groups jobs for the CI view.
 export { byStage as groupCiJobs };
 
 function jsonArgs(provider, host, endpoint) {
