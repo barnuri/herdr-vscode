@@ -67,7 +67,7 @@ rule: frontend-guidelines.md "Accessibility" — a div with a click handler is a
 suggested_fix: Give the file row role="button", tabindex="0" and an aria-label, run its action on Enter and Space, keep the row's actions visible on :focus-within, and add a focus ring
 regression_test: tests/web-scm-keyboard.test.mjs
 fix_status: FIXED
-fix_commit: 70ce0f3
+fix_commit: 5dfda2f
 ```
 
 ### UI-002 — Every notification is thrown away
