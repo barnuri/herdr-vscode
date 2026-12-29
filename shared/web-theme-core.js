@@ -15,12 +15,60 @@ function relativeLuminance(hex) {
 }
 
 /**
+ * `color` mixed towards `towards` by `weight` (0-1) in sRGB, like color-mix(in srgb, color weight,
+ * towards). Used for the text tokens that must stay readable in every theme, light or dark: a theme's
+ * accent or ansi colour alone is too pale on a light surface and too dark on a dark one.
+ * @param {string} color #rrggbb
+ * @param {string} towards #rrggbb
+ * @param {number} weight
+ * @returns {string} #rrggbb
+ */
+export function mixHex(color, towards, weight) {
+  const mix = [1, 3, 5]
+    .map((index) => Math.round(parseInt(color.slice(index, index + 2), 16) * weight + parseInt(towards.slice(index, index + 2), 16) * (1 - weight)))
+    .map((value) => Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0"))
+    .join("");
+  return `#${mix}`;
+}
+
+// How far a status colour leans towards the body text: enough that it clears 4.5:1 on both surfaces
+// in all four themes, little enough that green still reads as green (tests/web-colors.test.mjs).
+const STATUS_TOWARDS_TEXT = 0.55;
+
+// Meta text (paths, counts, empty-state copy) must clear AA, but as dim as the theme allows so it
+// stays a step below the body text. Lights themes need a higher weight than dark ones, so the weight
+// is found per theme instead of fixed (tests/web-contrast.test.mjs).
+const TEXT_META_MIN_CONTRAST = 4.6;
+
+/** @param {string} a @param {string} b */
+function contrastRatio(a, b) {
+  const [high, low] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/**
+ * @param {{ background: string, foreground: string, colors: Record<string, string> }} theme
+ * @returns {string} the most muted colour that still clears TEXT_META_MIN_CONTRAST on every surface
+ */
+export function metaTextColor(theme) {
+  const surfaces = [theme.background, theme.colors.chrome];
+  for (let step = 40; step <= 100; step++) {
+    const color = mixHex(theme.foreground, theme.background, step / 100);
+    if (surfaces.every((surface) => contrastRatio(color, surface) >= TEXT_META_MIN_CONTRAST)) {
+      return color;
+    }
+  }
+  return theme.foreground;
+}
+
+/**
  * @param {{ background: string, foreground: string, selection: string, cursor: string,
  *   ansi: string[], colors: Record<string, string> }} theme
  * @returns {Record<string, string>} CSS custom property name to value
  */
 export function themeCssVars(theme) {
   const c = theme.colors;
+  const towards = (/** @type {string} */ color) => mixHex(color, theme.foreground, STATUS_TOWARDS_TEXT);
   const vars = {
     "--bg": theme.background,
     "--fg": theme.foreground,
@@ -41,6 +89,16 @@ export function themeCssVars(theme) {
     "--selection": theme.selection,
     "--cursor": theme.cursor,
     "--danger": theme.ansi[1],
+    // Text roles that must clear 4.5:1: the accent and the ansi colours are surface fills in VS Code,
+    // not text, so a component may not use them directly as a label colour.
+    "--text-meta": metaTextColor(theme),
+    "--text-link": towards(c.accent),
+    "--status-success": towards(theme.ansi[2]),
+    "--status-failure": towards(theme.ansi[1]),
+    "--status-running": towards(theme.ansi[4]),
+    "--git-added": towards(theme.ansi[2]),
+    "--git-modified": towards(theme.ansi[3]),
+    "--git-deleted": towards(theme.ansi[1]),
   };
   theme.ansi.forEach((value, i) => {
     vars[`--ansi${i}`] = value;

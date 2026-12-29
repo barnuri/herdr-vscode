@@ -14,6 +14,7 @@ import { captureBrowserHandoff, viewById as indexedViewById } from "./views/inde
 import { SETTINGS_PATH_KEY, canOpenHostPath } from "./views/settings.js";
 import { mountKeyboardShortcuts } from "./views/quick-open.js";
 import { mountDiffTab, OPEN_DIFF_EVENT } from "./views/scm.js";
+import { mountNotifications } from "./views/notifications.js";
 
 const POLL_LIST_MS = 2000;
 const TERMINAL_RECONNECT_DELAYS = [500, 1000, 2000, 4000];
@@ -41,14 +42,14 @@ const publishConnection = (next) => {
 };
 const socketProtocol = location.protocol === "https:" ? "wss:" : "ws:";
 const socketUrl = `${socketProtocol}//${location.host}/rpc`;
+const notifications = mountNotifications(element("notifications"));
 const connectHost = () => connectWsHost(socketUrl, {
   notify: (note) => {
     if (note.action === "reload") {
       status = note.body;
       void renderChrome();
-    } else {
-      console.log(note);
     }
+    notifications.show(note);
   },
   connection: publishConnection,
   settings: () => applyTheme(),
