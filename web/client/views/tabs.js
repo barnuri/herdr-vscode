@@ -1,5 +1,6 @@
 import { fileIcon, icon } from "../icons.js";
 import { chromeSettings, tabClass, tabSizeStyle } from "/shared/web-chrome-settings-core.js";
+import { confirmAction } from "./dialog.js";
 
 const DRAG_TYPE = "application/x-herdr-tab";
 
@@ -12,9 +13,14 @@ export function mountTabs(element, context) {
     menu = null;
   };
   // Closes `targets` (tabs). One confirm covers every tab with unsaved changes. Pinned tabs are never in a bulk close.
-  const closeMany = (targets) => {
+  const closeMany = async (targets) => {
     const dirty = targets.filter((tab) => context.tabs.isDirty(tab.id));
-    if (dirty.length && !window.confirm(`${dirty.length} tab(s) have unsaved changes. Close them and discard the changes?`)) {
+    if (dirty.length && !(await confirmAction({
+      title: dirty.length === 1 ? "Close Tab" : "Close Tabs",
+      message: `${dirty.length} tab(s) have unsaved changes. Close them and discard the changes?`,
+      confirmLabel: "Close Without Saving",
+      danger: true,
+    }))) {
       return;
     }
     for (const tab of targets) {
@@ -155,9 +161,14 @@ export function mountTabs(element, context) {
       close.append(icon("x", { size: 12 }));
       close.title = `Close ${tab.title}`;
       close.setAttribute("aria-label", `Close ${tab.title}`);
-      close.addEventListener("click", (event) => {
+      close.addEventListener("click", async (event) => {
         event.stopPropagation();
-        if (context.tabs.isDirty(tab.id) && !window.confirm(`${tab.title} has unsaved changes. Close it and discard them?`)) {
+        if (context.tabs.isDirty(tab.id) && !(await confirmAction({
+          title: `Close ${tab.title}`,
+          message: "This tab has unsaved changes. Closing it discards them.",
+          confirmLabel: "Close Without Saving",
+          danger: true,
+        }))) {
           return;
         }
         context.closeTab(tab.id);

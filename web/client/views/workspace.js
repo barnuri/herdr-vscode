@@ -3,6 +3,7 @@ import { clampIndent, guideLevels, guideMode, guideX, rowPadding } from "/shared
 import { UNDO_DROP_KEY, journalPop, journalPush, journalTop, parseTrashMoves, undoDropSteps, undoLabel } from "/shared/fileops-core.js";
 import { deletePlan, movePlan, newEntryPlan, renamePlan, rootHolding, undoRoot } from "/shared/web-rpc-core.js";
 import { fileIcon, icon } from "../icons.js";
+import { confirmAction, promptAction } from "./dialog.js";
 
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const parentOf = (path) => path.slice(0, path.lastIndexOf("/"));
@@ -66,7 +67,11 @@ export function mountWorkspace(element, context) {
   };
 
   async function createEntry(dir, kind) {
-    const name = window.prompt(kind === "file" ? "New file name" : "New folder name");
+    const name = await promptAction({
+      title: kind === "file" ? "New File" : "New Folder",
+      label: "Name",
+      confirmLabel: "Create",
+    });
     if (name === null) {
       return;
     }
@@ -94,7 +99,7 @@ export function mountWorkspace(element, context) {
   }
 
   async function renameEntry(path) {
-    const name = window.prompt("Rename to", baseName(path));
+    const name = await promptAction({ title: "Rename", label: "New name", value: baseName(path), confirmLabel: "Rename" });
     if (name === null) {
       return;
     }
@@ -114,7 +119,12 @@ export function mountWorkspace(element, context) {
   }
 
   async function deleteEntry(path) {
-    if (settingValue(host, "explorer", "confirmDelete") && !window.confirm(`Move ${baseName(path)} to the Trash?`)) {
+    if (settingValue(host, "explorer", "confirmDelete") && !(await confirmAction({
+      title: "Move to Trash",
+      message: `Move ${baseName(path)} to the Trash?`,
+      confirmLabel: "Move to Trash",
+      danger: true,
+    }))) {
       return;
     }
     await attempt("Not deleted", async () => {
@@ -177,7 +187,7 @@ export function mountWorkspace(element, context) {
 
   // Workspace commands: the file or folder is typed as an absolute path (the web has no native picker).
   async function openWorkspace() {
-    const file = window.prompt("Open workspace file (absolute path to a .code-workspace)");
+    const file = await promptAction({ title: "Open Workspace", label: "Absolute path to a .code-workspace file", confirmLabel: "Open" });
     if (file === null) {
       return;
     }
@@ -188,7 +198,7 @@ export function mountWorkspace(element, context) {
   }
 
   async function addFolder() {
-    const folder = window.prompt("Add folder to workspace (absolute path)");
+    const folder = await promptAction({ title: "Add Folder", label: "Absolute path", confirmLabel: "Add" });
     if (folder === null) {
       return;
     }
@@ -200,14 +210,24 @@ export function mountWorkspace(element, context) {
 
   async function saveWorkspace() {
     const current = host.shared.get("herdr-vscode.workspace");
-    const file = window.prompt("Save workspace as (absolute path ending in .code-workspace)", current?.file ?? "");
+    const file = await promptAction({
+      title: "Save Workspace As",
+      label: "Absolute path ending in .code-workspace",
+      value: current?.file ?? "",
+      confirmLabel: "Save",
+    });
     if (file === null) {
       return;
     }
     await attempt("Workspace not saved", async () => {
       let result = await vm.saveWorkspaceAs(file);
       if (result.exists) {
-        if (!window.confirm(`${result.file} exists. Replace it?`)) {
+        if (!(await confirmAction({
+          title: "Replace Workspace File",
+          message: `${result.file} exists. Replace it?`,
+          confirmLabel: "Replace",
+          danger: true,
+        }))) {
           return;
         }
         result = await vm.saveWorkspaceAs(file, { overwrite: true });
@@ -285,12 +305,16 @@ export function mountWorkspace(element, context) {
         event.preventDefault();
       }
     });
-    target.addEventListener("drop", (event) => {
+    target.addEventListener("drop", async (event) => {
       const source = event.dataTransfer?.getData(DRAG_TYPE);
       if (source) {
         event.preventDefault();
         event.stopPropagation();
-        if (settingValue(host, "explorer", "confirmDragAndDrop") && !window.confirm(`Move ${baseName(source)} to ${baseName(folder)}?`)) {
+        if (settingValue(host, "explorer", "confirmDragAndDrop") && !(await confirmAction({
+          title: "Move Item",
+          message: `Move ${baseName(source)} to ${baseName(folder)}?`,
+          confirmLabel: "Move",
+        }))) {
           return;
         }
         void moveEntries([source], folder);

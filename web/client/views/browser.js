@@ -3,6 +3,7 @@
 // which holds the frame, input and connection logic. Nothing is stored in the browser (no localStorage,
 // no settings snapshot): favorites live on the server and are fetched through POST /browser/favorites.
 import { iconButton } from "../icons.js";
+import { confirmAction } from "./dialog.js";
 import {
   classifyKey,
   containedRect,
@@ -300,8 +301,13 @@ export function browserView({ container, favoriteId = null, onTitle = () => {} }
       renderFavorites();
     });
     const remove = button("trash", `Delete ${entry.name}`);
-    remove.addEventListener("click", () => {
-      if (window.confirm(`Delete favorite "${entry.name}"?`)) {
+    remove.addEventListener("click", async () => {
+      if (await confirmAction({
+        title: "Delete Favorite",
+        message: `Delete favorite "${entry.name}"?`,
+        confirmLabel: "Delete",
+        danger: true,
+      })) {
         void favorites.remove(entry.id);
       }
     });
