@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>herdr-vscode web workbench — UI/UX audit</title>
+<style>
+  :root {
+    --bg: #0f141d; --panel: #161d29; --fg: #e6ebf2; --muted: #a5b1c2; --line: #2a3442;
+    --accent: #6ea8ff; --good: #6fd08c; --warn: #e5c07b; --bad: #f08a8a;
+  }
+  :root[data-theme="light"] {
+    --bg: #f4f5f7; --panel: #ffffff; --fg: #17202e; --muted: #4f5b6b; --line: #d8dee7;
+    --accent: #0b5cad; --good: #17703a; --warn: #8a5d00; --bad: #a32020;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 20px 64px; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 8px; }
+  h1 { margin: 0; font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.2; }
+  h2 { margin: 32px 0 8px; font-size: 1.1rem; }
+  p, li { max-width: 78ch; }
+  .skip { font-weight: 600; color: var(--warn); }
+  button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  code { padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 8%, transparent); font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .finding { margin: 12px 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
+  .finding h3 { margin: 0 0 4px; font-size: 1rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .tag { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+  .fixed { color: var(--good); border-color: var(--good); }
+  .low { color: var(--warn); border-color: var(--warn); }
+  .against { color: var(--bad); }
+  dl { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 2px 10px; margin: 8px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>herdr-vscode web workbench — UI/UX audit</h1>
+      <p>Source-only audit, 2026-12-29. Browser phase skipped.</p>
+    </div>
+    <button type="button" id="theme">Light theme</button>
+  </header>
+
+  <p class="skip">Browser phase skipped: Chromium is not installed in this sandbox and there is no network to install it. The server started and answered 200, but widths, themes, axe and screenshots could not be captured. Every finding below is backed by a measured source value and a regression test that fails on the parent commit.</p>
+
+  <h2>Summary</h2>
+  <table>
+    <thead><tr><th>Severity</th><th>Count</th><th>Fixed</th><th>Unchanged</th></tr></thead>
+    <tbody>
+      <tr><td>Critical</td><td>0</td><td>0</td><td>0</td></tr>
+      <tr><td>High</td><td>2</td><td>2</td><td>0</td></tr>
+      <tr><td>Medium</td><td>3</td><td>3</td><td>0</td></tr>
+      <tr><td>Low</td><td>3</td><td>0</td><td>3</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Fixed findings</h2>
+
+  <article class="finding">
+    <h3>UI-001 — Secondary text misses 4.5:1, and --dim leaked from the standalone SCM page</h3>
+    <div class="meta"><span class="tag">accessibility</span><span class="tag">high</span><span class="tag">confirmed</span><span class="tag fixed">FIXED ab7f33b</span></div>
+    <dl>
+      <dt>Problem</dt><dd><code>--muted</code> used the theme's dim colour: 3.59:1 on the dark page and 4.33:1 on light chrome. <code>--dim</code> came only from <code>scm.css</code> as fixed <code>#8b8b8b</code> (3.21:1 on light chrome).</dd>
+      <dt>Fix</dt><dd>Raised the dim values in <code>themes/*.json</code> (dark-modern 3.59→6.39, light-modern 4.33→5.32 on chrome), derived <code>--dim</code> and the SCM diff colours from tokens, and scoped the standalone SCM defaults to <code>:root:not([data-theme])</code>.</dd>
+      <dt>Test</dt><dd><code>tests/web-ui-tokens.test.mjs</code></dd>
+    </dl>
+  </article>
+
+  <article class="finding">
+    <h3>UI-002 — Native window.confirm / window.prompt in the web workbench</h3>
+    <div class="meta"><span class="tag">design-mismatch</span><span class="tag">high</span><span class="tag">confirmed</span><span class="tag fixed">FIXED 64b85b9</span></div>
+    <dl>
+      <dt>Problem</dt><dd>13 calls blocked the page, ignored the theme and could not be styled or tested: delete, rename, new file, close dirty tab, Save As and delete favorite.</dd>
+      <dt>Fix</dt><dd>One shared modal (<code>confirmAction</code>, <code>promptAction</code>) with a labelled alertdialog, focus trap, Escape, focus return and a danger answer that starts on Cancel.</dd>
+      <dt>Test</dt><dd><code>tests/web-ui-dialogs.test.mjs</code></dd>
+    </dl>
+  </article>
+
+  <article class="finding">
+    <h3>UI-003 — Interactive targets under 24x24</h3>
+    <div class="meta"><span class="tag">accessibility</span><span class="tag">medium</span><span class="tag">confirmed</span><span class="tag fixed">FIXED 62e3580</span></div>
+    <dl>
+      <dt>Problem</dt><dd>Tab close 18px, search toggles 20px, tree and list rows 22px, SCM actions 20px, split divider 8px wide.</dd>
+      <dt>Fix</dt><dd>All interactive axes are at least 24px; the split divider keeps a 2px line inside a 24px hit area; the 44px touch sizes are unchanged.</dd>
+      <dt>Test</dt><dd><code>tests/web-ui-targets.test.mjs</code></dd>
+    </dl>
+  </article>
+
+  <article class="finding">
+    <h3>UI-004 — Dark flash before the theme is applied</h3>
+    <div class="meta"><span class="tag">design-mismatch</span><span class="tag">medium</span><span class="tag">confirmed</span><span class="tag fixed">FIXED 89ab855</span></div>
+    <dl>
+      <dt>Problem</dt><dd>The page shipped <code>data-theme="herdr-vscode-dark-modern"</code> and switched only after the WebSocket connected, so light users saw a dark flash on every load.</dd>
+      <dt>Fix</dt><dd>A head script paints the cached resolved theme (OS scheme on a first visit), the shell caches the resolved name, and the page declares <code>color-scheme</code>.</dd>
+      <dt>Test</dt><dd><code>tests/web-ui-theme-boot.test.mjs</code></dd>
+    </dl>
+  </article>
+
+  <article class="finding">
+    <h3>UI-005 — Dark-only colours break the light theme</h3>
+    <div class="meta"><span class="tag">accessibility</span><span class="tag">medium</span><span class="tag">confirmed</span><span class="tag fixed">FIXED 89fe407</span></div>
+    <dl>
+      <dt>Problem</dt><dd>Selected graph row 1.07:1, current find match 1.65:1, Markdown links 3.07:1 in light mode.</dd>
+      <dt>Fix</dt><dd>Use <code>--selected</code>, <code>--selection</code>, <code>--accent</code>, the ANSI tokens and <code>--shadow-color</code>: graph row 9.14:1, find match 7.38:1, link 7.73:1.</dd>
+      <dt>Test</dt><dd><code>tests/web-ui-light-theme.test.mjs</code></dd>
+    </dl>
+  </article>
+
+  <h2>Unfixed findings</h2>
+
+  <article class="finding">
+    <h3>UI-006 — Native select and checkbox in the Settings form</h3>
+    <div class="meta"><span class="tag">design-mismatch</span><span class="tag">low</span><span class="tag">confirmed</span><span class="tag low">UNCHANGED</span></div>
+    <p>The form uses <code>select</code> and <code>input type=checkbox</code> with only <code>accent-color</code>. They work and are keyboard accessible, but the arrow and check mark are native. A custom listbox needs its own ARIA and keyboard review.</p>
+  </article>
+
+  <article class="finding">
+    <h3>UI-007 — No skeleton or slow-state note</h3>
+    <div class="meta"><span class="tag">ux-recommendation</span><span class="tag">low</span><span class="tag">needs-review</span><span class="tag low">UNCHANGED</span></div>
+    <p>Data views show text-only empty and error states, with no skeleton and no 8-second note with Retry. A judgment call for a person.</p>
+  </article>
+
+  <article class="finding">
+    <h3>UI-008 — Some inputs keep the default focus ring</h3>
+    <div class="meta"><span class="tag">accessibility</span><span class="tag">low</span><span class="tag">confirmed</span><span class="tag low">UNCHANGED</span></div>
+    <p>View toolbar and SCM text inputs rely on the browser outline. It is visible, so WCAG focus-visible is met, but it is not the app's token ring.</p>
+  </article>
+
+  <h2>Verification</h2>
+  <ul>
+    <li><code>npm test</code>: 1507 passed, 0 failed, 1 skipped.</li>
+    <li><code>node tools/build-web-theme.mjs</code>: <code>theme.css</code> matches the generator.</li>
+    <li><code>npm run typecheck</code>: 0 of 20 projects checked, 0 failed (all skipped for missing generated <code>gpui-kit.d.ts</code>).</li>
+    <li><code>npm run lint</code>: could not run — oxlint crashes with SIGBUS in this gVisor sandbox, even on <code>--version</code>. Changed JS passes <code>node --check</code>.</li>
+  </ul>
+
+  <footer>Details: <code>docs/ui-audit/ui-audit.md</code>. No screenshots: <code>docs/ui-audit/screens/README.md</code>.</footer>
+</main>
+<script>
+  const root = document.documentElement;
+  const button = document.getElementById("theme");
+  const paint = () => {
+    button.textContent = root.dataset.theme === "dark" ? "Light theme" : "Dark theme";
+    button.setAttribute("aria-pressed", String(root.dataset.theme === "light"));
+  };
+  button.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    paint();
+  });
+  paint();
+</script>
+</body>
+</html>
