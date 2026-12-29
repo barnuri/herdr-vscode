@@ -1,1 +1,0 @@
-{"verdict":"already-implemented","evidence":"HEAD 5a5a3e2 'Canary: add a short Troubleshooting section to the README (#57)'; README.md lines 414-419 has ## Troubleshooting with 3 bullets covering missing tools, stale install/layout, and platform/bug report"}
