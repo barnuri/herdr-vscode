@@ -83,7 +83,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 13px -apple-sys
 .split-divider { position: absolute; top: 0; bottom: 0; left: calc(var(--ln) + (100% - 2 * var(--ln)) * var(--split, .5)); width: 8px; margin-left: -4px; cursor: col-resize; touch-action: none; z-index: 5; }
 .split-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--border, var(--line)); }
 .split-divider:hover::after, .split-divider:focus-visible::after, .split-divider.dragging::after { background: var(--accent); }
-.split-divider:focus-visible { outline: none; }
+.split-divider:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ws-toggle { padding: 0 6px; border-radius: 4px; }
 
 @media (max-width: 720px) {
