@@ -1,4 +1,4 @@
-import { branchOf, byStage, duration, ghJob, ghRun, glJob, glRun, isDone, since } from "./ci-core.js";
+import { branchOf, byStage, duration, ghJob, ghRun, glJob, isDone, since } from "./ci-core.js";
 import { parseRemote, providerOf } from "./git-core.js";
 
 const FILTERS = [["all", "All"], ["running", "Running"], ["failure", "Failed"], ["success", "Passed"]];
@@ -17,28 +17,19 @@ export function elapsedCiSeconds(run, now = Date.now()) {
   return ((run.finished ? Date.parse(run.finished) : now) - Date.parse(run.started)) / 1000;
 }
 
-export { byStage as groupCiJobs };
-
-function jsonArgs(provider, host, endpoint) {
-  if (provider === "github") {
-    return ["api", ...(host === "github.com" ? [] : ["--hostname", host]), `repos/${endpoint}`];
-  }
-  return ["api", ...(host === "gitlab.com" ? [] : ["--hostname", host]), endpoint];
-}
-
-// `api user`: the signed-in account, for the "only me" filter.
+// API arguments for the current user.
 /** @param {string} provider @param {string} host */
 export function userArgs(provider, host) {
   return ["api", ...(host === (provider === "github" ? "github.com" : "gitlab.com") ? [] : ["--hostname", host]), "user"];
 }
 
-// `api` arguments for a write call: the method, and `key=value` fields sent as the request body.
+// Add HTTP method to CLI args and optional fields.
 /** @param {string[]} args @param {"POST" | "PUT"} method @param {Record<string, string>} [fields] */
 export function withMethod(args, method, fields = {}) {
-  return [...args, "-X", method, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`])];
+  return [...args, "-X", method, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key=${value}`])];
 }
 
-// The endpoint (relative to the repo or project) and body fields that retry, cancel or start a run.
+// Endpoint and body fields for retry, cancel or run actions.
 /** @param {"retry" | "cancel" | "run"} action @param {any} project @param {{ id?: string | number, kind?: string }} [run] @param {string} [ref] */
 export function ciWriteCall(action, project, run = {}, ref = "") {
   const github = project.provider === "github";
@@ -56,7 +47,7 @@ export function ciWriteCall(action, project, run = {}, ref = "") {
   return { endpoint: `projects/${project.id}/pipelines/${run.id}/${action}`, fields: {} };
 }
 
-// What a run's artifacts section lists: GitHub's artifact objects, GitLab jobs that kept an archive.
+// List artifacts from GitHub actions or GitLab jobs.
 /** @param {any} project @param {any} run @param {any[]} artifacts @param {any[]} jobs */
 export function ciArtifacts(project, run, artifacts, jobs) {
   if (project.provider === "github") {
@@ -73,7 +64,7 @@ async function cliJson(host, command, args, cwd) {
   return JSON.parse(result.stdout || "null");
 }
 
-// createVm: the CI view model factory; wires host settings and listeners into one vm object.
+// CI view model factory that wires host settings and listeners into one vm object.
 /** @param {import("./host.js").Host} host @param {{ repo: string }} options */
 export function createVm(host, { repo }) {
   const listeners = new Set();
