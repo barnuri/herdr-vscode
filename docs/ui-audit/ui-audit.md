@@ -89,7 +89,7 @@ dir: ltr
 state: delete, rename, new file, close dirty tab, Save As, delete favorite
 steps: [Right-click an Explorer row and choose Delete, or close a dirty tab, or use File: Save As]
 expected: A themed in-app dialog that traps focus, closes on Escape, returns focus and names the target
-actual: window.prompt / window.confirm opened 13 times; they block the page, ignore the theme, cannot be styled or tested and lose the visual language
+actual: window.prompt / window.confirm opened 12 times; they block the page, ignore the theme, cannot be styled or tested and lose the visual language
 user_impact: Every destructive action and every path entry feels native and inconsistent; the danger action is not visually marked
 evidence: [tests/web-ui-dialogs.test.mjs, web/client/views/dialog.js]
 rule: frontend-guidelines.md "Dialogs & Popups" / taste.md "Custom controls and scrollbars"
@@ -101,7 +101,7 @@ fix_commit: 64b85b9
 
 Fix: new `web/client/views/dialog.js` (`confirmAction`, `promptAction`) renders a labelled
 `role="alertdialog"`/`role="dialog"` with `aria-modal`, `aria-labelledby`, a focus trap, Escape to
-cancel and focus return. Destructive answers use `.dialog-danger` and start on Cancel. All 13 native
+cancel and focus return. Destructive answers use `.dialog-danger` and start on Cancel. All 12 native
 calls were replaced; the test walks every web client JS file and fails on `window.confirm`,
 `window.prompt` or `window.alert`.
 

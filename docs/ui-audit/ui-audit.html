@@ -80,7 +80,7 @@
     <h3>UI-002 — Native window.confirm / window.prompt in the web workbench</h3>
     <div class="meta"><span class="tag">design-mismatch</span><span class="tag">high</span><span class="tag">confirmed</span><span class="tag fixed">FIXED 64b85b9</span></div>
     <dl>
-      <dt>Problem</dt><dd>13 calls blocked the page, ignored the theme and could not be styled or tested: delete, rename, new file, close dirty tab, Save As and delete favorite.</dd>
+      <dt>Problem</dt><dd>12 calls blocked the page, ignored the theme and could not be styled or tested: delete, rename, new file, close dirty tab, Save As and delete favorite.</dd>
       <dt>Fix</dt><dd>One shared modal (<code>confirmAction</code>, <code>promptAction</code>) with a labelled alertdialog, focus trap, Escape, focus return and a danger answer that starts on Cancel.</dd>
       <dt>Test</dt><dd><code>tests/web-ui-dialogs.test.mjs</code></dd>
     </dl>
