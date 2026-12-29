@@ -314,6 +314,8 @@ mods/*/web-link-core.js
 */mods/*/web-link-core.js
 mods/*/web-mods-core.js
 */mods/*/web-mods-core.js
+mods/*/web-notification-core.js
+*/mods/*/web-notification-core.js
 mods/*/web-rpc-core.js
 */mods/*/web-rpc-core.js
 mods/*/web-search-settings-core.js
