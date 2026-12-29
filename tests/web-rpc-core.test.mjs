@@ -41,11 +41,10 @@ test("parseCookies and tokenCookie round-trip", () => {
   assert.deepEqual(parseCookies(null), {});
 });
 
-test("parseCookies: a malformed percent escape in the Cookie header does not throw", () => {
-  // The server parses the request's Cookie header on every call; a throw there rejects the async
-  // handler (an unhandled rejection that stops the process). Keep the raw value instead.
+test("parseCookies keeps a malformed percent-escape raw instead of throwing", () => {
+  // A request with `Cookie: herdr_token=%` used to throw URIError out of the async handler and crash the server.
   assert.deepEqual(parseCookies(`${TOKEN_COOKIE}=%`), { [TOKEN_COOKIE]: "%" });
-  assert.deepEqual(parseCookies("a=1; b=%zz; c=%2F"), { a: "1", b: "%zz", c: "/" });
+  assert.deepEqual(parseCookies("a=%E0%A4%A; b=ok"), { a: "%E0%A4%A", b: "ok" });
   assert.deepEqual(requestToken({ url: "/", cookie: `${TOKEN_COOKIE}=%` }), { token: "%", fromQuery: false });
 });
 

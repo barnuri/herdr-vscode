@@ -78,16 +78,15 @@ export function parseCookies(header) {
       continue;
     }
     const name = part.slice(0, index).trim();
-    if (!name) {
-      continue;
-    }
-    const raw = part.slice(index + 1).trim();
-    try {
-      cookies[name] = decodeURIComponent(raw);
-    } catch {
-      // A malformed percent escape comes from the request's Cookie header: this runs for every
-      // request, so throwing would reject the handler. Keep the raw value; sameToken rejects it.
-      cookies[name] = raw;
+    if (name) {
+      const value = part.slice(index + 1).trim();
+      // A malformed percent-escape is a cookie the client mangled, not a server error: keep it raw so
+      // the token check simply fails instead of throwing out of the request handler.
+      try {
+        cookies[name] = decodeURIComponent(value);
+      } catch {
+        cookies[name] = value;
+      }
     }
   }
   return cookies;

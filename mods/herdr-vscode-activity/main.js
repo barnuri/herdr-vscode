@@ -187,7 +187,7 @@ class HerdrVscodeActivity extends View {
     cx.spawn(async (/** @type {HostContext} */ cx) => {
       const found = await scanExtensions();
       for (const error of found.errors) {
-        cx.log(`herdr-vscode-activity: ${error}`);
+        console.log(`herdr-vscode-activity: ${error}`);
       }
       if (publishExtensions(found)) {
         cx.notify();
