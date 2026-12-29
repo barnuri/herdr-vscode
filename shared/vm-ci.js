@@ -1,4 +1,4 @@
-import { branchOf, byStage, duration, ghJob, ghRun, glJob, isDone, since } from "./ci-core.js";
+import { branchOf, byStage, duration, ghJob, ghRun, glJob, glRun, isDone, since } from "./ci-core.js";
 import { parseRemote, providerOf } from "./git-core.js";
 
 const FILTERS = [["all", "All"], ["running", "Running"], ["failure", "Failed"], ["success", "Passed"]];
@@ -17,6 +17,15 @@ export function elapsedCiSeconds(run, now = Date.now()) {
   return ((run.finished ? Date.parse(run.finished) : now) - Date.parse(run.started)) / 1000;
 }
 
+export { byStage as groupCiJobs };
+
+function jsonArgs(provider, host, endpoint) {
+  if (provider === "github") {
+    return ["api", ...(host === "github.com" ? [] : ["--hostname", host]), `repos/${endpoint}`];
+  }
+  return ["api", ...(host === "gitlab.com" ? [] : ["--hostname", host]), endpoint];
+}
+
 // API arguments for the current user.
 /** @param {string} provider @param {string} host */
 export function userArgs(provider, host) {
@@ -26,7 +35,7 @@ export function userArgs(provider, host) {
 // Add HTTP method to CLI args and optional fields.
 /** @param {string[]} args @param {"POST" | "PUT"} method @param {Record<string, string>} [fields] */
 export function withMethod(args, method, fields = {}) {
-  return [...args, "-X", method, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key=${value}`])];
+  return [...args, "-X", method, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`])];
 }
 
 // Endpoint and body fields for retry, cancel or run actions.
