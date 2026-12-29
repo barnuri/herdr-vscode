@@ -27,12 +27,22 @@ export function actionButton(action, className = "action") {
   return h("button", { class: className, title: action.title, "aria-label": action.title, "data-action": action.id, "data-args": JSON.stringify(action.args ?? []) }, [h("span", { class: "action-content", "data-icon": icon }, [icon])]);
 }
 
+const CHANGE_WORDS = Object.freeze({ M: "modified", A: "added", D: "deleted", R: "renamed", U: "untracked", C: "conflict", "?": "untracked" });
+
+// The row's accessible name: the path, then the change in words. The letter and its colour are not
+// enough on their own, and a screen reader reads the glyph as nothing.
+/** @param {any} file */
+function fileRowLabel(file) {
+  const state = file.color || CHANGE_WORDS[/** @type {keyof typeof CHANGE_WORDS} */ (file.letter)] || "changed";
+  return `${file.path}, ${state}`;
+}
+
 // `depth` is set in the tree view: the row indents by depth times explorer.indent and drops the folder text.
 /** @param {any} file @param {number | null} [depth] */
 function fileRow(file, depth = null) {
   const open = file.actions?.find((/** @type {Action} */ action) => action.id === "openDiff");
   const tree = depth !== null;
-  return h("div", { class: tree ? "file tree-file" : "file", style: tree ? `--depth:${depth}` : undefined, "data-action": open?.id, "data-args": open ? JSON.stringify(open.args ?? []) : undefined, title: file.path }, [
+  return h("div", { class: tree ? "file tree-file" : "file", style: tree ? `--depth:${depth}` : undefined, "data-action": open?.id, "data-args": open ? JSON.stringify(open.args ?? []) : undefined, title: file.path, role: open ? "button" : undefined, tabindex: open ? "0" : undefined, "aria-label": fileRowLabel(file) }, [
     tree ? h("span", { class: "tree-guides", "aria-hidden": "true" }) : null,
     h("span", { class: "twistie-slot", "aria-hidden": "true" }),
     h("span", { class: "file-asset", "data-file-icon": file.path, "aria-hidden": "true" }),
