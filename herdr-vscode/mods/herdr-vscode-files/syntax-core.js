@@ -627,7 +627,9 @@ function scanLine(cursor, spec) {
       cursor.at++;
       continue;
     }
-    if (line[cursor.at] === "/" && spec.regex) {
+    // A "/" in JSX text (after an opening tag or expression) is literal text, not a regex.
+    // Leaving it to scanJsxText keeps runs like `<div>{a}/b/</div>` plain.
+    if (line[cursor.at] === "/" && spec.regex && !(spec.jsx && cursor.jsxText)) {
       let result = null;
       if (line[cursor.at + 1] === "/" || line[cursor.at + 1] === "*") {
         result = scanLineComment(cursor, spec) ?? scanBlockComment(cursor, spec);

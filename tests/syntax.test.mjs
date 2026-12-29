@@ -66,6 +66,17 @@ test("JSX: text between tags is plain and a closing tag is a tag", () => {
   assert.deepEqual(kinds(lexLine("if (a < b) { c = a / b; }", "js").runs), ["control:if", "variable:a", "variable:b", "variable:c", "variable:a", "variable:b"]);
 });
 
+test("JSX: slashes in text after an expression stay plain, not a regexp", () => {
+  // A `/` after a `}` (or other regex-prefix char) is JSX text, not a regular expression.
+  assert.deepEqual(kinds(lexLine("<div>{a}/b/</div>", "js").runs),
+    ["punct:<", "tag:div", "punct:>", "variable:a", "punct:</", "tag:div", "punct:>"]);
+  assert.equal(kinds(lexLine("<div>{a}/b/</div>", "js").runs).some((run) => run.startsWith("regexp:")), false);
+  assert.equal(kinds(lexLine("const el = <div>{x} /re/ {y}</div>;", "js").runs).some((run) => run.startsWith("regexp:")), false);
+  // A real regex inside a JSX expression is still detected.
+  assert.deepEqual(kinds(lexLine("const el = <div>{x = /re/g.test(y)}</div>;", "js").runs),
+    ["keyword:const", "variable:el", "punct:<", "tag:div", "punct:>", "variable:x", "regexp:/re/g", "fn:test", "variable:y", "punct:</", "tag:div", "punct:>"]);
+});
+
 test("a JS line of 990 regex-like slashes lexes in under 15 ms (timing guard, was O(n²))", () => {
   const line = `x = (${"/a".repeat(990)}`;
   // Warm the JIT so measured time reflects steady-state lexing, not compilation.
