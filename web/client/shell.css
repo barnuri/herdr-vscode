@@ -82,6 +82,18 @@ button.breadcrumb-item:hover { color: var(--fg); }
 .terminal-list.icon-only .terminal-tab-name { display: none; }
 .panel-empty { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; gap: 6px; padding: 12px; color: var(--dim); font-size: 11px; }
 .statusbar { height: 24px; background: var(--status); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted); overflow-x: auto; }
+/* The host's notifications: save, rename, delete, copy and errors. Announced by role=status. */
+.toast-stack { position: fixed; right: 12px; bottom: 32px; z-index: 40; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 24px)); pointer-events: none; }
+.toast { display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--popover); color: var(--fg); box-shadow: 0 6px 18px color-mix(in srgb, var(--ansi0) 45%, transparent); pointer-events: auto; }
+.toast-success { border-left-color: var(--ansi2); }
+.toast-warning { border-left-color: var(--ansi3); }
+.toast-error { border-left-color: var(--danger); }
+.toast-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.toast-title { font-weight: 600; }
+.toast-body { color: var(--muted); }
+.toast-close { flex: none; display: grid; place-items: center; width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; color: var(--dim); }
+.toast-close:hover { color: var(--fg); background: var(--hover); }
+.toast-close:focus-visible { color: var(--fg); outline: 2px solid var(--accent); outline-offset: 1px; }
 .browser-view { flex: 1; min-width: 0; min-height: 0; width: 100%; align-self: stretch; display: flex; flex-direction: column; overflow: hidden; color: var(--fg); background: var(--bg); }
 .browser-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 4px 0; overflow-x: auto; background: var(--side); }
 .browser-tab { display: flex; align-items: center; flex: 0 1 180px; min-width: 96px; border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--bg); opacity: .8; }
@@ -209,6 +221,7 @@ kbd { color: var(--muted); font: inherit; white-space: nowrap; }
   .terminal-list li { min-height: 44px; }
   .terminal-tab-button { padding: 0 8px; }
   .statusbar { white-space: nowrap; min-height: 44px; height: 44px; padding-bottom: env(safe-area-inset-bottom); }
+  .toast-stack { left: 8px; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); width: auto; }
   .view-card { padding: 12px; }
   .problem-row, .port-row { height: auto; flex-direction: column; gap: 4px; }
   .port-row { flex-shrink: 0; align-items: stretch; }
@@ -223,7 +236,7 @@ kbd { color: var(--muted); font: inherit; white-space: nowrap; }
   .panel-actions button, .web-panel-tab, .output-channel { min-width: 44px; min-height: 44px; }
   .web-panel-header { min-height: 44px; height: 44px; flex-basis: 44px; padding-right: 4px; }
   .terminal-tab-button, .terminal-list li { min-height: 44px; height: 44px; }
-  .icon-button, .browser-icon-button, .browser-address button, .editor-group-action { min-width: 44px; min-height: 44px; }
+  .icon-button, .browser-icon-button, .browser-address button, .editor-group-action, .toast-close { min-width: 44px; min-height: 44px; }
   .browser-toolbar { min-height: 52px; }
   .browser-address input, .browser-find input, .browser-favorite-form input { height: 44px; font-size: 16px; }
   .browser-tab-label, .browser-tab-close, .browser-favorite-open, .browser-notice-action, .browser-favorite-form button, .browser-tab-close { min-height: 44px; min-width: 44px; }
