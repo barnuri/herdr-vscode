@@ -3,6 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    // Paint the cached theme before the module script runs; a first visit follows the OS scheme.
+    try {
+      const stored = localStorage.getItem("herdr-vscode.theme");
+      document.documentElement.dataset.theme = stored || (matchMedia("(prefers-color-scheme: dark)").matches ? "herdr-vscode-dark-modern" : "herdr-vscode-light-modern");
+    } catch {}
+  </script>
   <title>herdr-vscode web</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">

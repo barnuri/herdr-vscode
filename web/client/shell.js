@@ -72,6 +72,8 @@ function applyTheme() {
   themeRoot.dataset.theme = pickThemeName(windowSettings, colorScheme.matches);
   // A name theme.css has no block for leaves the variables empty: fall back to the layout's dark theme.
   if (!getComputedStyle(themeRoot).getPropertyValue("--bg").trim()) { themeRoot.dataset.theme = LAYOUT_THEME.dark; }
+  // The next load paints this theme before the module runs (the head script in index.html).
+  try { localStorage.setItem("herdr-vscode.theme", themeRoot.dataset.theme); } catch {}
   for (const name of appliedOverrides) { themeRoot.style.removeProperty(name); }
   const overrides = overrideCssVars(host.settings.get("workbench", "colorCustomizations", {}));
   for (const [name, value] of Object.entries(overrides)) { themeRoot.style.setProperty(name, value); }
