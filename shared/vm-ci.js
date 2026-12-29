@@ -4,12 +4,14 @@ import { parseRemote, providerOf } from "./git-core.js";
 const FILTERS = [["all", "All"], ["running", "Running"], ["failure", "Failed"], ["success", "Passed"]];
 const CLI_TIMEOUT_MS = 30000;
 
+/** @param {any} run @param {string} filter @returns {boolean} */
 export function matchesCiFilter(run, filter) {
   if (filter === "all") return true;
   if (filter === "failure") return ["failure", "warning"].includes(run.kind);
   return run.kind === filter;
 }
 
+/** @param {any} run @param {number} [now] @returns {number | null} */
 export function elapsedCiSeconds(run, now = Date.now()) {
   if (!run.started) return null;
   return ((run.finished ? Date.parse(run.finished) : now) - Date.parse(run.started)) / 1000;
@@ -17,6 +19,7 @@ export function elapsedCiSeconds(run, now = Date.now()) {
 
 export { byStage as groupCiJobs };
 
+/** @param {string} provider @param {string} host @param {string} endpoint @returns {string[]} */
 function jsonArgs(provider, host, endpoint) {
   if (provider === "github") {
     return ["api", ...(host === "github.com" ? [] : ["--hostname", host]), `repos/${endpoint}`];
@@ -63,6 +66,7 @@ export function ciArtifacts(project, run, artifacts, jobs) {
   return jobs.filter((job) => job.artifacts).map((job) => ({ id: job.id, name: job.name, size: 0, expired: false, url: `${project.web}/-/jobs/${job.id}/artifacts/download` }));
 }
 
+/** @param {import("./host.js").Host} host @param {string} command @param {string[]} args @param {string} cwd @returns {Promise<any>} */
 async function cliJson(host, command, args, cwd) {
   const result = await host.exec(command, args, { cwd, timeout: CLI_TIMEOUT_MS });
   if (result.code !== 0) {
@@ -83,6 +87,7 @@ export function createVm(host, { repo }) {
   };
   const emit = () => listeners.forEach((listener) => listener());
 
+  /** @param {string[]} args */
   async function git(args) {
     const result = await host.exec("git", args, { cwd: repo });
     if (result.code !== 0) {
@@ -152,9 +157,11 @@ export function createVm(host, { repo }) {
         emit();
       }
     },
+    /** @param {string} filter */
     setFilter(filter) { state.filter = filter; void host.settings.set("ci", "filter", filter); emit(); },
     async toggleOnlyMe() { state.onlyMe = !state.onlyMe; await host.settings.set("ci", "onlyMe", state.onlyMe); await actions.refresh(); },
     async toggleMine() { state.mine = !state.mine; await host.settings.set("ci", "mine", state.mine); await actions.refresh(); },
+    /** @param {string | number} id */
     async select(id) {
       const run = state.runs?.find((candidate) => String(candidate.id) === String(id));
       if (!run) {
@@ -168,7 +175,7 @@ export function createVm(host, { repo }) {
         const response = await cliJson(host, project.command, jsonArgs(project.provider, project.host, endpoint), repo);
         const jobs = project.provider === "github" ? (response.jobs ?? []).map(ghJob) : response.map(glJob).reverse();
         const listed = project.provider === "github"
-          ? (await cliJson(host, project.command, jsonArgs(project.provider, project.host, `${project.path}/actions/runs/${id}/artifacts`), repo).catch(() => null))?.artifacts ?? []
+          ? (await cliJson(host, project.command, jsonArgs(project.provider, project.host, `${project.path}/actions/runs/${id}/artifacts`), repo).catch(/** @returns {null} */ () => null))?.artifacts ?? []
           : [];
         state.detail = { run, jobs: byStage(jobs), artifacts: ciArtifacts(project, run, listed, jobs), error: null, loading: false };
       } catch (error) {
@@ -178,6 +185,7 @@ export function createVm(host, { repo }) {
     },
     back() { state.detail = null; emit(); },
     // Runs one write call (retry, cancel, start), then reloads the list and the open run.
+    /** @param {"retry" | "cancel" | "run"} action @param {any} run @param {string} [ref] */
     async write(action, run, ref = "") {
       state.busy = true;
       state.error = null;
@@ -215,7 +223,7 @@ export function createVm(host, { repo }) {
         try {
           const project = state.provider;
           const response = await cliJson(host, project.command, jsonArgs(project.provider, project.host, `${project.path}/actions/workflows`), repo);
-          state.dispatch.workflows = (response.workflows ?? []).filter((workflow) => workflow.state === "active").map((workflow) => ({ id: workflow.id, name: workflow.name }));
+          state.dispatch.workflows = (response.workflows ?? []).filter(/** @param {any} workflow */ (workflow) => workflow.state === "active").map(/** @param {any} workflow */ (workflow) => ({ id: workflow.id, name: workflow.name }));
         } catch (error) {
           state.error = error instanceof Error ? error.message : String(error);
         }
@@ -223,7 +231,9 @@ export function createVm(host, { repo }) {
       emit();
     },
     closeDispatch() { state.dispatch = null; emit(); },
+    /** @param {string} text */
     setDispatchRef(text) { if (state.dispatch) { state.dispatch.ref = text; } },
+    /** @param {string | number} workflowId */
     async dispatchRun(workflowId) {
       const ref = state.dispatch?.ref.trim() ?? "";
       const project = state.provider;
@@ -251,21 +261,23 @@ export function createVm(host, { repo }) {
       state.notice = notice;
       emit();
     },
+    /** @param {string} url */
     openUrl(url) { return host.openUrl(url); },
   };
 
+  /** @param {any} current */
   function rows(current) {
     const runs = current.runs ?? [];
     return {
       repo: current.repo.split("/").pop(), provider: current.provider, branch: current.branch, mine: current.mine, onlyMe: current.onlyMe, user: current.user, filter: current.filter,
       busy: current.busy, error: current.error, notice: current.notice, dispatch: current.dispatch,
-      filters: FILTERS.map(([id, label]) => ({ id, label, count: runs.filter((run) => matchesCiFilter(run, id)).length })),
-      runs: runs.filter((run) => matchesCiFilter(run, current.filter)).map((run) => ({
+      filters: FILTERS.map(([id, label]) => ({ id, label, count: runs.filter(/** @param {any} run */ (run) => matchesCiFilter(run, id)).length })),
+      runs: runs.filter(/** @param {any} run */ (run) => matchesCiFilter(run, current.filter)).map(/** @param {any} run */ (run) => ({
         ...run, elapsed: run.started ? duration((Date.parse(run.finished ?? new Date().toISOString()) - Date.parse(run.started)) / 1000) : "", age: since(run.created),
       })),
       detail: current.detail && { ...current.detail, elapsed: current.detail.run.started ? duration((Date.now() - Date.parse(current.detail.run.started)) / 1000) : "", done: isDone(current.detail.run.kind), canRetry: isDone(current.detail.run.kind), canCancel: !isDone(current.detail.run.kind) },
     };
   }
 
-  return { state, actions, rows, refresh: actions.refresh, subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); } };
+  return { state, actions, rows, refresh: actions.refresh, subscribe: /** @param {() => void} listener */ (listener) => { listeners.add(listener); return () => listeners.delete(listener); } };
 }
