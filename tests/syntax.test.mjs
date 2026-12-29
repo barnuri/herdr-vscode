@@ -27,6 +27,17 @@ test("block comment and template carry over lines", () => {
   assert.equal(rows[4][0].kind, "string");
 });
 
+test("jsx text starting with a slash is text, not a comment or regex", () => {
+  // The "/" fast path in scanLine must still let scanJsxText swallow a leading slash, or
+  // "// text" colors the rest of the line as a comment and "/* text" opens a block comment.
+  const onlyKinds = (line) => lexLine(line, "js").runs.map((run) => run.kind).filter(Boolean);
+  assert.deepEqual(onlyKinds("<div>// not a comment</div>"), ["punct", "tag", "punct", "punct", "tag", "punct"]);
+  assert.deepEqual(onlyKinds("<div>/* not a block</div>"), ["punct", "tag", "punct", "punct", "tag", "punct"]);
+  assert.deepEqual(onlyKinds("<div>{x}/re/</div>"), ["punct", "tag", "punct", "variable", "punct", "tag", "punct"]);
+  const rows = lexLines(["<div>/* text</div>", "const x = 1;"], "js");
+  assert.deepEqual(kinds(rows[1]), ["keyword:const", "variable:x", "number:1"]);
+});
+
 test("yaml and json keys, shell comments", () => {
   assert.deepEqual(kinds(lexLine("  image: node:20 # base", "yaml").runs).slice(0, 1), ["yamlKey:image"]);
   assert.deepEqual(kinds(lexLine('  "name": "herdr-vscode",', "json").runs), ['key:"name"', 'string:"herdr-vscode"']);

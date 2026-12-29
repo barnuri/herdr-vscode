@@ -79,7 +79,14 @@ export function parseCookies(header) {
     }
     const name = part.slice(0, index).trim();
     if (name) {
-      cookies[name] = decodeURIComponent(part.slice(index + 1).trim());
+      const value = part.slice(index + 1).trim();
+      // A malformed percent-escape is a cookie the client mangled, not a server error: keep it raw so
+      // the token check simply fails instead of throwing out of the request handler.
+      try {
+        cookies[name] = decodeURIComponent(value);
+      } catch {
+        cookies[name] = value;
+      }
     }
   }
   return cookies;

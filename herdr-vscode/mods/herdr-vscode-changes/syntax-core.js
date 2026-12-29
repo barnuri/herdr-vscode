@@ -629,8 +629,10 @@ function scanLine(cursor, spec) {
       continue;
     }
     if (char === "/" && spec.regex) {
+      // A "/" in JSX text is plain text, not a comment or regex; only the scanners that can start
+      // with "/" are asked, but scanJsxText must come first or it swallows the opening slash.
       let result = null;
-      for (const scan of [scanLineComment, scanBlockComment, scanRegex, scanInTag, scanTag]) {
+      for (const scan of [scanJsxText, scanLineComment, scanBlockComment, scanRegex, scanInTag, scanTag]) {
         result = scan(cursor, spec);
         if (result) break;
       }
