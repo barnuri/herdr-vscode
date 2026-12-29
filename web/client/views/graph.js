@@ -2,6 +2,7 @@ import { createVm } from "/shared/vm-graph.js";
 import { commitFileDiff, commitFileDiffArgs } from "/shared/graph-core.js";
 import { inlineDiff } from "../scm/view-core.js";
 import { toDom } from "../scm/dom.js";
+import { noteWhenSlow, skeletonRows } from "./shared-dom.js";
 
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -71,14 +72,18 @@ export default {
       if (model.error) view.append(element("div", "view-error", model.error));
       const body = element("div", "graph-body");
       const list = element("div", "graph-list");
-      if (model.busy && !model.commits.length) list.append(element("div", "view-empty", "Loading…"));
+      if (model.busy && !model.commits.length) {
+        const skeleton = skeletonRows(8, "Loading Git History");
+        list.append(skeleton);
+        noteWhenSlow(skeleton, () => vm.actions.refresh());
+      }
       for (const commit of model.commits) {
         const row = element("button", `graph-row${model.selected?.commit.hash === commit.hash ? " active" : ""}`);
         row.onclick = () => void vm.actions.select(commit.hash);
         row.append(element("span", "graph-lane", "●"), element("span", "graph-subject", commit.subject), ...commit.labels.map((label) => element("span", `graph-label graph-label-${label.kind}`, label.name)), element("span", "graph-author", commit.author), element("span", "graph-age", commit.age), element("code", "graph-sha", commit.short));
         list.append(row);
       }
-      if (!model.busy && !model.commits.length) list.append(element("div", "view-empty", "No commits match the search."));
+      if (!model.busy && !model.commits.length) list.append(element("div", "view-empty", model.query ? "No commits match this search. Clear it to see the branch history." : "No commits yet. Make a commit, then refresh."));
       body.append(list);
       if (model.selected) {
         const detail = element("aside", "graph-detail");
