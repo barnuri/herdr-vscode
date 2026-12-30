@@ -108,7 +108,7 @@ export function createScriptsVm(host) {
         const terminal = host.terminals.list().find((candidate) => candidate.live && candidate.cwd);
         const start = root ?? terminal?.cwd ?? host.shared.get("herdr-vscode.active")?.root;
         state.project = start ? await loadScriptsProject(host, start) : null;
-        state.pm = state.project ? pmOf(state.project) : "npm";
+        state.pm = state.project ? pmOf(state.project, scriptStore(host).pm?.[state.project.root]) : "npm";
         state.updatedAt = Date.now();
       } catch (error) {
         state.error = messageOf(error);

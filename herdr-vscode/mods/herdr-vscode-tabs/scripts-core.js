@@ -6,6 +6,7 @@ export function keyOf(group, script) {
   return `${group.rel ?? ""}::${script.name}`;
 }
 
-export function pmOf(project) {
-  return project.detected;
+// The remembered pick when the project still has it installed, else the detected package manager.
+export function pmOf(project, pick) {
+  return pick && project.installed?.includes(pick) ? pick : project.detected;
 }
