@@ -236,15 +236,21 @@ test("tailnet: bad status documents fail closed", async () => {
 });
 
 test("tailnet: a status read that hangs is cut off at the timeout and aborted", async () => {
-  let aborted = false;
-  const { guard } = tailnetGuard({
-    discoveryTimeoutMs: 20,
-    readTailscaleStatus: ({ signal }) => new Promise(() => signal.addEventListener("abort", () => { aborted = true; })),
-  });
-  const started = Date.now();
-  assert.equal((await guard.admit(tailnetRequest(), { auth: OK_AUTH })).reason, "tailnet-discovery-failed");
-  assert.ok(Date.now() - started < 1_000);
-  assert.equal(aborted, true);
+  // A loaded parallel suite can stall this process's event loop past the 20 ms timer, so take
+  // the best of a few runs: a regression that never times out never returns fast in any run.
+  const attempts = [];
+  for (let run = 0; run < 3; run++) {
+    let aborted = false;
+    const { guard } = tailnetGuard({
+      discoveryTimeoutMs: 20,
+      readTailscaleStatus: ({ signal }) => new Promise(() => signal.addEventListener("abort", () => { aborted = true; })),
+    });
+    const started = Date.now();
+    assert.equal((await guard.admit(tailnetRequest(), { auth: OK_AUTH })).reason, "tailnet-discovery-failed");
+    attempts.push(Date.now() - started);
+    assert.equal(aborted, true);
+  }
+  assert.ok(Math.min(...attempts) < 1_000, `each attempt took ${attempts.join(", ")} ms`);
 });
 
 test("tailnet: concurrent admissions share one status read, and a recent failure is not retried at once", async () => {

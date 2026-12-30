@@ -21,6 +21,19 @@ test("allScripts returns [] for a missing project or no groups", () => {
   assert.deepEqual(allScripts({}), []);
 });
 
+test("allScripts skips a group without a scripts array instead of throwing", () => {
+  // A partial project can list a group before its scripts are known; it must not take down
+  // the whole list.
+  const project = {
+    groups: [
+      { rel: "", scripts: [{ name: "start" }] },
+      { rel: "empty" },
+      { rel: "web", scripts: [{ name: "build" }] },
+    ],
+  };
+  assert.deepEqual(allScripts(project).map((entry) => entry.key), ["::start", "web::build"]);
+});
+
 test("keyOf joins the group rel and script name, empty rel included", () => {
   assert.equal(keyOf({ rel: "x" }, { name: "dev" }), "x::dev");
   assert.equal(keyOf({}, { name: "dev" }), "::dev");
