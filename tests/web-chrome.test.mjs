@@ -25,6 +25,7 @@ test("a skip link jumps the keyboard past the chrome to the main region", () => 
   assert.match(css, /\.skip-link\s*\{[^}]*top:\s*-/u, "the link is off screen until it is focused");
   assert.match(css, /\.skip-link:focus\s*\{[^}]*top:\s*[0-9]/u, "focusing the link brings it into view");
   assert.match(css, /\.skip-link:focus\s*\{[^}]*outline:\s*2px solid var\(--accent\)/u, "the focused link has a ring");
+  assert.match(css, /\.main:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\)/u, "the skip link target shows a focus ring");
 });
 
 test("zoom is not blocked and the page sets its colour scheme", () => {
