@@ -10,7 +10,7 @@ Give the node this prompt. Replace `SURFACE` with `web` or `app`, `DEPTH` with `
 Load the skill skills/herdr-qa/SKILL.md in /Users/barnu/sandbox/private/herdr-vscode and follow it exactly.
 Surface: SURFACE. Depth: DEPTH. Model name for --by: <your model name>.
 Start with: node scripts/qa.mjs start --surface SURFACE DEPTH --by '<your model name>' --out OUT
-Run every case from `todo` until it prints 0 not recorded. Record each case within 180 seconds of its first `show`.
+Run every case from `todo` until it prints 0 is not recorded. Record each case within 180 seconds of its first `show`.
 Open every screenshot before you judge it. Record blocked, never pass, when the evidence is missing.
 Do not pick a browser session name: `web-sandbox.mjs start` sets it (`herdr-qa-<12 hex>`, the only form `lib.sh` accepts).
 Do not edit source files, do not fix bugs, do not restart herdr-app, do not stash, reset or checkout.
