@@ -623,25 +623,23 @@ const INERT = new Set([" ", "\t", ".", ",", ";", "(", ")", "]", "=", "+", "*", "
 function scanLine(cursor, spec) {
   const { line } = cursor;
   while (cursor.at < line.length) {
-    if (INERT.has(line[cursor.at]) && !(spec.arrow && line[cursor.at] === "=") && !(spec.block && line[cursor.at] === "*")) {
+    const char = line[cursor.at];
+    if (INERT.has(char) && !(spec.arrow && char === "=") && !(spec.block && char === "*")) {
       cursor.at++;
       continue;
     }
-    // A "/" in JSX text (after an opening tag or expression) is literal text, not a regex.
-    // Leaving it to scanJsxText keeps runs like `<div>{a}/b/</div>` plain.
-    if (line[cursor.at] === "/" && spec.regex && !(spec.jsx && cursor.jsxText)) {
+    if (char === "/" && spec.regex) {
+      // A "/" in JSX text is plain text, not a comment or regex; only the scanners that can start
+      // with "/" are asked, but scanJsxText must come first or it swallows the opening slash.
       let result = null;
-      if (line[cursor.at + 1] === "/" || line[cursor.at + 1] === "*") {
-        result = scanLineComment(cursor, spec) ?? scanBlockComment(cursor, spec);
-      } else {
-        result = scanRegex(cursor, spec);
+      for (const scan of [scanJsxText, scanLineComment, scanBlockComment, scanRegex, scanInTag, scanTag]) {
+        result = scan(cursor, spec);
+        if (result) break;
       }
-      if (result?.stop) {
-        return result.state;
-      }
-      if (result) {
-        continue;
-      }
+      if (result?.stop) return result.state;
+      if (result) continue;
+      cursor.at++;
+      continue;
     }
     let result = null;
     for (const scan of SCANNERS) {

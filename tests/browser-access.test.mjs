@@ -243,7 +243,7 @@ test("tailnet: a status read that hangs is cut off at the timeout and aborted", 
   });
   const started = Date.now();
   assert.equal((await guard.admit(tailnetRequest(), { auth: OK_AUTH })).reason, "tailnet-discovery-failed");
-  assert.ok(Date.now() - started < 2_500);
+  assert.ok(Date.now() - started < 1_000);
   assert.equal(aborted, true);
 });
 

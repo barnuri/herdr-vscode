@@ -2,6 +2,7 @@ import { createSearchVm } from "/shared/web-views-core.js";
 import { searchExcludeMap } from "/shared/search-core.js";
 import { searchOptionsFrom, toggleOption } from "/shared/web-search-settings-core.js";
 import { fileIcon, icon } from "../icons.js";
+import { noteWhenSlow, skeletonRows } from "./shared-dom.js";
 
 export function mountSearch(element, context) {
   const vm = createSearchVm(context.host);
@@ -102,7 +103,9 @@ export function mountSearch(element, context) {
   const render = (state) => {
     results.replaceChildren();
     if (state.busy) {
-      results.textContent = "Searching…";
+      const skeleton = skeletonRows(6, "Searching");
+      results.append(skeleton);
+      noteWhenSlow(skeleton, () => run());
       return;
     }
     if (state.error) {
@@ -146,7 +149,7 @@ export function mountSearch(element, context) {
       results.append(group);
     }
     if (state.query && !state.files.length && !state.applied) {
-      results.textContent = "No results.";
+      results.textContent = `No matches for “${state.query}”. Widen the files to include, or turn off Match Case.`;
     }
   };
 

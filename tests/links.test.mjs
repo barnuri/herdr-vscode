@@ -79,12 +79,27 @@ test("parseLinkTarget: a stray % does not throw", () => {
 });
 
 test("findPathLinks: long lines stay fast and keep paths before the scan limit", () => {
-  for (const line of ["x".repeat(50_000), "/".concat("x".repeat(50_000)), "a.b".repeat(20_000), `see src/a.ts:3 ${"x".repeat(50_000)}`]) {
-    const started = performance.now();
-    findPathLinks(line);
-    assert.ok(performance.now() - started < 250, `${line.length} chars took too long`);
+  const lines = ["x".repeat(50_000), "/".concat("x".repeat(50_000)), "a.b".repeat(20_000), `see src/a.ts:3 ${"x".repeat(50_000)}`];
+  // Warm the JIT and take the median of several batches per line so parallel
+  // suite load cannot turn this performance guard into a flaky test. The
+  // limit still catches an O(n²) regression, which is far beyond 200 ms here.
+  for (const line of lines) {
+    for (let index = 0; index < 2; index++) findPathLinks(line);
+  }
+  for (const line of lines) {
+    const times = [];
+    const iterations = 5;
+    for (let index = 0; index < iterations; index++) {
+      const started = performance.now();
+      findPathLinks(line);
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    const median = times[iterations >> 1];
+    assert.ok(median < 200, `${line.length} chars took ${median.toFixed(2)} ms (median of ${iterations})`);
   }
   assert.deepEqual(found(`see src/a.ts:3 ${"x".repeat(50_000)}`), [["src/a.ts", 3, null]]);
+  assert.deepEqual(found(`${" ".repeat(1900)}src/long/path.ts`), [["src/long/path.ts", null, null]]);
   assert.deepEqual(found(`${" ".repeat(1995)}src/long/path.ts`), []);
 });
 
