@@ -87,6 +87,18 @@ test("layoutMods: the herdr-vscode mods a layout names, plus herdr-vscode-icons"
   assert.deepEqual(layoutMods({ children: [{ content: { mod: "herdr-vscode-tabs" } }, { content: { mod: "spaces" } }, { children: [{ content: { mod: "herdr-vscode-panel", props: {} } }] }] }), ["herdr-vscode-icons", "herdr-vscode-panel", "herdr-vscode-tabs"]);
 });
 
+test("package-lock.json resolves the same dependency ranges as package.json", () => {
+  const pkg = JSON.parse(fs.readFileSync(`${repoRoot}package.json`, "utf8"));
+  const lock = JSON.parse(fs.readFileSync(`${repoRoot}package-lock.json`, "utf8"));
+  const root = lock.packages[""];
+  for (const section of ["dependencies", "devDependencies"]) {
+    assert.deepEqual(root[section] ?? {}, pkg[section] ?? {}, `package-lock.json ${section} out of sync with package.json (npm ci would fail)`);
+  }
+  for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
+    assert.ok(lock.packages[`node_modules/${name}`], `package-lock.json has no resolved entry for ${name}`);
+  }
+});
+
 test("every herdr-vscode mod ships in a gallery card or a layout card", async () => {
   const { CARDS, LAYOUT_CARDS, layoutMods } = await import("../tools/cards.mjs");
   const shipped = new Set(Object.values(CARDS).flat());
