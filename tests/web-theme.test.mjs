@@ -13,6 +13,9 @@ const EXPECTED_KEYS = [
   "--bg", "--fg", "--side", "--activity", "--tab", "--tab-active", "--status", "--border",
   "--muted", "--accent", "--accent-fg", "--selected", "--hover", "--input", "--raised",
   "--popover", "--selection", "--cursor", "--danger",
+  // Text roles derived towards the body colour so every theme clears 4.5:1 (tests/web-colors.test.mjs).
+  "--text-meta", "--text-link", "--status-success", "--status-failure", "--status-running",
+  "--git-added", "--git-modified", "--git-deleted",
   ...Array.from({ length: 16 }, (_, i) => `--ansi${i}`),
 ];
 

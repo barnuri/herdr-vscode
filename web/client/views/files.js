@@ -7,6 +7,7 @@ import { blameRows, findStatus, highlightHtml, isMarkdownPath, renderMarkdown, t
 import { editorStyle, lineAtOffset, styleVars, tabInsertion } from "/shared/web-editor-settings-core.js";
 import { createTextHistory, historyKeyAction } from "/shared/text-history-core.js";
 import { fileIcon } from "../icons.js";
+import { promptDialog } from "./dialog.js";
 
 function lineNumbers(text) {
   const count = Math.max(1, text.split("\n").length);
@@ -63,7 +64,13 @@ export function mountFiles(element, context) {
       return;
     }
     cancelAutoSave();
-    const answer = window.prompt("Save As (a path: absolute, ~/, or relative to the repo)", file.untitled ? "" : file.path);
+    const answer = await promptDialog({
+      title: "Save As",
+      label: "Path",
+      message: "Absolute, ~/, or relative to the repo.",
+      value: file.untitled ? "" : file.path,
+      confirmLabel: "Save",
+    });
     if (answer === null) {
       return;
     }
