@@ -1,4 +1,5 @@
 import { createVm } from "/shared/vm-ci.js";
+import { noteWhenSlow, skeletonRows } from "./shared-dom.js";
 
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -101,14 +102,18 @@ export default {
       filters.append(mine, onlyMe);
       view.append(filters);
       const list = element("div", "ci-runs");
-      if (model.busy && !model.runs.length) list.append(element("div", "view-empty", "Loading…"));
+      if (model.busy && !model.runs.length) {
+        const skeleton = skeletonRows(6, "Loading CI runs");
+        list.append(skeleton);
+        noteWhenSlow(skeleton, () => vm.actions.refresh());
+      }
       for (const run of model.runs) {
         const row = element("button", `ci-run ${run.kind}`);
         row.onclick = () => void vm.actions.select(run.id);
         row.append(element("span", "run-glyph", glyph(run.kind)), element("span", "run-title", run.title ?? `#${run.number}`), element("span", "run-meta", `#${run.number} · ${run.ref ?? ""} · ${run.kind === "running" ? run.elapsed : run.age}`));
         list.append(row);
       }
-      if (!model.busy && !model.runs.length) list.append(element("div", "view-empty", "No runs."));
+      if (!model.busy && !model.runs.length) list.append(element("div", "view-empty", "No runs match this filter. Widen the filter, or turn off Mine to see everyone's runs."));
       view.append(list);
       root.replaceChildren(view);
     };

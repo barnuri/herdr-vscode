@@ -416,17 +416,38 @@ export function transposeCharacters(/** @type {string} */ text, /** @type {Range
   const { line, col } = locate(starts, sel.start);
   const content = body(lines[line]);
   const at = Math.min(col, content.length);
-  if (at === 0 || content.length < 2) {
+  // Split into code points, not UTF-16 units, so a surrogate pair swaps as one character and never
+  // turns into two lone surrogates. `cp` is the caret's code-point index (a caret inside a pair snaps
+  // to before the pair).
+  const chars = Array.from(content);
+  if (at === 0 || chars.length < 2) {
     return unchanged(text, sel);
   }
-  const chars = content.split("");
+  let cp = 0;
+  let units = 0;
+  while (cp < chars.length && units + chars[cp].length <= at) {
+    units += chars[cp].length;
+    cp++;
+  }
   const atEnd = at === content.length;
-  const left = atEnd ? at - 2 : at - 1;
-  const right = atEnd ? at - 1 : at;
-  [chars[left], chars[right]] = [chars[right], chars[left]];
+  if (atEnd) {
+    [chars[chars.length - 2], chars[chars.length - 1]] = [chars[chars.length - 1], chars[chars.length - 2]];
+  } else if (cp === 0) {
+    return unchanged(text, sel); // a caret inside the first surrogate pair: nothing to swap before it
+  } else {
+    [chars[cp - 1], chars[cp]] = [chars[cp], chars[cp - 1]];
+  }
   const out = lines.slice();
   out[line] = chars.join("") + lines[line].slice(content.length);
-  const cursor = starts[line] + (atEnd ? at : at + 1);
+  // The caret moves one character (code point) to the right; count the swapped line in code units.
+  let cursorUnits = at;
+  if (!atEnd) {
+    cursorUnits = 0;
+    for (let index = 0; index <= cp; index++) {
+      cursorUnits += chars[index].length;
+    }
+  }
+  const cursor = starts[line] + Math.min(content.length, cursorUnits);
   return { text: out.join(LINE_BREAK), start: cursor, end: cursor };
 }
 
@@ -446,7 +467,12 @@ export function deleteAllSide(/** @type {string} */ text, /** @type {Range} */ s
     if (lo > lineStart) {
       return remove(lineStart, lo);
     }
-    return line > 0 ? remove(lineStart - 1, lineStart) : unchanged(text, sel);
+    if (line === 0) {
+      return unchanged(text, sel);
+    }
+    // Join with the line above: drop the whole line break, the "\r" too in a CRLF file.
+    const from = lineStart >= 2 && text[lineStart - 2] === "\r" ? lineStart - 2 : lineStart - 1;
+    return remove(from, lineStart);
   }
   if (lo < lineEnd) {
     return remove(lo, lineEnd);

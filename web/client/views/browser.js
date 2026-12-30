@@ -16,6 +16,7 @@ import {
   raiseKeyboard,
   wheelDelta,
 } from "./browser-session.js";
+import { confirmDialog } from "./dialog.js";
 
 const RESIZE_DEBOUNCE_MS = 150;
 const HOVER_MOVE_MS = 40;
@@ -300,8 +301,8 @@ export function browserView({ container, favoriteId = null, onTitle = () => {} }
       renderFavorites();
     });
     const remove = button("trash", `Delete ${entry.name}`);
-    remove.addEventListener("click", () => {
-      if (window.confirm(`Delete favorite "${entry.name}"?`)) {
+    remove.addEventListener("click", async () => {
+      if (await confirmDialog({ title: "Delete Favorite", message: entry.name, confirmLabel: "Delete", danger: true })) {
         void favorites.remove(entry.id);
       }
     });
