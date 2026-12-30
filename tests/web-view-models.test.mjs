@@ -41,6 +41,22 @@ test("scripts vm finds a package, filters entries and opens the requested runner
   assert.deepEqual(host.calls.at(-1), { type: "terminals.open", args: [{ folder: "/code/alpha", argv: ["npm", "run", "test"], place: "tab" }] });
 });
 
+test("scripts vm keeps the chosen package manager after a reopen, like the desktop view", async () => {
+  const host = createFakeHost({
+    files: { "/code/alpha/package.json": JSON.stringify({ name: "alpha", scripts: { dev: "vite" } }) },
+    terminals: [terminal()],
+  });
+  const first = createScriptsVm(host);
+  await first.refresh();
+  first.choosePm("pnpm");
+  assert.equal(first.state.pm, "pnpm");
+
+  // A reopened view is a new VM: the refresh must read the saved pick, not fall back to npm.
+  const reopened = createScriptsVm(host);
+  await reopened.refresh();
+  assert.equal(reopened.state.pm, "pnpm");
+});
+
 test("projects vm merges configured projects and caches, and opens one", async () => {
   const host = createFakeHost({
     shared: { "herdr-vscode.home": "/home/me" },
